@@ -11,7 +11,7 @@
 #include "p25_tsbk.h"
 #endif
 
-#define COAST_UNITS	2	// LDUs in a row placed by the call's order when their NID can't be read
+#define COAST_UNITS	5	// LDUs in a row placed by the call's order when their NID can't be read
 
 static bool is_ldu(uint8_t duid)
 {
@@ -145,7 +145,7 @@ const air_mode_t p25_air_mode = {
 	},
 	.frame_syms = P25_LDU_SYMS,
 	.head_syms = P25_HEAD_SYMS,
-	.lost_frames = 2,
+	.lost_frames = 5,
 	.head = rx_head,
 	.rx_frame = rx_frame,
 	.rx_lost = rx_lost,
