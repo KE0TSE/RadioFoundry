@@ -11,7 +11,7 @@
 #include "p25_tsbk.h"
 #endif
 
-#define COAST_UNITS	5	// LDUs in a row placed by the call's order when their NID can't be read
+#define COAST_UNITS	7	// LDUs in a row placed by the call's order when their NID can't be read
 
 static bool is_ldu(uint8_t duid)
 {
@@ -80,7 +80,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		rx->cur_nac = nac;
 		rx->cur_duid = duid;
 		rx->cur_errs = (int8_t)errs;
-		rx->coasted = 0;
+		rx->coasted = 1;
 		return n;
 	}
 	// In a voice call the LDUs alternate (8.2.2): one whose NID is lost in a fade still carries voice, and dropping
@@ -117,7 +117,7 @@ static void rx_lost(void *ctx)
 	p25_rx_t *rx = ctx;
 
 	rx->last_duid = 0xFF;
-	rx->coasted = 0;
+	rx->coasted = 1;
 	if (rx->lost)
 		rx->lost(rx->ctx);
 }
@@ -145,7 +145,7 @@ const air_mode_t p25_air_mode = {
 	},
 	.frame_syms = P25_LDU_SYMS,
 	.head_syms = P25_HEAD_SYMS,
-	.lost_frames = 5,
+	.lost_frames = 7,
 	.head = rx_head,
 	.rx_frame = rx_frame,
 	.rx_lost = rx_lost,
