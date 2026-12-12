@@ -1459,6 +1459,7 @@ void radio_p25_stats(radio_p25_stats_t *out)
 void radio_p25_reset_stats(void)
 {
 	memset(&stats, 0, sizeof(stats));
+	air_trace_n = 0;
 }
 
 #endif	// CONFIG_P25

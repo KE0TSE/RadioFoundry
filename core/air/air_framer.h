@@ -107,6 +107,18 @@ typedef struct {
 
 // hard: the frame buffer, (buf_syms + 3) / 4 bytes; soft: buf_syms bytes or NULL (frames then carry no soft values).
 // buf_syms: the mode's longest unit, or less when it takes long units in pieces; never under 2 x AIR_SYNC_SYMS_MAX
+// Diagnostics: the first AIR_TRACE_N syncs due in lock and not found (any framer, since the last clear), as the
+// framer saw them: the 24 soft values (oldest first), its levels, and where the sync's last symbol sat in the
+// provider's chunk (index, the chunk's length and flags, the length of the chunk before it)
+#define AIR_TRACE_N	8
+typedef struct {
+	uint8_t pos, n, flags, prev_n;
+	int16_t lvl, off;
+	int8_t soft[24];
+} air_trace_t;
+extern air_trace_t air_trace[AIR_TRACE_N];
+extern uint8_t air_trace_n;
+
 void air_framer_init(air_framer_t *fr, const air_mode_t *mode, void *ctx, uint8_t *hard, int8_t *soft,
 		     uint16_t buf_syms);
 // Back to searching with nothing remembered (a retune, the start of a session). Never calls rx_lost

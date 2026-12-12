@@ -174,6 +174,27 @@ __attribute__((hot)) static bool sync_match(air_framer_t *fr, const air_sync_t *
 	return false;
 }
 
+air_trace_t air_trace[AIR_TRACE_N];
+uint8_t air_trace_n;
+static uint8_t chunk_pos, chunk_n, chunk_flags, chunk_prev_n;
+
+static void trace_miss(air_framer_t *fr)
+{
+	air_trace_t *t;
+
+	if (air_trace_n >= AIR_TRACE_N)
+		return;
+	t = &air_trace[air_trace_n++];
+	t->pos = chunk_pos;
+	t->n = chunk_n;
+	t->flags = chunk_flags;
+	t->prev_n = chunk_prev_n;
+	t->lvl = fr->lvl;
+	t->off = fr->off;
+	for (uint8_t k = 0; k < 24; k++)
+		t->soft[k] = hist_get(fr, (uint8_t)(23 - k));
+}
+
 static void buf_put(air_framer_t *fr, uint16_t i, uint8_t d, int8_t soft)
 {
 	air_sym_put(fr->hard, i, d);
@@ -431,6 +452,8 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 		if (fr->upos != (uint16_t)need || fr->sync_seen)
 			continue;
 		if (!sync_match(fr, s, true, &errs)) {
+			if (i == 0 && fr->soft_in && s->nsyms == 24)
+				trace_miss(fr);
 			if (i == 0 && fr->soft_in) {
 				uint64_t x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
 				int16_t l, o;
@@ -524,10 +547,14 @@ __attribute__((hot)) void air_framer_rx(air_framer_t *fr, const air_chunk_t *c)
 	}
 	fr->soft_in = fr->soft_out = c->soft != NULL;
 	fr->rssi_dbm = c->rssi_dbm;
+	chunk_n = (uint8_t)(c->nsyms > 255 ? 255 : c->nsyms);
+	chunk_flags = c->flags;
 	for (uint16_t i = 0; i < c->nsyms; i++) {
+		chunk_pos = (uint8_t)(i > 255 ? 255 : i);
 		fr->t_sym = c->t_us + syms_us(fr, i);
 		rx_sym(fr, air_sym_get(c->hard, i), c->soft ? c->soft[i] : 0, true);
 	}
+	chunk_prev_n = chunk_n;
 }
 
 bool air_framer_locked(const air_framer_t *fr)
