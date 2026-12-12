@@ -118,6 +118,8 @@ typedef struct {
 } air_trace_t;
 extern air_trace_t air_trace[AIR_TRACE_N];
 extern uint8_t air_trace_n;
+// Called with each trace as it is taken (the provider's task), NULL: none. The platform logs it
+extern void (*air_trace_hook)(const air_trace_t *t, uint8_t index);
 
 void air_framer_init(air_framer_t *fr, const air_mode_t *mode, void *ctx, uint8_t *hard, int8_t *soft,
 		     uint16_t buf_syms);

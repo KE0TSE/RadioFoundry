@@ -68,15 +68,7 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "p25.trk_sign=%u\np25.trk_fit=%u\np25.trk_errs=%u\np25.trk_n=%u\np25.trk_early=%u\np25.trk_at=%u\n"
 		"p25.trk_late=%u\n", (unsigned)c.trk_sign, (unsigned)c.trk_fit, (unsigned)c.trk_errs, (unsigned)c.trk_n,
 		(unsigned)c.trk_early, (unsigned)c.trk_at, (unsigned)c.trk_late);
-	for (uint8_t k = 0; k < air_trace_n && k < AIR_TRACE_N; k++) {
-		const air_trace_t *a = &air_trace[k];
-
-		dl_text(t, "p25.trace%u=%u/%u/%u/%u lvl %d off %d:", (unsigned)k, (unsigned)a->pos, (unsigned)a->n,
-			(unsigned)a->flags, (unsigned)a->prev_n, (int)a->lvl, (int)a->off);
-		for (uint8_t j = 0; j < 24; j++)
-			dl_text(t, j ? ",%d" : "%d", (int)a->soft[j]);
-		dl_text(t, "\n");
-	}
+	dl_text(t, "p25.traces=%u\n", (unsigned)air_trace_n);	// the lines: rfoundry_debug.py log
 #if CONFIG_IMBE
 	p25_voice_stats_t vs;
 

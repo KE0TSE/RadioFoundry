@@ -176,6 +176,7 @@ __attribute__((hot)) static bool sync_match(air_framer_t *fr, const air_sync_t *
 
 air_trace_t air_trace[AIR_TRACE_N];
 uint8_t air_trace_n;
+void (*air_trace_hook)(const air_trace_t *t, uint8_t index);
 static uint8_t chunk_pos, chunk_n, chunk_flags, chunk_prev_n;
 
 static void trace_miss(air_framer_t *fr)
@@ -193,6 +194,9 @@ static void trace_miss(air_framer_t *fr)
 	t->off = fr->off;
 	for (uint8_t k = 0; k < 24; k++)
 		t->soft[k] = hist_get(fr, (uint8_t)(23 - k));
+
+	if (air_trace_hook)
+		air_trace_hook(t, (uint8_t)(air_trace_n - 1));
 }
 
 static void buf_put(air_framer_t *fr, uint16_t i, uint8_t d, int8_t soft)

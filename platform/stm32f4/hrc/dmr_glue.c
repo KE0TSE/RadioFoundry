@@ -27,6 +27,7 @@
 #include "debuglink/dlog.h"
 #if CONFIG_AIR
 #include "modem/hrc_common/hrc6000_air.h"
+#include "air/air_framer.h"
 #endif
 #if defined(CONFIG_HOTSPOT_SPLIT) && CONFIG_HOTSPOT_SPLIT
 #include "modem/hrc_common/hrc6000_bs.h"
@@ -1019,8 +1020,43 @@ static void air_take(void)
 // Rule 1 (hal_air.h): in DMR the speaker carries only the codec's PCM, and in the FM copy set-up the chip's FM
 // receive doesn't reach the line out; the session keeps the FM feed-through off. Rule 2: in the physical layer mode
 // the modulator sends TX RAM only
+// P25 receive diagnostics: a missed in-lock sync as a log line (rfoundry_debug.py log --follow)
+static void air_trace_log(const air_trace_t *t, uint8_t index)
+{
+	static const char hx[] = "0123456789abcdef";
+	char h[49];
+
+	for (uint8_t k = 0; k < 24; k++) {
+		h[2 * k] = hx[((uint8_t)t->soft[k]) >> 4];
+		h[2 * k + 1] = hx[((uint8_t)t->soft[k]) & 15];
+	}
+	h[48] = '\0';
+	dlog("T%u %u/%u/%u/%u L%d O%d %s", (unsigned)index, (unsigned)t->pos, (unsigned)t->n, (unsigned)t->flags,
+	     (unsigned)t->prev_n, (int)t->lvl, (int)t->off, h);
+}
+
+// ... and a record the chip flagged with a sync, its levels in chip order, as five log lines
+static void air_raw_log(const int8_t *lv, uint32_t t_us)
+{
+	static const char hx[] = "0123456789abcdef";
+	char h[61];
+
+	for (uint16_t at = 0; at < HRC6000_AIR_SYMS; at += 30) {
+		uint16_t n = (uint16_t)(HRC6000_AIR_SYMS - at < 30 ? HRC6000_AIR_SYMS - at : 30);
+
+		for (uint16_t k = 0; k < n; k++) {
+			h[2 * k] = hx[((uint8_t)lv[at + k]) >> 4];
+			h[2 * k + 1] = hx[((uint8_t)lv[at + k]) & 15];
+		}
+		h[2 * n] = '\0';
+		dlog("R%u %u %s", (unsigned)(t_us / 1000u), (unsigned)at, h);
+	}
+}
+
 static bool air_open(const air_profile_t *p, air_event_cb_t cb, void *ctx)
 {
+	air_trace_hook = air_trace_log;
+	hrc6000_air_raw_hook = air_raw_log;
 	if (hooks == NULL || !active || air_on || hrc6000_dmr_is_transmitting(&eng)
 	    || hrc6000_air_fit_tap(p, air_chip(), air_tap()) == 0) {
 		return false;

@@ -449,6 +449,25 @@ static void take_half(hrc6000_air_t *a, uint32_t t)
 }
 
 // Receive (10.2). The timing starts again: the next chunk is a gap, FREE_RUN until a sync
+// Diagnostics: a record the chip flagged with a sync, its levels in chip order (6-bit, signed), copied in the
+// interrupt and handed to hrc6000_air_raw_hook from the poll; at most DBG_RAW_MAX per receive set-up
+#define DBG_RAW_MAX	16u
+static int8_t dbg_raw[HRC6000_AIR_SYMS];
+static volatile bool dbg_raw_ready;
+static uint8_t dbg_raw_n;
+static uint32_t dbg_raw_t;
+
+void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us);
+
+static void dbg_raw_log(void)
+{
+	if (!dbg_raw_ready)
+		return;
+	if (hrc6000_air_raw_hook)
+		hrc6000_air_raw_hook(dbg_raw, dbg_raw_t);
+	dbg_raw_ready = false;
+}
+
 static void rx_setup(hrc6000_air_t *a)
 {
 	if (a->rx_copy) {
@@ -465,6 +484,7 @@ static void rx_setup(hrc6000_air_t *a)
 	}
 	w(a, R_L2_CTL, L2_PHY_RX);
 	w(a, R_SLOT_CTL, CTL_SOFT);
+	dbg_raw_n = 0;
 	a->unsynced = 0;
 	a->since_sync = (uint8_t)(a->sync_per + 1u);
 	a->rearm_hold = false;
@@ -620,6 +640,15 @@ static void rx_record(hrc6000_air_t *a, uint32_t t)
 	bool synced = (r51 & 3u) == CLASS_SYNC;
 	(void)hrc_ram(a->dev, HRC_PAGE_DATA, RX_RECORD, a->buf->raw, HRC6000_AIR_RAW_BYTES, false);
 	a->st.records++;
+	if (synced && !dbg_raw_ready && dbg_raw_n < DBG_RAW_MAX) {
+		for (uint16_t k = 0; k < HRC6000_AIR_SYMS; k++) {
+			int32_t lv = a->buf->raw[2 * k] & 0x3Fu;
+			dbg_raw[k] = (int8_t)(lv - ((lv & 0x20) != 0 ? 64 : 0));
+		}
+		dbg_raw_t = t;
+		dbg_raw_n++;
+		dbg_raw_ready = true;
+	}
 	// The record is the 144 symbols before the boundary its interrupt follows
 	uint32_t base = a->tick_any && (uint32_t)(t - a->t_tick) < TICK_FRESH_US ? a->t_tick : t - SYS_AFTER_TICK_US;
 	uint32_t t0 = base - SLOT_US + HALF_SYM_US - RX_DELAY_US;
@@ -940,6 +969,7 @@ void hrc6000_air_suspend(hrc6000_air_t *a)
 
 void hrc6000_air_poll(hrc6000_air_t *a)
 {
+	dbg_raw_log();
 	lock(a);
 	uint32_t t = now(a);
 	// The copy stopped: no half for 200 ms (one every 32 ms) while receiving through it. Nothing else would bring it
