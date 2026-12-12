@@ -100,6 +100,10 @@ typedef struct {
 	uint32_t units, voice, voice_bad, voice_bits, lc_fail, es_fail;	// the call layer's (p25_call_stats_t)
 	uint32_t rx_chunks, tx_underruns, tx_syms;			// the session's
 	uint32_t tx_failed;						// ... transmissions the path ended early
+	// The framer's (air_framer_stats_t): syncs seen, frames placed by counting, locks, sync candidates rejected,
+	// and why the locks the call had ended; LDUs whose NID was unreadable, placed by coasting (p25_rx_t.coasts)
+	uint32_t fr_syncs, fr_misses, fr_locks, fr_rejects;
+	uint32_t lost_gap, lost_misses, lost_resync, lost_head, coasts;
 	uint32_t begins, begin_fails;	// engine starts, and the ones the provider refused (no provider, no fit)
 	uint32_t mem_lent;		// starts that ran in memory lent by the vocoder
 	// A trunked channel's: retunes the follower asked, the ones to a frequency the radio can't receive, units and

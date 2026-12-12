@@ -159,6 +159,8 @@ static p25_mem_t *mem;			// while running
 static radio_p25_stats_t stats;
 static p25_call_stats_t call_base;	// the call layer's counters when the engine started (they restart with it)
 static air_session_stats_t air_base;
+static air_framer_stats_t fr_base;
+static uint32_t coasts_base;
 static uint32_t rx_calls_base, tx_calls_base, filler_base;
 #if CONFIG_P25_TRUNK
 static bool trunk;			// the engine runs a trunked channel
@@ -721,6 +723,8 @@ static void p1_again(p25_mem_t *m, const p25_engine_cfg_t *cfg)
 		stats.begin_fails++;
 	memset(&call_base, 0, sizeof(call_base));
 	memset(&air_base, 0, sizeof(air_base));
+	memset(&fr_base, 0, sizeof(fr_base));
+	coasts_base = 0;
 	rx_calls_base = tx_calls_base = filler_base = 0;
 }
 
@@ -1106,6 +1110,8 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 #endif
 	memset(&call_base, 0, sizeof(call_base));
 	memset(&air_base, 0, sizeof(air_base));
+	memset(&fr_base, 0, sizeof(fr_base));
+	coasts_base = 0;
 	rx_calls_base = tx_calls_base = filler_base = 0;
 	return true;
 }
@@ -1135,6 +1141,20 @@ static void count(const p25_engine_view_t *ev)
 	stats.tx_failed += a->tx_failed - air_base.tx_failed;
 	call_base = *c;
 	air_base = *a;
+
+	const air_framer_stats_t *f = &mem->eng.session.fr.stats;
+
+	stats.fr_syncs += (uint16_t)(f->syncs - fr_base.syncs);
+	stats.fr_misses += (uint16_t)(f->misses - fr_base.misses);
+	stats.fr_locks += (uint16_t)(f->locks - fr_base.locks);
+	stats.fr_rejects += (uint16_t)(f->rejects - fr_base.rejects);
+	stats.lost_gap += (uint16_t)(f->lost_gap - fr_base.lost_gap);
+	stats.lost_misses += (uint16_t)(f->lost_misses - fr_base.lost_misses);
+	stats.lost_resync += (uint16_t)(f->lost_resync - fr_base.lost_resync);
+	stats.lost_head += (uint16_t)(f->lost_head - fr_base.lost_head);
+	stats.coasts += mem->eng.rx.rx.coasts - coasts_base;
+	fr_base = *f;
+	coasts_base = mem->eng.rx.rx.coasts;
 }
 
 void radio_p25_end(void)

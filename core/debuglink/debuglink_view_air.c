@@ -30,6 +30,8 @@ void debuglink_view_air(dl_text_t *t)
 			"airp.copy_restarts=%u\n",
 			(unsigned)rc.records, (unsigned)rc.synced, (unsigned)rc.halves, (unsigned)rc.overruns,
 			(unsigned)rc.chunks, (unsigned)rc.copy_restarts);
+		dl_text(t, "airp.rearms=%u\nairp.gaps=%u\nairp.fills=%u\nairp.trims=%u\n", (unsigned)rc.rearms,
+			(unsigned)rc.gaps, (unsigned)rc.fills, (unsigned)rc.trims);
 		if (rc.lost_ms != 0) {
 			dl_text(t, "airp.copy_lost_ms=%u\nairp.copy_lost_regs=%x,%x,%x,%x\n", (unsigned)rc.lost_ms,
 				(unsigned)rc.lost_regs[0], (unsigned)rc.lost_regs[1], (unsigned)rc.lost_regs[2],

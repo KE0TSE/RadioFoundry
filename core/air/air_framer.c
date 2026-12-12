@@ -220,6 +220,14 @@ static void drop(air_framer_t *fr)
 		fr->mode->rx_lost(fr->ctx);
 }
 
+// drop, counting why when the mode had the lock (air_framer_stats_t.lost_*)
+static void drop_why(air_framer_t *fr, uint16_t *why)
+{
+	if (fr->state == ST_LOCKED && fr->confirmed)
+		(*why)++;
+	drop(fr);
+}
+
 static void deliver(air_framer_t *fr, uint8_t flags)
 {
 	air_frame_t f;
@@ -264,7 +272,7 @@ static void replay(air_framer_t *fr, uint16_t from)
 	uint32_t t = fr->t_sym;
 
 	fr->stats.rejects++;
-	drop(fr);
+	drop_why(fr, &fr->stats.lost_head);
 	if (fr->ring || fr->relock)
 		return;			// the ring lives in the same buffer; and never a replay inside a replay
 	fr->relock = true;
@@ -411,7 +419,7 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 	if (fr->upos == due && !fr->sync_seen) {
 		fr->stats.misses++;
 		if (++fr->misses >= fr->mode->lost_frames) {
-			drop(fr);
+			drop_why(fr, &fr->stats.lost_misses);
 			fr->run = fr->run > AIR_SYNC_SYMS_MAX ? AIR_SYNC_SYMS_MAX : fr->run;
 			return;
 		}
@@ -426,14 +434,16 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 			if (fr->upos == (uint16_t)sync_need(s) || !sync_match(fr, s, false, &errs))
 				continue;
 			if (sync_need(s) <= AIR_SYNC_SYMS_MAX && !fr->ring) {
-				if (fr->confirmed && fr->mode->rx_lost)
+				if (fr->confirmed && fr->mode->rx_lost) {
+					fr->stats.lost_resync++;
 					fr->mode->rx_lost(fr->ctx);
+				}
 				if (lock(fr, s, errs))
 					return;
 			}
 			fr->lvl = lvl;
 			fr->off = off;
-			drop(fr);		// its frame began before what the register holds: wait for the next one
+			drop_why(fr, &fr->stats.lost_resync);	// its frame began before what the register holds: wait for the next one
 			return;
 		}
 	}
@@ -471,7 +481,7 @@ __attribute__((hot)) void air_framer_rx(air_framer_t *fr, const air_chunk_t *c)
 {
 	if (c->flags & (AIR_CHUNK_GAP | AIR_CHUNK_NO_SIGNAL)) {
 		// The count from the last sync means nothing across a hole
-		drop(fr);
+		drop_why(fr, &fr->stats.lost_gap);
 		fr->run = 0;
 		if (c->flags & AIR_CHUNK_NO_SIGNAL)
 			return;

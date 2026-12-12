@@ -60,6 +60,11 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 		(unsigned)c.lc_fail, (unsigned)c.es_fail, (unsigned)c.rx_chunks, (unsigned)c.tx_underruns,
 		(unsigned)c.tx_syms);
 	dl_text(t, "p25.tx_failed=%u\n", (unsigned)c.tx_failed);
+	dl_text(t, "p25.fr_syncs=%u\np25.fr_misses=%u\np25.fr_locks=%u\np25.fr_rejects=%u\np25.coasts=%u\n",
+		(unsigned)c.fr_syncs, (unsigned)c.fr_misses, (unsigned)c.fr_locks, (unsigned)c.fr_rejects,
+		(unsigned)c.coasts);
+	dl_text(t, "p25.lost_gap=%u\np25.lost_misses=%u\np25.lost_resync=%u\np25.lost_head=%u\n",
+		(unsigned)c.lost_gap, (unsigned)c.lost_misses, (unsigned)c.lost_resync, (unsigned)c.lost_head);
 #if CONFIG_IMBE
 	p25_voice_stats_t vs;
 

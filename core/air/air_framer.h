@@ -59,6 +59,10 @@ typedef struct {
 	uint16_t locks;			// times a search ended in a lock
 	uint16_t rejects;		// sync candidates dropped: the soft levels or the head hook said no
 	uint16_t frames;		// frames handed to the mode
+	// Locks the mode had (rx_lost called), by what ended them: a GAP or NO_SIGNAL chunk from the provider,
+	// lost_frames syncs missed in a row, a sync found off the expected position after a miss, the head hook's 0 on
+	// a unit behind one it took (P25: a NID it can't read once COAST_UNITS are used up)
+	uint16_t lost_gap, lost_misses, lost_resync, lost_head;
 } air_framer_stats_t;
 
 typedef struct {

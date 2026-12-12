@@ -98,6 +98,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		rx->cur_duid = rx->last_duid == P25_DUID_LDU1 ? P25_DUID_LDU2 : P25_DUID_LDU1;
 		rx->cur_errs = -1;
 		rx->coasted++;
+		rx->coasts++;
 		return P25_LDU_SYMS;
 	}
 	return 0;
@@ -172,6 +173,7 @@ void p25_rx_init(p25_rx_t *rx, uint16_t nac, void (*unit)(const p25_rx_unit_t *u
 	rx->cur_errs = 0;
 	rx->last_duid = 0xFF;
 	rx->coasted = 0;
+	rx->coasts = 0;
 #if CONFIG_P25_TRUNK
 	rx->trunk = false;
 #endif

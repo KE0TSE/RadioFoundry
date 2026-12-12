@@ -134,6 +134,9 @@ typedef struct {
 	uint32_t overruns;	// ... dropped: the task was behind
 	uint32_t chunks;	// chunks handed to the framer (AIR_EV_RX)
 	uint32_t copy_restarts;	// the copy set up again after no half came for a while (a tap provider)
+	// A correlator provider's (HR_C6000, modem-hrc6000.md 10.2): re-arms after records without a sync, chunks
+	// flagged AIR_CHUNK_GAP, holes of a known size given as erasures, records that repeated symbols (trimmed)
+	uint32_t rearms, gaps, fills, trims;
 	uint32_t lost_ms;	// ... the first since start-up or a stats reset: its uptime (0: none) and four words the
 	uint32_t lost_regs[4];	// platform took around the poll that found it, as its provider's spec lists them
 } air_rx_counts_t;

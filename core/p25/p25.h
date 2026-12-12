@@ -145,6 +145,7 @@ typedef struct {
 	int8_t cur_errs;
 	uint8_t last_duid;	// of the unit before, 0xFF none: an LDU with a lost NID is placed after its twin
 	uint8_t coasted;	// units in a row placed that way
+	uint32_t coasts;	// LDUs placed that way, all told (debug link p25.coasts)
 #if CONFIG_P25_TRUNK
 	bool trunk;		// trunking signaling (TSDU) and multi-block trunking packets are taken too (p25_tsbk.h)
 #endif
