@@ -1152,6 +1152,13 @@ static void count(const p25_engine_view_t *ev)
 	stats.lost_misses += (uint16_t)(f->lost_misses - fr_base.lost_misses);
 	stats.lost_resync += (uint16_t)(f->lost_resync - fr_base.lost_resync);
 	stats.lost_head += (uint16_t)(f->lost_head - fr_base.lost_head);
+	stats.trk_sign += (uint16_t)(f->trk_sign - fr_base.trk_sign);
+	stats.trk_fit += (uint16_t)(f->trk_fit - fr_base.trk_fit);
+	stats.trk_errs += (uint16_t)(f->trk_errs - fr_base.trk_errs);
+	stats.trk_n += (uint16_t)(f->trk_n - fr_base.trk_n);
+	stats.trk_early += (uint16_t)(f->trk_early - fr_base.trk_early);
+	stats.trk_at += (uint16_t)(f->trk_at - fr_base.trk_at);
+	stats.trk_late += (uint16_t)(f->trk_late - fr_base.trk_late);
 	stats.coasts += mem->eng.rx.rx.coasts - coasts_base;
 	fr_base = *f;
 	coasts_base = mem->eng.rx.rx.coasts;

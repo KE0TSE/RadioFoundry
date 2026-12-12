@@ -63,6 +63,11 @@ typedef struct {
 	// lost_frames syncs missed in a row, a sync found off the expected position after a miss, the head hook's 0 on
 	// a unit behind one it took (P25: a NID it can't read once COAST_UNITS are used up)
 	uint16_t lost_gap, lost_misses, lost_resync, lost_head;
+	// The first pattern's sync due in lock and not found: why at its place (the signs of more than max_errs symbols
+	// wrong; the soft levels fit no line; read wrong at the fitted levels), and, summed over those frames, the
+	// symbols whose sign is wrong one symbol early, in place and one symbol late (trk_n frames)
+	uint16_t trk_sign, trk_fit, trk_errs;
+	uint16_t trk_n, trk_early, trk_at, trk_late;
 } air_framer_stats_t;
 
 typedef struct {
@@ -76,6 +81,7 @@ typedef struct {
 	uint8_t hist_at;		// where the next one goes
 	uint8_t state;
 	uint8_t misses;			// frames in a row without a sync
+	uint8_t probe_early, probe_at;	// sign errors of the first pattern one symbol before its place, and at it
 	uint8_t sync_id, sync_errs;
 	bool sync_seen;			// in this frame
 	bool confirmed;			// the lock in hand: the head hook has agreed to a frame (always, without a hook)

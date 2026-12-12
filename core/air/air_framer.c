@@ -399,6 +399,26 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 	buf_put(fr, fr->bpos, d, keep);
 	fr->bpos++;
 	fr->upos++;
+	// Diagnostics: where the first pattern's signs read best around its place in a frame that misses it
+	if (p->nsyncs) {
+		const air_sync_t *s0 = &p->sync[0];
+		int16_t n0 = sync_need(s0);
+
+		if (!(s0->flags & AIR_SYNC_START_ONLY) && n0 >= 2) {
+			uint8_t se = (uint8_t)pop64((fr->reg ^ sync_pat(s0)) & sync_mask(s0) & REG_SIGN);
+
+			if (fr->upos == (uint16_t)(n0 - 1))
+				fr->probe_early = se;
+			else if (fr->upos == (uint16_t)n0)
+				fr->probe_at = se;
+			else if (fr->upos == (uint16_t)(n0 + 1) && !fr->sync_seen) {
+				fr->stats.trk_n++;
+				fr->stats.trk_early = (uint16_t)(fr->stats.trk_early + fr->probe_early);
+				fr->stats.trk_at = (uint16_t)(fr->stats.trk_at + fr->probe_at);
+				fr->stats.trk_late = (uint16_t)(fr->stats.trk_late + se);
+			}
+		}
+	}
 	// A sync where one belongs
 	for (uint8_t i = 0; i < p->nsyncs; i++) {
 		const air_sync_t *s = &p->sync[i];
@@ -408,8 +428,24 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 			continue;
 		if ((uint16_t)need > due)
 			due = (uint16_t)need;
-		if (fr->upos != (uint16_t)need || fr->sync_seen || !sync_match(fr, s, true, &errs))
+		if (fr->upos != (uint16_t)need || fr->sync_seen)
 			continue;
+		if (!sync_match(fr, s, true, &errs)) {
+			if (i == 0 && fr->soft_in) {
+				uint64_t x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
+				int16_t l, o;
+
+				if (pop64(x & REG_SIGN) > s->max_errs)
+					fr->stats.trk_sign++;
+				else if (!sync_fit(fr, s, &l, &o))
+					fr->stats.trk_fit++;
+				else
+					fr->stats.trk_errs++;
+			} else if (i == 0) {
+				fr->stats.trk_sign++;
+			}
+			continue;
+		}
 		fr->sync_seen = true;
 		fr->sync_id = s->id;
 		fr->sync_errs = errs;
