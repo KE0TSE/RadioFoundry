@@ -838,6 +838,7 @@ void ui_draw_hint(const char *text, bool toast)
 // with no bitmap. Six flat colors fit the 16-entry palette of a 4 bpp panel. On a 1 bpp panel the hexagon is solid ink
 // with the radio and arcs cut out of it, and a small mark has one arc a side, so the strokes stay a pixel or more
 
+#if !BOOT_IMAGE	// a board with its own start image has no use for the mark
 static const color_t ORANGE = RGB565(242, 96, 31), SKY = RGB565(203, 74, 24), CREAM = RGB565(255, 243, 220),
 	BROWN = RGB565(59, 23, 9), AMBER = RGB565(255, 179, 71), PEACH = RGB565(255, 217, 168);
 
@@ -916,11 +917,79 @@ static int draw_wordmark(const font_t *f, int y)
 	return f->h;
 }
 
-void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2)
+#endif
+
+#if BOOT_IMAGE
+#include "boot_image_data.h"
+
+// The owner's start screen (boards/<id>/boot_image_data.h, made by tools/boot_image.py; the board's BOOT_IMAGE=1): the
+// image, the owner's boot lines under it and the board and version along the foot. A panel too small for the image gets
+// the lines and the foot alone
+static void draw_boot_image(const char *board_name, const char *version, const char *l1, const char *l2)
 {
 	int w = gfx_width(), h = gfx_height();
 	const ui_layout_t *L = &ui_layout;
+	const font_t *lf = L->small, *ff = L->tiny;
+	int foot_y = h - ff->h;
+	bool image = gfx_bpp() != 1 && w >= BOOT_IMAGE_W && foot_y >= BOOT_IMAGE_H;
+	int img_h = image ? BOOT_IMAGE_H : 0;
+	const char *lines[2] = { l1 != NULL ? l1 : "", l2 != NULL ? l2 : "" };
+	int n = (lines[0][0] != '\0') + (lines[1][0] != '\0');
+	int gap = h >= 200 ? 6 : 2;
+	// the lines that fit under the image, the first before the second
+	while (n > 0 && img_h + gap + n * lf->h > foot_y)
+		n--;
+	int total = img_h + (n ? gap + n * lf->h : 0);
+	int y = (foot_y - total) / 2;
+	if (y < 0)
+		y = 0;
+	int x0 = (w - BOOT_IMAGE_W) / 2, x = 0, row = 0;
+	for (unsigned i = 0; image && i < sizeof boot_image_rle && row < BOOT_IMAGE_H; i++) {
+		unsigned c = boot_image_rle[i] >> 4;
+		int run = (boot_image_rle[i] & 0x0Fu) + 1;
+		if (c < sizeof boot_image_palette / sizeof boot_image_palette[0])	// 15: transparent
+			gfx_hline(x0 + x, y + row, run, (color_t)boot_image_palette[c]);
+		x += run;
+		if (x >= BOOT_IMAGE_W) {
+			x = 0;
+			row++;
+		}
+	}
+	y += img_h + gap;
+	for (int i = 0, shown = 0; i < 2 && shown < n; i++) {
+		if (lines[i][0] == '\0')
+			continue;
+		char fit[32];
+		gfx_text_fit(lf, lines[i], w - 2, fit, sizeof fit);
+		gfx_text(lf, (w - gfx_text_width(lf, fit)) / 2, y, fit, ui_col.fg);
+		y += lf->h;
+		shown++;
+	}
+	// the board and the version, or the version alone where both don't fit
+	char foot[48];
+	sbuf_t b;
+	for (int i = 0; i < 2; i++) {
+		sb_init(&b, foot, sizeof foot);
+		if (i == 0) {
+			sb_str(&b, board_name);
+			sb_str(&b, " ");
+		}
+		sb_str(&b, version);
+		if (gfx_text_width(ff, foot) <= w)
+			break;
+	}
+	gfx_text(ff, (w - gfx_text_width(ff, foot)) / 2, foot_y, foot, ui_col.dim);
+}
+#endif
+
+void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2)
+{
 	gfx_clear(ui_col.bg);
+#if BOOT_IMAGE
+	draw_boot_image(board_name, version, line1, line2);
+#else
+	int w = gfx_width(), h = gfx_height();
+	const ui_layout_t *L = &ui_layout;
 
 	const char *word = "RadioFoundry";
 	const font_t *wf = gfx_text_width(L->large, word) <= w - 4 ? L->large :
@@ -1009,6 +1078,7 @@ void ui_draw_splash(const char *board_name, const char *version, const char *lin
 		}
 	}
 	gfx_text(ff, (w - gfx_text_width(ff, foot)) / 2, foot_y, foot, ui_col.dim);
+#endif
 }
 
 // --- Home ---

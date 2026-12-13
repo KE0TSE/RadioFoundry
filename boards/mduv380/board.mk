@@ -26,3 +26,7 @@ MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DUVF_LC
 MCU_DEFS   += -DUVF_HSE_XTAL_FIRST=1
 # APRS receives FM audio from the audio tap's stream (Makefile BOARD_APRS_TAP)
 BOARD_APRS_TAP := y
+# The owner's start screen image (boards/mduv380/boot_image_data.h, tools/boot_image.py; ui_screens.c draw_boot_image),
+# made from the 1254x1254 Mountain Man ComTech picture with:
+#   tools/boot_image.py PICTURE.png --size 160x84 --crop 200,345,1050,790 --colors 12 > boards/mduv380/boot_image_data.h
+MCU_DEFS   += -DBOOT_IMAGE=1
