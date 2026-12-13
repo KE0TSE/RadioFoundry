@@ -43,6 +43,9 @@
 // The record's first chip positions, read at the timeslot interrupt that ends it: by the record's own interrupt
 // (2.4 ms on) the chip has written over them (seen on an MD-UV390: positions 0..about 40 partly junk, pairs of zeros)
 #define HRC6000_AIR_EARLY_SYMS	48
+#ifndef HRC6000_AIR_EARLY_MERGE
+#define HRC6000_AIR_EARLY_MERGE	HRC6000_AIR_EARLY_READ	// ... and used in place of the late read (0: read and logged only)
+#endif
 #ifndef HRC6000_AIR_EARLY_READ
 #define HRC6000_AIR_EARLY_READ	0	// a board whose chip does this sets 1 (the MD-UV380 family's board.mk)
 #endif
@@ -253,7 +256,8 @@ static inline bool hrc6000_air_tx_last_out(const hrc6000_air_t *a) { return a->l
 
 // Diagnostics: a record (each the chip flagged with a sync, every 5th of the rest), its 144 levels in chip order (6-bit, signed), from the poll;
 // NULL: none (hrc6000_air.c, at most 16 per receive set-up)
-extern void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced);
+// early: the record's first HRC6000_AIR_EARLY_SYMS as read at its tick, NULL: not read
+extern void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced, const int8_t *early);
 
 // Records whose start was read at the timeslot interrupt that ended them (one chip; its own RAM, not the session's)
 extern uint32_t hrc6000_air_early_used;

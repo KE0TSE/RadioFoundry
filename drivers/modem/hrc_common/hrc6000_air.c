@@ -512,15 +512,17 @@ static volatile bool dbg_raw_ready;
 static uint8_t dbg_raw_n;
 static uint32_t dbg_raw_t;
 static bool dbg_raw_synced;
+static int8_t dbg_early[HRC6000_AIR_EARLY_SYMS];
+static bool dbg_early_ok;
 
-void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced);
+void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced, const int8_t *early);
 
 static void dbg_raw_log(void)
 {
 	if (!dbg_raw_ready)
 		return;
 	if (hrc6000_air_raw_hook)
-		hrc6000_air_raw_hook(dbg_raw, dbg_raw_t, dbg_raw_synced);
+		hrc6000_air_raw_hook(dbg_raw, dbg_raw_t, dbg_raw_synced, dbg_early_ok ? dbg_early : NULL);
 	dbg_raw_ready = false;
 }
 
@@ -704,7 +706,17 @@ static void rx_record(hrc6000_air_t *a, uint32_t t)
 	(void)hrc_read(a->dev, HRC_PAGE_SYS, R_RX_TYPE, &r51);
 	bool synced = (r51 & 3u) == CLASS_SYNC;
 	(void)hrc_ram(a->dev, HRC_PAGE_DATA, RX_RECORD, a->buf->raw, HRC6000_AIR_RAW_BYTES, false);
-	if (early_ok && a->tick_any && (uint32_t)(t - a->t_tick) < TICK_FRESH_US) {
+	bool early_fresh = early_ok && a->tick_any && (uint32_t)(t - a->t_tick) < TICK_FRESH_US;
+
+	if (early_fresh && !dbg_raw_ready) {
+		for (uint16_t k = 0; k < HRC6000_AIR_EARLY_SYMS; k++) {
+			int32_t lv = early[2 * k] & 0x3Fu;
+			dbg_early[k] = (int8_t)(lv - ((lv & 0x20) != 0 ? 64 : 0));
+		}
+	}
+	if (!dbg_raw_ready)
+		dbg_early_ok = early_fresh;
+	if (HRC6000_AIR_EARLY_MERGE && early_fresh) {
 		memcpy(a->buf->raw, early, HRC6000_AIR_EARLY_BYTES);
 		hrc6000_air_early_used++;
 	}

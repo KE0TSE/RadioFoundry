@@ -1036,7 +1036,7 @@ static void air_trace_log(const air_trace_t *t, uint8_t index)
 }
 
 // ... and a record the chip flagged with a sync, its levels in chip order, as five log lines
-static void air_raw_log(const int8_t *lv, uint32_t t_us, bool synced)
+static void air_raw_log(const int8_t *lv, uint32_t t_us, bool synced, const int8_t *early)
 {
 	static const char hx[] = "0123456789abcdef";
 	char h[61];
@@ -1050,6 +1050,16 @@ static void air_raw_log(const int8_t *lv, uint32_t t_us, bool synced)
 		}
 		h[2 * n] = '\0';
 		dlog("%c%u %u %s", synced ? 'R' : 'U', (unsigned)(t_us / 1000u), (unsigned)at, h);
+	}
+	if (early != NULL) {
+		for (uint16_t at = 0; at < HRC6000_AIR_EARLY_SYMS; at += 24) {
+			for (uint16_t k = 0; k < 24; k++) {
+				h[2 * k] = hx[((uint8_t)early[at + k]) >> 4];
+				h[2 * k + 1] = hx[((uint8_t)early[at + k]) & 15];
+			}
+			h[48] = '\0';
+			dlog("E%u %u %s", (unsigned)(t_us / 1000u), (unsigned)at, h);
+		}
 	}
 }
 

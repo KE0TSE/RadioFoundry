@@ -27,4 +27,4 @@ MCU_DEFS   += -DUVF_HSE_XTAL_FIRST=1
 # APRS receives FM audio from the audio tap's stream (Makefile BOARD_APRS_TAP)
 BOARD_APRS_TAP := y
 # P25 receive: read each record's start at the timeslot interrupt (hrc6000_air.h HRC6000_AIR_EARLY_SYMS)
-MCU_DEFS   += -DHRC6000_AIR_EARLY_READ=1
+MCU_DEFS   += -DHRC6000_AIR_EARLY_READ=1 -DHRC6000_AIR_EARLY_MERGE=0	# merging made it worse: read and log only, for now
