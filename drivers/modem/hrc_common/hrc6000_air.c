@@ -285,7 +285,7 @@ int16_t hrc6000_air_sync_outer16(const uint8_t *raw, const uint8_t *syms)
 }
 
 static const uint8_t ERASED_HARD[HRC6000_AIR_SYMS / 4];
-// The MD-UV380 family's chip (seen on an MD-UV390 10 W, P25) stores a detected 24-symbol sync with only its first
+// The chip (seen on one radio's, P25) stores a detected 24-symbol sync with only its first
 // five and last four symbols as received: chip positions 27..41 hold the chip's own values (three constant, the rest
 // changing with the frame), not the signal. So the level scale comes from the symbols that are the signal's, and the
 // sync's place in the record is written with the pattern the chip has just matched

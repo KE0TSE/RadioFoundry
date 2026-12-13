@@ -483,7 +483,7 @@ static void test_golden(void)
 	CHECK(hrc6000_air_sync_outer16(raw, one_sign) == 0);
 	CHECK(hrc6000_air_sync_outer16_n(raw, P25_SYNC, 24) == 16 * 23);
 
-	// A record an MD-UV390 10 W's chip flagged with a P25 sync (an LDU from an MMDVM hotspot): chip symbols 27..41
+	// A record a radio's chip flagged with a P25 sync (an LDU from an MMDVM hotspot): chip symbols 27..41
 	// hold the chip's own values, so the outer level comes from the first five and last four (about 27 counts; all
 	// 24 give about 10), and the sync's place gets the pattern back
 	static const char rec_hex[] = "09090c080c0a1ce7f51e1b0b0af9e20e080dfaf91e081c1e1c1c1b171fff"
