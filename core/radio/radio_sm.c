@@ -380,6 +380,33 @@ static bool sig_apply(radio_settings_t *s)
 
 static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms);
 
+#if CONFIG_DMR
+// RadioWorks (W2WFP) Auto timeslot: the channel's state from key 0x8039, two bits a channel: 0 as programmed, 1 Auto
+// with no slot learned yet, 2 Auto on TS1, 3 Auto on TS2. A slot learned this power-on holds ahead of the key until the
+// UI has written it there. The VFO is always as set
+static uint8_t ts_auto_state(uint16_t number)
+{
+	uint8_t b = 0;
+	if (number == 0 || codeplug_kv_get_at(CODEPLUG_KEY_W2_TS_AUTO, (uint16_t)((number - 1u) / 4u), &b, 1) != 1) {
+		return 0;
+	}
+	return (uint8_t)((b >> (2u * ((number - 1u) % 4u))) & 3u);
+}
+
+static uint8_t ts_auto_of(const radio_sm_t *sm)
+{
+	if (sm->view.vfo || sm->view.ch.mode != RADIO_MODE_DMR) {
+		return 0;
+	}
+	if (sm->ts_auto_ch != 0 && sm->ts_auto_ch == sm->view.channel_number) {
+		return sm->ts_auto_ram;
+	}
+	return ts_auto_state(sm->view.channel_number);
+}
+
+static void dmr_reconfigure(radio_sm_t *sm);
+#endif
+
 static void kv_load(radio_sm_t *sm, uint32_t now_ms)
 {
 	kv_seen = codeplug_kv_serial();
@@ -393,6 +420,19 @@ static void kv_load(radio_sm_t *sm, uint32_t now_ms)
 	}
 #if CONFIG_DMR_DATA_CORE
 	data_kv_load();
+#endif
+#if CONFIG_DMR
+	// RadioWorks Auto timeslot: a slot learned this power-on gives way once the key holds it, or once Auto is off
+	// there; the channel follows a state the key changed (the editor, or the UI keeping what was learned)
+	if (sm->ts_auto_ch != 0) {
+		uint8_t k = ts_auto_state(sm->ts_auto_ch);
+		if (k == 0 || k == sm->ts_auto_ram) {
+			sm->ts_auto_ch = 0;
+		}
+	}
+	if (sm->dmr_running && ts_auto_of(sm) != sm->view.dmr.ts_auto) {
+		dmr_reconfigure(sm);
+	}
 #endif
 }
 
@@ -2033,7 +2073,10 @@ static void dmr_configure(radio_sm_t *sm)
 	if (sm->temp_ts != 0) {
 		ts_override = sm->temp_ts;
 	}
-	cfg.ts = ts_override != 0 ? ts_override : (ch->timeslot == 2 ? 2 : 1);
+	// RadioWorks Auto timeslot: the slot learned, else the channel's
+	uint8_t ts_auto = ts_auto_of(sm);
+	sm->view.dmr.ts_auto = ts_auto;
+	cfg.ts = ts_override != 0 ? ts_override : ts_auto >= 2 ? (uint8_t)(ts_auto - 1u) : (ch->timeslot == 2 ? 2 : 1);
 	cfg.rmo = ch->tx_hz != 0 && ch->rx_hz != ch->tx_hz && !ch->dmo;
 #if CONFIG_SFR
 	// A user of a single frequency repeater: the inbound slot and its sync, the copies heard (sfr.md 4)
@@ -2052,6 +2095,9 @@ static void dmr_configure(radio_sm_t *sm)
 	cfg.listen.hear_all = sm->view.monitor || hear_all_on(sm);
 	// Digital monitor hears everything on the frequency: any color code, either timeslot (dmr-voice.md 1)
 	cfg.listen.any_cc = cfg.listen.both_ts = cfg.listen.hear_all;
+	// RadioWorks Auto timeslot: the channel's talkgroups play on either slot, and a call that plays tells the slot to
+	// talk on
+	cfg.listen.both_ts = cfg.listen.both_ts || (ts_auto != 0 && !cfg.sfr_user);
 	cfg.listen.groups = sm->listen;
 	cfg.listen.group_count = sm->listen_count;
 	cfg.listen.accept_bad_crc = ch->accept_bad_crc;
@@ -2550,6 +2596,24 @@ static void copy_call(radio_sm_t *sm, const dmr_caller_t *c, radio_dmr_call_t *o
 #endif
 }
 
+// RadioWorks Auto timeslot: a call that played on an Auto channel ended. Its slot becomes the one PTT talks on, at once
+// (the reply window stays: both slots are heard either way), and the UI keeps it in the codeplug
+static void ts_auto_learn(radio_sm_t *sm)
+{
+	uint8_t ts = sm->ts_auto_rx;
+	sm->ts_auto_rx = 0;
+	uint8_t a = ts_auto_of(sm);
+	if (a == 0 || (ts != 1 && ts != 2) || a == ts + 1u) {
+		return;
+	}
+	sm->ts_auto_ch = sm->view.channel_number;
+	sm->ts_auto_ram = (uint8_t)(ts + 1u);
+	sm->view.dmr.ts_learn_ch = sm->view.channel_number;
+	sm->view.dmr.ts_learn_ts = ts;
+	sm->view.dmr.ts_learn_seq++;
+	dmr_reconfigure(sm);
+}
+
 // The stack's view into radio_view_t.dmr
 static void dmr_publish(radio_sm_t *sm, uint32_t now_ms)
 {
@@ -2730,6 +2794,12 @@ static void dmr_follow(radio_sm_t *sm, uint32_t now_ms)
 	}
 	uint8_t st = sm->view.dmr.state;
 	if (st != sm->dmr_prev_state) {
+		// RadioWorks Auto timeslot: the slot of a call that plays (not one digital monitor plays), learned when it ends
+		if (st == RDMR_RX) {
+			sm->ts_auto_rx = sm->view.dmr.hear_all ? 0 : sm->view.dmr.rx_ts;
+		} else if (sm->dmr_prev_state == RDMR_RX) {
+			ts_auto_learn(sm);
+		}
 		if (!sm->view.ch.no_beep) {
 			if (st == RDMR_TX && !early) {
 				permit_play(sm, BEEP_TX_PERMIT);
@@ -8536,6 +8606,7 @@ static void reload(radio_sm_t *sm, uint32_t now_ms)
 	sm->codeplug_serial = codeplug_serial();
 	sm->view.source = codeplug_source();
 #if CONFIG_DMR
+	sm->ts_auto_ch = 0;	// RadioWorks Auto timeslot: a new codeplug says what each channel's slot is
 	// The cached names may be gone or new now ("" is cached too): a contact added after its ID was heard or called
 	// would otherwise stay a bare ID on the screens until it fell out of the cache
 	memset(sm->lookups, 0, sizeof(sm->lookups));

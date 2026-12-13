@@ -545,6 +545,9 @@ void ui_svc_poll(void);
 // Every UI pass: the side key assignment follows a codeplug a CPS wrote, and a change made in Settings goes to the
 // codeplug (CONFIG_KEY_ASSIGN)
 void ui_svc_keys_poll(void);
+// RadioWorks (W2WFP) Auto timeslot: the radio view's last learned slot (radio_dmr_view_t.ts_learn_*), every tick; a new
+// one is kept in the codeplug (key 0x8039)
+void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts);
 // A home key's event (ACT_HOME_KEY_n, board.home_keys): the action it does now, its function on Home (home true) or
 // the key's own action elsewhere; ACT_NONE for nothing. Any other action comes back as it is (CONFIG_KEY_ASSIGN)
 uint8_t ui_svc_home_key(uint8_t action, uint8_t gesture, bool home);

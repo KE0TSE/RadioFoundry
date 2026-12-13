@@ -58,6 +58,7 @@ WEAK bool ui_svc_save_talk_target(uint32_t id, bool private_call) { (void)id; (v
 
 WEAK bool ui_svc_scan(bool on) { (void)on; return false; }
 WEAK bool ui_svc_roam(uint8_t cmd) { (void)cmd; return false; }
+WEAK void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts) { (void)seq; (void)ch; (void)ts; }
 #if CONFIG_DMR_TRUNK
 WEAK int ui_svc_t3_channel(uint16_t num, const channel_t *ch, bool *usable) { (void)num; (void)ch; (void)usable; return -1; }
 WEAK bool ui_svc_t3_name(uint8_t n, char *name) { (void)n; name[0] = '\0'; return false; }

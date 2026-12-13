@@ -1725,6 +1725,54 @@ static void key_write_job(void *ctx)
 	}
 }
 
+#if CONFIG_DMR
+// RadioWorks (W2WFP) Auto timeslot: the radio core learned the slot of an Auto channel (seq counts them); here it goes
+// into key 0x8039, as a storage job, so it holds after power off and the editor reads it back. Never on a foreign
+// codeplug (the radio keeps it until power off), and not when Auto was turned off there meanwhile
+static uint8_t ts_learn_seen;
+static bool ts_learn_primed, ts_learn_dirty;
+static uint16_t ts_learn_ch;
+static uint8_t ts_learn_ts;
+static uint8_t ts_learn_buf[(CODEPLUG_CHANNELS_MAX + 3) / 4];	// the storage job's: one at a time
+
+static void ts_learn_job(void *ctx)
+{
+	(void)ctx;
+	uint16_t i = (uint16_t)(ts_learn_ch - 1u);
+	uint16_t at = (uint16_t)(i / 4u);
+	uint8_t shift = (uint8_t)(2u * (i % 4u));
+	memset(ts_learn_buf, 0, sizeof ts_learn_buf);
+	int len = codeplug_kv_get(CODEPLUG_KEY_W2_TS_AUTO, ts_learn_buf, sizeof ts_learn_buf);
+	if (len > (int)sizeof ts_learn_buf) {
+		len = (int)sizeof ts_learn_buf;
+	}
+	if (len <= (int)at || ((ts_learn_buf[at] >> shift) & 3u) == 0) {
+		return;
+	}
+	ts_learn_buf[at] = (uint8_t)((ts_learn_buf[at] & ~(3u << shift)) | ((ts_learn_ts + 1u) << shift));
+	(void)codeplug_kv_set(CODEPLUG_KEY_W2_TS_AUTO, ts_learn_buf, (uint16_t)len);
+}
+
+void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts)
+{
+	if (!ts_learn_primed || seq != ts_learn_seen) {
+		bool fresh = ts_learn_primed;
+		ts_learn_primed = true;
+		ts_learn_seen = seq;
+		if (fresh && ch >= 1u && ch <= CODEPLUG_CHANNELS_MAX && (ts == 1u || ts == 2u)) {
+			ts_learn_ch = ch;
+			ts_learn_ts = ts;
+			ts_learn_dirty = true;
+		}
+	}
+	if (ts_learn_dirty && !job_busy()) {
+		if (codeplug_foreign() || storage_job_post(ts_learn_job, NULL)) {
+			ts_learn_dirty = false;
+		}
+	}
+}
+#endif
+
 void ui_svc_keys_poll(void)
 {
 	if (!key_loaded) {

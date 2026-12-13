@@ -290,6 +290,7 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
 	{ (void)c; (void)key; (void)buf; (void)max; return -1; }
 uint8_t codeplug_kv_serial(void) { return 0; }
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max) { (void)key; (void)buf; (void)max; return -1; }
+int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max) { (void)key; (void)offset; (void)buf; (void)max; return -1; }
 bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n) { (void)ops; (void)n; return false; }
 void storage_lock(void) {}
 void storage_unlock(void) {}

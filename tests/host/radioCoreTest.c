@@ -667,8 +667,17 @@ static int16_t kv_sig_len[SIG_EV_COUNT] = { -1, -1, -1 };
 static uint8_t kv_sig[SIG_EV_COUNT][SIG_REC_LEN];
 static bool kv_is_sig(uint16_t key) { return key >= CODEPLUG_KEY_SIG_BEGIN && key <= CODEPLUG_KEY_SIG_IDLE; }
 static bool kv_is_tone(uint16_t key) { return key >= CODEPLUG_KEY_CALL_END_TONE && key <= CODEPLUG_KEY_TX_DENY_TONE; }
+static int16_t kv_tsauto_len = -1;	// RadioWorks Auto timeslot (key 0x8039): its bytes, -1 absent
+static uint8_t kv_tsauto[8];
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
+	if (key == CODEPLUG_KEY_W2_TS_AUTO) {
+		if (kv_tsauto_len < 0) {
+			return -1;
+		}
+		memcpy(buf, kv_tsauto, max < (uint16_t)kv_tsauto_len ? max : (uint16_t)kv_tsauto_len);
+		return kv_tsauto_len;
+	}
 	if (kv_is_sig(key)) {
 		int e = key - CODEPLUG_KEY_SIG_BEGIN;
 		if (kv_sig_len[e] < 0) {
@@ -697,6 +706,25 @@ int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 	}
 	memcpy(buf, &kv_ars, max < 4 ? max : 4);
 	return 4;
+}
+
+// A value from an offset (codeplug_kv.c codeplug_kv_get_at), through the fake above
+int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
+{
+	static uint8_t whole[2048];
+	int n = codeplug_kv_get(key, whole, sizeof whole);
+	if (n < 0) {
+		return -1;
+	}
+	if (n > (int)sizeof whole) {
+		n = (int)sizeof whole;
+	}
+	if (offset >= n) {
+		return 0;
+	}
+	int left = n - offset;
+	memcpy(buf, &whole[offset], (size_t)(left < max ? left : max));
+	return left;
 }
 // One set: the ARS server as a u32, a tone as one byte
 static bool kv_set(uint16_t key, const uint8_t *v, uint16_t len)
@@ -2134,12 +2162,15 @@ static void mk_lc(uint8_t lc[9], bool group, uint32_t dst, uint32_t src)
 	dmr_lc_pack(&l, lc);
 }
 
+static int8_t burst_ts;			// 0: bursts as a direct mode station sends them; 1 / 2: a repeater's, on that slot
+
 static void burst_lc(const uint8_t lc[9], uint8_t cc, bool terminator)
 {
 	dmr_burst_t b;
 	memset(&b, 0, sizeof(b));
 	b.kind = terminator ? DMR_BURST_TERMINATOR_LC : DMR_BURST_VOICE_LC_HEADER;
-	b.sync = DMR_SYNC_MS;
+	b.sync = burst_ts != 0 ? DMR_SYNC_BS : DMR_SYNC_MS;
+	b.ts = burst_ts;
 	b.cc = cc;
 	b.crc_ok = true;
 	b.in_step = true;
@@ -2154,7 +2185,8 @@ static void burst_voice(uint8_t index, uint8_t cc, const uint8_t *lc)
 	memset(&b, 0, sizeof(b));
 	b.kind = DMR_BURST_VOICE;
 	b.voice_index = index;
-	b.sync = index == 0 ? DMR_SYNC_MS : DMR_SYNC_NONE;
+	b.sync = index != 0 ? DMR_SYNC_NONE : burst_ts != 0 ? DMR_SYNC_BS : DMR_SYNC_MS;
+	b.ts = burst_ts;
 	b.cc = cc;
 	b.crc_ok = true;
 	b.in_step = true;
@@ -2197,6 +2229,78 @@ static void dmr_start(bool codec)
 	codec_present = codec;
 	start();
 	req(RREQ_ZONE_POS, 3);		// channel 4: DMR, CC 2, TS 1, talk target TG 201, listen list 1
+	run(50);
+}
+
+// RadioWorks Auto timeslot: an Auto channel plays its talkgroups on either slot of the repeater, talks on the slot of
+// the last call that played (the reply window kept), and the UI's write of the key takes over from what the radio
+// learned. A channel as programmed hears its own slot only
+static void ts_auto_key(uint8_t ch4)
+{
+	kv_tsauto_len = 1;
+	kv_tsauto[0] = (uint8_t)(ch4 << 6);	// channel 4: bits 6-7 of byte 0
+	kv_serial++;
+	run(50);
+}
+
+static void test_dmr_ts_auto(void)
+{
+	const radio_dmr_view_t *d = &sm.view.dmr;
+	dmr_start(false);
+	chans[4].tx_hz = 433500000;	// through a repeater: slots known from its bursts
+	req(RREQ_ZONE_POS, 0);
+	run(50);
+	req(RREQ_ZONE_POS, 3);
+	run(50);
+	CHECK(d->rmo && d->ts == 1 && d->ts_auto == 0);
+
+	// As programmed (TS1): Main Ops on TS2 isn't heard
+	burst_ts = 2;
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state != RDMR_RX);
+	burst_lc((uint8_t[9]){ 0 }, 2, true);
+	run(600);
+
+	// Auto: the same call plays, and when it ends PTT talks on TS2
+	uint8_t seq = d->ts_learn_seq;
+	ts_auto_key(1);
+	CHECK(d->ts_auto == 1 && d->ts == 1);
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state == RDMR_RX && d->rx_ts == 2);
+	uint8_t lc[9];
+	mk_lc(lc, true, 201, 9991234);
+	burst_lc(lc, 2, true);
+	run(100);
+	CHECK(d->state == RDMR_IDLE && d->ts == 2 && d->ts_auto == 3);
+	CHECK(d->ts_learn_seq == (uint8_t)(seq + 1u) && d->ts_learn_ch == 4 && d->ts_learn_ts == 2);
+	CHECK(sm.ts_auto_ch == 4 && sm.ts_auto_ram == 3);
+
+	// Another talkgroup on TS1 isn't ours: nothing learned
+	burst_ts = 1;
+	hear_call(true, 777, 9991234, 2, 1, true);
+	CHECK(d->ts == 2 && d->ts_learn_seq == (uint8_t)(seq + 1u));
+
+	// TG 9 (the listen list) on TS1: learned at its end, and its reply window stays
+	hear_call(true, 9, 9995555, 2, 1, true);
+	CHECK(d->ts == 1 && d->ts_auto == 2 && d->ts_learn_ts == 1 && d->ts_learn_seq == (uint8_t)(seq + 2u));
+	CHECK(d->reply_active && d->target_id == 9);
+
+	// The UI keeps it in the key: the radio's copy gives way to it
+	ts_auto_key(2);
+	CHECK(sm.ts_auto_ch == 0 && d->ts_auto == 2 && d->ts == 1);
+	// The editor sets the channel back to as programmed (TS1): TS2 is not heard again
+	ts_auto_key(0);
+	CHECK(d->ts_auto == 0 && d->ts == 1);
+	burst_ts = 2;
+	hear_call(true, 201, 9991234, 2, 1, false);
+	CHECK(d->state != RDMR_RX);
+	burst_lc((uint8_t[9]){ 0 }, 2, true);
+	run(600);
+
+	burst_ts = 0;
+	kv_tsauto_len = -1;
+	kv_serial++;
+	chans[4].tx_hz = chans[4].rx_hz;
 	run(50);
 }
 
@@ -13135,6 +13239,7 @@ int main(void)
 	test_split();
 	test_tone_lists();
 	test_dmr_rx();
+	test_dmr_ts_auto();
 	test_dmr_rssi_hold();
 	test_fm_rssi_raw();
 	test_dmr_tx();

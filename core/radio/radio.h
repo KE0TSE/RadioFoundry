@@ -238,6 +238,13 @@ typedef struct {
 	uint32_t last_ms;	// hal_millis() of its last burst, 0 = none yet
 	uint32_t underruns;	// TX voice frames sent as silence (diagnostics)
 	bool tx_released;	// a DMR transmission whose PTT is up, running on to its superframe boundary
+	// RadioWorks (W2WFP) Auto timeslot: the channel's state, 0 as programmed, 1 Auto with no slot learned, 2 Auto on
+	// TS1, 3 Auto on TS2; and the last slot learned (ts_learn_seq counts them), for the UI to keep in the codeplug (the
+	// radio task doesn't write flash)
+	uint8_t ts_auto;
+	uint8_t ts_learn_seq;
+	uint8_t ts_learn_ts;
+	uint16_t ts_learn_ch;
 } radio_dmr_view_t;
 #endif
 

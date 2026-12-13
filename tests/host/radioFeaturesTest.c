@@ -363,6 +363,25 @@ int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 	}
 	return 1;
 }
+
+// A value from an offset (codeplug_kv.c codeplug_kv_get_at), through the fake above
+int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
+{
+	static uint8_t whole[2048];
+	int n = codeplug_kv_get(key, whole, sizeof whole);
+	if (n < 0) {
+		return -1;
+	}
+	if (n > (int)sizeof whole) {
+		n = (int)sizeof whole;
+	}
+	if (offset >= n) {
+		return 0;
+	}
+	int left = n - offset;
+	memcpy(buf, &whole[offset], (size_t)(left < max ? left : max));
+	return left;
+}
 bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n) { (void)ops; (void)n; return false; }
 static void kv_tone_set(uint16_t key, int16_t v)
 {

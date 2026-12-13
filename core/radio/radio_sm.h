@@ -498,6 +498,11 @@ typedef struct {
 	uint8_t dmr_wake_admits;	// the stack's wake_admits at the last tick (the permit tone for a short press)
 	uint8_t dmr_permit_seq;		// the stack's permit_seq at the last tick (the permit tone before keying)
 	uint8_t dmr_prev_state;		// radio_dmr_state_t at the last tick (beeps on changes)
+	// RadioWorks (W2WFP) Auto timeslot: the slot learned for channel ts_auto_ch this power-on (its state, 2 TS1 or 3
+	// TS2), ahead of the codeplug key until the UI has written it; and the slot of the call playing now (0 none)
+	uint16_t ts_auto_ch;
+	uint8_t ts_auto_ram;
+	uint8_t ts_auto_rx;
 #if CONFIG_SIG_TONES
 	bool dmr_end_wait;		// our end tone waits for the audio path to open after the transmission
 	uint32_t dmr_end_ms;		// when it started waiting

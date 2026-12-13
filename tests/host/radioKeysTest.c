@@ -48,6 +48,25 @@ int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 	return kv[key].len;
 }
 
+// A value from an offset (codeplug_kv.c codeplug_kv_get_at), through the fake above
+int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
+{
+	static uint8_t whole[2048];
+	int n = codeplug_kv_get(key, whole, sizeof whole);
+	if (n < 0) {
+		return -1;
+	}
+	if (n > (int)sizeof whole) {
+		n = (int)sizeof whole;
+	}
+	if (offset >= n) {
+		return 0;
+	}
+	int left = n - offset;
+	memcpy(buf, &whole[offset], (size_t)(left < max ? left : max));
+	return left;
+}
+
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 {
 	c->at = lo;
