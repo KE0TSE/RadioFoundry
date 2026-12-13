@@ -246,69 +246,6 @@ static void testLc(void)
 	}
 }
 
-// Soft decisions: symbols that slice wrong but sit near a threshold are what the voice codes' soft decoding repairs
-static int8_t level_of(uint8_t d)
-{
-	return (int8_t)(d == 1 ? 96 : d == 0 ? 32 : d == 2 ? -32 : -96);
-}
-
-static void testVoiceSoft(void)
-{
-	uint8_t unit[P25_UNIT_BYTES_MAX], in[P25_VOICE_FRAMES][P25_IMBE_BYTES], out[P25_IMBE_BYTES];
-	int8_t soft[P25_LDU_SYMS];
-	static const uint16_t at[] = { 112, 256, 440, 624, 808, 992, 1176, 1360, 1536 };
-	int hard_ok = 0, soft_ok = 0, frames = 0;
-
-	for (uint16_t round = 0; round < 300; round++) {
-		p25_unit_begin(unit, P25_LDU_SYMS, 0x293, P25_DUID_LDU1, P25_SS_UNKNOWN);
-		for (uint8_t n = 0; n < P25_VOICE_FRAMES; n++) {
-			fill(in[n], P25_IMBE_BYTES);
-			p25_ldu_voice_put(unit, n, in[n]);
-		}
-		for (uint16_t i = 0; i < P25_LDU_SYMS; i++)
-			soft[i] = (int8_t)(level_of(air_sym_get(unit, i)) + (int)(rng() % 17) - 8);
-		// Clean: the same as the hard decoder
-		for (uint8_t n = 0; n < P25_VOICE_FRAMES; n++)
-			CHECK(p25_ldu_voice_get_soft(unit, soft, n, out) == 0 && !memcmp(in[n], out, P25_IMBE_BYTES),
-			      "soft voice %u clean", n);
-		// 6 bits of a frame's 144 wrong, each in a symbol near the threshold it crossed: beyond the hard codes
-		for (uint8_t n = 0; n < P25_VOICE_FRAMES; n++) {
-			uint16_t used[6];
-
-			for (uint8_t e = 0; e < 6; e++) {
-				uint16_t b, sym;
-				bool again;
-
-				do {
-					b = (uint16_t)(rng() % 144);	// not u_7's 7 bits: nothing protects those
-					if (b == 106 || b == 113 || b == 118 || b == 125 || b == 130 || b == 137 || b == 142) {
-						again = true;
-						continue;
-					}
-					uint16_t k = (uint16_t)((at[n] + b) >> 1);
-					sym = (uint16_t)(k + k / 35);
-					again = false;
-					for (uint8_t j = 0; j < e; j++)
-						again |= used[j] == sym;
-				} while (again);
-				used[e] = sym;
-				uint8_t was = air_sym_get(unit, sym);
-				p25_bits_put(unit, (uint16_t)(at[n] + b), 1, p25_bits_get(unit, (uint16_t)(at[n] + b), 1) ^ 1);
-				uint8_t now = air_sym_get(unit, sym);
-				int mid = (level_of(was) + level_of(now)) / 2;
-				soft[sym] = (int8_t)(mid + (level_of(now) > level_of(was) ? 4 : -4));
-			}
-			frames++;
-			hard_ok += !memcmp(in[n], (p25_ldu_voice_get(unit, n, out), out), P25_IMBE_BYTES);
-			soft_ok += !memcmp(in[n], (p25_ldu_voice_get_soft(unit, soft, n, out), out), P25_IMBE_BYTES);
-		}
-	}
-	printf("voice, 6 bits wrong near thresholds: hard %d / %d, soft %d / %d frames right\n", hard_ok, frames, soft_ok,
-	       frames);
-	CHECK(soft_ok > hard_ok + frames / 4, "soft decisions repair what the hard codes miss");
-	CHECK(soft_ok * 10 >= frames * 8, "most frames right");
-}
-
 static void testVoice(void)
 {
 	uint8_t unit[P25_UNIT_BYTES_MAX], in[P25_VOICE_FRAMES][P25_IMBE_BYTES], out[P25_IMBE_BYTES];
@@ -721,7 +658,6 @@ int main(void)
 	testFields();
 	testLc();
 	testVoice();
-	testVoiceSoft();
 	testCall();
 	testCarrierAfterTerminator();
 	testCallLayer();

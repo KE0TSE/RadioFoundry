@@ -96,9 +96,6 @@ void p25_tdulc_put(uint8_t *unit, const uint8_t lc[P25_LC_BYTES]);
 // The first word had two or more and the frame eleven or more: the descrambling was most likely wrong
 #define P25_VOICE_ERRS_BAD(e)	(P25_VOICE_ERRS_C0(e) >= 2 && P25_VOICE_ERRS_TOTAL(e) >= 11)
 int p25_ldu_voice_get(const uint8_t *unit, uint8_t n, uint8_t imbe[P25_IMBE_BYTES]);
-// The same with the unit's soft values (one per symbol, status symbols included, AIR_SOFT_OUTER = +3): each code word
-// decoded by reliability (Chase-2: its least reliable bits flipped in turn). NULL soft: as above
-int p25_ldu_voice_get_soft(const uint8_t *unit, const int8_t *soft, uint8_t n, uint8_t imbe[P25_IMBE_BYTES]);
 void p25_ldu_voice_put(uint8_t *unit, uint8_t n, const uint8_t imbe[P25_IMBE_BYTES]);
 
 // The symbol of an LDU where voice frame n starts; P25_LDU_SYMS for n = 9. Everything before it is in the unit
@@ -131,7 +128,6 @@ typedef struct {
 	int16_t rssi_dbm;
 	uint16_t nsyms;
 	const uint8_t *air;	// the unit as received, valid during the callback
-	const int8_t *soft;	// ... its soft values, one per symbol; NULL: none
 } p25_rx_unit_t;
 // An LDU1's or TDULC's link control names a blocked system (p25_wacn_no_tx, p25_sysid_no_tx): the network status
 // broadcast's WACN or system ID, or the RFSS status broadcast's system ID (TIA-102.AABF-D 7.3.16, 7.3.17, 7.3.28:

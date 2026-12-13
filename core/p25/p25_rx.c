@@ -117,7 +117,6 @@ static void rx_frame(const air_frame_t *f, void *ctx)
 	u.rssi_dbm = f->rssi_dbm;
 	u.nsyms = f->nsyms;
 	u.air = f->hard;
-	u.soft = f->soft;
 	rx->last_duid = rx->cur_duid;
 	if (rx->unit)
 		rx->unit(&u, rx->ctx);

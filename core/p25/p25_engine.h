@@ -66,7 +66,6 @@ typedef struct {
 	volatile uint8_t seq;		// odd while the provider's task writes view
 	p25_engine_view_t view;
 	uint8_t frame[P25_UNIT_BYTES_MAX];	// the framer's unit buffer
-	int8_t frame_soft[P25_UNIT_SYMS_MAX];	// ... its soft values (the voice codes' soft decisions)
 } p25_engine_t;
 
 // What the board's provider gives P25: AIR_FIT_xxx, 0 = this board can't

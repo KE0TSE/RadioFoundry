@@ -113,7 +113,7 @@ static void on_unit(const p25_rx_unit_t *u, void *ctx)
 		return;
 	for (uint8_t n = 0; n < P25_VOICE_FRAMES; n++) {
 		uint8_t imbe[P25_IMBE_BYTES];
-		int errs = p25_ldu_voice_get_soft(u->air, u->soft, n, imbe);
+		int errs = p25_ldu_voice_get(u->air, n, imbe);
 
 		c->stats.voice++;
 		c->stats.voice_bits += (uint32_t)P25_VOICE_ERRS_TOTAL(errs);

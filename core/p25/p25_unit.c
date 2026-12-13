@@ -344,150 +344,27 @@ uint16_t p25_ldu_voice_sym(uint8_t n)
 	return (uint16_t)(k + k / SS_EVERY);
 }
 
-// ── Soft decisions (Chase-2) ──
-// A bit's reliability from its symbol's soft value (AIR_SOFT_OUTER = +3): the sign bit (the dibit's first) by the
-// distance from 0, the outer / inner bit by the distance from the threshold between them
-static uint8_t bit_rel(int8_t s, uint8_t which)
-{
-	int16_t a = s < 0 ? (int16_t)-s : s;
-	int16_t r = which == 0 ? a : (int16_t)(a > 2 * AIR_SOFT_OUTER / 3 ? a - 2 * AIR_SOFT_OUTER / 3
-									     : 2 * AIR_SOFT_OUTER / 3 - a);
-
-	return (uint8_t)(r > 255 ? 255 : r);
-}
-
-// The `t` least reliable bit numbers of an n-bit word, as a mask each (rel by bit number)
-static uint8_t least_reliable(const uint8_t *rel, uint8_t n, uint8_t t, uint32_t *pos)
-{
-	uint8_t got = 0;
-	uint32_t used = 0;
-
-	while (got < t) {
-		int best = -1;
-
-		for (uint8_t i = 0; i < n; i++)
-			if (!(used & (1u << i)) && (best < 0 || rel[i] < rel[best]))
-				best = i;
-		if (best < 0)
-			break;
-		used |= 1u << best;
-		pos[got++] = 1u << best;
-	}
-	return got;
-}
-
-static uint32_t weighted(uint32_t diff, const uint8_t *rel, uint8_t n)
-{
-	uint32_t m = 0;
-
-	for (uint8_t i = 0; i < n; i++)
-		if (diff & (1u << i))
-			m += rel[i];
-	return m;
-}
-
-#define CHASE_GOLAY	4	// least reliable bits tried in a Golay word: 16 candidates
-#define CHASE_HAMMING	3	// ... in a Hamming word: 8
-
-// The Golay (23,12) word nearest the received one by reliability among the hard decoder's answers to the word with
-// each pattern of its least reliable bits flipped. Returns the bits that differ from the received word (at most 3
-// counted: the codes' error counts stay what the vocoder expects)
-static int golay23_soft(uint32_t cw, const uint8_t rel[23], uint16_t *data)
-{
-	uint32_t pos[CHASE_GOLAY], best_m = UINT32_MAX, best_cw = 0;
-	uint8_t t = least_reliable(rel, 23, CHASE_GOLAY, pos);
-
-	for (uint32_t p = 0; p < (1u << t); p++) {
-		uint32_t flip = 0;
-		uint16_t d;
-
-		for (uint8_t i = 0; i < t; i++)
-			if (p & (1u << i))
-				flip |= pos[i];
-		(void)fec_golay23_decode(cw ^ flip, &d);
-		uint32_t full = fec_golay23_encode(d) & 0x7FFFFF;
-		uint32_t m = weighted(full ^ cw, rel, 23);
-
-		if (m < best_m) {
-			best_m = m;
-			best_cw = full;
-			*data = d;
-		}
-	}
-	int e = __builtin_popcount(best_cw ^ cw);
-	return e > 3 ? 3 : e;
-}
-
-static int hamming15_soft(uint16_t cw, const uint8_t rel[15], uint16_t *data)
-{
-	uint32_t pos[CHASE_HAMMING], best_m = UINT32_MAX;
-	uint16_t best_cw = cw;
-	uint8_t t = least_reliable(rel, 15, CHASE_HAMMING, pos);
-
-	for (uint32_t p = 0; p < (1u << t); p++) {
-		uint16_t w = cw;
-
-		for (uint8_t i = 0; i < t; i++)
-			if (p & (1u << i))
-				w = (uint16_t)(w ^ pos[i]);
-		fec_hamming15_correct(&w);
-		uint32_t m = weighted((uint32_t)(w ^ cw), rel, 15);
-
-		if (m < best_m) {
-			best_m = m;
-			best_cw = w;
-		}
-	}
-	*data = best_cw >> 4;
-	return best_cw != cw;
-}
-
 int p25_ldu_voice_get(const uint8_t *unit, uint8_t n, uint8_t imbe[P25_IMBE_BYTES])
-{
-	return p25_ldu_voice_get_soft(unit, NULL, n, imbe);
-}
-
-int p25_ldu_voice_get_soft(const uint8_t *unit, const int8_t *soft, uint8_t n, uint8_t imbe[P25_IMBE_BYTES])
 {
 	uint32_t c[8] = { 0 }, m[8];
 	uint16_t u[8], at = VOICE_AT[n], o = 0;
-	uint8_t rel[8][23];
 	int errs, e0, e4 = 0;
 
-	for (uint8_t i = 0; i < 144; i++) {
-		uint16_t b = air_bit((uint16_t)(at + i));
-
-		c[VOICE_MAP[i] >> 5] |= (uint32_t)air_bit_get(unit, b) << (VOICE_MAP[i] & 31);
-		if (soft)
-			rel[VOICE_MAP[i] >> 5][VOICE_MAP[i] & 31] = bit_rel(soft[b >> 1], (uint8_t)(b & 1));
-	}
+	for (uint8_t i = 0; i < 144; i++)
+		c[VOICE_MAP[i] >> 5] |= p25_bits_get(unit, (uint16_t)(at + i), 1) << (VOICE_MAP[i] & 31);
 	// u_0 first: the masks of the other words come from it
-	if (soft) {
-		errs = e0 = golay23_soft(c[0], rel[0], &u[0]);
-		voice_masks(u[0], m);
-		for (uint8_t k = 1; k < 4; k++)
-			errs += golay23_soft(c[k] ^ m[k], rel[k], &u[k]);
-		for (uint8_t k = 4; k < 7; k++) {
-			int e = hamming15_soft((uint16_t)(c[k] ^ m[k]), rel[k], &u[k]);
+	errs = e0 = fec_golay23_decode(c[0], &u[0]);
+	voice_masks(u[0], m);
+	for (uint8_t k = 1; k < 4; k++)
+		errs += fec_golay23_decode(c[k] ^ m[k], &u[k]);
+	for (uint8_t k = 4; k < 7; k++) {
+		uint16_t cw = (uint16_t)(c[k] ^ m[k]), was = cw;
 
-			errs += e;
-			if (k == 4)
-				e4 = e;
-		}
-	} else {
-		errs = e0 = fec_golay23_decode(c[0], &u[0]);
-		voice_masks(u[0], m);
-		for (uint8_t k = 1; k < 4; k++)
-			errs += fec_golay23_decode(c[k] ^ m[k], &u[k]);
-		for (uint8_t k = 4; k < 7; k++) {
-			uint16_t cw = (uint16_t)(c[k] ^ m[k]), was = cw;
-
-			fec_hamming15_correct(&cw);
-			errs += cw != was;
-			if (k == 4)
-				e4 = cw != was;
-			u[k] = cw >> 4;
-		}
+		fec_hamming15_correct(&cw);
+		errs += cw != was;
+		if (k == 4)
+			e4 = cw != was;
+		u[k] = cw >> 4;
 	}
 	u[7] = (uint16_t)c[7];
 	memset(imbe, 0, P25_IMBE_BYTES);
