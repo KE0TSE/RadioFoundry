@@ -506,20 +506,21 @@ static void take_half(hrc6000_air_t *a, uint32_t t)
 // Receive (10.2). The timing starts again: the next chunk is a gap, FREE_RUN until a sync
 // Diagnostics: a record the chip flagged with a sync, its levels in chip order (6-bit, signed), copied in the
 // interrupt and handed to hrc6000_air_raw_hook from the poll; at most DBG_RAW_MAX per receive set-up
-#define DBG_RAW_MAX	16u
+#define DBG_RAW_MAX	48u	// records logged per receive set-up: each synced one, and every 5th of the rest
 static int8_t dbg_raw[HRC6000_AIR_SYMS];
 static volatile bool dbg_raw_ready;
 static uint8_t dbg_raw_n;
 static uint32_t dbg_raw_t;
+static bool dbg_raw_synced;
 
-void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us);
+void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced);
 
 static void dbg_raw_log(void)
 {
 	if (!dbg_raw_ready)
 		return;
 	if (hrc6000_air_raw_hook)
-		hrc6000_air_raw_hook(dbg_raw, dbg_raw_t);
+		hrc6000_air_raw_hook(dbg_raw, dbg_raw_t, dbg_raw_synced);
 	dbg_raw_ready = false;
 }
 
@@ -695,7 +696,8 @@ static void rx_record(hrc6000_air_t *a, uint32_t t)
 	bool synced = (r51 & 3u) == CLASS_SYNC;
 	(void)hrc_ram(a->dev, HRC_PAGE_DATA, RX_RECORD, a->buf->raw, HRC6000_AIR_RAW_BYTES, false);
 	a->st.records++;
-	if (synced && !dbg_raw_ready && dbg_raw_n < DBG_RAW_MAX) {
+	if ((synced || a->st.records % 5u == 0) && !dbg_raw_ready && dbg_raw_n < DBG_RAW_MAX) {
+		dbg_raw_synced = synced;
 		for (uint16_t k = 0; k < HRC6000_AIR_SYMS; k++) {
 			int32_t lv = a->buf->raw[2 * k] & 0x3Fu;
 			dbg_raw[k] = (int8_t)(lv - ((lv & 0x20) != 0 ? 64 : 0));

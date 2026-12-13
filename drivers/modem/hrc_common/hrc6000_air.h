@@ -244,8 +244,8 @@ static inline bool hrc6000_air_tx_last_out(const hrc6000_air_t *a) { return a->l
 
 #endif
 
-// Diagnostics: a record the chip flagged with a sync, its 144 levels in chip order (6-bit, signed), from the poll;
+// Diagnostics: a record (each the chip flagged with a sync, every 5th of the rest), its 144 levels in chip order (6-bit, signed), from the poll;
 // NULL: none (hrc6000_air.c, at most 16 per receive set-up)
-extern void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us);
+extern void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced);
 
 #endif
