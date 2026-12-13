@@ -398,6 +398,14 @@ typedef struct {
 #endif
 
 	radio_settings_t set;		// the settings in effect
+	// RadioWorks (W2WFP): a DMR, P25 or NXDN call is playing (rxs_call), and whether its level at the start passed the
+	// receive sensitivity (rxs_open: the voice paths' gate)
+#define RADIO_RX_SENS_WAIT_MS	400u	// a DMR call whose level didn't move from the last call's: judged by it then
+	bool rxs_call;
+	bool rxs_open;
+	bool rxs_decided;		// the call's level was judged (rx_sens_gate)
+	uint32_t rxs_ms;		// the call started playing here
+	int16_t rxs_level;		// ... at this level (a DMR call's: the last call's, held)
 	uint32_t activity_ms;		// last request, reception or transmission (battery save)
 	bool tot_warned;		// the time-out warning sounded for this transmission
 #if CONFIG_SCAN

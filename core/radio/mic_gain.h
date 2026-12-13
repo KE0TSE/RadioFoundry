@@ -54,6 +54,10 @@ int radio_mic_pcm_db(void);
 uint16_t radio_mic_pcm_q8(void);
 // The step last set (MIC_GAIN_UNITY until the first call)
 uint8_t radio_mic_gain(void);
+// RadioWorks (W2WFP): Mic sensitivity, MIC_SENS_* (radio/voice_audio.h): Low -6 dB, Medium 0, High +6 dB, added to the
+// step's offset wherever the step goes (the board's gain, or the encoders' PCM scaling)
+void radio_set_mic_sens(uint8_t sens);
+uint8_t radio_mic_sens(void);
 
 // A mode's own microphone gain (Settings > Talk & listen > Mic gain FM / DMR / NXDN / P25; from the W2WFP RadioWorks
 // fork's): FM, DMR, NXDN and P25 sound different enough on another radio that one step cannot suit all four. Each mode

@@ -30,6 +30,7 @@
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
 #include "input/keyassign.h"
+#include "radio/voice_audio.h"
 #if CONFIG_HOTSPOT || CONFIG_USB_NETWORK
 #include "hostlink/hostlink.h"
 #endif
@@ -6894,6 +6895,18 @@ static const set_item_t s_display[] = {
 	// can't read the English
 	ACTION(TRN(SET_LABEL_LANGUAGE, "Language"), "idioma langue sprache lingua taal jezyk", SA_LANGUAGE),
 };
+// RadioWorks (W2WFP) audio (radio/voice_audio.h): Mic sensitivity, the EQ styles and Receive sensitivity
+static const int16_t v_mic_sens[] = { MIC_SENS_LOW, MIC_SENS_MEDIUM, MIC_SENS_HIGH };
+static const tr_id_t n_mic_sens[] = { TRN(AUDIO_VALUE_LOW, "Low"), TRN(AUDIO_VALUE_MEDIUM, "Medium"),
+	TRN(AUDIO_VALUE_HIGH, "High") };
+static const int16_t v_eq[] = { VOICE_EQ_FLAT, VOICE_EQ_CLEAR, VOICE_EQ_BRIGHT, VOICE_EQ_BASS, VOICE_EQ_WARM,
+	VOICE_EQ_LOW_CUT };
+static const tr_id_t n_eq[] = { TRN(AUDIO_EQ_FLAT, "Flat"), TRN(AUDIO_EQ_CLEAR_VOICE, "Clear voice"),
+	TRN(AUDIO_EQ_BRIGHT, "Bright"), TRN(AUDIO_EQ_BASS_BOOST, "Bass boost"), TRN(AUDIO_EQ_WARM, "Warm"),
+	TRN(AUDIO_EQ_LOW_CUT, "Low cut") };
+static const int16_t v_rx_sens[] = { RX_SENS_NORMAL, RX_SENS_MEDIUM, RX_SENS_LOW, RX_SENS_LOCAL };
+static const tr_id_t n_rx_sens[] = { TRN(AUDIO_VALUE_NORMAL, "Normal"), TRN(AUDIO_VALUE_MEDIUM, "Medium"),
+	TRN(AUDIO_VALUE_LOW, "Low"), TRN(AUDIO_VALUE_LOCAL, "Local") };
 static const set_item_t s_talk[] = {
 	NUMBER(TRN(SET_LABEL_REPLY_WINDOW, "Reply window"), NULL, UI_SET_REPLY_S, 0, 30, 1, " s"),
 	LIST(TRN(SET_LABEL_TX_TIMEOUT, "TX timeout"), "TOT", UI_SET_TOT_S, v_tot, n_tot),
@@ -6937,6 +6950,14 @@ static const set_item_t s_talk[] = {
 	       NULL),
 	NUMBER(TRN(SET_LABEL_MIC_GAIN_P25, "Mic gain P25"), "microphone level digital", UI_SET_MIC_GAIN_P25, 0, 10, 1,
 	       NULL),
+	// RadioWorks (W2WFP) audio (radio/voice_audio.h). Last, so the rows above keep their places
+	LIST(TRN(AUDIO_LABEL_MIC_SENSITIVITY, "Mic sensitivity"), "microphone level loud quiet", UI_SET_W2_MIC_SENS,
+		v_mic_sens, n_mic_sens),
+	LIST(TRN(AUDIO_LABEL_MIC_EQ, "Mic EQ"), "equalizer microphone tone style transmit", UI_SET_W2_EQ_TX, v_eq, n_eq),
+	LIST(TRN(AUDIO_LABEL_SPEAKER_EQ, "Speaker EQ"), "equalizer speaker tone style bass treble receive",
+		UI_SET_W2_EQ_RX, v_eq, n_eq),
+	LIST(TRN(AUDIO_LABEL_RX_SENSITIVITY, "Receive sensitivity"), "weak signals squelch RSSI local distant",
+		UI_SET_W2_RX_SENS, v_rx_sens, n_rx_sens),
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {
@@ -7596,6 +7617,14 @@ static const char *set_why_not(const set_item_t *s)
 		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
 	case UI_SET_MIC_GAIN_P25:
 		return CONFIG_P25 && mic_gain_available() ? NULL : TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
+	case UI_SET_W2_MIC_SENS:	// RadioWorks: added to Mic gain, wherever it goes
+		if (!mic_gain_available())
+			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
+		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
+	case UI_SET_W2_EQ_RX:		// RadioWorks: the EQ styles and the gate (CONFIG_W2_AUDIO)
+	case UI_SET_W2_EQ_TX:
+	case UI_SET_W2_RX_SENS:
+		return CONFIG_W2_AUDIO ? NULL : TR(WHY_NOT_IN_BUILD, "Not in this build");
 	case UI_SET_NOISE_REDUCTION:
 		if (!CONFIG_DMR)
 			return TR(WHY_NOISE_REDUCTION_NOT_IN_BUILD, "Noise reduction: not in this build");

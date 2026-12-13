@@ -467,6 +467,9 @@ typedef enum {
 	// Mic gain for a mode of its own, 0-10 (settings_t.mic_gain_fm/-dmr/-nxdn/-p25): unset reads as the radio's Mic
 	// gain. The radio puts the mode's own in force when it keys a transmission on that mode's channel
 	UI_SET_MIC_GAIN_FM, UI_SET_MIC_GAIN_DMR, UI_SET_MIC_GAIN_NXDN, UI_SET_MIC_GAIN_P25,
+	// RadioWorks (W2WFP) audio (settings_t.w2_audio; radio/voice_audio.h): Mic sensitivity MIC_SENS_*, Receive
+	// sensitivity RX_SENS_*, the speaker's and the microphone's EQ styles VOICE_EQ_*
+	UI_SET_W2_MIC_SENS, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX, UI_SET_W2_EQ_TX,
 	UI_SET_COUNT
 } ui_setting_t;
 

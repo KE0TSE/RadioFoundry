@@ -278,6 +278,11 @@
 #if CONFIG_SIG_TONES && !CONFIG_BEEP
 #error "CONFIG_SIG_TONES needs CONFIG_BEEP"
 #endif
+// RadioWorks (W2WFP) audio: EQ styles and the receive sensitivity gate (radio/voice_audio.h): off unless a board turns
+// it on
+#ifndef CONFIG_W2_AUDIO
+#define CONFIG_W2_AUDIO			0
+#endif
 #ifndef CONFIG_FM_TX_TONES
 #define CONFIG_FM_TX_TONES		CONFIG_FM
 #endif

@@ -10,6 +10,7 @@
 #include "radio/beep.h"
 #include "radio/vibe.h"
 #include "radio/mic_gain.h"
+#include "radio/voice_audio.h"
 #include "radio/ref_trim.h"
 #include "radio/radio_cwid.h"
 #include "radio/radio_bcast.h"
@@ -475,6 +476,17 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	case UI_SET_MIC_GAIN_NXDN:
 	case UI_SET_MIC_GAIN_P25:
 		apply_mode_gain(id, value, ui_svc_setting_get(UI_SET_MIC_AGC) != 0);
+		return;
+	// RadioWorks (W2WFP) audio (radio/voice_audio.h)
+	case UI_SET_W2_MIC_SENS:
+		radio_set_mic_sens((uint8_t)v16);
+		return;
+	case UI_SET_W2_RX_SENS:
+		rs.rx_sens = (uint8_t)(v16 < RX_SENS_LEVELS ? v16 : RX_SENS_NORMAL);
+		break;
+	case UI_SET_W2_EQ_RX:
+	case UI_SET_W2_EQ_TX:
+		voice_audio_eq(id == UI_SET_W2_EQ_TX, (uint8_t)v16);
 		return;
 	case UI_SET_REF_TRIM:		// the board's reference, receive and transmit (radio/ref_trim.h)
 		if (radio_set_ref_trim(value))

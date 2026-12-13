@@ -11,6 +11,7 @@
 #include "radio/tones.h"
 #include "settings/settings.h"
 #include "radio/mic_gain.h"	// radio_mic_gain_use
+#include "radio/voice_audio.h"	// RadioWorks: the receive sensitivity gate
 #include "config.h"
 #include "hal_dtmf.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds (docs/spec/channel-modes.md): parked channels, in every build
@@ -798,6 +799,78 @@ static bool channel_read(uint16_t number, channel_t *ch)
 	radio_nxdn_take(ch);
 #endif
 	return true;
+}
+
+// RadioWorks (W2WFP): receive sensitivity on DMR, P25 and NXDN. A call is judged by its level when it starts to play:
+// under the setting's level, the voice paths play it as silence to its end (the screen still shows it)
+static bool digital_call_plays(const radio_sm_t *sm)
+{
+	if (sm->view.state != RS_RX) {
+		return false;
+	}
+#if CONFIG_DMR
+	if (sm->view.ch.mode == RADIO_MODE_DMR && sm->view.dmr.state == RDMR_RX) {
+		return true;
+	}
+#endif
+#if CONFIG_P25
+	if (sm->view.ch.mode == RADIO_MODE_P25 && (sm->view.p25.flags & RADIO_P25_PLAYED) != 0) {
+		return true;
+	}
+#endif
+#if CONFIG_NXDN
+	if (sm->view.ch.mode == RADIO_MODE_NXDN && (sm->view.nxdn.flags & RADIO_NXDN_PLAYED) != 0) {
+		return true;
+	}
+#endif
+	return false;
+}
+
+// The call's level: the modem's for a DMR call (the view's, which follows the call's bursts), else the receiver's
+static int16_t rx_sens_level(const radio_sm_t *sm)
+{
+#if CONFIG_DMR
+	if (sm->view.ch.mode == RADIO_MODE_DMR && sm->view.dmr.rssi_dbm != 0) {
+		return sm->view.dmr.rssi_dbm;
+	}
+#endif
+	return sm->view.rssi_dbm;
+}
+
+static void rx_sens_gate(radio_sm_t *sm, uint32_t now_ms)
+{
+	bool call = digital_call_plays(sm);
+	if (call && !sm->rxs_call) {
+		sm->rxs_call = true;
+		sm->rxs_decided = false;
+		sm->rxs_ms = now_ms;
+		sm->rxs_level = rx_sens_level(sm);
+	} else if (!call && sm->rxs_call) {
+		sm->rxs_call = false;
+		sm->rxs_open = true;
+		voice_audio_gate(true);
+		return;
+	}
+	if (!call || sm->rxs_decided) {
+		return;
+	}
+	int16_t floor_dbm = rx_sens_floor_dbm(sm->set.rx_sens);
+	int16_t level = rx_sens_level(sm);
+	// A DMR call's level at its start is still the last call's, held: the voice waits as silence until the level
+	// moves (the call's own is in) or RADIO_RX_SENS_WAIT_MS passes (the same level). The receiver's level for P25 and
+	// NXDN is the signal's now. Normal never waits
+	bool held = false;
+#if CONFIG_DMR
+	held = sm->view.ch.mode == RADIO_MODE_DMR && level == sm->rxs_level && now_ms - sm->rxs_ms < RADIO_RX_SENS_WAIT_MS;
+#endif
+	if (floor_dbm != INT16_MIN && held) {
+		sm->rxs_open = false;
+		voice_audio_gate(false);
+		return;
+	}
+	sm->rxs_decided = true;
+	sm->rxs_open = floor_dbm == INT16_MIN || level >= floor_dbm;
+	voice_audio_gate(sm->rxs_open);
 }
 
 // Speaker and LEDs follow the state; only changes go to the board
@@ -8201,6 +8274,9 @@ static void clamp_settings(radio_settings_t *s)
 	if (s->dual_delay_ms > RADIO_DUAL_DELAY_MAX_MS) {
 		s->dual_delay_ms = RADIO_DUAL_DELAY_MAX_MS;
 	}
+	if (s->rx_sens >= RX_SENS_LEVELS) {
+		s->rx_sens = RX_SENS_NORMAL;
+	}
 	if (s->bcast_step > RADIO_BCAST_STEP_100) {
 		s->bcast_step = RADIO_BCAST_STEP_200_ODD;
 	}
@@ -10332,6 +10408,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 		}
 	}
 #endif
+	rx_sens_gate(sm, now_ms);
 	int drift = sm->view.rssi_dbm - sm->rssi_published;
 	if (drift >= RADIO_RSSI_DEADBAND_DB || drift <= -RADIO_RSSI_DEADBAND_DB) {
 		sm->rssi_published = sm->view.rssi_dbm;
@@ -10471,7 +10548,9 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	uint8_t open_below = radio_squelch_open_below(sq);
 	radio_squelch_read_t sql = radio_squelch_read(sq, st.noise, sm->view.tone_ok);
 	bool listening = bcast_listening(sm);
-	bool opens = (listening || sql.opens) && !dual_peeking(sm) && !parked(&sm->view.ch);
+	// RadioWorks (W2WFP): with the squelch set, a carrier under the receive sensitivity's level doesn't open it
+	bool sens_ok = sq == 0 || st.rssi_dbm >= rx_sens_floor_dbm(sm->set.rx_sens);
+	bool opens = (listening || (sql.opens && sens_ok)) && !dual_peeking(sm) && !parked(&sm->view.ch);
 	bool holds = listening || sql.holds;
 	uint8_t need = close_need(sm, &st, sq);		// for the close below
 

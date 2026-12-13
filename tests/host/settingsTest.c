@@ -981,8 +981,14 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, aes_mi_res), 408 },
 		{ offsetof(settings_t, mic_gain_fm), 412 },
 		{ offsetof(settings_t, mic_gain_p25), 415 },
+		{ offsetof(settings_t, w2_audio), 416 },
 	};
-	CHECK(sizeof(settings_t) == 416);	// Mic gain a mode: four bytes at the end
+	CHECK(sizeof(settings_t) == 420);	// RadioWorks audio: two bytes and two reserved at the end
+	settings_t d;
+	settings_defaults(&d);
+	CHECK(d.mic_gain_fm == SETTINGS_UNSET8 && d.mic_gain_dmr == SETTINGS_UNSET8 && d.mic_gain_nxdn == SETTINGS_UNSET8 &&
+	      d.mic_gain_p25 == SETTINGS_UNSET8);	// unset: the radio's Mic gain
+	CHECK(d.w2_audio[0] == 0 && d.w2_audio[1] == 0);	// Medium, Normal, Flat
 	for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++) {
 		if (offs[i].got != offs[i].want) {
 			printf("FAIL settings_t field %u at %zu, layout 1 has it at %zu\n", i, offs[i].got, offs[i].want);

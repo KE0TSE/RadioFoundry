@@ -19,6 +19,7 @@
 #include "radio/radio.h"
 #include "settings/settings.h"
 #include "radio/ref_trim.h"
+#include "radio/voice_audio.h"
 #include "storage/storage.h"
 #include "crash/crash.h"
 #include "codeplug/codeplug.h"
@@ -284,6 +285,18 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		}
 		uint8_t base = SETTINGS_FIELD(mic_gain);
 		return base <= 10 ? base : 5;
+	}
+	// RadioWorks (W2WFP) audio
+	case UI_SET_W2_MIC_SENS: {
+		uint8_t v = SETTINGS_FIELD(w2_audio[0]) & 3u;
+		return v <= MIC_SENS_HIGH ? v : MIC_SENS_MEDIUM;
+	}
+	case UI_SET_W2_RX_SENS:
+		return (SETTINGS_FIELD(w2_audio[0]) >> 2) & 3u;
+	case UI_SET_W2_EQ_RX:
+	case UI_SET_W2_EQ_TX: {
+		uint8_t v = id == UI_SET_W2_EQ_RX ? (SETTINGS_FIELD(w2_audio[0]) >> 4) & 7u : SETTINGS_FIELD(w2_audio[1]) & 7u;
+		return v < VOICE_EQ_STYLES ? v : VOICE_EQ_FLAT;
 	}
 	case UI_SET_REF_TRIM:
 		return ref_trim_clamp(SETTINGS_FIELD(ref_trim_ppb));
@@ -562,6 +575,26 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st->ref_trim_ppb = ref_trim_clamp(value);
 		settings_end(hal_millis());
 		return true;
+	case UI_SET_W2_MIC_SENS:	// RadioWorks audio; ui_svc_apply hands them on
+	case UI_SET_W2_RX_SENS:
+	case UI_SET_W2_EQ_RX:
+	case UI_SET_W2_EQ_TX: {
+		st = settings_begin();
+		uint8_t a = st->w2_audio[0], b = st->w2_audio[1];
+		if (id == UI_SET_W2_MIC_SENS) {
+			a = (uint8_t)((a & ~3u) | (uint8_t)clamp16(value, 0, MIC_SENS_HIGH));
+		} else if (id == UI_SET_W2_RX_SENS) {
+			a = (uint8_t)((a & ~0x0Cu) | (uint8_t)(clamp16(value, 0, RX_SENS_LEVELS - 1) << 2));
+		} else if (id == UI_SET_W2_EQ_RX) {
+			a = (uint8_t)((a & ~0x70u) | (uint8_t)(clamp16(value, 0, VOICE_EQ_STYLES - 1) << 4));
+		} else {
+			b = (uint8_t)((b & ~7u) | (uint8_t)clamp16(value, 0, VOICE_EQ_STYLES - 1));
+		}
+		st->w2_audio[0] = a;
+		st->w2_audio[1] = b;
+		settings_end(hal_millis());
+		return true;
+	}
 	case UI_SET_MIC_GAIN_FM:
 	case UI_SET_MIC_GAIN_DMR:
 	case UI_SET_MIC_GAIN_NXDN:
@@ -1638,12 +1671,44 @@ bool ui_svc_ab_key(void)
 	return false;
 }
 
+// RadioWorks (W2WFP) audio from the codeplug's settings area (CODEPLUG_KEY_W2_MIC_SENS .. EQ_TX, and a mode's own Mic
+// gain, CODEPLUG_KEY_W2_MIC_GAIN_FM .. P25), as RadioWorks takes them: each is also set on the radio, so the codeplug's
+// value is taken only when it changes from the one last seen. The load at power up only notes it, so a change made on
+// the radio outlives a power cycle
+static void w2_audio_keys(void)
+{
+	static const uint16_t keys[9] = { CODEPLUG_KEY_W2_MIC_SENS, CODEPLUG_KEY_W2_MIC_GAIN, CODEPLUG_KEY_W2_RX_SENS,
+					  CODEPLUG_KEY_W2_EQ_RX, CODEPLUG_KEY_W2_EQ_TX, CODEPLUG_KEY_W2_MIC_GAIN_FM,
+					  CODEPLUG_KEY_W2_MIC_GAIN_DMR, CODEPLUG_KEY_W2_MIC_GAIN_NXDN,
+					  CODEPLUG_KEY_W2_MIC_GAIN_P25 };
+	static const uint8_t ids[9] = { UI_SET_W2_MIC_SENS, UI_SET_MIC_GAIN, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX,
+					UI_SET_W2_EQ_TX, UI_SET_MIC_GAIN_FM, UI_SET_MIC_GAIN_DMR, UI_SET_MIC_GAIN_NXDN,
+					UI_SET_MIC_GAIN_P25 };
+	static const uint8_t hi[9] = { MIC_SENS_HIGH, 10, RX_SENS_LEVELS - 1, VOICE_EQ_STYLES - 1, VOICE_EQ_STYLES - 1, 10,
+				       10, 10, 10 };
+	static uint8_t seen[9] = { 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu };	// 0xFE: power up
+	for (uint8_t i = 0; i < 9; i++) {
+		uint8_t v = 0xFFu;	// absent
+		if (codeplug_kv_get(keys[i], &v, 1) != 1 || v > hi[i]) {
+			v = 0xFFu;
+		}
+		if (v != seen[i]) {
+			if (v != 0xFFu && seen[i] != 0xFEu && ui_svc_setting_get(ids[i]) != v) {
+				(void)ui_svc_setting_set(ids[i], v);
+				ui_svc_apply(ids[i], v);
+			}
+			seen[i] = v;
+		}
+	}
+}
+
 static void key_load(void)
 {
 	key_serial = codeplug_serial();
 	(void)codeplug_quick_keys(key_slots);	// none stored: all 0, no marker, the board's key map
 	key_loaded = true;
 	key_apply();
+	w2_audio_keys();
 }
 
 // The slots read again at the next poll (the UI task's): a held write of them was dropped

@@ -265,6 +265,11 @@ typedef struct {
 	// Mic gain for a mode of its own, 0-10 (2 dB a step, as mic_gain; radio/mic_gain.h). Appended: an older record
 	// reads SETTINGS_UNSET8, unset, which sends the radio's mic_gain
 	uint8_t mic_gain_fm, mic_gain_dmr, mic_gain_nxdn, mic_gain_p25;
+	// RadioWorks (W2WFP) audio (radio/voice_audio.h), appended (an older record reads 0: Medium, Normal and Flat):
+	// w2_audio[0] bits 0-1 Mic sensitivity, 2-3 Receive sensitivity, 4-6 the speaker's EQ style; w2_audio[1] bits 0-2
+	// the microphone's. The same packing as RadioWorks'
+	uint8_t w2_audio[2];
+	uint8_t reserved12[2];		// 0
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size

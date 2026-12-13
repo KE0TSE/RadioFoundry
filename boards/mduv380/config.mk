@@ -37,3 +37,9 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and 
 # a wide language is in use (core/ui/ui_screens.c, docs/spec/ui.md 2.5), so a 16 px CJK glyph fits; Home then has no
 # zone line and a list shows 5 rows instead of 7. Off by default like on every radio. Its glyph table (about 27 KB,
 # docs/feature-matrix.md) is far smaller than the old GB2312 one: the `chinese` CI extra builds it beside the default build
+
+# KE0TSE's build: Spanish off, its 28 KB for the RadioWorks features (the EQ styles and receive sensitivity, the
+# pager, Auto timeslot, PTT tones A and B); English only
+CONFIG_LANG_ES ?= n
+# RadioWorks (W2WFP) audio: the EQ styles on DMR, P25 and NXDN and the receive sensitivity gate (radio/voice_audio.h)
+CONFIG_W2_AUDIO ?= y

@@ -6,6 +6,7 @@
 #include "config.h"
 #include "radio/sigtone.h"
 #include "dsp/miclimit.h"
+#include "radio/voice_audio.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -592,6 +593,14 @@ static void tx_block(const int16_t *mic)
 		stats.tx_mic_low_q8 = cb_limit.low_q8;
 		mic = scaled;
 	}
+	// RadioWorks (W2WFP): the microphone's EQ style (radio/voice_audio.h)
+	if (voice_audio_eq_style(true) != VOICE_EQ_FLAT) {
+		if (mic != scaled) {
+			memcpy(scaled, mic, sizeof scaled);
+			mic = scaled;
+		}
+		voice_audio_tx(scaled, AUDIO_BLOCK_SAMPLES);
+	}
 	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
 		uint32_t a = (uint32_t)(mic[i] < 0 ? -mic[i] : mic[i]);
 		if (a > stats.tx_enc_peak) {
@@ -650,6 +659,7 @@ void ambeVoiceAudioBlock(const int16_t *mic, int16_t *spk, void *ctx)
 	// DMR is simplex: TX first (a fresh transmission resets the vocoder), then RX playback (silent while transmitting)
 	tx_block(mic);
 	rx_block(spk);
+	voice_audio_rx(spk, AUDIO_BLOCK_SAMPLES);	// RadioWorks: the receive sensitivity gate and the speaker's EQ
 	// the voice's gain before the beeps are mixed in
 	miclimit_play_block(&cb_spk_limit, LOAD(spk_gain_q8), cb_rx_playing, spk, AUDIO_BLOCK_SAMPLES);
 	ambe_voice_mixer_t mix = LOAD(mixer);
