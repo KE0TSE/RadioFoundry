@@ -199,6 +199,11 @@ int16_t hrc6000_air_unpack(const uint8_t *raw, bool synced, uint8_t skip, int16_
 // Pure: the outer level x 16 a record with a sync detection shows: half the distance between the means of the
 // pattern's +3 and -3 symbols (syms: the correlator's pattern, outer symbols only). 0 when the pattern has one sign
 int16_t hrc6000_air_sync_outer16(const uint8_t *raw, const uint8_t *syms);
+// The same from the symbols of a 24-symbol sync the chip stores as received (its first five and last four); other
+// lengths as above
+int16_t hrc6000_air_sync_outer16_n(const uint8_t *raw, const uint8_t *syms, uint8_t nsyms);
+// A record the chip flagged: its sync's place (HRC6000_AIR_SYNC_AT, less skip) written with the pattern (24 only)
+void hrc6000_air_put_sync(const air_sync_t *s, uint8_t skip, uint8_t *hard, int8_t *soft);
 
 // sm and tap: the soft modem's memory and the FM copy's band, both NULL on a board without the copy
 void hrc6000_air_init(hrc6000_air_t *a, hrc_t *dev, const hrc6000_dmr_ops_t *ops, hrc6000_air_buf_t *buf,

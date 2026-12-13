@@ -285,6 +285,61 @@ int16_t hrc6000_air_sync_outer16(const uint8_t *raw, const uint8_t *syms)
 }
 
 static const uint8_t ERASED_HARD[HRC6000_AIR_SYMS / 4];
+// The MD-UV380 family's chip (seen on an MD-UV390 10 W, P25) stores a detected 24-symbol sync with only its first
+// five and last four symbols as received: chip positions 27..41 hold the chip's own values (three constant, the rest
+// changing with the frame), not the signal. So the level scale comes from the symbols that are the signal's, and the
+// sync's place in the record is written with the pattern the chip has just matched
+#define SYNC_BAD_FIRST	5u
+#define SYNC_BAD_LAST	19u
+
+int16_t hrc6000_air_sync_outer16_n(const uint8_t *raw, const uint8_t *syms, uint8_t nsyms)
+{
+	int32_t pos = 0, neg = 0;
+	int32_t npos = 0, nneg = 0;
+
+	if (nsyms != AIR_SYNC_SYMS_MAX) {
+		return hrc6000_air_sync_outer16(raw, syms);
+	}
+	for (uint8_t i = 0; i < AIR_SYNC_SYMS_MAX; i++) {
+		if (i >= SYNC_BAD_FIRST && i <= SYNC_BAD_LAST) {
+			continue;
+		}
+		int32_t lv = raw[2 * (SYNC_CHIP_AT + i)] & 0x3Fu;
+		lv -= (lv & 0x20) != 0 ? 64 : 0;
+		if (((syms[i / 4] >> (6 - 2 * (i % 4))) & 3u) == 1u) {
+			pos += lv;
+			npos++;
+		} else {
+			neg += lv;
+			nneg++;
+		}
+	}
+	if (npos == 0 || nneg == 0) {
+		return 0;
+	}
+	return (int16_t)((pos * 16 / npos - neg * 16 / nneg) / 2);
+}
+
+void hrc6000_air_put_sync(const air_sync_t *s, uint8_t skip, uint8_t *hard, int8_t *soft)
+{
+	if (s->nsyms != AIR_SYNC_SYMS_MAX) {
+		return;
+	}
+	for (uint8_t i = 0; i < s->nsyms; i++) {
+		uint16_t at = (uint16_t)(HRC6000_AIR_SYNC_AT + i);
+
+		if (at < skip) {
+			continue;
+		}
+		uint16_t o = (uint16_t)(at - skip);
+		uint8_t d = (uint8_t)((s->syms[i / 4] >> (6 - 2 * (i % 4))) & 3u);
+
+		soft[o] = (int8_t)(d == 1u ? AIR_SOFT_OUTER : d == 0u ? AIR_SOFT_OUTER / 3 : d == 2u ? -AIR_SOFT_OUTER / 3
+										: -AIR_SOFT_OUTER);
+		hard[o / 4] = (uint8_t)((hard[o / 4] & ~(3u << (6 - 2 * (o % 4)))) | (d << (6 - 2 * (o % 4))));
+	}
+}
+
 static const int8_t ERASED_SOFT[HRC6000_AIR_SYMS];
 
 // --- Queues (free-running indexes: a power of two) ---
@@ -685,7 +740,8 @@ static void rx_record(hrc6000_air_t *a, uint32_t t)
 	if (synced) {
 		// The level scale from the sync's own symbols: the counts per kHz are the board's receiver's, and
 		// the sender's deviation is not exact either. At once on a new signal, slowly while in step
-		int16_t o = hrc6000_air_sync_outer16(a->buf->raw, a->p->sync[a->sync_id].syms);
+		int16_t o = hrc6000_air_sync_outer16_n(a->buf->raw, a->p->sync[a->sync_id].syms,
+						       a->p->sync[a->sync_id].nsyms);
 
 		if (o >= a->outer_nom16 / 2 && o <= a->outer_nom16 * 2) {
 			a->outer16 = (int16_t)(a->since_sync > a->sync_per ? o : a->outer16 + (o - a->outer16) / 4);
@@ -708,6 +764,9 @@ static void rx_record(hrc6000_air_t *a, uint32_t t)
 		hrc6000_air_rec_t *r = &a->buf->rec[i];
 		int16_t mean = hrc6000_air_unpack(a->buf->raw, synced, skip, a->dc16, a->outer16, a->p->levels,
 						  r->hard, r->soft);
+		if (synced) {
+			hrc6000_air_put_sync(&a->p->sync[a->sync_id], skip, r->hard, r->soft);
+		}
 		r->t_us = t0 + (uint32_t)skip * 625u / 3u;
 		r->nsyms = (uint8_t)(HRC6000_AIR_SYMS - skip);
 		r->fill = fill;

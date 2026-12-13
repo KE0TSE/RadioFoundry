@@ -481,6 +481,48 @@ static void test_golden(void)
 	CHECK(hrc6000_air_sync_outer16(raw, P25_SYNC) == 16 * 23);
 	static const uint8_t one_sign[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 	CHECK(hrc6000_air_sync_outer16(raw, one_sign) == 0);
+	CHECK(hrc6000_air_sync_outer16_n(raw, P25_SYNC, 24) == 16 * 23);
+
+	// A record an MD-UV390 10 W's chip flagged with a P25 sync (an LDU from an MMDVM hotspot): chip symbols 27..41
+	// hold the chip's own values, so the outer level comes from the first five and last four (about 27 counts; all
+	// 24 give about 10), and the sync's place gets the pattern back
+	static const char rec_hex[] = "09090c080c0a1ce7f51e1b0b0af9e20e080dfaf91e081c1e1c1c1b171fff"
+				      "05ece5191b1f15fc141c1d05eae1e6e71c0af40a1f1a1b1c191c1bf6e30a"
+				      "0b0bf50df6f71f1af9f71b1df61bf81cf91c1b1c0919f7e21f1c1ae6071e"
+				      "e7e20c0bf7e41e1b1c1c1e061de3f4e6e80af7e8091dfa1c1f06e61b0c06"
+				      "e41ce5091ff70ae41b1fe118fbe31f1cf50b1d1df51a0a08";
+	memset(raw, 0, sizeof(raw));
+	for (int i = 0; i < 144; i++) {
+		unsigned v;
+		sscanf(rec_hex + 2 * i, "%2x", &v);
+		raw[2 * i] = (uint8_t)(v & 0x3F);
+	}
+	int16_t all24 = hrc6000_air_sync_outer16(raw, P25_SYNC);
+	int16_t good = hrc6000_air_sync_outer16_n(raw, P25_SYNC, 24);
+	CHECK(all24 < 16 * 14);
+	CHECK(good > 16 * 24 && good < 16 * 31);
+	hrc6000_air_unpack(raw, true, 0, 0, good, 4, hard, soft);
+	int wrong = 0;
+	for (int i = 0; i < 24; i++) {
+		bool plus = ((P25_SYNC[i / 4] >> (6 - 2 * (i % 4))) & 3) == 1;
+		wrong += (soft[HRC6000_AIR_SYNC_AT + i] >= 0) != plus;
+	}
+	CHECK(wrong >= 6);
+	air_sync_t sy = { .nsyms = 24 };
+	memcpy(sy.syms, P25_SYNC, sizeof(sy.syms));
+	hrc6000_air_put_sync(&sy, 17, hard, soft);	// a skip moves the place
+	hrc6000_air_put_sync(&sy, 0, hard, soft);
+	for (int i = 0; i < 24; i++) {
+		uint8_t d = (uint8_t)((P25_SYNC[i / 4] >> (6 - 2 * (i % 4))) & 3);
+		int o = HRC6000_AIR_SYNC_AT + i;
+		CHECK(((hard[o / 4] >> (6 - 2 * (o % 4))) & 3) == d);
+		CHECK(soft[o] == (d == 1 ? AIR_SOFT_OUTER : -AIR_SOFT_OUTER));
+	}
+	// The NAC (0x293) right after it, as received: +1 -1 -1 +3 +1 -3
+	static const int8_t nac_sign[6] = { 1, -1, -1, 1, 1, -1 };
+	for (int i = 0; i < 6; i++) {
+		CHECK((soft[HRC6000_AIR_SYNC_AT + 24 + i] >= 0) == (nac_sign[i] > 0));
+	}
 }
 
 static void test_receive(void)
