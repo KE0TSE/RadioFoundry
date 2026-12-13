@@ -423,6 +423,27 @@ static void apply_mic_gain(int32_t step, bool agc)
 	radio_set_mic_gain((uint8_t)(step > (int32_t)MIC_GAIN_STEPS ? (int32_t)MIC_GAIN_STEPS : step));
 }
 
+// A mode's own Mic gain (UI_SET_MIC_GAIN_FM..P25; never set, it reads as the radio's). With the vocoder's AGC on, DMR's
+// and NXDN's are the board's level, as the radio's own is (the AGC sets the level)
+static void apply_mode_gain(uint8_t id, int32_t step, bool agc)
+{
+	if (CONFIG_DMR && agc && (id == UI_SET_MIC_GAIN_DMR || id == UI_SET_MIC_GAIN_NXDN)) {
+		step = (int32_t)MIC_GAIN_UNITY;
+	} else if (step < 0) {
+		step = 0;
+	}
+	radio_set_mic_gain_for((uint8_t)(id - UI_SET_MIC_GAIN_FM),
+			       (uint8_t)(step > (int32_t)MIC_GAIN_STEPS ? (int32_t)MIC_GAIN_STEPS : step));
+}
+
+// All four again: one that was never set follows the radio's Mic gain
+static void apply_mode_gains(bool agc)
+{
+	for (uint8_t id = UI_SET_MIC_GAIN_FM; id <= UI_SET_MIC_GAIN_P25; id++) {
+		apply_mode_gain(id, ui_svc_setting_get(id), agc);
+	}
+}
+
 // The UI's settings that live in radio_settings_t. The radio core saves them (settings store) and restores them at
 // start-up, so ui_svc_setting_get reads them back from it (ui_svc_storage.c) and a value it already has is not sent
 // again. Only the field the setting names changes (rs_copy)
@@ -447,6 +468,13 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		return;
 	case UI_SET_MIC_GAIN:		// the board's gain (FM and DMR) or DMR's sample scaling (radio/mic_gain.h)
 		apply_mic_gain(value, ui_svc_setting_get(UI_SET_MIC_AGC) != 0);
+		apply_mode_gains(ui_svc_setting_get(UI_SET_MIC_AGC) != 0);
+		return;
+	case UI_SET_MIC_GAIN_FM:	// a mode's own (radio/mic_gain.h radio_set_mic_gain_for)
+	case UI_SET_MIC_GAIN_DMR:
+	case UI_SET_MIC_GAIN_NXDN:
+	case UI_SET_MIC_GAIN_P25:
+		apply_mode_gain(id, value, ui_svc_setting_get(UI_SET_MIC_AGC) != 0);
 		return;
 	case UI_SET_REF_TRIM:		// the board's reference, receive and transmit (radio/ref_trim.h)
 		if (radio_set_ref_trim(value))
@@ -461,6 +489,7 @@ void ui_svc_apply(uint8_t id, int32_t value)
 					  (agc ? VOCODER_OPT_AGC : 0u));
 		if (id == UI_SET_MIC_AGC) {
 			apply_mic_gain(ui_svc_setting_get(UI_SET_MIC_GAIN), agc);
+			apply_mode_gains(agc);
 		}
 		return;
 	}

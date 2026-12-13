@@ -10,6 +10,7 @@
 #include "radio/radio_sm.h"
 #include "radio/tones.h"
 #include "settings/settings.h"
+#include "radio/mic_gain.h"	// radio_mic_gain_use
 #include "config.h"
 #include "hal_dtmf.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds (docs/spec/channel-modes.md): parked channels, in every build
@@ -1637,6 +1638,8 @@ static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t pow
 		tx_limit_refused(hz);
 		return false;
 	}
+	// This mode's own Mic gain, in force before the transmitter opens (radio/mic_gain.h)
+	radio_mic_gain_use((uint8_t)sm->view.ch.mode);
 	return board.radio->tx(hz, bw, power, tone);
 }
 

@@ -270,6 +270,21 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		uint8_t mic_gain = SETTINGS_FIELD(mic_gain);
 		return mic_gain <= 10 ? mic_gain : 5;
 	}
+	// A mode's own Mic gain; never set, the radio's Mic gain is what that mode sends
+	case UI_SET_MIC_GAIN_FM:
+	case UI_SET_MIC_GAIN_DMR:
+	case UI_SET_MIC_GAIN_NXDN:
+	case UI_SET_MIC_GAIN_P25: {
+		uint8_t step = id == UI_SET_MIC_GAIN_FM	  ? SETTINGS_FIELD(mic_gain_fm)
+			       : id == UI_SET_MIC_GAIN_DMR  ? SETTINGS_FIELD(mic_gain_dmr)
+			       : id == UI_SET_MIC_GAIN_NXDN ? SETTINGS_FIELD(mic_gain_nxdn)
+							    : SETTINGS_FIELD(mic_gain_p25);
+		if (step <= 10) {
+			return step;
+		}
+		uint8_t base = SETTINGS_FIELD(mic_gain);
+		return base <= 10 ? base : 5;
+	}
 	case UI_SET_REF_TRIM:
 		return ref_trim_clamp(SETTINGS_FIELD(ref_trim_ppb));
 	case UI_SET_VFO_STEP: {
@@ -547,6 +562,25 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st->ref_trim_ppb = ref_trim_clamp(value);
 		settings_end(hal_millis());
 		return true;
+	case UI_SET_MIC_GAIN_FM:
+	case UI_SET_MIC_GAIN_DMR:
+	case UI_SET_MIC_GAIN_NXDN:
+	case UI_SET_MIC_GAIN_P25: {
+		const uint8_t step = (uint8_t)clamp16(value, 0, 10);	// this mode's own, kept beside the radio's
+
+		st = settings_begin();
+		if (id == UI_SET_MIC_GAIN_FM) {
+			st->mic_gain_fm = step;
+		} else if (id == UI_SET_MIC_GAIN_DMR) {
+			st->mic_gain_dmr = step;
+		} else if (id == UI_SET_MIC_GAIN_NXDN) {
+			st->mic_gain_nxdn = step;
+		} else {
+			st->mic_gain_p25 = step;
+		}
+		settings_end(hal_millis());
+		return true;
+	}
 	case UI_SET_MIC_GAIN:
 	case UI_SET_AUTO_LOCK_S:
 	case UI_SET_LONG_PRESS_MS:

@@ -55,4 +55,23 @@ uint16_t radio_mic_pcm_q8(void);
 // The step last set (MIC_GAIN_UNITY until the first call)
 uint8_t radio_mic_gain(void);
 
+// A mode's own microphone gain (Settings > Talk & listen > Mic gain FM / DMR / NXDN / P25; from the W2WFP RadioWorks
+// fork's): FM, DMR, NXDN and P25 sound different enough on another radio that one step cannot suit all four. Each mode
+// has a step of its own, MIC_GAIN_MODE_UNSET until one is set (then the radio's Mic gain above is that mode's). The
+// step of the mode keyed is put in force as the transmitter opens (radio_mic_gain_use)
+#define MIC_GAIN_MODE_FM	0u
+#define MIC_GAIN_MODE_DMR	1u
+#define MIC_GAIN_MODE_NXDN	2u
+#define MIC_GAIN_MODE_P25	3u
+#define MIC_GAIN_MODES		4u
+#define MIC_GAIN_MODE_UNSET	0xFFu
+void radio_set_mic_gain_for(uint8_t mode, uint8_t step);
+// The step a mode uses now: its own, else the radio's
+uint8_t radio_mic_gain_for(uint8_t mode);
+// A transmission is keying on a channel of this mode (radio_mode_t): its step takes effect before the transmitter
+// opens (radio_sm.c key_tx). Nothing to do when it is the mode in force already
+void radio_mic_gain_use(uint8_t radio_mode);
+// The mode whose step is in force (MIC_GAIN_MODE_*)
+uint8_t radio_mic_gain_mode(void);
+
 #endif

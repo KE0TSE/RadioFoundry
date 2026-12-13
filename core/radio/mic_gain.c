@@ -11,13 +11,37 @@
 #endif
 
 static volatile uint8_t mic_step = MIC_GAIN_UNITY;
+// Each mode's own step (MIC_GAIN_MODE_UNSET: the radio's), and the mode whose step is in force
+static volatile uint8_t mode_step[MIC_GAIN_MODES] = { MIC_GAIN_MODE_UNSET, MIC_GAIN_MODE_UNSET, MIC_GAIN_MODE_UNSET,
+						     MIC_GAIN_MODE_UNSET };
+static volatile uint8_t live_mode = MIC_GAIN_MODE_DMR;
 
-void radio_set_mic_gain(uint8_t step)
+static uint8_t step_of(uint8_t mode)
 {
-	if (step > MIC_GAIN_STEPS) {
-		step = MIC_GAIN_STEPS;
+	uint8_t own = mode < MIC_GAIN_MODES ? mode_step[mode] : MIC_GAIN_MODE_UNSET;
+
+	return own <= MIC_GAIN_STEPS ? own : mic_step;
+}
+
+// A radio_mode_t as a MIC_GAIN_MODE_*
+static uint8_t index_of(uint8_t radio_mode)
+{
+	switch ((radio_mode_t)radio_mode) {
+	case RADIO_MODE_FM:
+		return MIC_GAIN_MODE_FM;
+	case RADIO_MODE_NXDN:
+		return MIC_GAIN_MODE_NXDN;
+	case RADIO_MODE_P25:
+		return MIC_GAIN_MODE_P25;
+	default:
+		return MIC_GAIN_MODE_DMR;
 	}
-	mic_step = step;
+}
+
+// The step in force (the live mode's) to the board's gain and the encoders' PCM scaling
+static void apply(void)
+{
+	uint8_t step = step_of(live_mode);
 	bool hw = mic_gain_on_board();
 	if (hw) {
 		board.radio->mic_gain(mic_gain_offset_db(step));
@@ -30,15 +54,56 @@ void radio_set_mic_gain(uint8_t step)
 #endif
 }
 
+void radio_set_mic_gain(uint8_t step)
+{
+	if (step > MIC_GAIN_STEPS) {
+		step = MIC_GAIN_STEPS;
+	}
+	mic_step = step;
+	apply();
+}
+
 uint8_t radio_mic_gain(void)
 {
 	return mic_step;
 }
 
+void radio_set_mic_gain_for(uint8_t mode, uint8_t step)
+{
+	if (mode >= MIC_GAIN_MODES) {
+		return;
+	}
+	mode_step[mode] = step <= MIC_GAIN_STEPS ? step : MIC_GAIN_MODE_UNSET;
+	if (mode == live_mode) {
+		apply();
+	}
+}
+
+uint8_t radio_mic_gain_for(uint8_t mode)
+{
+	return step_of(mode);
+}
+
+void radio_mic_gain_use(uint8_t radio_mode)
+{
+	uint8_t mode = index_of(radio_mode);
+
+	if (mode == live_mode) {
+		return;
+	}
+	live_mode = mode;
+	apply();
+}
+
+uint8_t radio_mic_gain_mode(void)
+{
+	return live_mode;
+}
+
 int radio_mic_pcm_db(void)
 {
 	// With the board's gain the step isn't in the samples: scaling them too would count it twice
-	return mic_gain_board_pcm_db() + (mic_gain_on_board() ? 0 : mic_gain_offset_db(mic_step));
+	return mic_gain_board_pcm_db() + (mic_gain_on_board() ? 0 : mic_gain_offset_db(step_of(live_mode)));
 }
 
 uint16_t radio_mic_pcm_q8(void)

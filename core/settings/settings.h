@@ -262,6 +262,9 @@ typedef struct {
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
+	// Mic gain for a mode of its own, 0-10 (2 dB a step, as mic_gain; radio/mic_gain.h). Appended: an older record
+	// reads SETTINGS_UNSET8, unset, which sends the radio's mic_gain
+	uint8_t mic_gain_fm, mic_gain_dmr, mic_gain_nxdn, mic_gain_p25;
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size

@@ -6928,6 +6928,15 @@ static const set_item_t s_talk[] = {
 	LIST(TRN(SET_LABEL_SFR_CW_ID, "SFR CW ID"), "single frequency repeater morse callsign identify",
 		UI_SET_SFR_CWID, v_sfrcwid, n_sfrcwid),
 #endif
+	// A mode's own (radio/mic_gain.h): never set, it shows the radio's Mic gain. Last, so the rows above keep
+	// their places
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_FM, "Mic gain FM"), "microphone level analog", UI_SET_MIC_GAIN_FM, 0, 10, 1, NULL),
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_DMR, "Mic gain DMR"), "microphone level digital", UI_SET_MIC_GAIN_DMR, 0, 10, 1,
+	       NULL),
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_NXDN, "Mic gain NXDN"), "microphone level digital", UI_SET_MIC_GAIN_NXDN, 0, 10, 1,
+	       NULL),
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_P25, "Mic gain P25"), "microphone level digital", UI_SET_MIC_GAIN_P25, 0, 10, 1,
+	       NULL),
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {
@@ -7578,6 +7587,15 @@ static const char *set_why_not(const set_item_t *s)
 		if (!mic_gain_available())
 			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
 		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
+	case UI_SET_MIC_GAIN_FM:	// FM's level is the board's gain only
+		return mic_gain_on_board() ? NULL : TR(WHY_NOT_ON_THIS_RADIO, "Not on this radio");
+	case UI_SET_MIC_GAIN_DMR:
+	case UI_SET_MIC_GAIN_NXDN:
+		if (!mic_gain_available() || (s->id == UI_SET_MIC_GAIN_NXDN && !CONFIG_NXDN))
+			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
+		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
+	case UI_SET_MIC_GAIN_P25:
+		return CONFIG_P25 && mic_gain_available() ? NULL : TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
 	case UI_SET_NOISE_REDUCTION:
 		if (!CONFIG_DMR)
 			return TR(WHY_NOISE_REDUCTION_NOT_IN_BUILD, "Noise reduction: not in this build");
@@ -7643,7 +7661,8 @@ static void group_item(uint16_t i, ui_item_t *it)
 #endif
 	if (s->id == UI_SET_PRIVACY_KEY && s->type == ST_NUMBER && !edit && ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == 0)
 		strcpy(it->value, "-");
-	if (s->type == ST_NUMBER && s->id == UI_SET_MIC_GAIN && !edit && mic_agc_on())
+	if (s->type == ST_NUMBER && (s->id == UI_SET_MIC_GAIN || s->id == UI_SET_MIC_GAIN_DMR ||
+				     s->id == UI_SET_MIC_GAIN_NXDN) && !edit && mic_agc_on())
 		strcpy(it->value, "AGC");
 	if (edit)
 		it->flags |= UI_ITEM_EDIT;

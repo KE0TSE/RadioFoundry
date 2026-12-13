@@ -464,6 +464,9 @@ typedef enum {
 	// UI_SIG_STEP(event, step, Hz, ms). Write only
 	UI_SET_SIG_STEP,
 	UI_SET_BLUETOOTH,	// use the Bluetooth module or ignore it, powered either way (CONFIG_BT_PTT; bt_off inverted)
+	// Mic gain for a mode of its own, 0-10 (settings_t.mic_gain_fm/-dmr/-nxdn/-p25): unset reads as the radio's Mic
+	// gain. The radio puts the mode's own in force when it keys a transmission on that mode's channel
+	UI_SET_MIC_GAIN_FM, UI_SET_MIC_GAIN_DMR, UI_SET_MIC_GAIN_NXDN, UI_SET_MIC_GAIN_P25,
 	UI_SET_COUNT
 } ui_setting_t;
 
