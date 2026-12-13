@@ -1460,6 +1460,7 @@ void radio_p25_reset_stats(void)
 {
 	memset(&stats, 0, sizeof(stats));
 	air_trace_n = 0;
+	p25_voice_soft_changed = 0;
 }
 
 #endif	// CONFIG_P25

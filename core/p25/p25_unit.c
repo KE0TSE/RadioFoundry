@@ -386,6 +386,20 @@ static uint32_t weighted(uint32_t diff, const uint8_t *rel, uint8_t n)
 	return m;
 }
 
+// The bits a word's decoding changed that were not in doubt (reliability a quarter of +3's or more), at most max:
+// what the vocoder's error counts mean. A symbol near a threshold that decoding set right is not a channel error
+static int confident(uint32_t diff, const uint8_t *rel, uint8_t n, int max)
+{
+	int e = 0;
+
+	for (uint8_t i = 0; i < n; i++)
+		if ((diff & (1u << i)) && rel[i] >= AIR_SOFT_OUTER / 4)
+			e++;
+	return e > max ? max : e;
+}
+
+uint32_t p25_voice_soft_changed;
+
 #define CHASE_GOLAY	4	// least reliable bits tried in a Golay word: 16 candidates
 #define CHASE_HAMMING	3	// ... in a Hamming word: 8
 
@@ -414,8 +428,7 @@ static int golay23_soft(uint32_t cw, const uint8_t rel[23], uint16_t *data)
 			*data = d;
 		}
 	}
-	int e = __builtin_popcount(best_cw ^ cw);
-	return e > 3 ? 3 : e;
+	return confident(best_cw ^ cw, rel, 23, 3);
 }
 
 static int hamming15_soft(uint16_t cw, const uint8_t rel[15], uint16_t *data)
@@ -439,7 +452,7 @@ static int hamming15_soft(uint16_t cw, const uint8_t rel[15], uint16_t *data)
 		}
 	}
 	*data = best_cw >> 4;
-	return best_cw != cw;
+	return confident((uint32_t)(best_cw ^ cw), rel, 15, 1);
 }
 
 int p25_ldu_voice_get(const uint8_t *unit, uint8_t n, uint8_t imbe[P25_IMBE_BYTES])
@@ -490,6 +503,24 @@ int p25_ldu_voice_get_soft(const uint8_t *unit, const int8_t *soft, uint8_t n, u
 		}
 	}
 	u[7] = (uint16_t)c[7];
+	if (soft) {
+		uint16_t h;
+		bool diff = false;
+
+		(void)fec_golay23_decode(c[0], &h);
+		diff |= h != u[0];
+		for (uint8_t k = 1; k < 4 && !diff; k++) {
+			(void)fec_golay23_decode(c[k] ^ m[k], &h);
+			diff |= h != u[k];
+		}
+		for (uint8_t k = 4; k < 7 && !diff; k++) {
+			uint16_t cw = (uint16_t)(c[k] ^ m[k]);
+
+			fec_hamming15_correct(&cw);
+			diff |= (cw >> 4) != u[k];
+		}
+		p25_voice_soft_changed += diff;
+	}
 	memset(imbe, 0, P25_IMBE_BYTES);
 	for (uint8_t k = 0; k < 8; k++) {
 		uint8_t len = k < 4 ? 12 : k < 7 ? 11 : 7;

@@ -99,6 +99,8 @@ int p25_ldu_voice_get(const uint8_t *unit, uint8_t n, uint8_t imbe[P25_IMBE_BYTE
 // The same with the unit's soft values (one per symbol, status symbols included, AIR_SOFT_OUTER = +3): each code word
 // decoded by reliability (Chase-2: its least reliable bits flipped in turn). NULL soft: as above
 int p25_ldu_voice_get_soft(const uint8_t *unit, const int8_t *soft, uint8_t n, uint8_t imbe[P25_IMBE_BYTES]);
+// Frames whose soft decoding came out other than the hard codes' (diagnostics: debug link p25.voice_soft)
+extern uint32_t p25_voice_soft_changed;
 void p25_ldu_voice_put(uint8_t *unit, uint8_t n, const uint8_t imbe[P25_IMBE_BYTES]);
 
 // The symbol of an LDU where voice frame n starts; P25_LDU_SYMS for n = 9. Everything before it is in the unit
