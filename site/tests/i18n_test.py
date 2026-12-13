@@ -178,7 +178,7 @@ class SecondLanguage(unittest.TestCase):
 
 	def test_translated_and_fallback(self):
 		page = self.read("es/index.html")
-		self.assertIn("<title>Inicio · RadioFoundry</title>", page)
+		self.assertIn("<title>Inicio · MM ComTech</title>", page)
 		self.assertIn(">Radios (es)</a>", page)
 		self.assertIn(">Features</a>", page)	# not in the catalog: English
 		# links between pages stay in the language
