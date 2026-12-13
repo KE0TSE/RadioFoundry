@@ -87,26 +87,32 @@ jobs:
     if: always() && (needs.dm32.result == 'success' || needs.dm32.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
+      # the site, the flasher and the tools from the branch this runs from (main); the MD-UV380 firmware from
+      # firmware_ref, in fw/
+      - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.firmware_ref || github.ref }}
+          path: fw
           submodules: false
           fetch-depth: 0
-      - name: third_party submodules
+      - name: third_party submodules (firmware)
+        working-directory: fw
         run: tools/checkout-submodules.sh
       - name: Arm toolchain
         uses: ./.github/actions/toolchain
         with:
           toolchain: arm
       - name: Build the MD-UV380 family images
+        working-directory: fw
         run: |
           set -eu
           ver="ke0tse-$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)"
           for p in 5w 10w; do
             make -s -j4 BOARD=mduv380 POWER=$p
-            python3 tools/release.py --board mduv380 --build-option POWER=$p --version "$ver" --out build/dist
+            python3 tools/release.py --board mduv380 --build-option POWER=$p --version "$ver" --out ../build/dist
           done
-          ls -l build/dist
+          ls -l ../build/dist
       - name: The DM-32UV image
         if: needs.dm32.result == 'success'
         uses: actions/download-artifact@v4
@@ -119,6 +125,8 @@ jobs:
       - name: Build the site, the images in it
         run: |
           set -eu
+          rm -rf fw	# the firmware checkout is done with: the site is built from this checkout alone
+          tools/checkout-submodules.sh
           python3 -m pip install -q -r site/requirements.txt
           dirs="build/dist"
           [ -d build/dist-dm32 ] && dirs="$dirs build/dist-dm32"
