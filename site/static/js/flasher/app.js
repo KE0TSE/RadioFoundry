@@ -396,7 +396,7 @@ async function loadData() {
 	const feats = features.features.map((f) => ({ ...f, title: tOr(`feature.${f.name}.title`, f.title), help: tOr(`feature.${f.name}.help`, f.help) }));
 	const vars = variants.variants.map((v) => ({ ...v, title: tOr(`variant.${v.id}.title`, v.title), summary: tOr(`variant.${v.id}.summary`, v.summary) }));
 	return { radios: radios.radios, features: feats, groups: features.groups, reported: features.reported || [],
-		variants: vars, fb, releases: releases.releases, site };
+		variants: vars, fb, releases: releases.releases, site, bundled: await loadBundledList() };
 }
 
 const fb = () => (S.sim ? S.sim.fb : S.data.fb);
@@ -925,6 +925,7 @@ function simLinks() {
 
 // The newest release of the radio (or the version link's): what the update installs
 const updateVersion = () => VERSION_REF ? versionShort()
+	: bundledImages(S.radio.id).length ? (bundledFor(S.radio.id, S.buildOptions) || bundledImages(S.radio.id)[0]).version
 	: S.data.releases.filter((x) => x.board === S.radio.id).at(-1)?.version || defaultRef(S.data.site.branch);
 
 // One port chooser for every radio: RadioFoundry's USB port or a programming cable. Whatever answers names the radio, and
@@ -1280,6 +1281,42 @@ function buildView() {
 		if (S.firmware || S.sim) next();
 	};
 	const forward = S.forward;
+	// The fork's own images for this radio (static/firmware/bundled.json): the build options to pick, then Next takes the
+	// image; nothing is built. A build of your own still goes in by hand
+	if (!VERSION_REF && !S.sim && bundledImages(S.radio.id).length) {
+		const draw = () => {
+			if (S.firmware?.selection && S.firmware.selection !== selectionKey(sel)) S.firmware = null;
+			const card = (checked, onclick, ...body) => h("button", { class: "choice", type: "button", role: "radio",
+				"aria-checked": String(checked), onclick }, ...body);
+			const opts = buildOptions().map((o) => h("div", {},
+				h("h3", {}, o.title), o.help ? h("p", { class: "small muted" }, o.help) : null,
+				h("div", { class: "choice-grid", role: "radiogroup" }, o.values.map((v) =>
+					card(S.buildOptions?.[o.name] === v.id, () => { S.buildOptions = { ...S.buildOptions, [o.name]: v.id }; draw(); },
+						h("strong", {}, v.title), v.text ? h("span", { class: "small muted" }, v.text) : null)))));
+			const missing = buildOptions().find((o) => !S.buildOptions?.[o.name]);
+			const b = missing ? null : bundledFor(S.radio.id, S.buildOptions);
+			const building = S.build && S.build.selection === selectionKey(sel);
+			const busy = building && !S.build.error;
+			forward(button(busy ? [spinner(), t("flash.nav.building")] : t(missing ? "flash.nav.choose" : `flash.nav.to_${stepsFor()[S.step + 1]}`,
+				{ what: missing?.title.toLowerCase() }), go, { primary: true, disabled: busy || !!missing || (!b && !S.firmware) }));
+			wrap.replaceChildren(panel(t("flash.build.title"),
+				...opts,
+				missing ? null : b ? h("p", {}, t("flash.build.bundled_lead", { name: b.name, version: b.version, radio: S.radio.name }))
+					: notice(t("flash.build.bundled_none", { radio: S.radio.name }), "bad"),
+				S.firmware ? imageReady()
+					: building && S.build.error ? buildErrorNotice(S.build.error)
+					: building ? h("p", { class: "muted", role: "status" }, spinner(), S.build.text) : null,
+				h("details", { class: "small" }, h("summary", {}, t("flash.build.self_title")),
+					filePicker(t("flash.build.own_image"), ".bin", (f) => loadOwnImage(f, draw)),
+					filePicker(t("flash.build.own_manifest"), ".json", async (f) => { S.ownManifest = JSON.parse(new TextDecoder().decode(f.data)); }))));
+		};
+		const go = async () => {
+			if (!S.firmware) await requestBuild(draw);
+			if (S.firmware) next();
+		};
+		draw();
+		return wrap;
+	}
 	// the browser asks for a language the radio has a pack for and the build leaves it out: offer it (langsuggest.js)
 	const packNotice = () => {
 		const pack = suggestPack(S.data.features, globalThis.navigator?.languages, sel, S.packsDismissed);
@@ -1532,8 +1569,50 @@ async function buildImage({ board, flashBoard, ref, features, options, id }, sai
 // Ask the build API for the current selection, wait for it, and take the image like a release's. A radio with a second
 // chip (flash.second) gets both images from the one request: the second chip's is its own board's build of the same
 // version (select.js secondSelection), kept with the radio's as S.firmware.second
+// The fork's own images (static/firmware/bundled.json, tools/bundle_firmware.py): Install and Update take the one for
+// the radio and its build options from the site itself, with its release manifest, instead of the build service
+async function loadBundledList() {
+	try {
+		const r = await fetch(`${ROOT}static/firmware/bundled.json`);
+		return r.ok ? ((await r.json()).images || []) : [];
+	} catch {
+		return [];
+	}
+}
+const bundledImages = (radioId) => (S.data?.bundled || []).filter((b) => b.board === radioId);
+function bundledFor(radioId, options) {
+	const o = options || {};
+	return bundledImages(radioId).find((b) => Object.entries(b.options || {}).every(([k, v]) => o[k] === v)
+		&& Object.keys(o).every((k) => (b.options || {})[k] === o[k])) || null;
+}
+
+async function loadBundled(b, key, redraw) {
+	S.build = { selection: key, text: t("flash.build.bundled_loading", { name: b.name }) };
+	redraw();
+	try {
+		const [ri, rm] = await Promise.all([fetch(`${ROOT}static/firmware/${b.image}`), fetch(`${ROOT}static/firmware/${b.manifest}`)]);
+		if (!ri.ok || !rm.ok) throw new Error(t("flash.build.bundled_missing", { name: b.name }));
+		const img = new Uint8Array(await ri.arrayBuffer());
+		const m = await rm.json();
+		if (b.sha256 !== m.image?.sha256) throw new Error(t("flash.build.bundled_bad", { name: b.name }));
+		await verify(m, img, fb(), S.board.id);
+		S.firmware = { manifest: m, image: img, source: t("flash.build.bundled", { name: b.name, version: b.version }),
+			origin: "bundled", variant: "custom", selection: key };
+		S.build = null;
+	} catch (e) {
+		if (S.build?.selection === key) S.build.error = { text: t("flash.build.unavailable", { error: errorText(e) }), rec: diag.currentError() };
+	}
+	redraw();
+}
+
 async function requestBuild(redraw) {
 	const sel = S.selection, key = selectionKey(sel);
+	if (!VERSION_REF && bundledImages(S.radio.id).length) {
+		const b = bundledFor(S.radio.id, S.buildOptions);
+		if (b) return loadBundled(b, key, redraw);
+		S.build = { selection: key, error: { text: t("flash.build.bundled_none", { radio: S.radio.name }) } };
+		return redraw();
+	}
 	const current = () => S.build?.selection === key && selectionKey(S.selection) === key;
 	S.build = { selection: key, text: t("flash.build.sending") };
 	redraw();

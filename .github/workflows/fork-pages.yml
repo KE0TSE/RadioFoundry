@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# The fork's web site and flasher on GitHub Pages (https://<owner>.github.io/<repo>/), carrying the fork's own images,
+# which the flasher installs without the build service (tools/bundle_firmware.py, static/firmware/bundled.json):
+#   - the MD-UV380 family from this repository (5 W: MD-UV380, MD-UV390, RT3S; 10 W: MD-UV390 Plus)
+#   - the DM-32UV from a RadioWorks fork (KE0TSE/radioworks)
+# Every other radio is built by the RadioFoundry build service, as on radiofoundry.org.
+#
+# Upstream deploys radiofoundry.org through Cloudflare Pages (site/cloudflare-build.sh); this workflow does not touch
+# that. One-time set-up: Settings > Pages > Source: "GitHub Actions". Then Actions > Fork web site > Run workflow, from
+# main, naming the branches to build.
+name: Fork web site
+
+on:
+  workflow_dispatch:
+    inputs:
+      firmware_ref:
+        description: This repository's branch or tag for the site and the MD-UV380 images (empty = the one this runs from)
+        default: ""
+        required: false
+      dm32_repo:
+        description: The RadioWorks repository for the DM-32UV image (empty = no DM-32UV image)
+        default: KE0TSE/radioworks
+        required: false
+      dm32_ref:
+        description: Its branch or tag
+        default: main
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  dm32:
+    name: DM-32UV image (RadioWorks)
+    if: inputs.dm32_repo != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.dm32_repo }}
+          ref: ${{ inputs.dm32_ref }}
+          submodules: recursive
+          fetch-depth: 0
+      - name: Build with the published C-SKY image
+        id: image
+        continue-on-error: true
+        run: tools/docker/csky-toolchain/run.sh make BOARD=dm32
+      - name: Cache the C-SKY compiler (fallback)
+        if: steps.image.outcome != 'success'
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/csky-elf
+          key: csky-elf-${{ hashFiles('tools/build-csky-toolchain.sh', 'platform/hrc7000/platform.toml') }}
+      - name: Build the C-SKY compiler from source (fallback, first run only)
+        if: steps.image.outcome != 'success'
+        run: |
+          if [ ! -x ~/toolchains/csky-elf/bin/csky-elf-gcc ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq build-essential texinfo libgmp-dev libmpfr-dev libmpc-dev flex bison
+            tools/build-csky-toolchain.sh
+          fi
+      - name: Build the image (fallback)
+        if: steps.image.outcome != 'success'
+        run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32
+      - name: Release image and manifest
+        run: |
+          set -eu
+          ver="radioworks-$(git describe --tags --always)"
+          python3 tools/release.py --board dm32 --version "$ver" --out dist --toolchain "csky-elf-gcc (RadioWorks CI)"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dm32-release
+          path: dist/
+          retention-days: 1
+
+  site:
+    needs: dm32
+    # runs without the DM-32UV image when none was asked for
+    if: always() && (needs.dm32.result == 'success' || needs.dm32.result == 'skipped')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.firmware_ref || github.ref }}
+          submodules: false
+          fetch-depth: 0
+      - name: third_party submodules
+        run: tools/checkout-submodules.sh
+      - name: Arm toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          toolchain: arm
+      - name: Build the MD-UV380 family images
+        run: |
+          set -eu
+          ver="ke0tse-$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)"
+          for p in 5w 10w; do
+            make -s -j4 BOARD=mduv380 POWER=$p
+            python3 tools/release.py --board mduv380 --build-option POWER=$p --version "$ver" --out build/dist
+          done
+          ls -l build/dist
+      - name: The DM-32UV image
+        if: needs.dm32.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: dm32-release
+          path: build/dist-dm32
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the site, the images in it
+        run: |
+          set -eu
+          python3 -m pip install -q -r site/requirements.txt
+          dirs="build/dist"
+          [ -d build/dist-dm32 ] && dirs="$dirs build/dist-dm32"
+          python3 tools/bundle_firmware.py --name "KE0TSE Firmware" --out site/static/firmware $dirs
+          python3 site/build.py --out build/site \
+            --repo-url "https://github.com/${{ github.repository }}" --ref "${{ inputs.firmware_ref || github.ref_name }}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: site
+    if: always() && needs.site.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
