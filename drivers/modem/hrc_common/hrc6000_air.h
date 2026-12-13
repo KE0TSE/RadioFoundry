@@ -40,6 +40,13 @@
 
 #define HRC6000_AIR_SYMS	144	// one record or one TX RAM half: 30 ms at 4800 symbols/s
 #define HRC6000_AIR_RAW_BYTES	288	// a record: two bytes per symbol
+// The record's first chip positions, read at the timeslot interrupt that ends it: by the record's own interrupt
+// (2.4 ms on) the chip has written over them (seen on an MD-UV390: positions 0..about 40 partly junk, pairs of zeros)
+#define HRC6000_AIR_EARLY_SYMS	48
+#ifndef HRC6000_AIR_EARLY_READ
+#define HRC6000_AIR_EARLY_READ	0	// a board whose chip does this sets 1 (the MD-UV380 family's board.mk)
+#endif
+#define HRC6000_AIR_EARLY_BYTES	(2 * HRC6000_AIR_EARLY_SYMS)
 #define HRC6000_AIR_HALF_BYTES	36
 #define HRC6000_AIR_RXQ		4	// records ISR -> task (a power of two: free-running indexes)
 #define HRC6000_AIR_EVQ		8	// events ISR -> task (power of two)
@@ -247,5 +254,8 @@ static inline bool hrc6000_air_tx_last_out(const hrc6000_air_t *a) { return a->l
 // Diagnostics: a record (each the chip flagged with a sync, every 5th of the rest), its 144 levels in chip order (6-bit, signed), from the poll;
 // NULL: none (hrc6000_air.c, at most 16 per receive set-up)
 extern void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced);
+
+// Records whose start was read at the timeslot interrupt that ended them (one chip; its own RAM, not the session's)
+extern uint32_t hrc6000_air_early_used;
 
 #endif

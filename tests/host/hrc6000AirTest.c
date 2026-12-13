@@ -68,7 +68,7 @@ static bool fake_transfer(void *ctx, const uint8_t *hdr, uint8_t hdr_len, const 
 			CHECK(addr >= 0x30 && addr - 0x30u + len <= sizeof(copy_ram));
 			memcpy(rx, &copy_ram[addr - 0x30u], len);
 		} else if (page == 2 && addr == 0x30) {
-			CHECK(len == HRC6000_AIR_RAW_BYTES);
+			CHECK(len == HRC6000_AIR_RAW_BYTES || len == HRC6000_AIR_EARLY_BYTES);
 			memcpy(rx, record, len);
 		} else {
 			for (uint16_t i = 0; i < len; i++) {
@@ -342,8 +342,8 @@ static void make_record(int r, bool synced, int8_t dc)
 static void deliver_at(int off, bool synced, uint32_t dt_us)
 {
 	t_us += dt_us;
+	make_record_at(off, synced, DC);	// the record is in the chip's RAM when its boundary passes
 	hrc6000_air_isr_timeslot(AIR);
-	make_record_at(off, synced, DC);
 	regs[4][0x82] = 0x01;
 	regs[4][0x51] = synced ? 0x02 : 0x00;
 	t_us += 2420;
@@ -525,6 +525,36 @@ static void test_golden(void)
 	}
 }
 
+static void test_early(void)
+{
+	fresh();
+	air_profile_t p = p25();
+	hrc6000_air_init(AIR, &dev, &ops, BUF, NULL, NULL);
+	CHECK(hrc6000_air_open(AIR, &p, on_event, NULL));
+	rand_stream(43);
+	for (int r = 0; r < 6; r++) {
+		deliver(r, r == 0, 0);
+	}
+	CHECK(got.n_rx == 6);
+	// The record's start as read at its timeslot interrupt: by the system interrupt the chip has written over it
+	// (an MD-UV390: junk and pairs of zero levels in chip positions 0..40); what was read at the tick is used
+	uint32_t used = hrc6000_air_early_used;
+	t_us += 30000;
+	make_record(6, false, DC);
+	hrc6000_air_isr_timeslot(AIR);
+	for (int i = 0; i < HRC6000_AIR_EARLY_SYMS; i++) {
+		record[2 * i] = (uint8_t)((i & 1) ? 0x00 : 0x3F);
+	}
+	regs[4][0x82] = 0x01;
+	regs[4][0x51] = 0x00;
+	t_us += 2420;
+	hrc6000_air_isr_sys(AIR);
+	hrc6000_air_poll(AIR);
+	t_us -= 2420;
+	CHECK(hrc6000_air_early_used == used + 1);
+	CHECK(got.n_rx == 7 && memcmp(got.dibit + 6 * 144, air + 6 * 144, 144) == 0);
+}
+
 static void test_receive(void)
 {
 	fresh();
@@ -597,8 +627,8 @@ static void test_receive(void)
 	// The task behind: records beyond the queue are dropped and the next delivered one is a gap
 	for (int r = 24; r < 24 + HRC6000_AIR_RXQ + 2; r++) {
 		t_us += 30000;
-		hrc6000_air_isr_timeslot(AIR);
 		make_record(r, true, DC);
+		hrc6000_air_isr_timeslot(AIR);
 		regs[4][0x82] = 1;
 		regs[4][0x51] = 2;
 		hrc6000_air_isr_sys(AIR);
@@ -697,8 +727,8 @@ static void test_reassembly(void)
 	// A detection whose symbols are not the pattern's levels (noise) leaves it
 	int16_t before = AIR->outer16;
 	t_us += 30000;
-	hrc6000_air_isr_timeslot(AIR);
 	memset(record, 0x80, sizeof(record));	// every level 0
+	hrc6000_air_isr_timeslot(AIR);
 	regs[4][0x82] = 0x01;
 	regs[4][0x51] = 0x02;
 	t_us += 2420;
@@ -846,8 +876,9 @@ static void test_transmit(void)
 	CHECK(got.n_rx == 1 && (got.flags[0] & AIR_CHUNK_GAP));
 	// No more slot writes after the end
 	nx = 0;
-	tick();
-	CHECK(half_writes[0] + half_writes[1] == 0 || nx == 0);
+	half_writes[0] = half_writes[1] = 0;
+	tick();	// (a receive tick reads the record's start: no writes)
+	CHECK(half_writes[0] + half_writes[1] == 0);
 	CHECK(lock_depth == 0);
 
 	// tx_end with an empty queue: the chunk on air is the last
@@ -1475,6 +1506,7 @@ int main(void)
 	test_fit();
 	test_golden();
 	test_receive();
+	test_early();
 	test_reassembly();
 	test_transmit();
 	test_abort_stall_suspend();

@@ -1173,7 +1173,7 @@ static bool air_rx_counts(air_rx_counts_t *c)
 	*c = (air_rx_counts_t){ .records = AIR->st.records, .synced = AIR->st.synced, .halves = AIR->st.halves,
 				.overruns = AIR->st.overruns + AIR->st.rx_overflow, .chunks = AIR->st.chunks,
 				.copy_restarts = AIR->st.copy_restarts, .rearms = AIR->st.rearms, .gaps = AIR->st.gaps,
-				.fills = AIR->st.fills, .trims = AIR->st.trims, .lost_ms = air_lost.ms };
+				.fills = AIR->st.fills, .trims = AIR->st.trims, .early_used = hrc6000_air_early_used, .lost_ms = air_lost.ms };
 	memcpy(c->lost_regs, air_lost.regs, sizeof c->lost_regs);
 	unlock(NULL);
 	return true;

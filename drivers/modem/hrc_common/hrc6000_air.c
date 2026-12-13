@@ -675,12 +675,21 @@ static void tx_slot(hrc6000_air_t *a, uint32_t t)
 	}
 }
 
+// The record's start read at the timeslot interrupt that ends it (HRC6000_AIR_EARLY_SYMS): RAM of its own, the
+// session's lives in the slot engine's queue
+static uint8_t early[HRC6000_AIR_EARLY_BYTES];
+static bool early_ok;
+uint32_t hrc6000_air_early_used;
+
 void hrc6000_air_isr_timeslot(hrc6000_air_t *a)
 {
 	uint32_t t = now(a);
 
 	a->t_tick = t;
 	a->tick_any = true;
+	if (HRC6000_AIR_EARLY_READ && a->open && a->tx == HRC6000_AIR_RX && a->rx_on && !a->rx_copy && !a->rx_paused) {
+		early_ok = hrc_ram(a->dev, HRC_PAGE_DATA, RX_RECORD, early, HRC6000_AIR_EARLY_BYTES, false);
+	}
 	if (!a->open || a->tx == HRC6000_AIR_RX) {
 		return;
 	}
@@ -695,6 +704,11 @@ static void rx_record(hrc6000_air_t *a, uint32_t t)
 	(void)hrc_read(a->dev, HRC_PAGE_SYS, R_RX_TYPE, &r51);
 	bool synced = (r51 & 3u) == CLASS_SYNC;
 	(void)hrc_ram(a->dev, HRC_PAGE_DATA, RX_RECORD, a->buf->raw, HRC6000_AIR_RAW_BYTES, false);
+	if (early_ok && a->tick_any && (uint32_t)(t - a->t_tick) < TICK_FRESH_US) {
+		memcpy(a->buf->raw, early, HRC6000_AIR_EARLY_BYTES);
+		hrc6000_air_early_used++;
+	}
+	early_ok = false;
 	a->st.records++;
 	if ((synced || a->st.records % 5u == 0) && !dbg_raw_ready && dbg_raw_n < DBG_RAW_MAX) {
 		dbg_raw_synced = synced;

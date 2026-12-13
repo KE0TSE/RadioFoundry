@@ -26,3 +26,5 @@ MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DUVF_LC
 MCU_DEFS   += -DUVF_HSE_XTAL_FIRST=1
 # APRS receives FM audio from the audio tap's stream (Makefile BOARD_APRS_TAP)
 BOARD_APRS_TAP := y
+# P25 receive: read each record's start at the timeslot interrupt (hrc6000_air.h HRC6000_AIR_EARLY_SYMS)
+MCU_DEFS   += -DHRC6000_AIR_EARLY_READ=1
