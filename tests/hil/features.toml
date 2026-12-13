@@ -632,3 +632,11 @@ source = ["core/debuglink/debuglink_dmrip.c", "core/debuglink/dl_dmrip.c", "core
 [feature.audio_probe]
 switch = "AUDIO_PROBE"
 spec = "docs/spec/usb-audio.md"
+
+[feature.w2_audio]
+switch = "W2_AUDIO"
+spec = "docs/build-config.md"
+
+[feature.pager]
+switch = "PAGER"
+spec = "docs/spec/paging.md"

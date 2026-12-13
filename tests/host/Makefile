@@ -382,6 +382,13 @@ radioCoreTestNoAm: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr
 
 # The same with P25 conventional (CONFIG_P25) and the air interface bench (CONFIG_AIR_RAW): a fake board.air whose far
 # end is a second P25 engine, and a vocoder that lends its memory as the HR_C7000 platform's does
+# The same with RadioWorks paging (CONFIG_PAGER): a page sent from the radio core (test_pager_send)
+TESTS   += radioCoreTestPager
+radioCoreTestPager: $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) \
+                    $(CORE)/dmr/dmrDataService.h $(CORE)/ui/ui_svc.h
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
+		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_PAGER=1 -o $@ $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c -lm
+
 TESTS   += radioCoreTestP25
 RCP25   := $(RCORE) $(CORE)/radio/radio_p25.c $(CORE)/radio/voice_play.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c $(CORE)/air/air_framer.c \
            $(P25) $(FEC) $(CORE)/p25/p25Voice.c $(MBE) $(CORE)/debuglink/debuglink_view_p25.c $(CORE)/hostlink/build_info.c
@@ -996,6 +1003,11 @@ run-aes: dmrAesTest
 	./dmrAesTest
 
 # The mic gain setting (core/radio/mic_gain.c): to the board's hook or to DMR's and P25's sample scaling, never both
+# RadioWorks paging (core/radio/pager.c): the record, the tones, the decoder and the alert
+TESTS   += pagerTest
+pagerTest: pagerTest.c $(CORE)/radio/pager.c $(CORE)/radio/pager.h $(CORE)/radio/beep.h $(ROOT)/hal/hal_audio.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_PAGER=1 -o $@ pagerTest.c $(CORE)/radio/pager.c -lm
+
 TESTS   += micGainTest
 micGainTest: micGainTest.c $(CORE)/radio/mic_gain.c $(CORE)/radio/voice_audio.c $(CORE)/radio/mic_gain.h $(ROOT)/hal/hal_radio.h \
              $(CORE)/dsp/miclimit.h $(CORE)/p25/p25Voice.h
@@ -1088,6 +1100,8 @@ run-ambe: ambeFecTest ambeVoiceTest ambeVoiceCaptureTest sigToneTest micGainTest
 	./ambeVoiceTest
 	./ambeVoiceCaptureTest
 	./sigToneTest
+	./pagerTest
+	./radioCoreTestPager
 	./micGainTest
 	./miclimitTest
 	./refTrimTest

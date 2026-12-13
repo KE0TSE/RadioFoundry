@@ -15,6 +15,7 @@
 #include "radio/radio_cwid.h"
 #include "radio/beep.h"	// beep_seg_t
 #include "radio/sigtone.h"	// SIG_STEPS
+#include "radio/pager.h"	// PAGER_STEPS_MAX, pager_gen_t
 #if CONFIG_APRS
 #include "aprs/aprs.h"
 #endif
@@ -172,6 +173,7 @@ typedef enum {
 	RREQ_BEEP,		// arg: beep_t, arg2: delay in ms (0 = now)
 	RREQ_TONE_BURST,	// arg: 1 on, 0 off; arg2: the burst's longest time in ms (0 = until off or the TX time-out)
 	RREQ_TONE_BURST_KEY,	// arg: 1 down, 0 up; at least RADIO_BURST_MIN_MS
+	RREQ_PAGE,		// RadioWorks: a page to send (radio/pager.h): arg and arg2 the tones, each Hz in bits 31:16 and ms in 15:0
 	RREQ_SETTINGS,		// radio_task.c: the pending settings were copied with radio_sm_set_settings
 	RREQ_POWER_OFF,		// switching off: ARS deregistration (radio_power_off_busy until done); arg 1 = canceled
 	RREQ_RELOAD,		// the settings' preferences changed: read them again (codeplug changes are noticed alone)
@@ -449,6 +451,20 @@ typedef struct {
 #if CONFIG_FM_TX_TONES
 	bool burst_timed, burst_held;
 	bool burst_key_owned;		// side-key release owns the burst or its TX denial
+#if CONFIG_PAGER
+	// RadioWorks paging (paging.md 3, 6): a page going out
+	bool page_on;			// its tones are keyed one after the other
+	bool page_keyed;		// the page keyed the transmitter (not PTT)
+	uint8_t page_n, page_step;	// its steps, and the one sounding
+	beep_seg_t page_seg[PAGER_STEPS_MAX];
+	pager_gen_t page_gen;		// the page as PCM, while it goes out through the board's FM transmit path
+	bool page_pcm;			// the page above is keyed by that path: page_poll waits for it to finish
+	uint32_t page_at_ms;		// when the sounding tone started
+	uint16_t page_gap_ms;		// the silence between its tones (key 0x8048)
+	uint16_t page_delay_ms;		// the silence before the first (0x8049)
+	uint8_t page_sidetone;		// play the page through the speaker once it has gone out (0x804A)
+	uint8_t page_side_n;		// the page went out: its page_seg steps, played as the sidetone once the carrier is down
+#endif
 	uint32_t burst_ms;		// start of the side-key burst
 	bool burst_keyed;		// the 1750 Hz burst keyed the transmitter (not PTT)
 	uint32_t burst_end_ms;		// the burst ends by itself at this time (RREQ_TONE_BURST arg2), 0 = no limit
@@ -679,6 +695,11 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms);
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms);
 // Every RADIO_POLL_MS: status, squelch, audio, LEDs, TX time-out
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms);
+// RadioWorks paging: what the last page went out on (pcm 1 the board's FM transmit path, 0 the tone generator), its
+// steps and how many went out; the pair it was asked to send; the channel the pager was last loaded for and its index
+void radio_sm_page_stats(uint8_t *pcm, uint8_t *segs, uint32_t *count);
+void radio_sm_page_tones(uint16_t *a_hz, uint16_t *b_hz);
+void radio_sm_pager_loaded(uint16_t *ch, uint8_t *idx);
 
 // Every RADIO_TICK_MS: the DMR call stack (poll, PTT keying, TX done, the DMR view). Nothing without CONFIG_DMR
 void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms);

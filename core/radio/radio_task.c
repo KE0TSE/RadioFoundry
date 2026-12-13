@@ -950,6 +950,11 @@ void radio_req_t3_dial(const char *digits)
 // A lost release would leave the burst keyed until the time-out
 void radio_req_tone_burst(bool on, uint32_t max_ms) { post_pair(RREQ_TONE_BURST, on, max_ms, pdMS_TO_TICKS(50)); }
 void radio_req_tone_burst_key(bool down) { post(RREQ_TONE_BURST_KEY, down, pdMS_TO_TICKS(50)); }
+// RadioWorks: a page (docs/spec/paging.md 6), its two tones packed into the request's two arguments
+void radio_req_page(uint16_t a_hz, uint16_t a_ms, uint16_t b_hz, uint16_t b_ms)
+{
+	post_pair(RREQ_PAGE, (int32_t)((uint32_t)a_hz << 16 | a_ms), (int32_t)((uint32_t)b_hz << 16 | b_ms), pdMS_TO_TICKS(50));
+}
 
 void radio_set_settings(const radio_settings_t *s)
 {

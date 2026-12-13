@@ -49,6 +49,10 @@ typedef enum {
 #if CONFIG_BACKLIGHT_TEST
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
+#if CONFIG_PAGER
+	SCR_PAGER,			// RadioWorks: the page heard, the screen flashes red and white for two minutes (paging.md 5)
+	SCR_PAGER_SEND,			// RadioWorks: the pagers to send one from, with its two confirmations (paging.md 6)
+#endif
 	SCR_COUNT
 } ui_scr_t;
 
@@ -237,6 +241,10 @@ bool ui_incoming_call_key(const input_event_t *ev);
 #endif
 void ui_emergency_draw(void);
 bool ui_emergency_key(const input_event_t *ev);
+#if CONFIG_PAGER
+void ui_pager_draw(void);		// RadioWorks: the alert screen (ui_screens.c ui_draw_pager)
+bool ui_pager_key(const input_event_t *ev);
+#endif
 void ui_diag_draw(void);
 bool ui_diag_key(const input_event_t *ev);
 void ui_home_draw(void);

@@ -2232,6 +2232,33 @@ static void dmr_start(bool codec)
 	run(50);
 }
 
+#if CONFIG_PAGER
+// RadioWorks paging (paging.md 3, 6): a page sent on an FM channel keys the transmitter, sends its silent lead-in, then
+// each tone for its length, and lets the transmitter go when the last tone is done
+static void test_pager_send(void)
+{
+	start();
+	CHECK(sm.view.ch.mode == RADIO_MODE_FM && sm.view.state != RS_TX);
+	radio_req_t r = { RREQ_PAGE, (int32_t)((uint32_t)1000u << 16 | 500u), (uint32_t)1500u << 16 | 800u };
+	radio_sm_request(&sm, &r, now);
+	poll_for(200);
+	CHECK(sm.view.state == RS_TX && sm.page_on && sm.page_n == 3);	// the lead-in (400 ms), tone A, tone B
+	CHECK(sm.page_seg[0].hz == 0 && sm.page_seg[0].ms == PAGER_LEAD_MS);
+	poll_for(400);
+	CHECK(tone.hz == 1000);
+	poll_for(600);
+	CHECK(tone.hz == 1500);
+	poll_for(800);
+	CHECK(!sm.page_on && sm.view.state != RS_TX && tone.hz == 0);
+	// A digital channel refuses a page: nothing keyed
+	req(RREQ_ZONE_POS, 3);
+	poll_for(50);
+	radio_sm_request(&sm, &r, now);
+	poll_for(200);
+	CHECK(!sm.page_on && sm.view.state != RS_TX);
+}
+#endif
+
 // RadioWorks Auto timeslot: an Auto channel plays its talkgroups on either slot of the repeater, talks on the slot of
 // the last call that played (the reply window kept), and the UI's write of the key takes over from what the radio
 // learned. A channel as programmed hears its own slot only
@@ -13240,6 +13267,9 @@ int main(void)
 	test_tone_lists();
 	test_dmr_rx();
 	test_dmr_ts_auto();
+#if CONFIG_PAGER
+	test_pager_send();
+#endif
 	test_dmr_rssi_hold();
 	test_fm_rssi_raw();
 	test_dmr_tx();

@@ -286,6 +286,14 @@
 #ifndef CONFIG_FM_TX_TONES
 #define CONFIG_FM_TX_TONES		CONFIG_FM
 #endif
+// RadioWorks (W2WFP) paging (docs/spec/paging.md): the decoder on the received audio, the alert and the page sent. A
+// page's steps are the beep engine's and a page sent is an FM transmit tone: off unless a board turns it on
+#ifndef CONFIG_PAGER
+#define CONFIG_PAGER			0
+#endif
+#if CONFIG_PAGER && (!CONFIG_BEEP || !CONFIG_FM_TX_TONES)
+#error "CONFIG_PAGER needs CONFIG_BEEP and CONFIG_FM_TX_TONES"
+#endif
 #ifndef CONFIG_DTMF
 #define CONFIG_DTMF			CONFIG_FM
 #endif

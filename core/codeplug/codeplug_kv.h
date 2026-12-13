@@ -29,48 +29,14 @@
 #define CODEPLUG_KEY_SIG_BEGIN	0x0007u		// record: the signaling tone of a transmission's start (radio/sigtone.h SIG_REC_LEN)
 #define CODEPLUG_KEY_SIG_END	0x0008u		// record: ... of its end
 // W2WFP build keys, in the development range (0x8000-0xFFFE, never in an upstream release): docs/spec/w2wfp.md
-#define CODEPLUG_KEY_W2_PTT_DELAY	0x8001u	// uint: PTT held this many ms before the radio keys, 0 = none (max 3000)
-#define CODEPLUG_KEY_W2_UPDOWN	0x8002u	// enum: what Up / Down change on Home: 0 channel, 1 zone, 2 talk target
-#define CODEPLUG_KEY_W2_HOME	0x8004u	// enum: Home's layout, 0 standard, 1 simple (the zone and the channel's name)
-#define CODEPLUG_KEY_W2_HIDE_TG	0x8006u	// bytes: bit n - 1 (byte (n - 1) / 8, bit (n - 1) % 8) set: channel n hides the talkgroup in simple mode
-#define CODEPLUG_KEY_W2_TG_SHOW	0x8007u	// enum: simple mode's talkgroups, 0 the number and the name, 1 the number, 2 the name
-#define CODEPLUG_KEY_W2_SYSTEMS	0x8008u	// bytes: the editor's KPG-style systems (w2wfp.md 7); the radio doesn't read it
-#define CODEPLUG_KEY_W2_SYSMAP	0x8009u	// bytes: byte n - 1 is channel n's system + 1 (the editor's)
-#define CODEPLUG_KEY_W2_NXDN_FM	0x800Cu	// enum: W2WFP NXDN 4800 transmit through the FM path, bit 0 on, 1 inverted, 2 filters off
-#define CODEPLUG_KEY_W2_NXDN_FM_AMP	0x800Du	// uint: W2WFP FM path PCM of an outer symbol, 0 = the build's default
-#define CODEPLUG_KEY_W2_PTT_LOCKED	0x800Fu	// enum: W2WFP PTT while the keys are locked, 0 off, 1 on (absent: the radio's own)
-#define CODEPLUG_KEY_W2_NIGHT_COLOR	0x8010u	// enum: W2WFP night mode's hue, 0 red, 1 green
-#define CODEPLUG_KEY_W2_NIGHT_LEVEL	0x8011u	// uint: W2WFP night mode's backlight percent, 1-100 (absent: 20)
 // W2WFP scan lists (docs/spec/w2wfp.md 18.2): list n is key 0x8012 + n, 16 of them
-#define CODEPLUG_KEY_W2_SCANLIST	0x8012u	// bytes: scan list n (0x8012-0x8021): its channels, priority channels, revert channel and timing
 #define CODEPLUG_SCANLIST_HDR		17u	// the fields before a scan list's name: the channels follow them (w2wfp.md 18.2)
-#define CODEPLUG_KEY_W2_SCAN_RESUME	0x8023u	// uint: W2WFP scan resume after transmit, s (0 off; absent: 5)
-#define CODEPLUG_KEY_W2_SCAN_SHOW	0x8024u	// enum: W2WFP scan display, 0 static (the start channel), 1 each channel
-#define CODEPLUG_KEY_W2_CONTACT_MODE	0x8025u	// bytes: W2WFP contact n's mode in bits 2(n-1)..+1: 0 any, 1 DMR, 2 NXDN, 3 P25
-#define CODEPLUG_KEY_W2_NXDN_ALIAS	0x8026u	// string: W2WFP NXDN alias sent with our calls, Kenwood format, up to 14 characters
-#define CODEPLUG_KEY_W2_TALK_CONFIRM	0x8027u	// enum: W2WFP NXDN talk confirmation, 0 off, else on: the LED, the screen outside simple mode (absent: on)
-#define CODEPLUG_KEY_W2_STYLE	0x8029u	// enum: W2WFP display style, 0 Standard, 1 Tactical, 2 Modern (w2wfp.md 30)
-#define CODEPLUG_KEY_W2_MODE	0x802Au	// enum: W2WFP Bright mode / Dark mode, 0 bright (the light theme), 1 dark (absent: the radio's)
-#define CODEPLUG_KEY_W2_UTC_OFF	0x802Bu	// int: W2WFP the clock's hours from UTC, -12..14 (absent: 0)
-#define CODEPLUG_KEY_W2_STYLE_EXTRA	0x802Cu	// enum: W2WFP style extras, bit 0 Modern's LAST line, 1 its protocol line, 2 Tactical simple's LAST line, 3 the clock in UTC (Zulu), 4 US daylight saving, 5 European summer time
 // W2WFP audio (w2wfp.md 36), each taken when it changes from the value last seen (absent: the radio's own setting)
 #define CODEPLUG_KEY_W2_MIC_SENS	0x802Du	// enum: Mic sensitivity, 0 Medium, 1 Low, 2 High
 #define CODEPLUG_KEY_W2_MIC_GAIN	0x802Eu	// uint: Mic gain, 0..10 (5 = the board's level)
 #define CODEPLUG_KEY_W2_RX_SENS		0x802Fu	// enum: Receive sensitivity, 0 Normal, 1 Medium, 2 Low, 3 Local
 #define CODEPLUG_KEY_W2_EQ_RX		0x8030u	// enum: the speaker's EQ style, VOICE_EQ_* 0..5
 #define CODEPLUG_KEY_W2_EQ_TX		0x8031u	// enum: the microphone's EQ style, the same
-// W2WFP talkgroup and contact folders (w2wfp.md 37): the editor's; the contact records are unchanged
-#define CODEPLUG_KEY_W2_FOLDERS		0x8034u	// bytes: the folders (the editor's, the radio doesn't read it)
-#define CODEPLUG_KEY_W2_CFOLDER		0x8035u	// bytes: byte n - 1 is contact n's folder + 1 (the editor's)
-#define CODEPLUG_KEY_W2_CZONE		0x8036u	// bytes: byte n - 1 is contact n's zone + 1 (the editor's)
-#define CODEPLUG_KEY_W2_CCOLOR		0x8038u	// bytes: W2WFP contact colors (w2wfp.md 38): 4 bytes each, the ID (u24) then bit 7 group, bits 0-3 the color
-// W2WFP MDC-1200 (docs/spec/mdc1200.md): the radio's own unit ID (FM only, 0 = none) and, per channel, the mode a
-// page of it goes out in and the channel's own ID
-#define CODEPLUG_KEY_W2_MDC_ID		0x803Cu	// uint: the radio's MDC unit ID 0000-FFFF, 0 = none
-#define CODEPLUG_KEY_W2_MDC_SIDETONE	0x8047u	// enum: a short beep after the release burst, 0 off (absent), 1 on
-#define CODEPLUG_KEY_W2_MDC		0x803Du	// bytes: byte n - 1 is channel n's MDC mode, 0 off, 1 on PTT press, 2 on release, 3 both
-#define CODEPLUG_KEY_W2_MDC_CHID	0x803Eu	// bytes: channel n's own unit ID, 2 bytes each (u16 LE), 0 = the radio's
-#define CODEPLUG_KEY_W2_CONTACT_MDC	0x8043u	// bytes: contact n - 1 = 1: an MDC-1200 contact (an FM unit ID), 0 otherwise
 // W2WFP pagers (docs/spec/paging.md 3.1): the Paging tab's list, its names, the channel each is given to, and the alert
 // sound the radio plays when one is decoded
 #define CODEPLUG_KEY_W2_PAGER_NAMES	0x8044u	// bytes: a count of pagers, then a length byte and its UTF-8 name each
@@ -85,26 +51,13 @@
 #define CODEPLUG_KEY_W2_PAGER_GAP	0x8048u	// uint: the silence between a page's tones, ms (0-2000)
 #define CODEPLUG_KEY_W2_PAGER_DELAY	0x8049u	// uint: the silence before a page's first tone, ms (0-2000)
 #define CODEPLUG_KEY_W2_PAGER_SIDETONE	0x804Au	// enum: play the page through the speaker as it goes out, 0 off (absent), 1 on
-// W2WFP FM radio (w2wfp.md 47): written by the radio's FM radio screen, never by the CPS
-#define CODEPLUG_KEY_W2_FMR_PRESETS	0x804Cu	// bytes: the presets, u16 LE each in 10 kHz units (9810 = 98.1 MHz), at most 20
-#define CODEPLUG_KEY_W2_FMR_LAST	0x804Du	// uint: the last station, 10 kHz units
-// W2WFP (w2wfp.md 36.4): Mic gain for a mode of its own, 0..10, 2 dB a step as CODEPLUG_KEY_W2_MIC_GAIN; absent = the
+// W2WFP (RadioWorks' w2wfp.md 36.4): Mic gain for a mode of its own, 0..10, 2 dB a step as CODEPLUG_KEY_W2_MIC_GAIN; absent = the
 // radio's Mic gain. A P25 system that hears the radio quietly is fixed here without touching FM, DMR or NXDN
 #define CODEPLUG_KEY_W2_MIC_GAIN_FM	0x803Fu	// uint: FM's microphone gain
 #define CODEPLUG_KEY_W2_MIC_GAIN_DMR	0x8040u	// uint: DMR's
 #define CODEPLUG_KEY_W2_MIC_GAIN_NXDN	0x8041u	// uint: NXDN's
 #define CODEPLUG_KEY_W2_MIC_GAIN_P25	0x8042u	// uint: P25's
-#define CODEPLUG_KEY_W2_CH_CLIST	0x8037u	// bytes: byte n - 1 is channel n's contact list + 1 in bits 0-6, bit 7 private calls
 #define CODEPLUG_KEY_W2_TS_AUTO	0x8039u	// bytes: W2WFP channel n's timeslot in bits 2(n-1)..+1: 0 as programmed, 1 Auto, 2 Auto on TS1, 3 Auto on TS2
-#define CODEPLUG_KEY_W2_FOLDER_SYS	0x803Au	// bytes: per folder a count, then the Mode/Channel systems it serves + 1 (the editor's)
-#define CODEPLUG_KEY_W2_CZONES	0x803Bu	// bytes: per radio contact (u16 LE), a count, then its zones + 1 (the editor's)
-#define CODEPLUG_KEY_W2_CONTACT_SYS	0x8028u	// bytes: W2WFP contact n's trunked system, byte n-1: the system's number (1-255), 0 none
-#define CODEPLUG_KEY_W2_ZONE_SCAN	0x8022u	// bytes: byte i is zone i's scan list + 1 (0: the zone's own channels)
-#define CODEPLUG_KEY_W2_BW	0x800Eu	// bytes: the editor's per-system analog bandwidth (w2wfp.md 15), the radio doesn't read it
-#define CODEPLUG_KEY_W2_SCANLISTS	0x800Bu	// bytes: the editor's per-system Group ID Scan list, an RX group list number per system
-#define CODEPLUG_KEY_W2_LINKS	0x800Au	// bytes: the editor's linked copies, copy and personality channel numbers (u16 each)
-#define CODEPLUG_KEY_W2_SPLASH	0x8005u	// enum: the start screen, 0 W2WFP RadioWorks (RadioFoundry's on a build without the logo), 1 the owner's (the boot text large, no logo), 2 RadioFoundry
-#define CODEPLUG_KEY_W2_AUTO_LOCK	0x8003u	// uint: lock the keys after this many s without a key press, 0 = never (max 3600)
 #define CODEPLUG_KEY_SIG_IDLE	0x0009u		// record: ... of a reception's end
 
 // Key families (record lists): record n is base + n (docs/spec/channel-modes.md 3). Every range is reserved whole,

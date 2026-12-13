@@ -194,6 +194,27 @@ WEAK bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out) { (void)i; (void)out; ret
 WEAK bool ui_svc_emergency(bool on) { (void)on; return false; }
 WEAK void ui_svc_emergency_dismiss(void) { }
 WEAK bool ui_svc_emergency_active(void) { return false; }
+
+#if CONFIG_PAGER
+// RadioWorks paging: ui_svc_pager.c has these in a build with the radio (core/radio/pager.c), and the UI tests link this
+WEAK bool ui_svc_pager_active(void) { return false; }
+WEAK uint32_t ui_svc_pager_left_ms(uint32_t now_ms) { (void)now_ms; return 0; }
+WEAK void ui_svc_pager_dismiss(void) { }
+WEAK bool ui_svc_pager_last(char *name, uint8_t size, uint16_t *a_hz, uint16_t *b_hz)
+{
+	(void)size; (void)a_hz; (void)b_hz;
+	if (name != NULL && size != 0) name[0] = 0;
+	return false;
+}
+WEAK uint8_t ui_svc_pager_count(void) { return 0; }
+WEAK bool ui_svc_pager_info(uint8_t i, char *name, uint8_t size, uint16_t *a_hz, uint16_t *a_ms, uint16_t *b_hz, uint16_t *b_ms)
+{
+	(void)i; (void)size; (void)a_hz; (void)a_ms; (void)b_hz; (void)b_ms;
+	if (name != NULL && size != 0) name[0] = 0;
+	return false;
+}
+WEAK uint8_t ui_svc_pager_send(uint8_t i) { (void)i; return UI_PAGE_NONE; }
+#endif
 WEAK bool ui_svc_factory_reset(void) { return false; }
 WEAK bool ui_svc_codeplug_answer(uint8_t answer) { (void)answer; return false; }
 

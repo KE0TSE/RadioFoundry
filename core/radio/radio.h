@@ -818,6 +818,11 @@ void radio_req_vibrate(uint8_t pattern);
 void radio_req_tone_burst(bool on, uint32_t max_ms);
 // Side-key edges: send for at least RADIO_BURST_MIN_MS, then until released.
 void radio_req_tone_burst_key(bool down);
+// RadioWorks: send a page on the current channel (docs/spec/paging.md 6): the tones go out through the FM modulator,
+// one after the other, keying the transmitter if PTT is not held. Refused (an error beep, nothing keyed) on a receive
+// only channel, while TX is inhibited, on a digital channel and on a board with no FM tone path. A tone with Hz or ms
+// 0 ends the page there, so {A, B} is two tones and {0, 0} is nothing
+void radio_req_page(uint16_t a_hz, uint16_t a_ms, uint16_t b_hz, uint16_t b_ms);
 // A DTMF key down / up (CONFIG_DTMF; radio-features.md 3.7): digit '0'-'9', '*', '#', 'A'-'D'. Ignored unless the
 // view's dtmf_ready; the tone lasts at least RADIO_DTMF_MIN_MS. The input task sends the keypad's edges (any task)
 void radio_req_dtmf(char digit, bool down);

@@ -12,6 +12,9 @@
 #include "settings/settings.h"
 #include "radio/mic_gain.h"	// radio_mic_gain_use
 #include "radio/voice_audio.h"	// RadioWorks: the receive sensitivity gate
+#if CONFIG_PAGER
+#include "radio/fm_audio.h"	// the FM receiver's audio for the pager (paging.md 2.2)
+#endif
 #include "config.h"
 #include "hal_dtmf.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds (docs/spec/channel-modes.md): parked channels, in every build
@@ -291,6 +294,10 @@ static void beep(radio_sm_t *sm, uint8_t b)
 
 // --- Signaling tones (sigtone.h, docs/spec/radio-features.md 4.3) ---
 
+#if CONFIG_PAGER
+static void page_start(radio_sm_t *sm, uint32_t a, uint32_t b, uint32_t now_ms);	// RadioWorks, before the request switch
+#endif
+
 _Static_assert(SIG_EV_COUNT == 3, "radio_settings_t.sig_* hold three events");
 _Static_assert(SIG_STEPS == 10, "radio_settings_t.sig_hz / sig_ms hold ten steps");
 
@@ -420,6 +427,17 @@ static void kv_load(radio_sm_t *sm, uint32_t now_ms)
 	}
 #if CONFIG_DMR_DATA_CORE
 	data_kv_load();
+#endif
+#if CONFIG_PAGER
+	// RadioWorks paging (paging.md 3): a page's gap, its lead-in and its sidetone, from the Paging tab's keys
+	{
+		uint16_t v = 0;
+		uint8_t b = 0;
+		sm->page_gap_ms = codeplug_kv_get(CODEPLUG_KEY_W2_PAGER_GAP, &v, 2) >= 1 && v <= 2000u ? v : 0u;
+		v = 0;
+		sm->page_delay_ms = codeplug_kv_get(CODEPLUG_KEY_W2_PAGER_DELAY, &v, 2) >= 1 && v <= 2000u ? v : 0u;
+		sm->page_sidetone = codeplug_kv_get(CODEPLUG_KEY_W2_PAGER_SIDETONE, &b, 1) == 1 && b == 1u ? 1u : 0u;
+	}
 #endif
 #if CONFIG_DMR
 	// RadioWorks Auto timeslot: a slot learned this power-on gives way once the key holds it, or once Auto is off
@@ -5709,6 +5727,13 @@ static bool dmr_strength_heard(const radio_sm_t *sm, int16_t rssi_dbm)
 static void scan_service(radio_sm_t *sm, const radio_status_t *st, uint32_t now_ms)
 {
 	scan_t *sc = &sm->scan;
+#if CONFIG_PAGER
+	// RadioWorks: a pager alert holds the scan where it stopped (paging.md 5): the page's screen stays up for its two
+	// minutes instead of the next stop's channel change ending it. The scan goes on from here when the alert is over
+	if (pager_alert_active()) {
+		return;
+	}
+#endif
 #if CONFIG_DUAL_WATCH
 	if (sc->kind == SCAN_DUAL && board.rx2 != NULL && rx2_service(sm, now_ms)) {
 		scan_publish(sm);
@@ -6654,6 +6679,12 @@ static void fm_tx_end(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 #if CONFIG_FM_TX_TONES
 	sm->burst_timed = sm->burst_held = sm->burst_key_owned = false;
 	sm->burst_ms = sm->burst_end_ms = 0;
+#endif
+#if CONFIG_PAGER
+	sm->page_on = false;	// RadioWorks: a page ends with the transmission it rode
+	sm->page_keyed = false;
+	sm->page_pcm = false;
+	sm->page_n = sm->page_step = 0;
 #endif
 	dtmf_cancel(sm, now_ms);
 #if CONFIG_DTMF
@@ -9937,6 +9968,9 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 #if CONFIG_FM_TX_TONES
 	case RREQ_TONE_BURST_KEY: tone_burst_key_request(sm, req, now_ms); break;
 	case RREQ_TONE_BURST: tone_burst(sm, req->arg != 0, req->arg2, now_ms); break;
+#if CONFIG_PAGER
+	case RREQ_PAGE: page_start(sm, (uint32_t)req->arg, (uint32_t)req->arg2, now_ms); break;	// RadioWorks
+#endif
 #endif
 #if CONFIG_SATELLITE_TLE && CONFIG_FM_TX_TONES
 	case RREQ_SATELLITE_ARM: satellite_arm(sm, now_ms); break;
@@ -10377,8 +10411,339 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
 }
 #endif
 
+#if CONFIG_PAGER
+// --- Pagers, from RadioWorks (W2WFP; docs/spec/paging.md): the channel's pager, the alert sound, and the page we send ---
+
+// The alert sound (key 0x8046) and the current channel's pager (key 0x8045's byte n - 1, then its record at 0x0B00 + i),
+// read when either the channel or the codeplug's area changes. Pager 0 or none means the channel pages nobody, and
+// pager_use(NULL) leaves the decoder off, so a channel with no pager costs one branch per block
+// What the last load asked for: the channel, and the pager index its settings area gave it (0: none). The Diagnostics
+// screen's paging line reads it back, so a decoder that is off says whether the channel is on one with a pager
+static uint16_t pager_ch_loaded;
+static uint8_t pager_idx_loaded;
+
+// A channel's page codes (paging.md 3.1): its group's list (key 0x804B's byte, the group's record at 0x8060 + g), else
+// the single code key 0x8045 names. cnt of them, as pager indexes + 1, in idxs. False: the settings area could not be
+// read, which the caller asks again on the next poll
+static bool pager_codes_of(uint16_t ch, uint8_t *idxs, uint8_t *cnt)
+{
+	uint8_t grp = 0;
+	*cnt = 0;
+	if (codeplug_kv_get_at(CODEPLUG_KEY_W2_PAGER_CHG, (uint16_t)(ch - 1u), &grp, 1) > 0 && grp != 0) {
+		uint8_t rec[CODEPLUG_PAGER_GROUP_LEN];
+		int len = codeplug_kv_get((uint16_t)(CODEPLUG_KEY_W2_PAGER_GROUP + (uint16_t)(grp - 1u)), rec, sizeof rec);
+		if (len >= (int)CODEPLUG_PAGER_GROUP_LEN) {
+			uint8_t n = rec[0] > PAGER_CODES_MAX ? PAGER_CODES_MAX : rec[0];
+			for (uint8_t i = 0; i < n; i++) {
+				idxs[i] = rec[1 + i];
+			}
+			*cnt = n;
+			return true;
+		}
+	}
+	uint8_t idx = 0;
+	// codeplug_kv_get_at answers with the value's length from that offset, not the bytes it copied: a channel's byte in
+	// a 192 byte map (0x8045's, one byte a channel) comes back as 3 from the last channels, never as 1. Comparing the
+	// answer to 1 threw away every channel's pager, which is a decoder that was never armed on a channel the CPS pages
+	// (the Diagnostics line read "pg off c0" on a channel the codeplug gave pager 1)
+	// Absent (a codeplug with no pagers), or a channel past the map's end: this channel pages nobody. Read as a
+	// failure, it left the last channel's decoders armed on this one's audio, and a scan stop past the map's end
+	// alerted with the other channel's page (the wrong-channel alerts in scan)
+	if (codeplug_kv_get_at(CODEPLUG_KEY_W2_PAGER_CH, (uint16_t)(ch - 1u), &idx, 1) <= 0) {
+		return true;
+	}
+	if (idx != 0) {
+		idxs[0] = idx;
+		*cnt = 1;
+	}
+	return true;
+}
+
+
+static void pager_load(radio_sm_t *sm)
+{
+	static uint16_t ch_seen, pg_seen;
+	static uint8_t serial_seen = 0xFF;
+	// The channel's codes, decoded: a change of channel or of the settings area, not the poll's stack
+	static pager_cfg_t cfgs[PAGER_CODES_MAX];
+	uint8_t serial = codeplug_kv_serial();
+	uint16_t real = sm->view.channel_number;	// 0 in VFO
+	uint16_t n = real;	// RadioWorks maps a trunked call's talk group to its channel; here the channel alone
+	if (real == ch_seen && serial == serial_seen && (n == pg_seen || pager_alert_active())) {
+		return;	// an alert up keeps its codes: loading another group's would end it (paging.md 5)
+	}
+	if (real != ch_seen) {
+		pager_alert_dismiss();	// the radio leaving the channel ends the alert with it (paging.md 5); a trunked
+					// call on another talk group does not
+	}
+	// The channel the load asked about, before the read: a decoder that is off because the read failed says which
+	// channel it was asked for, not 0, so a Diagnostics line can tell "the settings read failed" from "VFO" (c0)
+	pager_ch_loaded = n;
+	pager_idx_loaded = 0;
+	if (n == 0) {				// VFO, or a trunked call on a group no channel is on: no pager
+		ch_seen = real;
+		pg_seen = n;
+		serial_seen = serial;
+		pager_ch_loaded = 0;
+		pager_use(NULL, 0);
+		return;
+	}
+	uint8_t idxs[PAGER_CODES_MAX] = { 0 };
+	uint8_t cnt = 0;
+	if (!pager_codes_of(n, idxs, &cnt)) {
+		// A settings read that failed is asked again on the next poll: caching that failure leaves the channel deaf
+		// for as long as the operator stays on it, which is how a page never decoded. Meanwhile no decoder at all: the
+		// last channel's codes must not listen to this channel's audio
+		pager_use(NULL, 0);
+		return;
+	}
+	ch_seen = real;
+	pg_seen = n;
+	serial_seen = serial;
+	uint8_t rec[PAGER_REC_LEN];
+	beep_seg_t snd[PAGER_ALERT_TONES];
+	uint8_t k = 0;
+	// The pager record's size, not the alert record's: codeplug_kv_get answers with the value's whole length (26) even
+	// when the buffer holds less, and a record read into a shorter one is decoded from the bytes past it (garbage in
+	// the sixteen bit lengths, so the pager was thrown away and the channel never paged anybody)
+	int len = codeplug_kv_get(CODEPLUG_KEY_W2_PAGER_ALERT, rec, sizeof rec);
+	if (len >= 0 && pager_alert_rec_decode(rec, len, snd, &k)) {
+		pager_alert_sound_set(snd, k);
+	} else {
+		pager_alert_sound_set(NULL, 0);	// absent or not ours: the build's own three beeps
+	}
+	uint8_t codes[PAGER_CODES_MAX];
+	uint8_t used = 0;
+	for (uint8_t i = 0; i < cnt; i++) {
+		pager_cfg_t cfg;
+		if (idxs[i] == 0) {
+			continue;
+		}
+		len = codeplug_kv_get((uint16_t)(CODEPLUG_KEY_CH_PAGER + (uint16_t)(idxs[i] - 1u)), rec, sizeof rec);
+		if (len < 0 || !pager_rec_decode(rec, len, &cfg) || !pager_resolve(&cfg)) {
+			continue;	// one the list no longer has, or one this firmware can't use: not this channel's
+		}
+		cfgs[used] = cfg;
+		codes[used] = (uint8_t)(idxs[i] - 1u);
+		used++;
+	}
+	pager_idx_loaded = idxs[0];
+	pager_use_codes(used != 0 ? cfgs : NULL, codes, used, AUDIO_RATE_HZ);
+}
+
+void radio_sm_pager_loaded(uint16_t *ch, uint8_t *idx)
+{
+	if (ch != NULL) {
+		*ch = pager_ch_loaded;
+	}
+	if (idx != NULL) {
+		*idx = pager_idx_loaded;
+	}
+}
+
+// One step of a page on air: a silent step keys the carrier without a tone (sigtone.c's chain_tone, which a board
+// without tx_tone_key answers with the tone generator off), a tone step sounds it
+static bool page_tone(radio_sm_t *sm, uint8_t i)
+{
+#if CONFIG_SIG_TONES
+	return chain_tone(sm->page_seg, sm->page_n, i);
+#else
+	return tx_tone(sm->page_seg[i].hz);
+#endif
+}
+
+
+// W2WFP: the Diagnostics screen's page report (radio_sm_page_stats)
+static uint8_t page_pcm_last, page_segs_last;
+static uint32_t page_tx_count;
+static uint16_t page_a_last, page_b_last;	// the pair the last page was asked to send, for the Diagnostics line
+
+static void page_start(radio_sm_t *sm, uint32_t a, uint32_t b, uint32_t now_ms)
+{
+	uint32_t v[PAGER_STEPS_MAX] = { a, b };
+	beep_seg_t tones[PAGER_STEPS_MAX];
+	uint8_t n = 0;
+	for (uint8_t i = 0; i < PAGER_STEPS_MAX; i++) {
+		uint16_t hz = (uint16_t)(v[i] >> 16);
+		uint16_t ms = (uint16_t)(v[i] & 0xFFFFu);
+		if (hz == 0 || ms == 0) {
+			break;
+		}
+		tones[n].hz = hz;
+		tones[n].ms = ms;
+		n++;
+	}
+	page_a_last = n > 0 ? tones[0].hz : 0;
+	page_b_last = n > 1 ? tones[1].hz : 0;
+	sm->page_side_n = 0;	// a new page: the last one's sidetone is over or not wanted
+	// The lead-in silence and the gap the Paging tab sets (keys 0x8049 and 0x8048), as the encode section of a Kenwood's
+	// page has them (paging.md 3): silence first, then a tone, the gap, the next tone
+	sm->page_n = 0;
+	// The lead-in: the silence the Paging tab sets, and never less than PAGER_LEAD_MS. A page that starts its first
+	// tone the instant the carrier appears loses the head of tone A to the far receiver's mute opening, and a decoder
+	// that measures tone A (a Kenwood's 2-tone decode does, to a tenth of a second) then hears a tone shorter than the
+	// one it was programmed for and never opens. The MDC burst keys a silent carrier first for the same reason
+	uint16_t lead = sm->page_delay_ms > PAGER_LEAD_MS ? sm->page_delay_ms : PAGER_LEAD_MS;
+	if (n != 0) {
+		sm->page_seg[sm->page_n].hz = 0;
+		sm->page_seg[sm->page_n].ms = lead;
+		sm->page_n++;
+	}
+	for (uint8_t i = 0; i < n; i++) {
+		if (i != 0 && sm->page_gap_ms != 0 && sm->page_n + 2u <= PAGER_STEPS_MAX) {
+			sm->page_seg[sm->page_n].hz = 0;
+			sm->page_seg[sm->page_n].ms = sm->page_gap_ms;
+			sm->page_n++;
+		}
+		sm->page_seg[sm->page_n++] = tones[i];
+	}
+	// The same refusals a transmission gets, asked before anything is keyed: a receive only channel never pages
+	if (sm->page_n == 0 || sm->view.ch.mode != RADIO_MODE_FM || sm->view.ch.rx_only || sm->set.tx_inhibit ||
+	    sm->hotspot || sm->host_audio ||
+	    board.radio->tx_tone == NULL || sm->page_on) {
+		beep(sm, BEEP_ERROR);
+		return;
+	}
+	if (sm->view.state != RS_TX || !sm->ptt) {
+		ptt_down(sm, now_ms);
+		sm->page_keyed = sm->ptt;	// held by the page, as the burst holds it
+		if (sm->view.state != RS_TX) {
+			sm->page_keyed = false;
+			return;
+		}
+	}
+	roger_cancel(sm);
+	dtmf_cancel(sm, now_ms);
+	// RadioWorks plays the tones as PCM through the board's FM transmit path where the board has one (a HAL this tree
+	// doesn't have yet): here they go out through the modem's tone generator, step by step (page_poll)
+	if (!page_tone(sm, 0)) {
+		beep(sm, BEEP_ERROR);
+		if (sm->page_keyed) {
+			sm->page_keyed = false;
+			ptt_release(sm, false, now_ms);
+		}
+		return;
+	}
+	sm->page_on = true;
+	page_pcm_last = 0;
+	page_segs_last = sm->page_n;
+	page_tx_count++;
+	sm->page_step = 0;
+	sm->page_at_ms = now_ms | 1u;
+	changed(sm);
+}
+
+void radio_sm_page_stats(uint8_t *pcm, uint8_t *segs, uint32_t *count)
+{
+	*pcm = page_pcm_last;
+	*segs = page_segs_last;
+	*count = page_tx_count;
+}
+
+void radio_sm_page_tones(uint16_t *a_hz, uint16_t *b_hz)
+{
+	if (a_hz != NULL) {
+		*a_hz = page_a_last;
+	}
+	if (b_hz != NULL) {
+		*b_hz = page_b_last;
+	}
+}
+
+// The sounding tone's length up: the next one, or the end (the microphone back, the transmitter down)
+static void page_poll(radio_sm_t *sm, uint32_t now_ms)
+{
+	if (!sm->page_on) {
+		return;
+	}
+	{
+		if (now_ms - sm->page_at_ms < sm->page_seg[sm->page_step].ms) {
+			return;
+		}
+		if (sm->page_step + 1u < sm->page_n) {
+			sm->page_step++;
+			if (!page_tone(sm, sm->page_step)) {
+				sm->page_on = false;
+			}
+			sm->page_at_ms = now_ms | 1u;
+			return;
+		}
+	}
+	tx_tone(0);
+	// The sidetone (key 0x804A): the page through the speaker once the carrier is down (page_side_play). Not while
+	// keyed: a board may close its speaker path while it transmits (some do), and the tones would be lost
+	sm->page_side_n = sm->page_sidetone != 0 ? sm->page_n : 0u;	// page_n goes with the carrier (fm_tx_end)
+	sm->page_on = false;
+	if (sm->page_keyed) {
+		sm->page_keyed = false;
+		ptt_release(sm, false, now_ms);
+	}
+	changed(sm);
+}
+
+// The page's sidetone, due since its last tone, once the radio is back to receive (the MDC release tone waits the same
+// way): its tones and the gap between them, without the lead-in's silence, which only kept the far receiver's mute
+static void page_side_play(radio_sm_t *sm)
+{
+	if (sm->page_side_n == 0 || sm->page_on || sm->view.state == RS_TX) {
+		return;
+	}
+	uint8_t end = sm->page_side_n;
+	sm->page_side_n = 0;
+#if CONFIG_BEEP
+	uint8_t first = 0;
+	while (first < end && sm->page_seg[first].hz == 0) {
+		first++;
+	}
+	if (first < end) {
+		beep_seg_t seg[PAGER_STEPS_MAX];
+		uint8_t n = (uint8_t)(end - first);
+		memcpy(seg, &sm->page_seg[first], (unsigned)n * sizeof seg[0]);
+		beep_play_custom(seg, n, beep_level_now(sm), beep_shared_now());
+	}
+#endif
+}
+
+// Every poll: the load above, the decoder's match (which starts the two minute alert and plays the operator's sound),
+// the page we are sending and its sidetone
+static void pager_tick(radio_sm_t *sm, uint32_t now_ms)
+{
+	pager_load(sm);
+	if (pager_poll(now_ms) && pager_alert_active()) {
+#if CONFIG_BEEP
+		beep_seg_t seg[PAGER_ALERT_STEPS];
+		uint8_t n = pager_alert_steps(seg);
+		beep_play_custom(seg, n, beep_level_now(sm), beep_shared_now());
+#else
+		(void)sm;
+#endif
+	}
+	page_poll(sm, now_ms);
+	page_side_play(sm);
+}
+// The FM receiver's audio for the pager's tone decoder (radio/fm_audio.h): on while the channel is FM and has a pager,
+// off while the radio transmits, and off while APRS has the receiver (its demodulator drains the same audio)
+static void pager_fm_audio_tick(radio_sm_t *sm, uint32_t now_ms)
+{
+	bool want = sm->view.ch.mode == RADIO_MODE_FM && !sm->view.am && !sm->view.bcast && !sm->hotspot &&
+		    !sm->host_audio && sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED && pager_on();
+#if CONFIG_APRS_RX
+	want = want && sm->view.ch.rx_hz != aprs_rx_freq();
+#endif
+#if CONFIG_APRS_AFSK
+	want = want && sm->aprs_phase == APRS_RF_OFF;
+#endif
+	fm_audio_want(want);
+	fm_audio_service(now_ms);
+}
+#endif	// CONFIG_PAGER
+
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 {
+#if CONFIG_PAGER
+	pager_tick(sm, now_ms);			// the channel's pager, and a page going out
+	pager_fm_audio_tick(sm, now_ms);	// the receiver's audio for the pager's decoder
+#endif
 	radio_status_t st;
 	sm->led_now = now_ms;
 	if (sm->led_timed || sm->deny_led || ptt_line_stuck()) {

@@ -110,6 +110,25 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x0800 | Short data poll | record list | 0x0800-0x08FF: DMR Tier III system n's short data poll format, size and the radio's reply ([dmr-trunking-codeplug.md](dmr-trunking-codeplug.md) 5) | none: ISO 8 bit, 4 blocks, no reply | Tier III trunking in the build (`CONFIG_DMR_TRUNK`) |
 | 0x0900 | Supplementary data | record list | 0x0900-0x09FF: the supplementary user data format and octets the radio offers with each call on DMR Tier III system n ([dmr-trunking-codeplug.md](dmr-trunking-codeplug.md) 5) | none: no data offered | Tier III supplementary data in the build (`CONFIG_DMR_TRUNK_SUPL`) |
 | 0x0A00 | Mode settings | record list | 0x0A00-0x0AFF: kind n's radio-wide record ([channel-modes.md](channel-modes.md) 5.5) | none | the kind built |
+| 0x802D | Mic sensitivity | enum | RadioWorks key: 0 Medium, 1 Low (-6 dB), 2 High (+6 dB), added to Mic gain; taken when it changes from the value last seen (RadioWorks; radio/voice_audio.h) | the radio's own | the RadioWorks key |
+| 0x802E | Mic gain | uint | RadioWorks key: 0-10, 2 dB a step, 5 the board's level (`settings_t.mic_gain`); taken as 0x802D | the radio's own | the RadioWorks key |
+| 0x802F | Receive sensitivity | enum | RadioWorks key: 0 Normal, 1 Medium, 2 Low, 3 Local: the weakest signal that opens the speaker; taken as 0x802D (RadioWorks; radio/voice_audio.h) | the radio's own | the RadioWorks key |
+| 0x8030 | Speaker EQ | enum | RadioWorks key: the EQ style of DMR, P25 and NXDN receive audio, 0 Flat, 1 Clear voice, 2 Bright, 3 Bass boost, 4 Warm, 5 Low cut; taken as 0x802D | the radio's own | the RadioWorks key |
+| 0x8031 | Mic EQ | enum | RadioWorks key: the same styles on DMR, P25 and NXDN transmit audio; taken as 0x802D | the radio's own | the RadioWorks key |
+| 0x8044 | Pager names | string | a count of pagers, then a length byte and its UTF-8 name each, by index ([paging.md](paging.md) 3.1) | CPS Paging tab | `CONFIG_PAGER` |
+| 0x8045 | Channel pager | string | byte n - 1 = pager index + 1 for channel n (0: none), trimmed after the last one given ([paging.md](paging.md) 3.1) | Mode/Channel's Pager row | `CONFIG_PAGER` |
+| 0x804B | Channel page group | string | byte n - 1 = page group + 1 for channel n (0: none, the channel's single pager), trimmed after the last one given ([paging.md](paging.md) 3.1) | Mode/Channel's Pager row | `CONFIG_PAGER` |
+| 0x8060 | Page groups | record list | 0x8060-0x809F: page group g is key 0x8060 + g, 11 bytes: a count (1-10), then ten pager indexes + 1, the unused slots 0 ([paging.md](paging.md) 3.1) | CPS Paging tab | `CONFIG_PAGER` |
+| 0x8046 | Pager alert sound | record | a count of 1-3 tones, then each frequency and length (u16 LE), ([paging.md](paging.md) 5.2) | CPS Paging tab | `CONFIG_PAGER` |
+| 0x8048 | Pager gap | uint | RadioWorks key: the silence between a page's tones, ms, 0-2000; every page keys with it ([paging.md](paging.md) 3) | 0 | `CONFIG_PAGER` |
+| 0x8049 | Pager first tone delay | uint | the silence before a page's first tone, ms, 0-2000 | 0 | `CONFIG_PAGER` |
+| 0x804A | Pager sidetone | enum | the page played through the speaker as it goes out: 1 on, 0 or absent off | none | `CONFIG_BEEP` and `CONFIG_PAGER` |
+| 0x803F | Mic gain FM | uint | RadioWorks key: FM's microphone gain, 0-10, 2 dB a step as 0x802E; absent = the radio's Mic gain (RadioWorks) | none | `CONFIG_FM` |
+| 0x8040 | Mic gain DMR | uint | DMR's (as 0x803F) | none | `CONFIG_DMR` |
+| 0x8041 | Mic gain NXDN | uint | NXDN's (as 0x803F) | none | `CONFIG_NXDN` |
+| 0x8042 | Mic gain P25 | uint | P25's (as 0x803F) | none | `CONFIG_P25` |
+| 0x8039 | Auto timeslot | string | RadioWorks key: two bits per channel (channel n at bits 2(n-1)): 0 as programmed, 1 Auto, 2 Auto on TS1, 3 Auto on TS2; the radio writes 2 or 3 when a call shows the slot (RadioWorks Auto timeslot) | none: every channel as programmed | the RadioWorks key |
+| 0x0B00 | Pagers | record list | 0x0B00 + i: pager i's two-tone / QCII kind, cap code, tones and lengths, contiguous ([paging.md](paging.md) 3.1) | CPS Paging tab | paging in the build (`CONFIG_PAGER`) |
 | 0x1000 | Targets | record list | 0x1000-0x17FF: call targets the contact record can't hold ([channel-modes.md](channel-modes.md) 5.2) | none | a kind that uses them built |
 | 0x1800 | Target lists | record list | 0x1800-0x18FF: receive lists of targets ([channel-modes.md](channel-modes.md) 5.3) | none | a kind that uses them built |
 | 0x1900 | Traffic keys | record list | 0x1900-0x1CFF: keys that encrypt traffic, each a system's ([channel-modes.md](channel-modes.md) 5.4) | none | a type that uses them built |

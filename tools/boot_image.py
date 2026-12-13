@@ -16,7 +16,7 @@ import sys
 
 from PIL import Image, ImageEnhance
 
-TRANSPARENT = 15
+CLEAR_INDEX = 15
 
 
 def flatten(img, size):
@@ -33,7 +33,7 @@ def flatten(img, size):
 
 
 def convert(path, size, crop=None, circle=False, colors=12, saturation=1.25):
-    """(indexes, palette): one index a pixel, row by row, TRANSPARENT outside the circle; palette (r, g, b) a color"""
+    """(indexes, palette): one index a pixel, row by row, CLEAR_INDEX outside the circle; palette (r, g, b) a color"""
     img = Image.open(path).convert("RGB")
     if crop:
         img = img.crop(crop)
@@ -50,7 +50,7 @@ def convert(path, size, crop=None, circle=False, colors=12, saturation=1.25):
         img = sample
     q = img.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     pal = q.getpalette()[:3 * colors]
-    idx = [i if inside[n] else TRANSPARENT for n, i in enumerate(q.tobytes())]
+    idx = [i if inside[n] else CLEAR_INDEX for n, i in enumerate(q.tobytes())]
     return idx, [tuple(pal[i:i + 3]) for i in range(0, len(pal), 3)]
 
 
@@ -75,7 +75,7 @@ def rgb565(c):
 
 def preview(idx, pal, w, h, path, scale=3):
     img = Image.new("RGB", (w, h))
-    img.putdata([(0, 0, 0) if i == TRANSPARENT else pal[i] for i in idx])
+    img.putdata([(0, 0, 0) if i == CLEAR_INDEX else pal[i] for i in idx])
     img.resize((w * scale, h * scale), Image.NEAREST).save(path)
 
 

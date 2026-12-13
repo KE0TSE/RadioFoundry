@@ -43,3 +43,6 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and 
 CONFIG_LANG_ES ?= n
 # RadioWorks (W2WFP) audio: the EQ styles on DMR, P25 and NXDN and the receive sensitivity gate (radio/voice_audio.h)
 CONFIG_W2_AUDIO ?= y
+# RadioWorks (W2WFP) paging: two-tone and QCII pages heard on FM (the APRS tap's audio), DMR, P25 and NXDN, the alert
+# and the Pager menu's page (docs/spec/paging.md)
+CONFIG_PAGER ?= y
