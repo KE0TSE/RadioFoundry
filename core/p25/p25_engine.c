@@ -176,7 +176,7 @@ bool p25_engine_begin(p25_engine_t *e, const hal_air_t *air, const p25_engine_cf
 #if CONFIG_P25_TRUNK
 	e->rx.rx.trunk = cfg->trunk;
 #endif
-	return air_session_open(&e->session, air, &p25_air_mode, &e->rx.rx, e->frame, NULL, P25_UNIT_SYMS_MAX, &ops, e);
+	return air_session_open(&e->session, air, &p25_air_mode, &e->rx.rx, e->frame, e->frame_soft, P25_UNIT_SYMS_MAX, &ops, e);
 }
 
 void p25_engine_end(p25_engine_t *e)
