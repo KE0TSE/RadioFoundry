@@ -979,6 +979,11 @@ msgctxt "APRS_LABEL_MUTE"
 msgid "Mute APRS audio"
 msgstr "APRS静音"
 
+#: core/ui/ui_aprs.c core/ui/ui_find.c
+msgctxt "APRS_ROW_MAP"
+msgid "APRS map"
+msgstr "APRS 台站分布"
+
 #: core/ui/ui_aprs.c
 msgctxt "APRS_LABEL_NMEA_ON_USB"
 msgid "NMEA on USB"
@@ -1093,6 +1098,116 @@ msgstr "数据包"
 msgctxt "HINT_OK_CHOOSE_BACK"
 msgid "OK choose  Back"
 msgstr "OK 选  返回"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_NO_FREQ"
+msgid "No APRS frequency: Settings > APRS"
+msgstr "无 APRS 频率: 设置 > APRS"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_VALUE_TRACKING"
+msgid "1 APRS tracking"
+msgstr "1 APRS 跟踪"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_VALUE_MY_POSITION"
+msgid "2 My position"
+msgstr "2 我的位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_TRACKING"
+msgid "Listens on APRS"
+msgstr "收听 APRS"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_MY_POSITION"
+msgid "Stays on this channel"
+msgstr "留在本信道"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_HOW"
+msgid "Open the map with"
+msgstr "打开方式"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LABEL_RING"
+msgid "Ring "
+msgstr "范围 "
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_WARN_RX_OFF"
+msgid "APRS receive is off"
+msgstr "APRS 接收已关闭"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_WAITING"
+msgid " (waiting)"
+msgstr " (等待)"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_ON_THIS_CHANNEL"
+msgid "On this channel"
+msgstr "本信道"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_ZOOM"
+msgid "SK1/3 in, SK2/1 out"
+msgstr "SK1/3 放大, SK2/1 缩小"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_PAN"
+msgid "2468 pan, 5 center"
+msgstr "2468 平移, 5 回位"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_OK"
+msgid "OK station, hold: page"
+msgstr "OK 台站, 长按: 详情"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_MODE"
+msgid "0 tracking on / off"
+msgstr "0 跟踪 开 / 关"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_EMPTY_NO_POSITION"
+msgid "No position yet"
+msgstr "尚无位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_FIX_POSITION"
+msgid "Settings > Location"
+msgstr "设置 > 位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_MAP"
+msgid "Map"
+msgstr "分布"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_TRACKING"
+msgid "Tracking"
+msgstr "跟踪"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_MY_POSITION"
+msgid "My position"
+msgstr "我的位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_HINT_CHOOSE"
+msgid "1 2 pick  OK  Back"
+msgstr "1 2 选  OK  返回"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_HINT"
+msgid "SK1 SK2 zoom  5 center  Back"
+msgstr "SK1 SK2 缩放  5 回位  返回"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_NO_STATIONS"
+msgid "No stations with a position"
+msgstr "无带位置的台站"
 
 #: core/ui/ui_dual.c core/ui/ui_screens.c
 msgctxt "HOME_CHIP_AIR_BAND_AM"
@@ -3783,6 +3898,11 @@ msgstr "回呼"
 msgctxt "KEYFN_VALUE_TG_NAME_NUMBER"
 msgid "TG name / number"
 msgstr "TG 名称/号码"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_APRS_MAP"
+msgid "APRS map"
+msgstr "APRS 台站分布"
 
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_EMERGENCY"

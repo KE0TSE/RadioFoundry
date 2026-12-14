@@ -157,7 +157,7 @@ static void update_focus_target(void)
 		ui_svc_focus_target(0, false);
 }
 
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP
 // Screens from the top down to stack level `from` leave the stack: each runs its leave hook (the backlight tests give
 // the light back)
 static void left(uint8_t from)
@@ -2348,6 +2348,12 @@ void ui_app_key(const input_event_t *ev)
 		case ACT_SPLIT:
 			ui_split_key();
 			return;
+#if CONFIG_APRS_MAP
+		case ACT_APRS_MAP:	// the APRS map key (aprs-map.md 2): opens the map (while it shows, the side keys zoom)
+			if (!ui_st.locked && stack[sp].scr != SCR_APRS_MAP)
+				ui_push(SCR_APRS_MAP, 0);
+			return;
+#endif
 #if CONFIG_DUAL_WATCH
 		case ACT_DUAL_WATCH:
 			ui_dual_key();
@@ -2649,6 +2655,9 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 #if CONFIG_SATELLITE_TLE
 	ui_svc_satellite_poll();
 	ui_satellite_passes_tick();
+#endif
+#if CONFIG_APRS_MAP
+	ui_aprs_map_tick(v);
 #endif
 #if CONFIG_CRASH_SCREEN
 	ui_crash_tick(now_ms);

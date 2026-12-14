@@ -563,6 +563,9 @@ void ui_svc_poll(void);
 // Every UI pass: the side key assignment follows a codeplug a CPS wrote, and a change made in Settings goes to the
 // codeplug (CONFIG_KEY_ASSIGN)
 void ui_svc_keys_poll(void);
+// The APRS map (aprs-map.md 3): while on, the first two side keys zoom whatever they are assigned to, the first one in
+// (as 3) and the second one out (as 1); off gives them back. No-op without CONFIG_KEY_ASSIGN
+void ui_svc_side_keys_zoom(bool on);
 // RadioWorks (W2WFP) Auto timeslot: the radio view's last learned slot (radio_dmr_view_t.ts_learn_*), every tick; a new
 // one is kept in the codeplug (key 0x8039)
 void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts);

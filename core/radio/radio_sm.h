@@ -212,6 +212,7 @@ typedef enum {
 #if CONFIG_RADIO_DETOUR
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
 #endif
+	RREQ_APRS_LISTEN,	// APRS map tracking (CONFIG_APRS_MAP): arg = the APRS frequency's Hz (0 = back), arg2 = radio_bw_t
 	// New request types go above
 
 	RREQ_COUNT		// KEEP LAST: sizes req_flags[] (radio_sm.c)

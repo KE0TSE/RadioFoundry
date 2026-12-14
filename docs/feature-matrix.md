@@ -108,6 +108,7 @@ is `tools/bringup.py list --radio <id>`.
 | `aprs_rx` | pass (seed) | not recorded | not recorded | not written | not written | not recorded | pass, needs re-run | pass, needs re-run | off | partial, needs re-run |
 | `aprs_mute` | not recorded | not recorded | not recorded | not written | not written | not recorded | not recorded | pass | off | not recorded |
 | `aprs_igate` | not recorded | off | not recorded | not written | not written | off | pass, needs re-run | not recorded | off | partial, needs re-run |
+| `aprs_map` | off | off | off | off | off | not recorded | off | off | off | off |
 | `gps_sky` | not recorded | not recorded | ✕ | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | ✕ |
 | `usb` | ✕ | pass (seed) | ✕ | ✕ | not recorded | not recorded | not recorded | ✕ | not recorded | ✕ |
 | `hostlink` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
@@ -307,6 +308,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `APRS_DMR` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `APRS_RX` | ● | ● | ● | … | … | ● | ● | ● | ○ | ● |
 | `APRS_IGATE` | ● | ○ | ● | … | … | ○ | ● | ● | ○ | ● |
+| `APRS_MAP` | ○ | ○ | ○ | ○ | ○ | ● | ○ | ○ | ○ | ○ |
 | `GPS_SKY` | ● | ● | ✕ | ● | ● | ● | ● | ● | ● | ✕ |
 | `SATELLITE_TLE` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● |
 | `KEY_ASSIGN` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
@@ -396,6 +398,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | APRS receive: demodulator, station list, digipeater | `APRS_RX` | 10,012 | — | DM-1701: FM receive audio on the I2S stream, squelch gated ([aprs](spec/aprs.md) 5.3). MD-380: not written |
 | GPS screen: sky plot, signal bars, grid locator (Tools > Position) | `GPS_SKY` | 6,200 | 5,332 | Needs GPS. 176 B of RAM |
 | APRS iGate rules (with tools/aprs_gate.py) | `APRS_IGATE` | 1,420* | — | Needs APRS receive. DM-1701: off by default |
+| APRS map: the stations heard on a radar around us, tracking on the APRS frequency ([aprs-map](spec/aprs-map.md)) | `APRS_MAP` | — | — | Needs APRS receive. Off by default; on for the MD-UV380 family (about 4.6 KB) |
 
 ## Host link and USB
 

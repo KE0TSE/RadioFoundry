@@ -283,6 +283,11 @@
 #ifndef CONFIG_W2_AUDIO
 #define CONFIG_W2_AUDIO			0
 #endif
+// The APRS map (docs/spec/aprs-map.md): the stations heard drawn around our position, tracking on the APRS frequency,
+// a side key function. Needs APRS_RX; off unless a board turns it on
+#ifndef CONFIG_APRS_MAP
+#define CONFIG_APRS_MAP			0
+#endif
 #ifndef CONFIG_FM_TX_TONES
 #define CONFIG_FM_TX_TONES		CONFIG_FM
 #endif
@@ -624,6 +629,9 @@
 #endif
 #if CONFIG_APRS && !CONFIG_APRS_AFSK && !CONFIG_APRS_DMR
 #error "CONFIG_APRS needs a backend: CONFIG_APRS_AFSK or CONFIG_APRS_DMR"
+#endif
+#if CONFIG_APRS_MAP && !CONFIG_APRS_RX
+#error "CONFIG_APRS_MAP needs CONFIG_APRS_RX"
 #endif
 #if CONFIG_GPS_SKY && !CONFIG_GPS
 #error "CONFIG_GPS_SKY needs CONFIG_GPS"

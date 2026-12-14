@@ -150,6 +150,7 @@ static const uint32_t vfo_start_hz[] = { 146520000, 145500000, 446000000, 433500
 // Used ahead of their definitions by the emergency and trunking code
 static void ptt_down(radio_sm_t *sm, uint32_t now_ms);
 static void ptt_release(radio_sm_t *sm, bool roger, uint32_t now_ms);
+static void aprs_listen_off(radio_sm_t *sm, bool retune, uint32_t now_ms);	// the APRS map's tracking (aprs-map.md 4)
 
 #if CONFIG_DMR_TRUNK
 // The engine and the system it runs, in plain RAM (radio_sm_t sits in the CPU-only RAM, which is full on some radios)
@@ -7349,6 +7350,7 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 	if (sm->ptt) {
 		return;
 	}
+	aprs_listen_off(sm, true, now_ms);	// the APRS map's tracking: PTT talks on the channel or VFO it replaced
 #if CONFIG_DMR_TRUNK
 	if (sm->t3_fb == 2) {
 		t3_to_fallback(sm, now_ms);	// looking for the TSCC from the fallback channel: PTT talks on the fallback
@@ -8284,8 +8286,9 @@ static void select_position(radio_sm_t *sm, uint16_t zi, uint16_t number, uint16
 // Note the position and the VFO in the settings (saved later, when they rest; settings_end only marks changes)
 static void persist(radio_sm_t *sm, uint32_t now_ms)
 {
-	if (sm->hotspot) {
-		return;		// the hotspot's frequencies are the host's, not the radio's
+	if (sm->hotspot || sm->view.aprs_listen) {
+		return;		// the hotspot's frequencies are the host's, not the radio's; the APRS map's frequency
+				// (aprs_listen) is never saved
 	}
 	settings_t *st = settings_begin();
 	bool vfo = sm->view.vfo;
@@ -8627,6 +8630,7 @@ static uint32_t zone_sum(const radio_sm_t *sm)
 static void reload(radio_sm_t *sm, uint32_t now_ms)
 {
 	settings_t *st = &st_copy;
+	aprs_listen_off(sm, false, now_ms);	// the channel it replaced is the one read again (and tuned below)
 	roam_cancel(sm, now_ms);	// back to the site the search started from first
 	settings_read(st);
 #if CONFIG_DMR_ROAMING
@@ -9204,7 +9208,76 @@ static const uint8_t req_flags[RREQ_COUNT] = {
 	[RREQ_DMR_CALL_BACK] = RQ_SELECTED,
 	[RREQ_DMR_TARGET_CLEAR] = RQ_SELECTED,
 	[RREQ_DMR_HEAR_ALL] = RQ_SELECTED,
+	[RREQ_APRS_LISTEN] = RQ_KEEP_ROAM,
 };
+
+// --- The APRS map's tracking (CONFIG_APRS_MAP, docs/spec/aprs-map.md 4): the APRS frequency on its own ---
+//
+// view.ch becomes the APRS frequency, an FM receive only channel without tones, so the APRS receive path runs (aprs.md
+// 5.3) and the map fills; the channel or VFO it replaced comes back when the map ends it, PTT is pressed, or anything
+// else retunes the radio. Never saved by persist(). What it replaced is kept in plain RAM, not in radio_sm_t (the
+// CPU-only RAM it sits in is full on some radios)
+#if CONFIG_APRS_MAP
+static struct {
+	channel_t ch;
+	bool vfo;
+	uint8_t base_mode;
+} aprs_back;
+
+static void aprs_listen_off(radio_sm_t *sm, bool retune, uint32_t now_ms)
+{
+	if (!sm->view.aprs_listen) {
+		return;
+	}
+	sm->view.aprs_listen = false;
+	sm->view.ch = aprs_back.ch;
+	sm->view.vfo = aprs_back.vfo;
+	sm->base_mode = aprs_back.base_mode;
+	set_temporary(sm);
+	if (retune) {
+		tune(sm, now_ms);
+	}
+	changed(sm);
+}
+
+static void aprs_listen(radio_sm_t *sm, uint32_t hz, uint8_t bw, bool busy, uint32_t now_ms)
+{
+	if (hz == 0) {
+		aprs_listen_off(sm, true, now_ms);
+		return;
+	}
+	if (busy || sm->ptt) {
+		return;
+	}
+	if (!sm->view.aprs_listen) {
+#if CONFIG_SCAN
+		scan_stop_asked(sm, true, now_ms);	// a scan or dual watch ends where it started
+#endif
+		aprs_back.ch = sm->view.ch;
+		aprs_back.vfo = sm->view.vfo;
+		aprs_back.base_mode = sm->base_mode;
+		channel_t *c = &sm->view.ch;
+		memset(c, 0, sizeof(*c));
+		strcpy(c->name, "APRS");	// fits CODEPLUG_NAME_LEN
+		c->mode = RADIO_MODE_FM;
+		c->rx_only = true;
+		c->power = CODEPLUG_POWER_DEFAULT;
+		c->timeslot = 1;
+		sm->view.vfo = false;
+		sm->view.aprs_listen = true;
+	}
+	sm->view.ch.bw = bw == RADIO_BW_12K5 ? RADIO_BW_12K5 : RADIO_BW_25K;
+	sm->view.ch.rx_hz = sm->view.ch.tx_hz = hz;
+	tune(sm, now_ms);
+	changed(sm);
+}
+#else
+static void aprs_listen_off(radio_sm_t *sm, bool retune, uint32_t now_ms) { (void)sm; (void)retune; (void)now_ms; }
+static void aprs_listen(radio_sm_t *sm, uint32_t hz, uint8_t bw, bool busy, uint32_t now_ms)
+{
+	(void)sm; (void)hz; (void)bw; (void)busy; (void)now_ms;
+}
+#endif
 
 // --- The requests' own work (radio_sm_request). busy: transmitting, a hotspot or the air bench has the radio ---
 
@@ -9846,6 +9919,9 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		vfo_pick = o->vfo && o->pos == sm->vfo_idx ? !sm->vfo_idx : sm->vfo_idx;
 	}
 #endif
+	if ((flags & RQ_RETUNES) != 0 || req->type == RREQ_SCAN || req->type == RREQ_SCAN_VFO || req->type == RREQ_DUAL) {
+		aprs_listen_off(sm, true, now_ms);	// the APRS map's tracking: the channel or VFO back before the change
+	}
 	if ((flags & RQ_RETUNES) != 0) {
 		scan_stop(sm, dual_running(sm), now_ms);	// dual watch: the change starts from the selected one
 	}
@@ -9869,6 +9945,7 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		}
 		break;
 	case RREQ_VFO_SET: vfo_set_request(sm, req, busy, now_ms); break;
+	case RREQ_APRS_LISTEN: aprs_listen(sm, (uint32_t)req->arg, (uint8_t)req->arg2, busy, now_ms); break;
 	case RREQ_VFO_TX: vfo_tx_request(sm, req, busy); break;
 	case RREQ_VFO_STEP_SIZE: vfo_step_size_request(sm, req, now_ms); break;
 	case RREQ_PTT: ptt_request(sm, req, now_ms); break;

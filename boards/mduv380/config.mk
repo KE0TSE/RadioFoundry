@@ -46,3 +46,5 @@ CONFIG_W2_AUDIO ?= y
 # RadioWorks (W2WFP) paging: two-tone and QCII pages heard on FM (the APRS tap's audio), DMR, P25 and NXDN, the alert
 # and the Pager menu's page (docs/spec/paging.md)
 CONFIG_PAGER ?= y
+# The APRS map (docs/spec/aprs-map.md): the radar of the stations heard, tracking on the APRS frequency
+CONFIG_APRS_MAP ?= $(CONFIG_APRS_RX)

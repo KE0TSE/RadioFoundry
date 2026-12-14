@@ -337,6 +337,10 @@ spec = "docs/spec/aprs.md"
 switch = "APRS_IGATE"
 spec = "docs/spec/aprs.md"
 
+[feature.aprs_map]
+switch = "APRS_MAP"
+spec = "docs/spec/aprs-map.md"
+
 [feature.gps_sky]
 switch = "GPS_SKY"
 hardware = "a GPS receiver"

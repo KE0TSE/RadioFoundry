@@ -46,6 +46,9 @@ static const struct {
 #if CONFIG_APRS
 	{ TRX(WORD_APRS, "APRS"), "beacon smartbeaconing symbol path kiss tnc gps", SCR_APRS },
 #endif
+#if CONFIG_APRS_MAP
+	{ TRN(APRS_ROW_MAP, "APRS map"), "aprs map radar stations tracking", SCR_APRS_MAP },
+#endif
 };
 #define PLACES_N	((uint8_t)(sizeof places / sizeof places[0]))
 

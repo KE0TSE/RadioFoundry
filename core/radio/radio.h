@@ -521,6 +521,9 @@ typedef struct {
 				// mode instead); 0 none. Set at power-up only
 	codeplug_source_t source;
 	bool hotspot;		// the radio is an MMDVM hotspot: the host link drives the modem, channel keys are off
+	// The APRS map's tracking (CONFIG_APRS_MAP, docs/spec/aprs-map.md): view.ch is the APRS frequency, an FM receive only
+	// channel, until the map ends it or PTT talks on the channel or VFO it replaced
+	bool aprs_listen;
 	uint8_t hs_power;	// the board power level the hotspot keys, while hotspot
 	// Scan (CONFIG_SCAN; all 0 otherwise)
 	uint8_t scan;		// scan_kind_t: 0 off, 1 zone, 2 VFO, 3 dual watch
@@ -680,6 +683,8 @@ void radio_req_zone_pos(uint16_t pos);		// jump to a position in the zone
 void radio_req_zone(uint16_t index);
 void radio_req_vfo(bool on);
 void radio_req_vfo_step(int8_t dir);
+// The APRS map's tracking (CONFIG_APRS_MAP): listen on hz at width bw (radio_bw_t) in FM, 0 = back to the channel or VFO
+void radio_req_aprs_listen(uint32_t hz, uint8_t bw);
 void radio_req_vfo_set(uint32_t hz);		// RX frequency; TX keeps a split's offset where it can transmit, else = RX
 void radio_req_vfo_tx(uint32_t hz);		// the VFO's TX frequency (split), 0 = simplex; in the VFO only
 // Copy to VFO: what is in effect on the channel now (temporary changes too) becomes the VFO's own settings and the VFO

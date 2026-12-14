@@ -1036,6 +1036,61 @@ static void test_startup(void)
 	CHECK(!hw.audio && !hw.led[LED_GREEN] && !hw.led[LED_RED]);
 }
 
+#if CONFIG_APRS_MAP
+// The APRS map's tracking (docs/spec/aprs-map.md 4): the APRS frequency in place of the channel, FM, no tones, receive
+// only; the channel back at 0, at PTT (which talks on the channel) and at any retune. Never saved
+static void aprs_listen_req(uint32_t hz, uint8_t bw)
+{
+	radio_req_t r = { RREQ_APRS_LISTEN, (int32_t)hz, bw };
+	radio_sm_request(&sm, &r, now);
+	poll_for(50);
+}
+
+static void test_aprs_listen(void)
+{
+	setup_codeplug();
+	start();
+	channel_t before = sm.view.ch;
+	CHECK(!sm.view.aprs_listen && hw.rx_hz == 146520000);
+	aprs_listen_req(144390000, RADIO_BW_25K);
+	CHECK(sm.view.aprs_listen && !sm.view.vfo && hw.rx_hz == 144390000);
+	CHECK(sm.view.ch.mode == RADIO_MODE_FM && sm.view.ch.bw == RADIO_BW_25K && sm.view.ch.rx_only);
+	CHECK(sm.view.ch.rx_tone.type == TONE_NONE && strcmp(sm.view.ch.name, "APRS") == 0);
+	// Asked again (the map's retry): still the one saved channel underneath
+	aprs_listen_req(144390000, RADIO_BW_12K5);
+	CHECK(sm.view.aprs_listen && sm.view.ch.bw == RADIO_BW_12K5);
+	aprs_listen_req(0, 0);
+	CHECK(!sm.view.aprs_listen && hw.rx_hz == 146520000 && strcmp(sm.view.ch.name, before.name) == 0);
+	CHECK(sm.view.ch.rx_hz == before.rx_hz && sm.view.ch.bw == before.bw);
+	// PTT talks on the channel
+	aprs_listen_req(144390000, RADIO_BW_25K);
+	req(RREQ_PTT, 1);
+	CHECK(!sm.view.aprs_listen && sm.view.state == RS_TX && sm.view.ch.rx_hz == before.rx_hz);
+	req(RREQ_PTT, 0);
+	poll_for(300);
+	// A channel change ends it, from the channel it replaced
+	aprs_listen_req(144390000, RADIO_BW_25K);
+	req(RREQ_CH_STEP, 1);
+	poll_for(50);
+	CHECK(!sm.view.aprs_listen && sm.view.zone_pos == 1);
+	// In the VFO: the VFO comes back
+	req(RREQ_VFO_SET, 147000000);
+	poll_for(50);
+	CHECK(sm.view.vfo);
+	aprs_listen_req(144390000, RADIO_BW_25K);
+	CHECK(sm.view.aprs_listen && !sm.view.vfo);
+	aprs_listen_req(0, 0);
+	CHECK(sm.view.vfo && sm.view.ch.rx_hz == 147000000 && hw.rx_hz == 147000000);
+	// Never saved: the settings keep the VFO, not the APRS frequency
+	aprs_listen_req(144390000, RADIO_BW_25K);
+	poll_for(5000);
+	settings_t st;
+	settings_read(&st);
+	CHECK(st.vfo == 1 && st.vfo_rx_hz == 147000000);
+	aprs_listen_req(0, 0);
+}
+#endif
+
 #if CONFIG_SATELLITE_TLE
 static void test_satellite_override(void)
 {
@@ -13368,6 +13423,9 @@ int main(void)
 #endif
 #if CONFIG_APRS_RX
 	test_dmr_aprs_position();
+#endif
+#if CONFIG_APRS_MAP
+	test_aprs_listen();
 #endif
 	test_power_off_ars();
 #if CONFIG_VFO_DMR

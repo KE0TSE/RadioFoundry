@@ -977,6 +977,11 @@ msgctxt "APRS_LABEL_MUTE"
 msgid "Mute APRS audio"
 msgstr "Couper son APRS"
 
+#: core/ui/ui_aprs.c core/ui/ui_find.c
+msgctxt "APRS_ROW_MAP"
+msgid "APRS map"
+msgstr "Carte APRS"
+
 #: core/ui/ui_aprs.c
 msgctxt "APRS_LABEL_NMEA_ON_USB"
 msgid "NMEA on USB"
@@ -1091,6 +1096,116 @@ msgstr "Paquets"
 msgctxt "HINT_OK_CHOOSE_BACK"
 msgid "OK choose  Back"
 msgstr "OK choisir  Retour"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_NO_FREQ"
+msgid "No APRS frequency: Settings > APRS"
+msgstr "Pas de fréquence APRS: Param. > APRS"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_VALUE_TRACKING"
+msgid "1 APRS tracking"
+msgstr "1 Suivi APRS"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_VALUE_MY_POSITION"
+msgid "2 My position"
+msgstr "2 Ma position"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_TRACKING"
+msgid "Listens on APRS"
+msgstr "Écoute APRS"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_MY_POSITION"
+msgid "Stays on this channel"
+msgstr "Reste sur ce canal"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_HOW"
+msgid "Open the map with"
+msgstr "Ouvrir la carte avec"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LABEL_RING"
+msgid "Ring "
+msgstr "Cercle "
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_WARN_RX_OFF"
+msgid "APRS receive is off"
+msgstr "Réception APRS coupée"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_WAITING"
+msgid " (waiting)"
+msgstr " (attente)"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_ON_THIS_CHANNEL"
+msgid "On this channel"
+msgstr "Sur ce canal"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_ZOOM"
+msgid "SK1/3 in, SK2/1 out"
+msgstr "SK1/3 zoom +, SK2/1 zoom -"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_PAN"
+msgid "2468 pan, 5 center"
+msgstr "2468 déplacer, 5 centre"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_OK"
+msgid "OK station, hold: page"
+msgstr "OK station, maintenir: fiche"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_MODE"
+msgid "0 tracking on / off"
+msgstr "0 suivi oui / non"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_EMPTY_NO_POSITION"
+msgid "No position yet"
+msgstr "Pas encore de position"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_FIX_POSITION"
+msgid "Settings > Location"
+msgstr "Param. > Position"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_MAP"
+msgid "Map"
+msgstr "Carte"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_TRACKING"
+msgid "Tracking"
+msgstr "Suivi"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_MY_POSITION"
+msgid "My position"
+msgstr "Ma position"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_HINT_CHOOSE"
+msgid "1 2 pick  OK  Back"
+msgstr "1 2 choix  OK  Retour"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_HINT"
+msgid "SK1 SK2 zoom  5 center  Back"
+msgstr "SK1 SK2 zoom  5 centre  Ret."
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_NO_STATIONS"
+msgid "No stations with a position"
+msgstr "Aucune station avec position"
 
 #: core/ui/ui_dual.c core/ui/ui_screens.c
 msgctxt "HOME_CHIP_AIR_BAND_AM"
@@ -3781,6 +3896,11 @@ msgstr "Rappeler"
 msgctxt "KEYFN_VALUE_TG_NAME_NUMBER"
 msgid "TG name / number"
 msgstr "Nom / numéro TG"
+
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_APRS_MAP"
+msgid "APRS map"
+msgstr "Carte APRS"
 
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_EMERGENCY"

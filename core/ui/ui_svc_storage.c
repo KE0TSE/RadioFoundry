@@ -1648,6 +1648,7 @@ static uint16_t key_job_slots[KEYASSIGN_SLOTS];	// what the job writes (filled o
 static uint32_t key_serial;
 static bool key_loaded, key_dirty;
 static bool key_ab;	// the map key_apply handed the input task has an A/B key
+static bool key_zoom;	// the APRS map is open: the side keys zoom (ui_svc_side_keys_zoom)
 
 static void key_apply(void)
 {
@@ -1655,10 +1656,28 @@ static void key_apply(void)
 	uint8_t n = board.keymap_len > INPUT_KEYS_MAX ? INPUT_KEYS_MAX : board.keymap_len;
 	keyassign_build(board.keymap, n, board.side_keys, board.side_key_count, key_slots, map);
 	keyassign_build_home(map, n, board.home_keys, board.home_key_count, board.side_key_count, key_slots);
+	for (uint8_t i = 0; key_zoom && i < n; i++) {
+		for (uint8_t k = 0; k < board.side_key_count && k < 2u; k++) {
+			if (map[i].bit == board.side_keys[k]) {
+				map[i].short_action = map[i].long_action = k == 0 ? ACT_DIGIT_3 : ACT_DIGIT_1;
+				map[i].raw_edges = false;
+				map[i].repeat = true;
+				map[i].dtmf = 0;
+			}
+		}
+	}
 	input_set_keymap(map);
 	key_ab = false;
 	for (uint8_t i = 0; i < n; i++)
 		key_ab = key_ab || map[i].short_action == ACT_AB || map[i].long_action == ACT_AB;
+}
+
+void ui_svc_side_keys_zoom(bool on)
+{
+	if (on != key_zoom) {
+		key_zoom = on;
+		key_apply();
+	}
 }
 
 bool ui_svc_ab_key(void)

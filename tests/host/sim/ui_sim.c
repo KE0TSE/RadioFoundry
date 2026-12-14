@@ -529,6 +529,7 @@ static struct {
 	bool no_speed, no_course, zero_motion, no_station_pos, same_age, empty_text, long_text;
 	bool reordered;		// a packet moves the second station to the front
 	bool no_pos;		// "aprs:nopos": no position of our own (no GPS fix, no fixed position)
+	uint32_t rx_frames;	// "aprs:packet": one more packet heard (the APRS map's notice)
 	aprs_cfg_t cfg;
 	uint32_t sent;
 } aprs_sim;
@@ -557,6 +558,7 @@ bool ui_svc_aprs_view(aprs_view_t *v)
 	v->next_s = aprs_sim.cfg.tx_on ? 245 : 0xFFFFu;
 	v->rf_sent = aprs_sim.sent;
 	v->stations = 2;
+	v->rx_frames = aprs_sim.rx_frames;
 	v->messages = aprs_sim.message ? 1 : 0;
 	v->unread = aprs_sim.message && !aprs_sim.message_read ? 1 : 0;
 	return true;
@@ -1544,6 +1546,34 @@ void radio_req_vfo_step(int8_t dir)
 	sim_vfo_rx(view.ch.rx_hz + dir * view.vfo_step_hz);
 	view.ch.rx_hz = vfo_rx_hz;
 	view.ch.tx_hz = vfo_tx_hz;
+	changed();
+}
+// The APRS map's tracking (radio_sm.c aprs_listen): the APRS frequency in place of the channel or VFO, put back at 0
+static channel_t aprs_back;
+static bool aprs_back_vfo;
+void radio_req_aprs_listen(uint32_t hz, uint8_t bw)
+{
+	if (hz == 0) {
+		if (view.aprs_listen) {
+			view.aprs_listen = false;
+			view.ch = aprs_back;
+			view.vfo = aprs_back_vfo;
+			changed();
+		}
+		return;
+	}
+	if (!view.aprs_listen) {
+		aprs_back = view.ch;
+		aprs_back_vfo = view.vfo;
+		memset(&view.ch, 0, sizeof view.ch);
+		strcpy(view.ch.name, "APRS");
+		view.ch.rx_only = true;
+		view.ch.power = CODEPLUG_POWER_DEFAULT;
+		view.vfo = false;
+		view.aprs_listen = true;
+	}
+	view.ch.bw = bw;
+	view.ch.rx_hz = view.ch.tx_hz = hz;
 	changed();
 }
 // As the radio core: off the VFO, the VFO opens on the frequency (Find's Tune VFO)
@@ -2892,6 +2922,7 @@ static const struct { const char *name; uint8_t action; } keys[] = {
 	{ "skipkey", ACT_SCAN_SKIP },
 	{ "monkey", ACT_MONITOR_TOGGLE },
 	{ "splitkey", ACT_SPLIT },
+	{ "aprsmapkey", ACT_APRS_MAP },	// a side key set to the APRS map
 	{ "volkey", ACT_VOLUME },
 	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
 	{ "5", ACT_DIGIT_5 }, { "6", ACT_DIGIT_6 }, { "7", ACT_DIGIT_7 }, { "8", ACT_DIGIT_8 }, { "9", ACT_DIGIT_9 },
@@ -2901,7 +2932,7 @@ static bool on_map(uint8_t action, bool lng)
 {
 	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
 	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL ||
-	    action == ACT_SCAN_SKIP || action == ACT_MONITOR_TOGGLE || action == ACT_SPLIT)
+	    action == ACT_SCAN_SKIP || action == ACT_MONITOR_TOGGLE || action == ACT_SPLIT || action == ACT_APRS_MAP)
 		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
 		// is the case the key lock needs on it
 		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
@@ -3009,6 +3040,7 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "pos") == 0) snprintf(got, sizeof got, "%u", view.zone_pos + 1u);
 	else if (strcmp(key, "vfo") == 0) snprintf(got, sizeof got, "%u", view.vfo);
 	else if (strcmp(key, "freq") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.ch.rx_hz);
+	else if (strcmp(key, "aprslisten") == 0) snprintf(got, sizeof got, "%u", view.aprs_listen);
 	else if (strcmp(key, "txfreq") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.ch.tx_hz);
 #if CONFIG_SATELLITE_TLE
 	else if (strcmp(key, "sattracking") == 0) snprintf(got, sizeof got, "%u", satellite_view.tracking.tracking);
@@ -3712,6 +3744,25 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "zoneexpire") == 0) {
 		zs_sim.pending = false;
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "rxon") == 0) {	// APRS receive on (Settings)
+		aprs_sim.cfg.rx_on = true;
+		return true;
+	}
+	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "packet") == 0) {	// a packet heard: the flags stay
+		aprs_sim.rx_frames++;
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "drop") == 0) {	// the radio ends the APRS map's tracking (PTT)
+		if (view.aprs_listen) {
+			view.aprs_listen = false;
+			view.ch = aprs_back;
+			view.vfo = aprs_back_vfo;
+			changed();
+		}
 		advance(200);
 		return true;
 	}

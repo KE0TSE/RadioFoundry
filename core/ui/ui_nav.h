@@ -49,6 +49,9 @@ typedef enum {
 #if CONFIG_BACKLIGHT_TEST
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
+#if CONFIG_APRS_MAP
+	SCR_APRS_MAP,			// the APRS map: the stations heard around us, tracking (docs/spec/aprs-map.md)
+#endif
 #if CONFIG_PAGER
 	SCR_PAGER,			// RadioWorks: the page heard, the screen flashes red and white for two minutes (paging.md 5)
 	SCR_PAGER_SEND,			// RadioWorks: the pagers to send one from, with its two confirmations (paging.md 6)
@@ -121,7 +124,7 @@ typedef struct {
 	bool (*key)(const input_event_t *ev);		// screen keys before the list's own (true: used)
 	void (*draw)(void);				// own drawing instead of the list
 	void (*enter)(void);				// on push
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP
 	void (*leave)(void);				// on leaving the stack (BACK, Home, replaced)
 #endif
 	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)
@@ -151,6 +154,12 @@ void ui_focus_changed(void);
 // Open the actions for a target (SCR_ACTIONS)
 void ui_open_actions(const ui_target_t *t);
 void ui_aprs_compose(const char *call);
+// A heard station's page (SCR_APRS_STATION) by its call (CONFIG_APRS_RX)
+void ui_aprs_open_station(const char *call);
+#if CONFIG_APRS_MAP
+// The APRS map (ui_aprs_map.c): every UI tick
+void ui_aprs_map_tick(const radio_view_t *v);
+#endif
 #if CONFIG_CONTACT_EDIT
 // The contact editor on a new contact for t: its ID, type and name (a talkgroup or ID as its name when it has none)
 void ui_new_contact(const ui_target_t *t);
