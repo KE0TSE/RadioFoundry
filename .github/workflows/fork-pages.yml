@@ -8,14 +8,19 @@
 # Upstream deploys radiofoundry.org through Cloudflare Pages (site/cloudflare-build.sh); this workflow does not touch
 # that. One-time set-up: Settings > Pages > Source: "GitHub Actions". Then Actions > Fork web site > Run workflow, from
 # main, naming the branches to build.
+#
+# GitHub Pages serves files only, so the site's AMSAT route (functions/api/amsat-tle.js, a Cloudflare function) is a
+# copy of the AMSAT bulletin fetched here (api/amsat-tle), which the satellite loader reads. The daily run below
+# deploys again with a fresh copy, building the default branches (SCHEDULE_* below); an image's version comes from its
+# commit's date, so the same commit keeps the same version.
 name: Fork web site
 
 on:
   workflow_dispatch:
     inputs:
       firmware_ref:
-        description: This repository's branch or tag for the site and the MD-UV380 images (empty = the one this runs from)
-        default: ""
+        description: This repository's branch or tag for the MD-UV380 images (empty = the one this runs from)
+        default: "p25-rx-release2"
         required: false
       dm32_repo:
         description: The RadioWorks repository for the DM-32UV image (empty = no DM-32UV image)
@@ -23,8 +28,16 @@ on:
         required: false
       dm32_ref:
         description: Its branch or tag
-        default: main
+        default: p25-tx-audio
         required: false
+  schedule:
+    - cron: "17 10 * * *"  # daily, 03:17 in Denver: a fresh AMSAT bulletin
+
+env:
+  # what the daily run builds (a manual run builds what its form says)
+  SCHEDULE_FIRMWARE_REF: p25-rx-release2
+  SCHEDULE_DM32_REPO: KE0TSE/radioworks
+  SCHEDULE_DM32_REF: p25-tx-audio
 
 permissions:
   contents: read
@@ -36,7 +49,7 @@ concurrency:
 jobs:
   dm32:
     name: DM-32UV image (RadioWorks)
-    if: inputs.dm32_repo != ''
+    if: github.event_name == 'schedule' || inputs.dm32_repo != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -44,8 +57,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.dm32_repo }}
-          ref: ${{ inputs.dm32_ref }}
+          repository: ${{ github.event_name == 'schedule' && env.SCHEDULE_DM32_REPO || inputs.dm32_repo }}
+          ref: ${{ github.event_name == 'schedule' && env.SCHEDULE_DM32_REF || inputs.dm32_ref }}
           submodules: recursive
           fetch-depth: 0
       - name: Build with the published C-SKY image
@@ -92,7 +105,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.firmware_ref || github.ref }}
+          ref: ${{ github.event_name == 'schedule' && env.SCHEDULE_FIRMWARE_REF || inputs.firmware_ref || github.ref }}
           path: fw
           submodules: false
           fetch-depth: 0
@@ -107,7 +120,7 @@ jobs:
         working-directory: fw
         run: |
           set -eu
-          ver="ke0tse-$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)"
+          ver="ke0tse-$(git log -1 --format=%cd --date=format:%Y%m%d)-$(git rev-parse --short HEAD)"
           for p in 5w 10w; do
             make -s -j4 BOARD=mduv380 POWER=$p
             python3 tools/release.py --board mduv380 --build-option POWER=$p --version "$ver" --out ../build/dist
@@ -132,7 +145,20 @@ jobs:
           [ -d build/dist-dm32 ] && dirs="$dirs build/dist-dm32"
           python3 tools/bundle_firmware.py --name "KE0TSE Firmware" --out site/static/firmware $dirs
           python3 site/build.py --out build/site \
-            --repo-url "https://github.com/${{ github.repository }}" --ref "${{ inputs.firmware_ref || github.ref_name }}"
+            --repo-url "https://github.com/${{ github.repository }}" \
+            --ref "${{ github.event_name == 'schedule' && env.SCHEDULE_FIRMWARE_REF || inputs.firmware_ref || github.ref_name }}"
+      - name: The AMSAT bulletin for the satellite loader (api/amsat-tle)
+        run: |
+          set -u
+          mkdir -p build/site/api
+          if curl -fsSL --max-time 60 --retry 3 -A "KE0TSE fork web site TLE updater" \
+              -o build/site/api/amsat-tle https://www.amsat.org/tle/daily-bulletin.txt &&
+             [ "$(wc -c < build/site/api/amsat-tle)" -lt 1000000 ] && grep -q '^1 25544' build/site/api/amsat-tle; then
+            echo "AMSAT bulletin: $(wc -l < build/site/api/amsat-tle) lines"
+          else
+            rm -f build/site/api/amsat-tle
+            echo "::warning::The AMSAT bulletin could not be fetched: the satellite loader's AMSAT button won't work until the next run"
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/site

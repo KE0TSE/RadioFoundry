@@ -22,6 +22,10 @@ const providerInput = document.getElementById("tle-provider");
 const searchInput = document.getElementById("satellite-tle-search");
 const profileById = new Map(SATELLITES.map((satellite) => [satellite.id, satellite]));
 const RADIO_PORT_FILTERS = [RFOUNDRY_USB, ...CABLES];
+// The AMSAT bulletin from the site itself, relative to the site's root (this file is static/js/tletool.js): the
+// route's function on radiofoundry.org and in site/build.py --serve; on a fork's GitHub Pages site, the copy its
+// workflow fetched when it deployed (.github/workflows/fork-pages.yml)
+const AMSAT_ROUTE = new URL("../../api/amsat-tle", import.meta.url);
 let catalog = null;
 let usingAmsat = false;
 const selected = new Set(DEFAULT_SELECTED_IDS);
@@ -130,7 +134,7 @@ function loadText(text, provider, fromAmsat) {
 async function fetchAmsatText() {
 	let response;
 	try {
-		response = await fetch("/api/amsat-tle", { cache: "no-store", headers: { Accept: "text/plain" } });
+		response = await fetch(AMSAT_ROUTE, { cache: "no-store", headers: { Accept: "text/plain" } });
 	} catch (error) {
 		throw new Error(t("tools.satellite.status.fetch_failed", { status: error.message }));
 	}
