@@ -37,7 +37,8 @@ bool radio_nxdn_fits(void);
 	X(2, P25, "P25", CODEPLUG_RUNS_P25)	/* P25 conventional: the radio core runs it (core/radio/radio_p25.c) */ \
 	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK && CODEPLUG_RUNS_P25)	/* P25 trunked, receive only (radio_p25.c) */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN)	/* NXDN conventional: the radio core runs it (core/radio/radio_nxdn.c) */ \
-	X(5, DMR_AES, "AES", CONFIG_DMR_AES)
+	X(5, DMR_AES, "AES", CONFIG_DMR_AES) \
+	X(9, DSTAR, "D-STAR", 0)	/* D-STAR DV (channel-modes.md 4): not in this firmware; the radioworks DM-32UV build runs it */
 
 // System types: the first byte of a system record
 #define CODEPLUG_SYSTEM_TYPES(X) \
