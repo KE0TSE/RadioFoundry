@@ -41,6 +41,7 @@ typedef struct {
 #endif
 #include "radio/radio_p25.h"
 #include "radio/radio_nxdn.h"
+#include "radio/radio_dstar.h"
 
 typedef enum {
 	RS_IDLE,	// receiving, squelch closed
@@ -582,6 +583,9 @@ typedef struct {
 	bool tx_released;	// FM: PTT is up and the sub-audio tail runs
 #if CONFIG_P25
 	radio_p25_view_t p25;	// P25 conventional (docs/spec/p25.md 7): the call heard, the engine's transmit state
+#endif
+#if CONFIG_DSTAR
+	radio_dstar_view_t dstar;	// D-STAR DV (docs/spec/dstar.md 5): the call heard now or last
 #endif
 #if CONFIG_NXDN
 	radio_nxdn_view_t nxdn;	// NXDN conventional (docs/spec/nxdn.md 6): the same

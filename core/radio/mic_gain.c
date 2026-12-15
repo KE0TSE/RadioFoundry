@@ -10,6 +10,9 @@
 #if CONFIG_P25 && CONFIG_IMBE
 #include "p25/p25Voice.h"
 #endif
+#if CONFIG_DSTAR
+#include "dstar/dstarVoice.h"
+#endif
 
 static volatile uint8_t mic_step = MIC_GAIN_UNITY;
 static volatile uint8_t mic_sens = MIC_SENS_MEDIUM;	// RadioWorks: Mic sensitivity, added to the step's dB
@@ -34,6 +37,7 @@ static uint8_t index_of(uint8_t radio_mode)
 	case RADIO_MODE_NXDN:
 		return MIC_GAIN_MODE_NXDN;
 	case RADIO_MODE_P25:
+	case RADIO_MODE_DSTAR:	// the other MBE voice encoded on the MCU: P25's step
 		return MIC_GAIN_MODE_P25;
 	default:
 		return MIC_GAIN_MODE_DMR;
@@ -53,6 +57,9 @@ static void apply(void)
 #endif
 #if CONFIG_P25 && CONFIG_IMBE
 	p25VoiceSetMicGainQ8(radio_mic_pcm_q8());
+#endif
+#if CONFIG_DSTAR
+	dstarVoiceSetMicGainQ8(radio_mic_pcm_q8());
 #endif
 }
 

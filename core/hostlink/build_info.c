@@ -10,6 +10,10 @@
 #if CONFIG_NXDN
 #include "radio/radio_nxdn.h"
 #endif
+#if CONFIG_DSTAR
+#include <string.h>
+#include "radio/radio_dstar.h"
+#endif
 
 #ifndef RFOUNDRY_PRESET
 #define RFOUNDRY_PRESET "unknown"
@@ -229,8 +233,30 @@ static const char features[] =
 #endif
 	"HOSTLINK";	// both listeners run on the host link (USB CDC or a UART)
 
-// P25 and NXDN run where the board's air interface carries them: the Codeplug Editor offers their channels only there
+// P25, NXDN and D-STAR run where the board's air interface carries them: the Codeplug Editor offers their channels
+// only there
+#if CONFIG_DSTAR
+static const char *modes_p25_nxdn(void);
+
 const char *build_modes_now(void)
+{
+	static char buf[40];	// the host link's task only
+	const char *m = modes_p25_nxdn();
+	size_t n = strlen(m);
+
+	memcpy(buf, m, n);
+	if (radio_dstar_fits() && n + sizeof "DSTAR," <= sizeof buf) {
+		memcpy(buf + n, "DSTAR,", sizeof "DSTAR," - 1u);
+		n += sizeof "DSTAR," - 1u;
+	}
+	buf[n] = '\0';
+	return buf;
+}
+
+static const char *modes_p25_nxdn(void)
+#else
+const char *build_modes_now(void)
+#endif
 {
 #if CONFIG_P25 && CONFIG_NXDN
 	bool p25 = radio_p25_fits(), nxdn = radio_nxdn_fits();

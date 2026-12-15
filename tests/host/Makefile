@@ -464,6 +464,16 @@ radioCoreTestP25Nxdn: $(RCP25NX) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
 		-DCONFIG_P25=1 -DCONFIG_NXDN=1 -DCONFIG_NXDN_SCRAMBLER=1 -DCONFIG_AIR_RAW=1 -DCONFIG_RADIO_DETOUR=1 -o $@ $(RCP25NX) -lm
 
+# P25, NXDN and D-STAR together (the MD-UV380's set): D-STAR in the memory P25 keeps, its voice on the 2400 bit/s codec
+TESTS   += radioCoreTestDstar
+RCDSTAR := $(RCP25NX) $(CORE)/radio/radio_dstar.c $(CORE)/dstar/dstar_frame.c $(CORE)/dstar/dstar_engine.c \
+           $(CORE)/dstar/dstarVoice.c $(CORE)/dstar/dstar_codeplug.c $(MBE2400)
+radioCoreTestDstar: $(RCDSTAR) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
+                    $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/dstar/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
+		-DCONFIG_P25=1 -DCONFIG_NXDN=1 -DCONFIG_NXDN_SCRAMBLER=1 -DCONFIG_DSTAR=1 -DCONFIG_MBE2400=1 -DCONFIG_AIR_RAW=1 \
+		-DCONFIG_RADIO_DETOUR=1 -o $@ $(RCDSTAR) -lm
+
 # The same with APRS: what the data service hears goes into the station list (a DMR APRS position, docs/spec/aprs.md 8.2)
 TESTS   += radioCoreTestAprs
 RCAPRS  := $(RCORE) $(CORE)/aprs/aprs.c $(CORE)/aprs/aprs_ax25.c $(CORE)/aprs/aprs_dmr.c $(CORE)/aprs/aprs_host.c $(APRSLIB) \
@@ -641,6 +651,7 @@ run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestModemVoice radioCoreT
 	./radioCoreTestNxdn
 	./radioCoreTestNxdnModemVoice
 	./radioCoreTestP25Nxdn
+	./radioCoreTestDstar
 	./radioCoreTestP25T
 	./radioCoreTestP25T2
 	./radioCoreTestP25T2Lend

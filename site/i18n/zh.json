@@ -2620,5 +2620,11 @@
  "editor.sig.empty": "无步骤:使用标准声音",
  "flash.second.part.intro": "此电台分两部分安装。先备份并编程接收机 A，然后自动开始备份并编程接收机 B。",
  "flash.second.part.first": "接收机 A",
- "flash.second.done.lead": "接下来，本页面会确认两个接收机上的 RadioFoundry 都在运行。"
+ "flash.second.done.lead": "接下来，本页面会确认两个接收机上的 RadioFoundry 都在运行。",
+ "editor.dstar.ur_help": "留空发送 CQCQCQ。输入 E 测试热点回声。",
+ "editor.dstar.rpt1_help": "热点呼号和模块，例如 N0CALL B。直通通信时将两个中继字段留空。",
+ "editor.dstar.rpt2_help": "热点网关呼号，例如 N0CALL G。",
+ "editor.problem.dstar_ur_chars": "最多使用八个字符，仅限 A–Z、0–9、斜杠和空格。",
+ "editor.problem.dstar_route_pair": "请同时填写 RPT1 和 RPT2，或将两者都留空。",
+ "editor.problem.dstar_rpt_format": "请输入呼号和模块字母，例如 N0CALL B。"
 }

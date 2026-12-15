@@ -89,7 +89,6 @@ static void slow_data(dstar_engine_t *e, const uint8_t data[DSTAR_DATA_BYTES], b
 	memcpy(c->message, e->sd.message, sizeof c->message);
 	c->message_blocks = e->sd.message_blocks;
 	if (e->sd.gps_lines != c->gps_lines) {
-		memcpy(c->gps, e->sd.gps, sizeof c->gps);
 		c->gps_lines = e->sd.gps_lines;
 	}
 	if (e->sd.header_ok && !c->header_ok) {
@@ -216,8 +215,15 @@ static bool tx_piece(dstar_engine_t *e, bool *wait)
 		uint8_t voice[DSTAR_VOICE_BYTES];
 		uint8_t data[DSTAR_DATA_BYTES];
 		const hal_air_t *air = e->session.air;
+		// The operator let go: the frames the encoder already made go out (DSTAR_STOP_FRAMES at most: a source that
+		// never runs dry still ends), then the end pattern
+		if (e->tx_stop && e->tx_after_stop >= DSTAR_STOP_FRAMES) {
+			e->tx_phase = TX_END;
+			return tx_piece(e, wait);
+		}
 		bool have = e->hooks.tx_voice && e->hooks.tx_voice(voice, e->ctx);
-		// The operator let go: the frames the encoder already made go out, then the end pattern
+		if (e->tx_stop)
+			e->tx_after_stop++;
 		if (e->tx_stop && !have) {
 			e->tx_phase = TX_END;
 			return tx_piece(e, wait);
@@ -358,6 +364,7 @@ bool dstar_engine_tx_prepare(dstar_engine_t *e)
 			e->cfg.preamble_bits = 512;
 		dstar_sd_tx_init(&e->sd_tx, &e->cfg.tx_header, &sd);
 		e->tx_stop = false;
+		e->tx_after_stop = 0;
 		e->tx_phase = TX_OPENING;
 		e->tx_n = e->tx_at = 0;
 	}

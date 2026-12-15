@@ -18,8 +18,7 @@ typedef struct {
 	uint16_t header_errs;	// channel bits the header's decoder corrected (the opening one)
 	char message[DSTAR_MESSAGE_LEN + 1];
 	uint8_t message_blocks;	// bit k: message block k came
-	char gps[DSTAR_GPS_LINE_MAX + 1];	// the last GPS line, "" none
-	uint8_t gps_lines;
+	uint8_t gps_lines;	// GPS lines (D-PRS or NMEA) that came whole; the last is the engine's sd.gps
 	uint32_t frames;	// voice frames received in the call
 } dstar_call_t;
 
@@ -35,6 +34,7 @@ typedef struct {
 } dstar_engine_hooks_t;
 
 #define DSTAR_GPS_TX_MAX	80	// a D-PRS line sent
+#define DSTAR_STOP_FRAMES	8	// voice frames sent after PTT is let go, at most (the encoder's queue: 160 ms)
 
 typedef struct {
 	dstar_header_t tx_header;	// what a transmission's header says (flags, RPT2, RPT1, UR, MY, suffix)
@@ -70,6 +70,7 @@ typedef struct {
 	uint8_t pos;			// frames since the last data sync (0: the sync frame)
 	// Transmit
 	volatile bool tx_stop;		// the radio core let go: the end pattern after the frame on air
+	uint8_t tx_after_stop;		// voice frames sent since (DSTAR_STOP_FRAMES at most)
 	uint8_t tx_phase;		// opening, voice frames, end, done
 	dstar_sd_tx_t sd_tx;
 	uint16_t tx_n, tx_at;		// symbols in tx_syms, and sent of them

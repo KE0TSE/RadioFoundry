@@ -810,7 +810,8 @@ bool codeplug_set_dmr_id(uint32_t id)
 	return true;
 }
 void codeplug_boot_text(char line1[CODEPLUG_NAME_LEN + 1], char line2[CODEPLUG_NAME_LEN + 1]) { line1[0] = line2[0] = 0; }
-void codeplug_radio_name(char out[CODEPLUG_NAME_LEN + 1]) { out[0] = 0; }
+static char test_radio_name[CODEPLUG_NAME_LEN + 1];	// "" unless a test sets it (D-STAR's MY)
+void codeplug_radio_name(char out[CODEPLUG_NAME_LEN + 1]) { strcpy(out, test_radio_name); }
 #if CONFIG_APRS_AFSK
 // APRS (radioCoreTestAprs): no APRS channel in the codeplug
 bool codeplug_aprs(uint8_t n, codeplug_aprs_t *out) { memset(out, 0, sizeof(*out)); return false; }
@@ -10848,6 +10849,151 @@ static void test_nxdn_system(void)
 }
 #endif
 
+
+#if CONFIG_DSTAR
+// ---- D-STAR DV in the radio core (docs/spec/dstar.md 5): the far radio is a D-STAR engine on the other fake provider.
+// Its voice frames are made up (not speech); ours come from the 2400 bit/s encoder on the fake audio stream ----
+#include "dstar/dstar_engine.h"
+#include "dstar/dstar_codeplug.h"
+#include "hostlink/build_info.h"
+
+static dstar_engine_t dfar;
+static bool dfar_running, dfar_tx;
+static struct {
+	uint8_t starts, ends;
+	dstar_call_t call;
+	uint16_t voice;
+} dfar_heard;
+static uint8_t dfar_next;
+
+static void df_start(const dstar_call_t *c, void *ctx) { (void)ctx; dfar_heard.starts++; dfar_heard.call = *c; }
+static void df_update(const dstar_call_t *c, void *ctx) { (void)ctx; dfar_heard.call = *c; }
+static void df_voice(const uint8_t v[DSTAR_VOICE_BYTES], void *ctx) { (void)ctx; (void)v; dfar_heard.voice++; }
+static void df_end(void *ctx) { (void)ctx; dfar_heard.ends++; }
+static bool df_tx(uint8_t v[DSTAR_VOICE_BYTES], void *ctx)
+{
+	(void)ctx;
+	for (int i = 0; i < DSTAR_VOICE_BYTES; i++)
+		v[i] = (uint8_t)(dfar_next * 37u + (unsigned)i * 11u);
+	dfar_next++;
+	return true;
+}
+static const dstar_engine_hooks_t dfar_hooks = { df_start, df_update, df_voice, df_end, df_tx };
+
+static void dfar_begin(const char *my, const char *message)
+{
+	dstar_engine_cfg_t c;
+
+	memset(&c, 0, sizeof c);
+	dstar_call_set(c.tx_header.my, sizeof c.tx_header.my, my);
+	dstar_call_set(c.tx_header.ur, sizeof c.tx_header.ur, "CQCQCQ");
+	dstar_call_set(c.tx_header.rpt1, sizeof c.tx_header.rpt1, "DIRECT");
+	dstar_call_set(c.tx_header.rpt2, sizeof c.tx_header.rpt2, "DIRECT");
+	dstar_call_set(c.tx_header.suffix, sizeof c.tx_header.suffix, "TYT");
+	strcpy(c.message, message);
+	if (dfar_running)
+		dstar_engine_end(&dfar);
+	memset(&dfar_heard, 0, sizeof dfar_heard);
+	dfar_tx = false;
+	dfar_running = dstar_engine_begin(&dfar, &fake_air1, &c, &dfar_hooks, NULL);
+	CHECK(dfar_running);
+}
+
+static void dfar_wait_done(void)
+{
+	for (int i = 0; i < 200 && dfar_tx; i++) {
+		run(10);
+		if (dstar_engine_tx_state(&dfar) == AIR_TX_DONE) {
+			dstar_engine_tx_clear(&dfar);
+			dfar_tx = false;
+		}
+	}
+	CHECK(!dfar_tx);
+}
+
+static void test_dstar(void)
+{
+	const radio_dstar_view_t *v = &sm.view.dstar;
+	radio_dstar_stats_t st;
+
+	setup_codeplug();
+	add(3, "D-STAR", 446100000, RADIO_MODE_DSTAR, false, 2);	// zone Local, position 2
+	radio_dstar_reset_stats();
+	air_nofit = false;
+	memset(fair, 0, sizeof(fair));
+	strcpy(test_radio_name, "ke0tse");
+	start();
+	aud.feed = true;
+	CHECK(strstr(build_modes_now(), "DSTAR,") != NULL);
+	req(RREQ_ZONE_POS, 2);
+	// The board in its digital mode at 12.5 kHz without a tone, the DMR stack stopped, the engine on board.air
+	CHECK(sm.view.ch.mode == RADIO_MODE_DSTAR && sm.view.channel_number == 3);
+	CHECK(hw_mode == RADIO_MODE_DMR && hw.rx_hz == 446100000 && hw.rx_bw == RADIO_BW_12K5 && hw.rx_tone.type == TONE_NONE);
+	CHECK(!sm.dmr_running && radio_dstar_running() && fair[0].open);
+	CHECK((v->flags & RADIO_DSTAR_ON) && v->tx == AIR_TX_IDLE && (v->fit & AIR_FIT_TX));
+	radio_dstar_stats(&st);
+	CHECK(st.begins == 1 && st.begin_fails == 0);
+	run(300);
+	CHECK(sm.view.state == RS_IDLE && !hw.led[LED_GREEN]);
+
+	// A call from W1AW: received, played, the caller and the text message in the view
+	dfar_begin("W1AW", "Hello from Denver");
+	CHECK(dstar_engine_tx_prepare(&dfar) && dstar_engine_tx_go(&dfar));
+	dfar_tx = true;
+	run(1500);
+	CHECK(sm.view.state == RS_RX && hw.led[LED_GREEN]);
+	CHECK((v->flags & (RADIO_DSTAR_RX | RADIO_DSTAR_HEADER)) == (RADIO_DSTAR_RX | RADIO_DSTAR_HEADER));
+	CHECK(!strcmp(v->my, "W1AW") && !strcmp(v->suffix, "TYT") && !strcmp(v->ur, "CQCQCQ"));
+	CHECK(!strncmp(v->message, "Hello from Denver", 17));
+	CHECK(v->frames >= 50);
+	dstar_engine_tx_stop(&dfar);
+	dfar_wait_done();
+	for (int i = 0; i < 100 && sm.view.state != RS_IDLE; i++)
+		run(10);
+	CHECK(sm.view.state == RS_IDLE && !(v->flags & RADIO_DSTAR_RX) && !strcmp(v->my, "W1AW"));	// the last call stays
+	radio_dstar_stats(&st);
+	CHECK(st.rx_calls == 1 && st.headers == 1 && st.header_fails == 0 && st.ends >= 1 && st.voice_frames >= 60);
+
+	// PTT: the header says MY KE0TSE (the radio's callsign) to CQCQCQ direct; the far radio hears the call, its voice
+	// frames from our encoder, and the end
+	dfar_begin("W1AW", "");
+	req(RREQ_PTT, 1);
+	run(1000);
+	CHECK(sm.view.state == RS_TX && hw.keyed && v->tx != AIR_TX_IDLE);
+	req(RREQ_PTT, 0);
+	for (int i = 0; i < 100 && hw.keyed; i++)
+		run(10);
+	CHECK(!hw.keyed && sm.view.state != RS_TX);
+	run(200);
+	char my[9], ur[9], rpt1[9];
+	dstar_call_get(dfar_heard.call.header.my, 8, my);
+	dstar_call_get(dfar_heard.call.header.ur, 8, ur);
+	dstar_call_get(dfar_heard.call.header.rpt1, 8, rpt1);
+	CHECK(dfar_heard.starts == 1 && dfar_heard.call.header_ok && !strcmp(my, "KE0TSE") && !strcmp(ur, "CQCQCQ") &&
+	      !strcmp(rpt1, "DIRECT"));
+	CHECK(dfar_heard.voice >= 40 && dfar_heard.ends == 1);
+	radio_dstar_stats(&st);
+	CHECK(st.tx_calls == 1 && st.tx_failed == 0);
+
+	// Without a callsign the radio receives only: PTT is refused, nothing keyed
+	test_radio_name[0] = '\0';
+	req(RREQ_ZONE_POS, 1);
+	req(RREQ_ZONE_POS, 2);
+	CHECK(radio_dstar_running());
+	req(RREQ_PTT, 1);
+	run(300);
+	CHECK(!hw.keyed && sm.view.state != RS_TX);
+	req(RREQ_PTT, 0);
+	run(100);
+
+	dstar_engine_end(&dfar);
+	dfar_running = false;
+	// Leaving the channel stops the engine
+	req(RREQ_ZONE_POS, 0);
+	CHECK(!radio_dstar_running() && sm.view.ch.mode != RADIO_MODE_DSTAR);
+}
+#endif
+
 static void test_nxdn(void)
 {
 	test_nxdn_rx();
@@ -13436,6 +13582,9 @@ int main(void)
 #endif
 #if CONFIG_NXDN
 	test_nxdn();
+#endif
+#if CONFIG_DSTAR
+	test_dstar();
 #endif
 	test_dmr_data_glue();	// (last: the data service's state carries over)
 	test_factory_reset();

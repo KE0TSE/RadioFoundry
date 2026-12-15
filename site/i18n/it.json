@@ -2620,5 +2620,11 @@
  "editor.sig.empty": "Nessun passo: il suono standard",
  "flash.second.part.intro": "Questa radio si installa in due parti. Prima si esegue il backup del ricevitore A e lo si programma. Poi il backup e la programmazione del ricevitore B partono automaticamente.",
  "flash.second.part.first": "Ricevitore A",
- "flash.second.done.lead": "Ora questa pagina verifica che RadioFoundry sia in funzione su entrambi i ricevitori."
+ "flash.second.done.lead": "Ora questa pagina verifica che RadioFoundry sia in funzione su entrambi i ricevitori.",
+ "editor.dstar.ur_help": "Lascia vuoto per inviare CQCQCQ. Inserisci E per l’eco dell’hotspot.",
+ "editor.dstar.rpt1_help": "Nominativo e modulo dell’hotspot, per esempio N0CALL B. Lascia vuoti entrambi i campi del ripetitore per il collegamento diretto.",
+ "editor.dstar.rpt2_help": "Nominativo del gateway dell’hotspot, per esempio N0CALL G.",
+ "editor.problem.dstar_ur_chars": "Usa fino a otto caratteri tra A–Z, 0–9, barra e spazio.",
+ "editor.problem.dstar_route_pair": "Compila RPT1 e RPT2 o lasciali entrambi vuoti.",
+ "editor.problem.dstar_rpt_format": "Inserisci il nominativo seguito dalla lettera del modulo, per esempio N0CALL B."
 }

@@ -394,8 +394,12 @@
 #ifndef CONFIG_NXDN_SCRAMBLER
 #define CONFIG_NXDN_SCRAMBLER		0
 #endif
+// D-STAR DV voice (core/dstar, docs/spec/dstar.md): its voice through the 2400 bit/s MBE codec (MBE2400, derived)
+#ifndef CONFIG_DSTAR
+#define CONFIG_DSTAR			0
+#endif
 #ifndef CONFIG_AIR
-#define CONFIG_AIR			(CONFIG_P25 || CONFIG_NXDN)
+#define CONFIG_AIR			(CONFIG_P25 || CONFIG_NXDN || CONFIG_DSTAR)
 #endif
 // P25 trunked: the codec of its systems and channels (docs/spec/p25-codeplug.md 3), the control channel decoded, voice
 // channel grants followed and, where the system allows it, registration and transmit on a grant (core/p25/p25_follow.c)
@@ -414,7 +418,7 @@
 #endif
 // The 2400 bit/s MBE voice codec (core/mbe/mbe2400.h), compatible with D-STAR's voice frames; MBE is on with it too
 #ifndef CONFIG_MBE2400
-#define CONFIG_MBE2400			0
+#define CONFIG_MBE2400			CONFIG_DSTAR
 #endif
 #ifndef CONFIG_MBE
 #define CONFIG_MBE			(CONFIG_IMBE || CONFIG_MBE2400)
@@ -644,6 +648,12 @@
 #endif
 #if CONFIG_NXDN && !CONFIG_DMR
 #error "CONFIG_NXDN needs CONFIG_DMR (its voice is the DMR vocoder's)"
+#endif
+#if CONFIG_DSTAR && !(CONFIG_DMR && CONFIG_P25 && CONFIG_MBE2400)
+#error "CONFIG_DSTAR needs CONFIG_DMR and CONFIG_P25, and the 2400 bit/s codec (CONFIG_MBE2400)"
+#endif
+#if CONFIG_DSTAR && defined(HAL_VOCODER_LEND_BYTES)
+#error "CONFIG_DSTAR runs in P25's own memory: a board whose vocoder lends P25 memory is not written"
 #endif
 #if (CONFIG_APRS_RX && !CONFIG_APRS_AFSK) || (CONFIG_APRS_IGATE && !(CONFIG_APRS_RX && CONFIG_HOSTLINK))
 #error "an APRS sub-feature is on without its parent (APRS_RX needs APRS_AFSK; APRS_IGATE needs APRS_RX and HOSTLINK)"

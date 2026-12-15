@@ -592,7 +592,7 @@ static void out_chunk(const air_chunk_t *c, void *ctx)
 	air_framer_rx(ctx, c);
 }
 
-// The FM copy on the MD-UV380 family: 8 kHz... the tap's low-pass near 3 kHz
+// An FM copy tap as an HR_C6000 board gives it: 8 kHz, the low-pass near 3 kHz
 #define TAP_HI		3000
 
 static void put_bits(const uint8_t *b, uint16_t n)

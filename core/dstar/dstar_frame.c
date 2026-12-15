@@ -74,6 +74,14 @@ static uint16_t interleave_at(uint16_t i)
 	return (uint16_t)(row * 24u + col);
 }
 
+// ... and back: where coded bit k went on air
+static uint16_t air_of(uint16_t k)
+{
+	uint16_t row = (uint16_t)(k / 24u), col = (uint16_t)(k % 24u);
+
+	return col < 12u ? (uint16_t)(col * 28u + row) : (uint16_t)(336u + (col - 12u) * 27u + row);
+}
+
 static void scramble_bits(uint8_t *bits, uint16_t n)
 {
 	uint8_t r = 0x7F;
@@ -107,24 +115,30 @@ void dstar_header_encode(const dstar_header_t *h, uint8_t air[DSTAR_HEADER_AIR_B
 	scramble_bits(air, DSTAR_HEADER_BITS);
 }
 
+// Coded bit k's soft value: descrambled where it went on air
+static int8_t coded_soft(const int8_t *soft, const uint8_t *seq, uint16_t k)
+{
+	uint16_t a = air_of(k);
+	int8_t s = soft[a];
+
+	return GET_BIT(seq, a) ? (int8_t)(s == -128 ? 127 : -s) : s;
+}
+
 bool dstar_header_decode(const int8_t soft[DSTAR_HEADER_BITS], dstar_header_t *h, uint16_t *errs)
 {
-	// Descramble and deinterleave the soft values into coded order
-	static int8_t c[DSTAR_HEADER_BITS];	// task-level, one header at a time
-	uint8_t seq[DSTAR_HEADER_AIR_BYTES];	// the scrambler's sequence, by air position
+	// The scrambler's sequence by air position; coded bit k's soft value is read from where it went (air_of)
+	uint8_t seq[DSTAR_HEADER_AIR_BYTES];
 	memset(seq, 0, sizeof seq);
 	scramble_bits(seq, DSTAR_HEADER_BITS);
-	for (uint16_t a = 0; a < DSTAR_HEADER_BITS; a++) {
-		int8_t s = soft[a];
-		c[interleave_at(a)] = GET_BIT(seq, a) ? (int8_t)(s == -128 ? 127 : -s) : s;
-	}
+#define CODED(k)	coded_soft(soft, seq, (uint16_t)(k))
 
 	// Viterbi over four states (d1, d2): branch metric = agreement of the soft values with the expected bits
 	int32_t pm[4] = { 0, -1000000, -1000000, -1000000 };
-	static uint8_t dec[HDR_IN_BITS];	// bit k of dec[i]: the survivor into state k came from the predecessor
-					// with d2 = 1 (the bit that fell out)
+	// Survivors, a nibble a step: bit k, the survivor into state k came from the predecessor with d2 = 1 (the bit that
+	// fell out). Task-level, one header at a time
+	static uint8_t dec[(HDR_IN_BITS + 1) / 2];
 	for (uint16_t i = 0; i < HDR_IN_BITS; i++) {
-		int32_t s1 = c[2u * i], s2 = c[2u * i + 1u];
+		int32_t s1 = CODED(2u * i), s2 = CODED(2u * i + 1u);
 		int32_t npm[4];
 		uint8_t d = 0;
 		for (unsigned ns = 0; ns < 4; ns++) {
@@ -144,7 +158,10 @@ bool dstar_header_decode(const int8_t soft[DSTAR_HEADER_BITS], dstar_header_t *h
 			npm[ns] = best;
 			d |= (uint8_t)(pick << ns);
 		}
-		dec[i] = d;
+		if (i & 1u)
+			dec[i / 2] = (uint8_t)((dec[i / 2] & 0x0Fu) | (d << 4));
+		else
+			dec[i / 2] = d;
 		memcpy(pm, npm, sizeof pm);
 	}
 	// The tail leaves the encoder at state 0: trace back from there
@@ -152,7 +169,7 @@ bool dstar_header_decode(const int8_t soft[DSTAR_HEADER_BITS], dstar_header_t *h
 	memset(raw, 0, sizeof raw);
 	unsigned st = 0;
 	for (int i = HDR_IN_BITS - 1; i >= 0; i--) {
-		unsigned b = (st >> 1) & 1u, od1 = st & 1u, od2 = (dec[i] >> st) & 1u;
+		unsigned b = (st >> 1) & 1u, od1 = st & 1u, od2 = (dec[i / 2] >> ((i & 1) * 4 + (int)st)) & 1u;
 		if ((unsigned)i < DSTAR_HEADER_BYTES * 8u)
 			PUT_BIT(raw, (unsigned)i, b);
 		st = (od1 << 1) | od2;
@@ -164,12 +181,13 @@ bool dstar_header_decode(const int8_t soft[DSTAR_HEADER_BITS], dstar_header_t *h
 		for (uint16_t i = 0; i < HDR_IN_BITS; i++) {
 			unsigned b = i < DSTAR_HEADER_BYTES * 8u ? GET_BIT(raw, i) : 0u;
 			unsigned g1 = b ^ d1 ^ d2, g2 = b ^ d2;
-			n = (uint16_t)(n + ((c[2u * i] >= 0) != (g1 != 0)) + ((c[2u * i + 1u] >= 0) != (g2 != 0)));
+			n = (uint16_t)(n + ((CODED(2u * i) >= 0) != (g1 != 0)) + ((CODED(2u * i + 1u) >= 0) != (g2 != 0)));
 			d2 = d1;
 			d1 = b;
 		}
 		*errs = n;
 	}
+#undef CODED
 	return dstar_header_from_bytes(raw, h);
 }
 

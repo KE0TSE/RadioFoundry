@@ -1365,6 +1365,21 @@ static void draw_chips(const radio_view_t *v, const ui_state_t *s)
 #endif
 		return;
 	}
+#if CONFIG_DSTAR
+	if (v->ch.mode == RADIO_MODE_DSTAR) {
+		// D-STAR: the power, and "DV" with what the last call heard went through
+		if (pw_temp)
+			x = gfx_text(f, x, y, GLYPH_DOT, ui_col.warn);
+		x = gfx_text(f, x, y, ui_power_name(v->power, v->ch.tx_hz), pw_temp ? ui_col.warn : ui_col.fg) + f->w;
+		sb_init(&b, buf, sizeof buf);
+		sb_str(&b, "DV");
+		if ((v->dstar.fit & AIR_FIT_TX) == 0 && (v->dstar.flags & RADIO_DSTAR_ON) != 0)
+			sb_str(&b, " RX");
+		if (x + gfx_text_width(f, buf) <= w)
+			gfx_text(f, x, y, buf, ui_col.fg);
+		return;
+	}
+#endif
 	if (v->ch.mode == RADIO_MODE_NXDN) {
 		// The same for NXDN: the power, the RAN sent and the rate
 		if (pw_temp)
@@ -2241,14 +2256,48 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 #endif
 
 #if CONFIG_AIR
-// A P25 or NXDN call coming in (air_call): whether one is heard now, and its fields
+// A P25, NXDN or D-STAR call coming in (air_call): whether one is heard now, and its fields. D-STAR's are callsigns:
+// text holds its line ("KE0TSE/D75 > CQCQCQ"), and message its text message
 typedef struct {
 	bool played, enc, unit;
 	uint32_t src, dst;
+#if CONFIG_DSTAR
+	char text[32];
+	const char *message;
+#endif
 } air_call_t;
 
 static bool air_call(const radio_view_t *v, air_call_t *c)
 {
+#if CONFIG_DSTAR
+	c->text[0] = '\0';
+	c->message = NULL;
+	if (v->ch.mode == RADIO_MODE_DSTAR && (v->dstar.flags & RADIO_DSTAR_RX) != 0) {
+		const radio_dstar_view_t *d = &v->dstar;
+		sbuf_t b;
+
+		memset(c, 0, sizeof(*c));
+		c->played = true;
+		sb_init(&b, c->text, sizeof c->text);
+		if (d->my[0] != '\0') {
+			sb_str(&b, d->my);
+			if (d->suffix[0] != '\0') {
+				sb_chr(&b, '/');
+				sb_str(&b, d->suffix);
+			}
+			sb_str(&b, " " GLYPH_ARROW " ");
+			sb_str(&b, d->ur[0] != '\0' ? d->ur : "CQCQCQ");
+		} else {
+			sb_str(&b, "D-STAR");	// a late entry: MY comes with the slow data
+		}
+		bool any = false;
+		for (const char *m = d->message; *m; m++)
+			any = any || *m != ' ';
+		c->message = any ? d->message : NULL;
+		return true;
+	}
+#endif
+
 #if CONFIG_P25
 	if (v->ch.mode == RADIO_MODE_P25 && (v->p25.flags & RADIO_P25_RX) != 0) {
 		const radio_p25_view_t *p = &v->p25;
@@ -2283,6 +2332,13 @@ static void air_call_line(const air_call_t *c, const font_t *f, int y)
 	char buf[64], fit[48];
 	sbuf_t b;
 
+#if CONFIG_DSTAR
+	if (c->text[0] != '\0') {
+		gfx_text_fit(f, c->text, gfx_width(), fit, sizeof fit);
+		gfx_text(f, 0, y, fit, ui_col.rx);
+		return;
+	}
+#endif
 	if (!c->played) {
 		gfx_text_fit(f, c->enc ? TR(CALL_WHY_ENCRYPTED, "Encrypted: not played") :
 			TR(CALL_WHY_OTHER_TG, "Other TG: not played"), gfx_width(), fit, sizeof fit);
@@ -2348,6 +2404,17 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 			break;
 #if CONFIG_AIR
 		if (air_rx) {
+#if CONFIG_DSTAR
+			if (ac.message != NULL) {
+				// D-STAR: who calls above the meter's place, the text message below
+				char msg[48];
+
+				air_call_line(&ac, sm, y);
+				gfx_text_fit(sm, ac.message, gfx_width(), msg, sizeof msg);
+				gfx_text(sm, 0, y2, msg, ui_col.fg);
+				break;
+			}
+#endif
 			air_call_line(&ac, sm, y2);
 			break;
 		}

@@ -2620,5 +2620,11 @@
  "editor.sig.empty": "Sin pasos: el sonido estándar",
  "flash.second.part.intro": "Esta radio se instala en dos partes. Primero se hace la copia de seguridad del receptor A y se programa. Después, la copia de seguridad y la programación del receptor B empiezan automáticamente.",
  "flash.second.part.first": "Receptor A",
- "flash.second.done.lead": "A continuación, esta página confirma que RadioFoundry funciona en los dos receptores."
+ "flash.second.done.lead": "A continuación, esta página confirma que RadioFoundry funciona en los dos receptores.",
+ "editor.dstar.ur_help": "Vacío envía CQCQCQ. Escribe E para probar el eco del hotspot.",
+ "editor.dstar.rpt1_help": "Indicativo y módulo del hotspot, por ejemplo N0CALL B. Para modo directo, deja vacíos ambos campos de repetidora.",
+ "editor.dstar.rpt2_help": "Indicativo de la puerta de enlace del hotspot, por ejemplo N0CALL G.",
+ "editor.problem.dstar_ur_chars": "Usa hasta ocho caracteres entre A–Z, 0–9, barra y espacio.",
+ "editor.problem.dstar_route_pair": "Completa RPT1 y RPT2 o deja ambos vacíos.",
+ "editor.problem.dstar_rpt_format": "Escribe el indicativo seguido de la letra del módulo, por ejemplo N0CALL B."
 }

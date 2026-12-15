@@ -12,6 +12,10 @@
 //     write and hands a job to the housekeeping task (storage_job_post), so the UI never waits for a flash erase. The
 //     channel is written with codeplug_set_channel; the radio core re-reads it when codeplug_serial() changes. A job
 //     that fails tells the UI with a UI_EV_SAVE_FAILED event (a toast).
+#include "config.h"
+#if CONFIG_DSTAR
+#include "dstar/dstar_codeplug.h"
+#endif
 #include <string.h>
 #include "board.h"
 #include "ui_svc.h"
@@ -1250,6 +1254,12 @@ static bool air_save_now(uint16_t number, const channel_t *ch, bool *ok)
 #if CONFIG_NXDN
 	if (ch->mode == RADIO_MODE_NXDN) {
 		*ok = nxdn_save_now(number, ch, NULL);
+		return true;
+	}
+#endif
+#if CONFIG_DSTAR
+	if (ch->mode == RADIO_MODE_DSTAR) {
+		*ok = dstar_channel_save(number, ch, NULL);	// CQCQCQ direct: the route is the Codeplug Editor's
 		return true;
 	}
 #endif
