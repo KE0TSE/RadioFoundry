@@ -152,6 +152,7 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 4 | NXDN conventional | NXDN | `CONFIG_NXDN` and a board whose air interface carries NXDN (`radio_nxdn_fits`) | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 5 | Conventional DMR AES-256 | AES | `CONFIG_DMR_AES` | See below |
 | 9 | D-STAR DV: URCALL, RPT1, RPT2 in the tag's parameters (24 bytes, space padded; empty: CQCQCQ simplex) | D-STAR | Never in this firmware: the radioworks DM-32UV build (`CONFIG_DSTAR`). The Codeplug Editor offers it when the radio reports `DSTAR` | radioworks `docs/spec/dstar.md` |
+| 103 | YSF (C4FM), DN voice | YSF | `CONFIG_YSF` and a board whose air interface carries YSF (`radio_ysf_fits`) | [ysf-codeplug.md](ysf-codeplug.md) |
 
 | System type | Name | Short | Built when | Spec |
 |---|---|---|---|---|

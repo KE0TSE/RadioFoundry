@@ -28,3 +28,8 @@ MCU_DEFS   += -DUVF_HSE_XTAL_FIRST=1
 BOARD_APRS_TAP := y
 # P25 receive: read each record's start at the timeslot interrupt (hrc6000_air.h HRC6000_AIR_EARLY_SYMS)
 MCU_DEFS   += -DHRC6000_AIR_EARLY_READ=1 -DHRC6000_AIR_EARLY_MERGE=0	# merging made it worse: read and log only, for now
+# Safe area: the TYT housing's edge crowds the top row and the two left columns; unconfirmed on this radio
+# (hardware-mduv380.md 4)
+DISPLAY_INSET := 0
+DISPLAY_INSET_TOP := 1
+DISPLAY_INSET_LEFT := 2
