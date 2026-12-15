@@ -12,6 +12,7 @@ import { p25Kind, p25TrunkKind, p25System } from "./mode_p25.js";
 import { aesKind, aesSystem } from "./mode_aes.js";
 import { nxdnKind, nxdnSystem } from "./mode_nxdn.js";
 import { dstarKind } from "./mode_dstar.js";
+import { ysfKind } from "./mode_ysf.js";
 
 // id, the C token, the short name the radio shows, the feature that runs it, its module
 export const KINDS = [
@@ -22,6 +23,7 @@ export const KINDS = [
 	{ id: 5, token: "DMR_AES", short: "AES", feature: "DMR_AES", module: aesKind },
 	// D-STAR DV: URCALL, RPT1, RPT2 (mode_dstar.js); offered where the radio reports DSTAR
 	{ id: 9, token: "DSTAR", short: "D-STAR", feature: "DSTAR", module: dstarKind },
+	{ id: 103, token: "YSF", short: "YSF", feature: "YSF", module: ysfKind },
 ];
 
 export const SYSTEM_TYPES = [

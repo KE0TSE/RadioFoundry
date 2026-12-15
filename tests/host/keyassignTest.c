@@ -159,9 +159,10 @@ static void test_toggles(void)
 	// Stored in the codeplug's slots: append only, so every value that shipped keeps its number
 	CHECK(KEYFN_DEFAULT == 0 && KEYFN_NONE == 1 && KEYFN_MONITOR == 2 && KEYFN_TALK_TARGET == 3 &&
 	      KEYFN_POWER == 4 && KEYFN_ZONE_UP == 5 && KEYFN_ZONE_DOWN == 6 && KEYFN_SCAN == 7 && KEYFN_EMERGENCY == 8);
-	CHECK(KEYFN_HEAR_ALL == 9 && KEYFN_MONITOR_LATCH == 10 && KEYFN_COUNT == 24);
-	// The APRS map: 23, allowed in builds with the map (aprs-map.md 2)
-	CHECK(KEYFN_APRS_MAP == 23 && keyassign_action(KEYFN_APRS_MAP) == ACT_APRS_MAP);
+	CHECK(KEYFN_HEAR_ALL == 9 && KEYFN_MONITOR_LATCH == 10 && KEYFN_SCAN_SKIP == 20 && KEYFN_MONITOR_TOGGLE == 21 &&
+	      KEYFN_SPLIT == 22 && KEYFN_YSF_ROOMS == 23 && KEYFN_COUNT == 25);
+	// The APRS map: 24, allowed in builds with the map (aprs-map.md 2)
+	CHECK(KEYFN_APRS_MAP == 24 && keyassign_action(KEYFN_APRS_MAP) == ACT_APRS_MAP);
 	CHECK(keyassign_allowed(KEYFN_APRS_MAP, false) == (bool)CONFIG_APRS_MAP && keyassign_allowed(KEYFN_APRS_MAP, true) == (bool)CONFIG_APRS_MAP);
 	for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
 		uint16_t s[KEYASSIGN_SLOTS] = { 0 };

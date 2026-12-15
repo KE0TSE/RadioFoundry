@@ -31,3 +31,8 @@ BOARD_APRS_TAP := y
 #   tools/boot_image.py tools/boot_art/mountain_mark_120x44.png --size 120x44 --flat --colors 4 \
 #       --title "MOUNTAIN MAN" --subtitle COMTECH --tag "TG 80918" > boards/mduv380/boot_image_data.h
 MCU_DEFS   += -DBOOT_IMAGE=1
+# Safe area: the TYT housing's edge crowds the top row and the two left columns; unconfirmed on this radio
+# (hardware-mduv380.md 4)
+DISPLAY_INSET := 0
+DISPLAY_INSET_TOP := 1
+DISPLAY_INSET_LEFT := 2

@@ -29,6 +29,7 @@ typedef enum {
 	ACT_SCAN_SKIP,		// skip the channel that stopped the scan, until the scan stops (a side key function)
 	ACT_MONITOR_TOGGLE,	// latch the monitor on / off, as quick tile 5 does (a side key function)
 	ACT_SPLIT,		// repeat, talkaround, reverse in turn on a duplex channel (a side key function)
+	ACT_YSF_ROOMS,		// the Rooms page (a side key function, on a YSF channel)
 	ACT_APRS_MAP,		// the APRS map (a side key function, CONFIG_APRS_MAP)
 	// A home key with a function set (board.home_keys, keyassign.h): the UI turns it into that function on Home and
 	// back into the key's own action elsewhere. The gesture says press or long press

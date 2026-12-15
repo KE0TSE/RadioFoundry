@@ -14,6 +14,10 @@
 #include <string.h>
 #include "radio/radio_dstar.h"
 #endif
+#if CONFIG_YSF
+#include <string.h>
+#include "radio/radio_ysf.h"
+#endif
 
 #ifndef RFOUNDRY_PRESET
 #define RFOUNDRY_PRESET "unknown"
@@ -34,7 +38,7 @@ const char *build_start_now(void) { return lang_code(lang_find(0)); }
 #elif CONFIG_P25
 #define P25_FEATURES	"P25,"
 #endif
-#if CONFIG_P25 && CONFIG_NXDN
+#if CONFIG_P25 && CONFIG_NXDN && !CONFIG_YSF
 static const char modes_both[] = P25_FEATURES "NXDN,";
 #endif
 
@@ -71,9 +75,6 @@ static const char features[] =
 #endif
 #if CONFIG_APRS_AFSK
 	"APRS_AFSK,"
-#endif
-#if CONFIG_APRS_DMR
-	"APRS_DMR,"
 #endif
 #if CONFIG_APRS_RX
 	"APRS_RX,"
@@ -138,9 +139,6 @@ static const char features[] =
 #if CONFIG_NET_HTTP
 	"NET_HTTP,"
 #endif
-#if CONFIG_NET_HTTP_GZIP
-	"NET_HTTP_GZIP,"
-#endif
 #if CONFIG_NET_WEBCTL
 	"NET_WEBCTL,"
 #endif
@@ -171,17 +169,14 @@ static const char features[] =
 #if CONFIG_VFO
 	"VFO,"
 #endif
-#if CONFIG_VFO_FM
-	"VFO_FM,"
-#endif
-#if CONFIG_VFO_DMR
-	"VFO_DMR,"
-#endif
 #if CONFIG_AM_RX
 	"AM_RX,"
 #endif
 #if CONFIG_AIR_RAW
 	"AIR_RAW,"
+#endif
+#if CONFIG_BENCH_DIAG
+	"BENCH_DIAG,"
 #endif
 #if CONFIG_BCAST_FM
 	"BCAST_FM,"
@@ -233,32 +228,33 @@ static const char features[] =
 #endif
 	"HOSTLINK";	// both listeners run on the host link (USB CDC or a UART)
 
-// P25, NXDN and D-STAR run where the board's air interface carries them: the Codeplug Editor offers their channels
-// only there
-#if CONFIG_DSTAR
-static const char *modes_p25_nxdn(void);
-
+// P25, NXDN, YSF and D-STAR run where the board's air interface carries them: the Codeplug Editor offers their
+// channels only there
 const char *build_modes_now(void)
 {
-	static char buf[40];	// the host link's task only
-	const char *m = modes_p25_nxdn();
-	size_t n = strlen(m);
+#if CONFIG_YSF || CONFIG_DSTAR
+	// One buffer, rebuilt at each call: its callers copy it into their reply at once
+	static char modes[sizeof("P25,P25_TRUNK,NXDN,YSF,DSTAR,")];
 
-	memcpy(buf, m, n);
-	if (radio_dstar_fits() && n + sizeof "DSTAR," <= sizeof buf) {
-		memcpy(buf + n, "DSTAR,", sizeof "DSTAR," - 1u);
-		n += sizeof "DSTAR," - 1u;
-	}
-	buf[n] = '\0';
-	return buf;
-}
-
-static const char *modes_p25_nxdn(void)
-#else
-const char *build_modes_now(void)
+	modes[0] = '\0';
+#if CONFIG_P25
+	if (radio_p25_fits())
+		strcat(modes, P25_FEATURES);
 #endif
-{
-#if CONFIG_P25 && CONFIG_NXDN
+#if CONFIG_NXDN
+	if (radio_nxdn_fits())
+		strcat(modes, "NXDN,");
+#endif
+#if CONFIG_YSF
+	if (radio_ysf_fits())
+		strcat(modes, "YSF,");
+#endif
+#if CONFIG_DSTAR
+	if (radio_dstar_fits())
+		strcat(modes, "DSTAR,");
+#endif
+	return modes;
+#elif CONFIG_P25 && CONFIG_NXDN
 	bool p25 = radio_p25_fits(), nxdn = radio_nxdn_fits();
 
 	return p25 && nxdn ? modes_both : p25 ? P25_FEATURES : nxdn ? "NXDN," : "";
