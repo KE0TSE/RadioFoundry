@@ -150,6 +150,7 @@ typedef struct {
 	uint32_t rx_stale;	// class 0 reports repeating the number of the burst just taken on that slot
 	uint32_t rx_seq_fill;	// voice taken by sequence (the report had no usable number)
 	uint32_t rx_seq_jump;	// voice whose number skipped ahead of the sequence (a burst missed)
+	uint32_t rx_no_sync_end;	// superframes ended: too many As in a row came without voice sync (HRC6000_A_MISSED_MAX)
 	uint32_t rx_seq_fix;	// voice whose number disagreed with the frames counted since the last burst: renumbered
 	uint32_t rx_lone;	// voice sync reports (class 1) with no header or superframe on their slot and no burst B
 				// after them: noise, the other slot's echo of A. Dropped (never delivered)
@@ -214,6 +215,14 @@ typedef struct {
 	uint32_t lc_cap_src;	// the capture's source ID (LC octets 6-8)
 	hrc6000_lc_trace_t lc_tr[HRC6000_LC_TRACE_N];
 } hrc6000_dmr_stats_t;
+
+// A superframe in progress takes a class 0 report two ticks after F as the next A when the chip missed A's voice
+// sync (hrc_voice_seq_by_count). Only this many in a row: after them the superframe is over, as a reception with no
+// voice sync at all is not a call. On an MD-UV390 Plus 10 W the chip went on reporting class 0 with fresh voice RAM on
+// both slots after a hotspot's call ended with no terminator heard: the superframe never ended and the call played
+// noise for an hour (bench 2026-12-15, -110 dBm, 0 voice syncs). 4 superframes is 1.44 s; a real call with its
+// syncs back starts again at its next A (late entry)
+#define HRC6000_A_MISSED_MAX	4u
 
 typedef hrc_voice_seq_t hrc6000_dmr_vstate_t;
 

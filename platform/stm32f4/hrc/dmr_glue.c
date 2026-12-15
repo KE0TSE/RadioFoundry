@@ -1414,6 +1414,7 @@ bool stm32_hrc_dmr_stats_line(uint8_t i, char *buf, uint8_t len)
 		put_kv(&o, " sf", m->rx_seq_fill);
 		put_kv(&o, " sj", m->rx_seq_jump);
 		put_kv(&o, " sx", m->rx_seq_fix);
+		put_kv(&o, " ns", m->rx_no_sync_end);
 		break;
 	case 17:	// lone voice syncs dropped (no B after); voice CCs replaced (filter / superframe); system interrupts
 			// serviced at the timeslot interrupt (line still low, no edge)

@@ -223,6 +223,8 @@ typedef struct {
 	unsigned change_at;	// digital monitor on: at the report of this voice burst (0 none) the radio changes to
 	unsigned back_at;	// TS2, and back to TS1 at this one
 	bool no_call_ended;	// the board glue without rx_call_ended
+	unsigned stuck;		// no terminators: after the call the chip reports class 0 with fresh voice RAM on both slots
+				// for this many ticks (an MD-UV390 Plus 10 W after a hotspot's call, bench 2026-12-15)
 } chip_t;
 
 typedef struct {
@@ -257,6 +259,9 @@ static unsigned build(const chip_t *c, unsigned start)
 	}
 	unsigned on_air_from = c->late;	// the first voice burst on air (0-based)
 	for (int i = 0; i < 8 + 96 + 3; i++) {
+		if (c->stuck != 0 && i >= 8 + 96) {
+			break;
+		}
 		if (c->late != 0 && (i < 8 || (i < 8 + 96 && (unsigned)(i - 8) < c->late))) {
 			if (i >= 8) {
 				++burst_no;	// left out on air, numbered all the same
@@ -333,6 +338,14 @@ static unsigned build(const chip_t *c, unsigned start)
 			}
 		}
 		k += 2;
+	}
+	for (unsigned i = 0; i < c->stuck; i++) {	// no voice sync, a number, fresh voice: both slots, every tick
+		report_t *r = &sched[k++];
+		r->r51 = 0x00;
+		r->r52 = 0x20;
+		r->voice = true;
+		r->burst_no = ++burst_no;
+		memcpy(r->page2, call_lc, 9);	// the call's LC stays in page 2 (sticky)
 	}
 	unsigned end = k;
 	for (int i = 0; i < 20; i++) {	// after the call: the last status repeated
@@ -504,6 +517,23 @@ static bool expect_clean(const char *name, const chip_t *c)
 }
 
 static const chip_t base = { .empty = 1, .task_ms = 10, .poll_ms = 20 };
+
+// After a call heard with no terminator, the chip goes on reporting class 0 voice with fresh RAM on both slots and
+// no voice sync (an MD-UV390 Plus 10 W on a hotspot, bench 2026-12-15: an hour of noise played as one call). The As
+// taken by the count end after HRC6000_A_MISSED_MAX superframes, and the call with them
+static void test_no_sync_ends(void)
+{
+	chip_t c = base;
+	result_t r;
+	c.stuck = 1200;		// 36 s
+	run_call(&c, &r);
+	printf("  stuck class 0: call voice %u, ends fade %u sync %u term %u, driver ns %u sf %u\n", r.cs.rx_voice_bursts,
+	       r.cs.rx_end_fade, r.cs.rx_end_sync, r.cs.rx_end_term, eng.st.rx_no_sync_end, eng.st.rx_seq_fill);
+	CHECK(r.cs.rx_calls == 1 && r.cs.rx_end_term == 0);
+	CHECK(r.cs.rx_end_fade + r.cs.rx_end_sync >= 1);			// the call ended
+	CHECK(r.cs.rx_voice_bursts <= 96u + 6u * (HRC6000_A_MISSED_MAX + 1u) + 6u);	// not 36 s of noise
+	CHECK(eng.st.rx_no_sync_end >= 1);
+}
 
 static void test_clean_chain(void)
 {
@@ -910,6 +940,7 @@ static void test_short_lc(void)
 int main(void)
 {
 	hrc6000_attach(&dev, &bus);
+	test_no_sync_ends();
 	test_clean_chain();
 	test_burst_a_cc();
 	test_batched_delivery();

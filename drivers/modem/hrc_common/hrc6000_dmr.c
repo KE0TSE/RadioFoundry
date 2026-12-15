@@ -1780,6 +1780,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 				e->st.rx_a_cc++;
 				s.cc = vs->cc;
 			}
+			vs->a_missed = 0;	// a real voice sync
 		} else if (!live) {
 			// B one frame after the lone A. Deframing any color code (rx_ctl), the chip keeps the voice number
 			// of the last call it decoded in full while it receives a call in a code other than 0x1F's: there
@@ -1797,6 +1798,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 			hd->s.cc = cc_fix ? (uint8_t)e->cc_filter : s.cc;
 			take(e, &hd->s, &hd->nb, hd->tick, hd->in_step, hd->on_time, hd->dms, tx);
 			s.voice_index = 1u;	// the superframe state follows below, as for any B
+			vs->a_missed = 0;
 		} else {
 			uint8_t seq = hrc_voice_seq_by_count(e->timing, e->tick, vs, &s.voice_index, sum);
 			if (seq & HRC_VOICE_SEQ_STALE) {
@@ -1806,6 +1808,14 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 			e->st.rx_seq_fill += (seq & HRC_VOICE_SEQ_FILL) != 0u;
 			e->st.rx_seq_jump += (seq & HRC_VOICE_SEQ_JUMP) != 0u;
 			e->st.rx_seq_fix += (seq & HRC_VOICE_SEQ_FIX) != 0u;
+			if (s.voice_index == 0u && ++vs->a_missed > HRC6000_A_MISSED_MAX) {
+				// No voice sync for HRC6000_A_MISSED_MAX superframes: not a call any more. The slot goes
+				// quiet, so the reception ends (RX_LOST_TICKS) and the stack fades the call out
+				vs->active = false;
+				vs->a_missed = 0;
+				e->st.rx_no_sync_end++;
+				return cc_real;
+			}
 		}
 		if (s.sync_class != 1) {
 			vs->cc = s.cc;
@@ -1824,6 +1834,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 				    && (uint32_t)(e->tick - vs->tick) <= RX_LOST_TICKS;
 		if (s.kind == DMR_BURST_VOICE_LC_HEADER || pi_in_header) {
 			vs->active = true;	// voice A comes next (with its sync)
+			vs->a_missed = 0;
 			vs->last = HRC6000_INDEX_UNKNOWN;
 			vs->next = 0;
 			vs->cc = s.cc;
