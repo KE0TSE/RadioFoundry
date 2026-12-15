@@ -41,6 +41,11 @@ _Static_assert((EQ_MAX & (EQ_MAX - 1)) == 0, "the equalizer's ring is a power of
 #define LVL_MIN_KNOWN	(LVL_NOM * 7 / 12)	// as the framer's limits
 #define LVL_MIN_TRACKED	(LVL_NOM / 4)		// the tracked level sits low after noise: the fit corrects it
 #define OFF_MAX		(LINE_LVL * 3 / 2 * 256)	// half the outer level
+// The sync template of a 2-level Gaussian profile (AIR_SHAPE_GAUSS, D-STAR's GMSK): each symbol at ISI_MAIN, each
+// neighbor at 1. A symbol between two of the other sign then fits at 6 / 10 of one in a run, which is what a BT 0.5
+// pulse keeps through a tap band near 3 kHz and the shortened receive filter; ISI_SCALE puts a run back at the level
+#define ISI_MAIN	8
+#define ISI_SCALE	10
 #define TRACK_SHIFT_MIN	4
 #define TRACK_SHIFT_MAX	10
 #define HOLE_US		2000			// input time off by more: samples were lost
@@ -349,6 +354,7 @@ bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t 
 	// one for a 2-level square pulse. For a differential phase pulse it sums the frequency over the symbol, which is
 	// the symbol's phase step. A root raised cosine or Gaussian pulse gets a shorter one: it only smooths
 	m->box = (p->shape == AIR_SHAPE_C4FM || p->shape == AIR_SHAPE_NRZ || p->shape == AIR_SHAPE_HDQPSK) ? SPS : 3;
+	m->isi = p->levels == 2 && p->shape == AIR_SHAPE_GAUSS;
 #if AIR_SOFTMODEM_NXDN_RX
 	// NXDN's pulse gets its own filter, which gives the level itself
 	m->fir = p->shape == AIR_SHAPE_RRC && p->shape_param == 20 && p->shaper;
@@ -618,6 +624,11 @@ SM_HOT static uint16_t search(const air_softmodem_t *m, unsigned back, uint8_t *
 		for (int k = 0; k < n; k++) {
 			int e = air_sym_level(air_sym_get(s->syms, (uint16_t)k));
 
+			// A 2-level Gaussian pulse: what the band and the receive filter leave of each symbol, so a short
+			// symbol between two of the other sign arrives lower than one in a run (ISI_SCALE x the level)
+			if (m->isi)
+				e = ISI_MAIN * e + (k > 0 ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k - 1))) : 0) +
+				    (k + 1 < n ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k + 1))) : 0);
 			sxe += x[n - 1 - k] * e;
 			s1 += e;
 			s2 += e * e;
@@ -625,9 +636,10 @@ SM_HOT static uint16_t search(const air_softmodem_t *m, unsigned back, uint8_t *
 		det = n * s2 - s1 * s1;
 		num = n * sxe - s1 * sx;
 		// Most samples stop here: no slope of the pattern's sign and size
-		if (num * 256 < lvl_min * det)
+		int32_t scale = m->isi ? ISI_SCALE : 1;
+		if ((int64_t)num * 256 * scale < (int64_t)lvl_min * det)
 			continue;
-		a = (num * 256) / det;				// level, line units x 256
+		a = (num * 256) / det;				// level, line units x 256 (/ scale with the ISI template)
 		b = (sx * 256 - a * s1) / n;			// offset, x 256
 		if (a > LVL_MAX || b > OFF_MAX || b < -OFF_MAX)
 			continue;
@@ -640,6 +652,9 @@ SM_HOT static uint16_t search(const air_softmodem_t *m, unsigned back, uint8_t *
 		r = sxx - (a * sxe + b * sx) / 256;		// what the line leaves: the sum of squared errors
 		if (r < 0)
 			r = 0;
+		a *= scale;					// the outer symbol's level, as without the template
+		if (a > LVL_MAX)
+			continue;
 		a2 = ((a * a) >> 16) * n;
 		q = ((uint32_t)r << 8) / (uint32_t)a2;
 		if (q >= Q_NONE)
@@ -742,7 +757,9 @@ SM_HOT void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_
 #endif
 	uint32_t delay_us = (uint32_t)((47500000ull / 12) / m->rate_hz) + (uint32_t)(span - 1) * 500000u / out_rate +
 			    (m->eq ? (uint32_t)m->eq_at * 1000000u / m->rate_hz : 0);
-	int32_t target = (m->p->levels == 4 ? 2 : 3) * LINE_LVL;
+	// A 2-level Gaussian pulse (D-STAR's GMSK) averages well under its level across the samples between symbol
+	// centers, its alternations most: 2 keeps its runs inside the line, as 2 does for four levels
+	int32_t target = (m->p->levels == 4 || m->isi ? 2 : 3) * LINE_LVL;
 	unsigned box = m->box, den = m->den;
 	// What a filtered sample's step adds to the interpolator phase: whole phases, and the rest in 1/den
 	unsigned ph_step = (unsigned)m->step * PHASES / den, ph_rstep = (unsigned)m->step * PHASES % den;

@@ -63,6 +63,7 @@ typedef struct {
 	uint32_t gain;				// summed input counts to line units, x 65536 (GAIN_MAX at most)
 	uint8_t track_shift;			// their time constant: 2^shift samples
 	bool gain_known;			// the tap gave counts_per_khz: the level is not tracked, only fitted on syncs
+	bool isi;				// a 2-level Gaussian profile: syncs fit a template with the pulse's ISI
 	bool running;				// samples have come since the open or the last reset
 	bool locked;				// a sync set the timing and levels not long ago: the averages hold
 	int16_t in[2 * AIR_SOFTMODEM_TAPS];	// the newest input samples, each written twice, TAPS apart: the last TAPS

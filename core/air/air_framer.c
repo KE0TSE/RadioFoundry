@@ -97,14 +97,38 @@ static int8_t hist_get(const air_framer_t *fr, uint8_t back)
 	return fr->hist[(uint8_t)(fr->hist_at + AIR_SYNC_SYMS_MAX - 1 - back) % AIR_SYNC_SYMS_MAX];
 }
 
+// A 2-level Gaussian profile (D-STAR's GMSK): a short symbol between two of the other sign arrives lower than one in
+// a run, so its sync is fitted to a template of each symbol at ISI_MAIN and its neighbors at 1, ISI_SCALE times the
+// level (as the soft modem's search, air_softmodem.c)
+#define ISI_MAIN	8
+#define ISI_SCALE	10
+
+static bool isi_profile(const air_profile_t *p)
+{
+	return p->levels == 2 && p->shape == AIR_SHAPE_GAUSS;
+}
+
+// Pattern s's symbol k as the fit expects it: its level, or with the template ISI_SCALE x that
+static int32_t sync_tmpl(const air_sync_t *s, uint8_t k, bool isi)
+{
+	int32_t e = air_sym_level(air_sym_get(s->syms, k));
+
+	if (!isi)
+		return e;
+	return ISI_MAIN * e + (k > 0 ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k - 1))) : 0) +
+	       (k + 1u < s->nsyms ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k + 1))) : 0);
+}
+
 // Fit the newest soft values to pattern s: in = off + g x level, least squares. False when they can't be this
 // pattern at any sane level; else the outer level and offset
 static bool sync_fit(const air_framer_t *fr, const air_sync_t *s, int16_t *lvl, int16_t *off)
 {
 	int32_t se = 0, see = 0, ss = 0, sse = 0, n = s->nsyms, det, num, l, o, resid = 0;
+	bool isi = isi_profile(&fr->mode->profile);
+	int32_t scale = isi ? ISI_SCALE : 1;
 
 	for (uint8_t k = 0; k < s->nsyms; k++) {
-		int8_t e = air_sym_level(air_sym_get(s->syms, k));
+		int32_t e = sync_tmpl(s, k, isi);
 		int8_t v = hist_get(fr, (uint8_t)(s->nsyms - 1 - k));
 
 		se += e;
@@ -116,13 +140,13 @@ static bool sync_fit(const air_framer_t *fr, const air_sync_t *s, int16_t *lvl, 
 	if (det <= 0)
 		return false;		// a pattern of one level only: no slope to fit
 	num = n * sse - ss * se;
-	l = (3 * num) / det;
+	l = (3 * scale * num) / det;
 	o = (ss - (num * se) / det) / n;
 	if (l < LVL_MIN || l > LVL_MAX || o < -OFF_MAX || o > OFF_MAX)
 		return false;
 	// Noise passes the signs now and then, at a level of its own; it does not lie on a line
 	for (uint8_t k = 0; k < s->nsyms; k++) {
-		int32_t d = hist_get(fr, (uint8_t)(s->nsyms - 1 - k)) - o - (l * air_sym_level(air_sym_get(s->syms, k))) / 3;
+		int32_t d = hist_get(fr, (uint8_t)(s->nsyms - 1 - k)) - o - (l * sync_tmpl(s, k, isi)) / (3 * scale);
 
 		resid += d < 0 ? -d : d;
 	}
