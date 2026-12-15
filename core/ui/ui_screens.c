@@ -936,10 +936,39 @@ static void draw_boot_image(const char *board_name, const char *version, const c
 	const char *lines[2] = { l1 != NULL ? l1 : "", l2 != NULL ? l2 : "" };
 	int n = (lines[0][0] != '\0') + (lines[1][0] != '\0');
 	int gap = h >= 200 ? 6 : 2;
+	// The brand lines (BOOT_IMAGE_TITLE, _SUBTITLE, _TAG): words in the radio's fonts, under the image. The title as
+	// large as fits; a line that doesn't fit with the image is left out, the tag first. The owner's lines come after
+	const char *brand[3] = { NULL, NULL, NULL };
+	const font_t *bf[3] = { NULL, NULL, NULL };
+	color_t bc[3] = { ui_col.fg, ui_col.fg, ui_col.dim };
+#ifdef BOOT_IMAGE_TITLE
+	brand[0] = BOOT_IMAGE_TITLE;
+	bf[0] = gfx_text_width(L->large, brand[0]) <= w - 4 ? L->large :
+		gfx_text_width(L->medium, brand[0]) <= w - 4 ? L->medium : L->small;
+#endif
+#ifdef BOOT_IMAGE_SUBTITLE
+	brand[1] = BOOT_IMAGE_SUBTITLE;
+	bf[1] = gfx_text_width(L->medium, brand[1]) <= w - 4 ? L->medium : L->small;
+	bc[1] = (color_t)BOOT_IMAGE_ACCENT;
+#endif
+#ifdef BOOT_IMAGE_TAG
+	brand[2] = BOOT_IMAGE_TAG;
+	bf[2] = L->small;
+#endif
+	int brand_h = 0;
+	for (int i = 0; i < 3; i++) {
+		if (brand[i] == NULL)
+			continue;
+		if (img_h + brand_h + gap + bf[i]->h > foot_y) {
+			brand[i] = NULL;
+			continue;
+		}
+		brand_h += (brand_h ? 0 : gap) + bf[i]->h;
+	}
 	// the lines that fit under the image, the first before the second
-	while (n > 0 && img_h + gap + n * lf->h > foot_y)
+	while (n > 0 && img_h + brand_h + gap + n * lf->h > foot_y)
 		n--;
-	int total = img_h + (n ? gap + n * lf->h : 0);
+	int total = img_h + brand_h + (n ? gap + n * lf->h : 0);
 	int y = (foot_y - total) / 2;
 	if (y < 0)
 		y = 0;
@@ -955,7 +984,19 @@ static void draw_boot_image(const char *board_name, const char *version, const c
 			row++;
 		}
 	}
-	y += img_h + gap;
+	y += img_h;
+	for (int i = 0, first = 1; i < 3; i++) {
+		if (brand[i] == NULL)
+			continue;
+		if (first)
+			y += gap;
+		first = 0;
+		char fit[32];
+		gfx_text_fit(bf[i], brand[i], w - 2, fit, sizeof fit);
+		gfx_text(bf[i], (w - gfx_text_width(bf[i], fit)) / 2, y, fit, bc[i]);
+		y += bf[i]->h;
+	}
+	y += gap;
 	for (int i = 0, shown = 0; i < 2 && shown < n; i++) {
 		if (lines[i][0] == '\0')
 			continue;

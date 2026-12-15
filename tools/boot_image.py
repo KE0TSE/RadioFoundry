@@ -3,13 +3,19 @@
 """Turn a picture into the start screen's image (core/ui/ui_screens.c draw_boot_image): a C header for one board.
 
     tools/boot_image.py PICTURE --size 160x84 [--crop X0,Y0,X1,Y1] [--circle] [--colors 12] \\
-        [--saturation 1.25] [--preview out.png] > boards/<board>/boot_image_data.h
+        [--saturation 1.25] [--flat] [--title TEXT] [--subtitle TEXT] [--tag TEXT] [--accent RRGGBB] \\
+        [--preview out.png] > boards/<board>/boot_image_data.h
 
 The picture is cropped (pixels of the original), scaled to --size, its fine texture flattened (OpenCV's mean shift,
 when OpenCV is there) so the color runs are long, and cut to --colors colors (at most 15: a 4 bpp panel shows 16 at
 once, and the screen's own text needs some). --circle leaves out what is outside the circle the size fits, so the
 screen's background shows there. Each row is run-length coded: a byte is index << 4 | (run - 1), runs of 1-16 that
 never cross a row, index 15 transparent. Needs Pillow (and opencv-python-headless for the flattening).
+
+--flat is for art already drawn in a few solid colors (tools/boot_art/): no flattening or color boost, and a pixel
+whose alpha is under half is transparent. --title, --subtitle and --tag are words the radio draws under the image in
+its own fonts (the title as large as fits, the subtitle in --accent, the tag small and dim): a name in letters costs a
+few bytes, where the same name in the picture costs kilobytes.
 """
 import argparse
 import sys
@@ -30,6 +36,27 @@ def flatten(img, size):
     a = cv2.pyrMeanShiftFiltering(a, 10, 45)
     a = cv2.resize(a, size, interpolation=cv2.INTER_AREA)
     return Image.fromarray(cv2.cvtColor(a, cv2.COLOR_BGR2RGB))
+
+
+def convert_flat(path, size, colors):
+    """(indexes, palette) of art drawn in solid colors: scaled with nearest neighbour, alpha under half transparent"""
+    img = Image.open(path).convert("RGBA")
+    if img.size != size:
+        img = img.resize(size, Image.NEAREST)
+    load = img.load()
+    px = [load[x, y] for y in range(size[1]) for x in range(size[0])]
+    pal = []
+    idx = []
+    for r, g, b, a in px:
+        if a < 128:
+            idx.append(CLEAR_INDEX)
+            continue
+        if (r, g, b) not in pal:
+            if len(pal) == colors:
+                sys.exit("boot_image: --flat art has more than %d colors" % colors)
+            pal.append((r, g, b))
+        idx.append(pal.index((r, g, b)))
+    return idx, pal
 
 
 def convert(path, size, crop=None, circle=False, colors=12, saturation=1.25):
@@ -87,13 +114,21 @@ def main(argv=None):
     ap.add_argument("--circle", action="store_true", help="only the circle the size fits")
     ap.add_argument("--colors", type=int, default=12)
     ap.add_argument("--saturation", type=float, default=1.25)
+    ap.add_argument("--flat", action="store_true", help="art in solid colors with transparency (no flattening)")
+    ap.add_argument("--title", help="drawn under the image in the largest font that fits")
+    ap.add_argument("--subtitle", help="drawn under the title in the accent color")
+    ap.add_argument("--tag", help="drawn under the subtitle, small and dim")
+    ap.add_argument("--accent", default="F2862E", help="the subtitle's color, RRGGBB")
     ap.add_argument("--preview", help="also write the result, three times its size, to this PNG")
     a = ap.parse_args(argv)
     w, h = (int(v) for v in a.size.lower().split("x"))
     if not 2 <= a.colors <= 15:
         sys.exit("boot_image: --colors is 2-15")
     crop = tuple(int(v) for v in a.crop.split(",")) if a.crop else None
-    idx, pal = convert(a.picture, (w, h), crop, a.circle, a.colors, a.saturation)
+    if a.flat:
+        idx, pal = convert_flat(a.picture, (w, h), a.colors)
+    else:
+        idx, pal = convert(a.picture, (w, h), crop, a.circle, a.colors, a.saturation)
     data = rle(idx, w, h)
     if a.preview:
         preview(idx, pal, w, h, a.preview)
@@ -108,7 +143,17 @@ def main(argv=None):
     p("static const uint8_t boot_image_rle[%d] = {" % len(data))
     for i in range(0, len(data), 20):
         p("\t" + ", ".join("0x%02X" % v for v in data[i:i + 20]) + ",")
-    p("};\n\n#endif")
+    p("};")
+    def cstr(t):
+        return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if a.title:
+        p("#define BOOT_IMAGE_TITLE\t%s" % cstr(a.title))
+    if a.subtitle:
+        acc = tuple(int(a.accent[i:i + 2], 16) for i in (0, 2, 4))
+        p("#define BOOT_IMAGE_SUBTITLE\t%s\n#define BOOT_IMAGE_ACCENT\t0x%04X" % (cstr(a.subtitle), rgb565(acc)))
+    if a.tag:
+        p("#define BOOT_IMAGE_TAG\t%s" % cstr(a.tag))
+    p("\n#endif")
     print("boot_image: %dx%d, %d colors, %d bytes" % (w, h, len(pal), len(data)), file=sys.stderr)
     return 0
 
