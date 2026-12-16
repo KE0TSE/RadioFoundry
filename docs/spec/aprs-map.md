@@ -3,7 +3,7 @@
 
 # APRS map
 
-`CONFIG_APRS_MAP` (needs `APRS_RX`; on for the MD-UV380 family, off elsewhere). Code: `core/ui/ui_aprs_map.c`, the radio core's
+`CONFIG_APRS_MAP` (needs `APRS_RX`; which radios build it by default: [feature-matrix.md](../feature-matrix.md)). Code: `core/ui/ui_aprs_map.c`, the radio core's
 tracking in `core/radio/radio_sm.c` (`aprs_listen`), the side key function in `core/input/keyassign.h`.
 
 The stations heard ([aprs.md](aprs.md) 4.3) drawn where they are around our position: a radar, north up, with no

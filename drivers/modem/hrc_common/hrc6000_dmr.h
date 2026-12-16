@@ -218,7 +218,7 @@ typedef struct {
 
 // A superframe in progress takes a class 0 report two ticks after F as the next A when the chip missed A's voice
 // sync (hrc_voice_seq_by_count). Only this many in a row: after them the superframe is over, as a reception with no
-// voice sync at all is not a call. On an MD-UV390 Plus 10 W the chip went on reporting class 0 with fresh voice RAM on
+// voice sync at all is not a call. On one radio on the bench the chip went on reporting class 0 with fresh voice RAM on
 // both slots after a hotspot's call ended with no terminator heard: the superframe never ended and the call played
 // noise for an hour (bench 2026-12-15, -110 dBm, 0 voice syncs). 4 superframes is 1.44 s; a real call with its
 // syncs back starts again at its next A (late entry)

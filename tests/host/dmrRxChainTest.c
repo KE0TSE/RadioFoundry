@@ -224,7 +224,7 @@ typedef struct {
 	unsigned back_at;	// TS2, and back to TS1 at this one
 	bool no_call_ended;	// the board glue without rx_call_ended
 	unsigned stuck;		// no terminators: after the call the chip reports class 0 with fresh voice RAM on both slots
-				// for this many ticks (an MD-UV390 Plus 10 W after a hotspot's call, bench 2026-12-15)
+				// for this many ticks (a radio after a hotspot's call, bench 2026-12-15)
 } chip_t;
 
 typedef struct {
@@ -519,7 +519,7 @@ static bool expect_clean(const char *name, const chip_t *c)
 static const chip_t base = { .empty = 1, .task_ms = 10, .poll_ms = 20 };
 
 // After a call heard with no terminator, the chip goes on reporting class 0 voice with fresh RAM on both slots and
-// no voice sync (an MD-UV390 Plus 10 W on a hotspot, bench 2026-12-15: an hour of noise played as one call). The As
+// no voice sync (a radio on a hotspot, bench 2026-12-15: an hour of noise played as one call). The As
 // taken by the count end after HRC6000_A_MISSED_MAX superframes, and the call with them
 static void test_no_sync_ends(void)
 {

@@ -50,7 +50,8 @@ CONFIG_W2_AUDIO ?= y
 CONFIG_APRS_MAP ?= $(CONFIG_APRS_RX)
 # D-STAR DV (docs/spec/dstar.md): receive through the soft modem on the FM copy (the chip's correlator doesn't lock at
 # D-STAR's 1200 Hz), transmit through the chip with its own pulse (AIR_FIT_SHAPE_APPROX); voice on the MCU's codec
-CONFIG_DSTAR ?= y
+# On with DMR and P25 (it needs both): a build without either leaves it out, as a sub-feature
+CONFIG_DSTAR ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_P25),n)
 # RadioWorks (W2WFP) paging: two-tone and QCII pages heard on FM (the APRS tap's audio), DMR, P25 and NXDN, the alert
 # and the Pager menu's page (docs/spec/paging.md). Left out where D-STAR is built: its codec and engine take the
 # flash it held (about 14 KB with 13 KB free before). CONFIG_DSTAR=n CONFIG_PAGER=y builds it back

@@ -143,3 +143,9 @@ site/tests/stocklayouts.test.mjs a build named by its stock file in a comment
 
 # One section of a generic doc that names radios on purpose (owner-approved): path#anchor, that section only.
 docs/spec/sfr.md#6-known-issues-by-radio the per-radio known issues of the experimental standalone SFR
+
+# Paging (from RadioWorks): which radios have the audio tap and the modem's pre-de-emphasis copy decides how pages are
+# heard, per radio (docs/spec/paging.md 2.2): to move to the hardware pages
+docs/spec/paging.md the paging spec compares how each radio hears a page (its FM audio tap)
+# The start-screen art's script: the sizes it renders are the two screens' sizes
+tools/boot_art/mountain_mark.py its usage lines name the screen each rendering is for

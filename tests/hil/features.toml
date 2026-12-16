@@ -667,3 +667,9 @@ spec = "docs/build-config.md"
 [feature.pager]
 switch = "PAGER"
 spec = "docs/spec/paging.md"
+
+# D-STAR DV voice: the 2400 bit/s MBE codec on the MCU, the air interface's GMSK profile (derived MBE2400)
+[feature.dstar]
+switch = "DSTAR"
+spec = "docs/spec/dstar.md"
+source = ["core/dstar", "core/mbe"]

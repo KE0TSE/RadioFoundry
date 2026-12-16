@@ -492,14 +492,15 @@ msgctxt "QUICK_WHY_FM_ONLY_NXDN_CHANNEL"
 msgid "FM only: this is NXDN"
 msgstr "Solo FM: es NXDN"
 
-msgctxt "QUICK_WHY_FM_ONLY_DSTAR_CHANNEL"
-msgid "FM only: this is D-STAR"
-msgstr "Solo FM: es D-STAR"
-
 #: core/ui/ui_app.c
 msgctxt "QUICK_WHY_FM_ONLY_YSF_CHANNEL"
 msgid "FM only: this is YSF"
 msgstr "Solo FM: es YSF"
+
+#: core/ui/ui_app.c
+msgctxt "QUICK_WHY_FM_ONLY_DSTAR_CHANNEL"
+msgid "FM only: this is D-STAR"
+msgstr "Solo FM: es D-STAR"
 
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "WHY_NOT_IN_BUILD"
@@ -644,7 +645,7 @@ msgstr "Emergencia confirmada"
 #: core/ui/ui_app.c
 msgctxt "PAGER_TOAST_CLEARED"
 msgid "Page cleared"
-msgstr ""
+msgstr "Aviso borrado"
 
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "HOTSPOT_TOAST_STOPPED"
@@ -1351,14 +1352,15 @@ msgctxt "DUAL_VALUE_NXDN_CALL"
 msgid "NXDN call"
 msgstr "Llamada NXDN"
 
-msgctxt "DUAL_VALUE_DSTAR_CALL"
-msgid "D-STAR call"
-msgstr "Llamada D-STAR"
-
 #: core/ui/ui_dual.c
 msgctxt "DUAL_VALUE_YSF_CALL"
 msgid "YSF call"
 msgstr "Llamada YSF"
+
+#: core/ui/ui_dual.c
+msgctxt "DUAL_VALUE_DSTAR_CALL"
+msgid "D-STAR call"
+msgstr "Llamada D-STAR"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_VALUE_AM_SIGNAL"
@@ -1708,7 +1710,7 @@ msgstr "Zonas"
 #: core/ui/ui_menus.c
 msgctxt "TITLE_PAGER"
 msgid "Pager"
-msgstr ""
+msgstr "Aviso"
 
 #: core/ui/ui_menus.c
 msgctxt "HUB_VALUE_NEW"
@@ -4183,57 +4185,57 @@ msgstr "Idioma/Language"
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_LOW"
 msgid "Low"
-msgstr ""
+msgstr "Baja"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_MEDIUM"
 msgid "Medium"
-msgstr ""
+msgstr "Media"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_HIGH"
 msgid "High"
-msgstr ""
+msgstr "Alta"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_FLAT"
 msgid "Flat"
-msgstr ""
+msgstr "Plana"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_CLEAR_VOICE"
 msgid "Clear voice"
-msgstr ""
+msgstr "Voz clara"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_BRIGHT"
 msgid "Bright"
-msgstr ""
+msgstr "Brillante"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_BASS_BOOST"
 msgid "Bass boost"
-msgstr ""
+msgstr "Más graves"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_WARM"
 msgid "Warm"
-msgstr ""
+msgstr "Cálida"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_LOW_CUT"
 msgid "Low cut"
-msgstr ""
+msgstr "Corte de graves"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_NORMAL"
 msgid "Normal"
-msgstr ""
+msgstr "Normal"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_LOCAL"
 msgid "Local"
-msgstr ""
+msgstr "Local"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"
@@ -4313,42 +4315,42 @@ msgstr "ID CW SFR"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_FM"
 msgid "Mic gain FM"
-msgstr ""
+msgstr "Ganancia mic FM"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_DMR"
 msgid "Mic gain DMR"
-msgstr ""
+msgstr "Ganancia mic DMR"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_NXDN"
 msgid "Mic gain NXDN"
-msgstr ""
+msgstr "Ganancia mic NXDN"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_P25"
 msgid "Mic gain P25"
-msgstr ""
+msgstr "Ganancia mic P25"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_MIC_SENSITIVITY"
 msgid "Mic sensitivity"
-msgstr ""
+msgstr "Sensibilidad mic"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_MIC_EQ"
 msgid "Mic EQ"
-msgstr ""
+msgstr "EQ del mic"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_SPEAKER_EQ"
 msgid "Speaker EQ"
-msgstr ""
+msgstr "EQ del altavoz"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
 msgid "Receive sensitivity"
-msgstr ""
+msgstr "Sensibilidad RX"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -4711,11 +4713,6 @@ msgid "Mic AGC sets the level"
 msgstr "El AGC mic fija el nivel"
 
 #: core/ui/ui_menus.c
-msgctxt "WHY_NOT_ON_THIS_RADIO"
-msgid "Not on this radio"
-msgstr "No en esta radio"
-
-#: core/ui/ui_menus.c
 msgctxt "WHY_NOISE_REDUCTION_NOT_IN_BUILD"
 msgid "Noise reduction: not in this build"
 msgstr "Reducción ruido: no disponible"
@@ -4878,42 +4875,42 @@ msgstr "Edita listas de escaneo en qdmr"
 #: core/ui/ui_menus.c
 msgctxt "PAGER_ROW_NONE"
 msgid "Pager"
-msgstr ""
+msgstr "Aviso"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_ROW_CONFIRM"
 msgid "OK again to send"
-msgstr ""
+msgstr "OK otra vez: enviar"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_NONE"
 msgid "No pagers: build them in the CPS"
-msgstr ""
+msgstr "Sin avisos: créelos en el CPS"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_SENT"
 msgid "Page sent"
-msgstr ""
+msgstr "Aviso enviado"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_RX_ONLY"
 msgid "Receive only: no page"
-msgstr ""
+msgstr "Solo recepción: sin aviso"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_INHIBITED"
 msgid "TX inhibited"
-msgstr ""
+msgstr "TX inhibida"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_NOT_FM"
 msgid "A page goes out on FM"
-msgstr ""
+msgstr "Un aviso sale en FM"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_SEND_HINT"
 msgid "OK twice to send  Back"
-msgstr ""
+msgstr "OK dos veces envía  Atrás"
 
 #: core/ui/ui_menus.c
 msgctxt "LANG_VALUE_IN_USE"
@@ -6048,17 +6045,17 @@ msgstr "OK aceptar  Atrás"
 #: core/ui/ui_screens.c
 msgctxt "PAGER_WORD"
 msgid "PAGE"
-msgstr ""
+msgstr "AVISO"
 
 #: core/ui/ui_screens.c
 msgctxt "PAGER_NO_NAME"
 msgid "Page heard"
-msgstr ""
+msgstr "Aviso recibido"
 
 #: core/ui/ui_screens.c
 msgctxt "PAGER_HINT"
 msgid "OK or Back ends it"
-msgstr ""
+msgstr "OK o Atrás lo termina"
 
 #: core/ui/ui_screens.c
 msgctxt "VOL_LABEL_SHORT"

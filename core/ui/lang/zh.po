@@ -494,14 +494,15 @@ msgctxt "QUICK_WHY_FM_ONLY_NXDN_CHANNEL"
 msgid "FM only: this is NXDN"
 msgstr "仅 FM：这是 NXDN"
 
-msgctxt "QUICK_WHY_FM_ONLY_DSTAR_CHANNEL"
-msgid "FM only: this is D-STAR"
-msgstr "仅 FM：这是 D-STAR"
-
 #: core/ui/ui_app.c
 msgctxt "QUICK_WHY_FM_ONLY_YSF_CHANNEL"
 msgid "FM only: this is YSF"
 msgstr "仅 FM：这是 YSF"
+
+#: core/ui/ui_app.c
+msgctxt "QUICK_WHY_FM_ONLY_DSTAR_CHANNEL"
+msgid "FM only: this is D-STAR"
+msgstr "仅 FM：这是 D-STAR"
 
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "WHY_NOT_IN_BUILD"
@@ -646,7 +647,7 @@ msgstr "紧急呼叫已确认"
 #: core/ui/ui_app.c
 msgctxt "PAGER_TOAST_CLEARED"
 msgid "Page cleared"
-msgstr ""
+msgstr "呼叫已清除"
 
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "HOTSPOT_TOAST_STOPPED"
@@ -1353,14 +1354,15 @@ msgctxt "DUAL_VALUE_NXDN_CALL"
 msgid "NXDN call"
 msgstr "NXDN 通话"
 
-msgctxt "DUAL_VALUE_DSTAR_CALL"
-msgid "D-STAR call"
-msgstr "D-STAR 通话"
-
 #: core/ui/ui_dual.c
 msgctxt "DUAL_VALUE_YSF_CALL"
 msgid "YSF call"
 msgstr "YSF 通话"
+
+#: core/ui/ui_dual.c
+msgctxt "DUAL_VALUE_DSTAR_CALL"
+msgid "D-STAR call"
+msgstr "D-STAR 通话"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_VALUE_AM_SIGNAL"
@@ -1710,7 +1712,7 @@ msgstr "区域"
 #: core/ui/ui_menus.c
 msgctxt "TITLE_PAGER"
 msgid "Pager"
-msgstr ""
+msgstr "呼叫"
 
 #: core/ui/ui_menus.c
 msgctxt "HUB_VALUE_NEW"
@@ -4185,57 +4187,57 @@ msgstr "语言"
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_LOW"
 msgid "Low"
-msgstr ""
+msgstr "低"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_MEDIUM"
 msgid "Medium"
-msgstr ""
+msgstr "中"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_HIGH"
 msgid "High"
-msgstr ""
+msgstr "高"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_FLAT"
 msgid "Flat"
-msgstr ""
+msgstr "平直"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_CLEAR_VOICE"
 msgid "Clear voice"
-msgstr ""
+msgstr "突出人声"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_BRIGHT"
 msgid "Bright"
-msgstr ""
+msgstr "明亮"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_BASS_BOOST"
 msgid "Bass boost"
-msgstr ""
+msgstr "重低音"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_WARM"
 msgid "Warm"
-msgstr ""
+msgstr "温和"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_EQ_LOW_CUT"
 msgid "Low cut"
-msgstr ""
+msgstr "低频切除"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_NORMAL"
 msgid "Normal"
-msgstr ""
+msgstr "正常"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_VALUE_LOCAL"
 msgid "Local"
-msgstr ""
+msgstr "本地"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"
@@ -4315,42 +4317,42 @@ msgstr "单频中继 CW ID"
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_FM"
 msgid "Mic gain FM"
-msgstr ""
+msgstr "FM 麦克风增益"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_DMR"
 msgid "Mic gain DMR"
-msgstr ""
+msgstr "DMR 麦克风增益"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_NXDN"
 msgid "Mic gain NXDN"
-msgstr ""
+msgstr "NXDN 麦克风增益"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_MIC_GAIN_P25"
 msgid "Mic gain P25"
-msgstr ""
+msgstr "P25 麦克风增益"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_MIC_SENSITIVITY"
 msgid "Mic sensitivity"
-msgstr ""
+msgstr "麦克风灵敏度"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_MIC_EQ"
 msgid "Mic EQ"
-msgstr ""
+msgstr "麦克风均衡"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_SPEAKER_EQ"
 msgid "Speaker EQ"
-msgstr ""
+msgstr "扬声器均衡"
 
 #: core/ui/ui_menus.c
 msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
 msgid "Receive sensitivity"
-msgstr ""
+msgstr "接收灵敏度"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -4713,11 +4715,6 @@ msgid "Mic AGC sets the level"
 msgstr "麦克风 AGC 设定电平"
 
 #: core/ui/ui_menus.c
-msgctxt "WHY_NOT_ON_THIS_RADIO"
-msgid "Not on this radio"
-msgstr "本机不支持"
-
-#: core/ui/ui_menus.c
 msgctxt "WHY_NOISE_REDUCTION_NOT_IN_BUILD"
 msgid "Noise reduction: not in this build"
 msgstr "降噪：本版本无"
@@ -4880,42 +4877,42 @@ msgstr "在 qdmr 中编辑扫描列表"
 #: core/ui/ui_menus.c
 msgctxt "PAGER_ROW_NONE"
 msgid "Pager"
-msgstr ""
+msgstr "呼叫"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_ROW_CONFIRM"
 msgid "OK again to send"
-msgstr ""
+msgstr "再按 OK 发送"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_NONE"
 msgid "No pagers: build them in the CPS"
-msgstr ""
+msgstr "无呼叫：请在 CPS 中设置"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_SENT"
 msgid "Page sent"
-msgstr ""
+msgstr "呼叫已发送"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_RX_ONLY"
 msgid "Receive only: no page"
-msgstr ""
+msgstr "仅接收：不能呼叫"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_INHIBITED"
 msgid "TX inhibited"
-msgstr ""
+msgstr "禁止发射"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_TOAST_NOT_FM"
 msgid "A page goes out on FM"
-msgstr ""
+msgstr "呼叫只在 FM 发出"
 
 #: core/ui/ui_menus.c
 msgctxt "PAGER_SEND_HINT"
 msgid "OK twice to send  Back"
-msgstr ""
+msgstr "按两次 OK 发送  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "LANG_VALUE_IN_USE"
@@ -6050,17 +6047,17 @@ msgstr "OK 确认  返回 隐藏"
 #: core/ui/ui_screens.c
 msgctxt "PAGER_WORD"
 msgid "PAGE"
-msgstr ""
+msgstr "呼叫"
 
 #: core/ui/ui_screens.c
 msgctxt "PAGER_NO_NAME"
 msgid "Page heard"
-msgstr ""
+msgstr "收到呼叫"
 
 #: core/ui/ui_screens.c
 msgctxt "PAGER_HINT"
 msgid "OK or Back ends it"
-msgstr ""
+msgstr "OK 或返回键结束"
 
 #: core/ui/ui_screens.c
 msgctxt "VOL_LABEL_SHORT"
