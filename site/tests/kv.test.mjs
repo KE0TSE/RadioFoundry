@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { CodeplugImage, REGIONS, EDITOR_REGIONS, SETTINGS_AREA } from "../static/js/codeplug/image.js";
 import {
 	KV_ADDR, KV_SIZE, KEY, ID_MAX, decodeArea, encodeArea, getValue, setValue, deleteValue, getKey, keyValue, keyValid, idValue, putArea, putKeys, areaForWrite, KEYS,
+	W2_KEYS, AREA_KEYS,
 } from "../static/js/codeplug/kv.js";
 import { decode, encode, empty, validate } from "../static/js/codeplug/model.js";
 import { CpsSerial, writeRanges } from "../static/js/codeplug/transport.js";
@@ -218,6 +219,52 @@ test("general settings: arsServer and ipGateway, absent apart from 0", () => {
 	const g2 = decode(encode(m2)).general;
 	assert.equal(g2.arsServer, null);
 	assert.equal(g2.ipGateway, 3100500);
+});
+
+// RadioWorks keys (codeplug-settings.md 10): the bytes both radios' release firmware reads (one for the audio keys,
+// a u16 LE for the paging times), absent apart from 0, each row's range, nothing else in the area touched
+test("general settings: the RadioWorks audio and paging keys", () => {
+	const want = {	// key, bytes, range: as core/audio/voice_eq.h, mic_sens.h, rx_sens.h and radio_sm.c read them
+		micSens: [0x802D, 1, 2], micGain: [0x802E, 1, 10], rxSens: [0x802F, 1, 3], eqRx: [0x8030, 1, 5], eqTx: [0x8031, 1, 5],
+		micGainFm: [0x803F, 1, 10], micGainDmr: [0x8040, 1, 10], micGainNxdn: [0x8041, 1, 10], micGainP25: [0x8042, 1, 10],
+		pagerGap: [0x8048, 2, 2000], pagerDelay: [0x8049, 2, 2000], pagerSidetone: [0x804A, 1, 1],
+	};
+	assert.deepEqual(W2_KEYS.map((r) => r.name).sort(), Object.keys(want).sort());
+	for (const r of W2_KEYS) {
+		assert.deepEqual([r.key, r.size, r.min, r.max], [...want[r.name].slice(0, 2), 0, want[r.name][2]], r.name);
+		assert.ok(r.key >= 0x8000 && !KEYS.some((k) => k.key === r.key || k.name === r.name), r.name);
+	}
+	assert.equal(new Set(AREA_KEYS.map((k) => k.key)).size, AREA_KEYS.length);
+	assert.equal(new Set(AREA_KEYS.map((k) => k.name)).size, AREA_KEYS.length);
+
+	const m = empty();
+	for (const r of W2_KEYS) assert.equal(m.general[r.name], null, r.name);
+	assert.ok(area(encode(m)).every((x) => x === 0xFF), "all Not set: the area stays erased");
+	m.general = { ...m.general, micSens: 0, micGainP25: 7, eqRx: 5, pagerGap: 1500, pagerSidetone: 1, arsServer: 9 };
+	const img = encode(m);
+	const d = decodeArea(img.bytes);
+	assert.equal(d.state, "valid");
+	assert.deepEqual([...getValue(d.entries, 0x802D)], [0], "0 (Medium) is a key, not an absent one");
+	assert.deepEqual([...getValue(d.entries, 0x8042)], [7]);
+	assert.deepEqual([...getValue(d.entries, 0x8048)], [0xDC, 0x05], "1500 ms as a u16 LE");
+	assert.equal(getValue(d.entries, 0x802E), null, "a Not set key is not written");
+	const back = decode(img).general;
+	assert.deepEqual([back.micSens, back.micGainP25, back.eqRx, back.pagerGap, back.pagerSidetone, back.micGain, back.arsServer],
+		[0, 7, 5, 1500, 1, null, 9]);
+	// out of range: the Problems tab's error, and never written
+	const bad = decode(img);
+	bad.general = { ...bad.general, micGain: 11, pagerDelay: 2001 };
+	const errs = validate(bad).filter((p) => p.level === "error").map((p) => p.field);
+	assert.ok(errs.includes("micGain") && errs.includes("pagerDelay"), errs.join());
+	const g2 = decode(encode(bad)).general;
+	assert.equal(g2.micGain, null);
+	assert.equal(g2.pagerDelay, null);
+	// back to Not set removes the key; the others stay
+	const m3 = decode(img);
+	m3.general = { ...m3.general, pagerGap: null };
+	const g3 = decode(encode(m3)).general;
+	assert.equal(g3.pagerGap, null);
+	assert.equal(g3.micGainP25, 7);
 });
 
 test("general settings: the tones are bools, one byte written, absent apart from off", () => {

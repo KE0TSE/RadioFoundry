@@ -12,7 +12,7 @@ import { decode, encode, empty, remove, validate, newChannel, newContact, number
 import { LIMITS, decodeGeneral } from "../codeplug/records.js";
 import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
-import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
+import { areaForWrite, AREA_KEYS, EQ_STYLES, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
 import { convert as convertDb, readHeader as dbHeader } from "../codeplug/iddb.js";
 import { convertIddb, fitIddb, eraseIddb, iddbEnd } from "../codeplug/sources/output.js";
@@ -400,8 +400,22 @@ function radioTab() {
 		const n = Number(v.trim() || 0);
 		return Number.isInteger(n) && n >= lo && n <= hi ? { value: n } : { error: t("editor.err.range", { min: lo, max: hi }) };
 	};
-	// a number kept as a key of the settings area (kv.js KEYS): the row gives its range, empty is an absent key
-	const areaKey = (name) => (v) => parseAreaKey(KEYS.find((row) => row.name === name), v, t);
+	// a number kept as a key of the settings area (kv.js AREA_KEYS): the row gives its range, empty is an absent key
+	const areaKey = (name) => (v) => parseAreaKey(AREA_KEYS.find((row) => row.name === name), v, t);
+	// a choice kept as a key of the settings area: Not set (an absent key, the radio keeps its own), then opts' [value,
+	// label] pairs. A value the list doesn't have (written by something else) shows as itself and stays until changed
+	const areaSel = (key, label, opts, help) => {
+		const sel = h("select", { id: "g-" + key },
+			h("option", { value: "" }, t("editor.general.not_set")),
+			...opts.map(([v, l]) => h("option", { value: String(v) }, l)));
+		if (g[key] != null && !opts.some(([v]) => v === g[key])) sel.append(h("option", { value: String(g[key]) }, String(g[key])));
+		sel.value = g[key] == null ? "" : String(g[key]);
+		sel.addEventListener("change", () => change(t("editor.undo.edit"),
+			() => (S.model.general = { ...S.model.general, [key]: sel.value === "" ? null : Number(sel.value) })));
+		return h("div", { class: "form-row" }, h("label", { for: "g-" + key }, label), sel,
+			help ? h("span", { class: "small muted" }, help) : null);
+	};
+	const gains = Array.from({ length: 11 }, (_, i) => [i, String(i)]);
 	// a bool kept as a key of the settings area: Not set (an absent key, the radio keeps its own), On or Off
 	const onOff = (key, label) => {
 		const sel = h("select", { id: "g-" + key },
@@ -487,6 +501,29 @@ function radioTab() {
 			onOff("batteryTone", t("editor.general.battery_tone")),
 			onOff("txDenyTone", t("editor.general.tx_deny_tone")),
 			...modeSettingsPart(api(), features())),
+		// RadioWorks audio (kv.js W2_KEYS; the radio's Settings > Audio): taken by the radio when it differs from what the
+		// codeplug said before, so a change made on the radio stays until the codeplug's value changes
+		h("h3", {}, t("editor.w2.audio_title")),
+		h("p", { class: "small muted" }, t("editor.w2.audio_help")),
+		h("div", { class: "form-grid ed-radio-form" },
+			areaSel("micSens", t("editor.w2.mic_sens"), [[1, t("editor.w2.low")], [0, t("editor.w2.medium")], [2, t("editor.w2.high")]],
+				t("editor.w2.mic_sens_help")),
+			areaSel("micGain", t("editor.w2.mic_gain"), gains.map(([v, l]) => [v, v === 5 ? `5 (${t("editor.w2.mic_gain_unity")})` : l]),
+				t("editor.w2.mic_gain_help")),
+			...["Fm", "Dmr", "Nxdn", "P25"].map((m) => areaSel("micGain" + m, t("editor.w2.mic_gain_" + m.toLowerCase()), gains,
+				t("editor.w2.mic_gain_mode_help"))),
+			areaSel("eqTx", t("editor.w2.eq_tx"), EQ_STYLES.map((k, i) => [i, t("editor.w2.eq_" + k)]), t("editor.w2.eq_tx_help")),
+			areaSel("eqRx", t("editor.w2.eq_rx"), EQ_STYLES.map((k, i) => [i, t("editor.w2.eq_" + k)]), t("editor.w2.eq_rx_help")),
+			areaSel("rxSens", t("editor.w2.rx_sens"), [[0, t("editor.w2.normal")], [1, t("editor.w2.medium")], [2, t("editor.w2.low")],
+				[3, t("editor.w2.local")]], t("editor.w2.rx_sens_help"))),
+		// RadioWorks paging's timings (a radio with paging; others don't read these keys)
+		h("h3", {}, t("editor.paging.title")),
+		h("p", { class: "small muted" }, t("editor.paging.help")),
+		h("div", { class: "form-grid ed-radio-form" },
+			field("pagerDelay", t("editor.paging.delay"), 4, t("editor.paging.delay_help"), areaKey("pagerDelay")),
+			field("pagerGap", t("editor.paging.gap"), 4, t("editor.paging.gap_help"), areaKey("pagerGap")),
+			areaSel("pagerSidetone", t("editor.paging.sidetone"), [[1, t("editor.general.on")], [0, t("editor.general.off")]],
+				t("editor.paging.sidetone_help"))),
 		h("h3", {}, t("editor.sig.title")),
 		h("p", { class: "small muted" }, t("editor.sig.help")),
 		h("div", { class: "sig-grid" }, ...RECORD_KEYS.map(sigBlock)),

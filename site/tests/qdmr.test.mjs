@@ -226,6 +226,7 @@ test("import: every table and setting qdmr's file holds", () => {
 	// qdmr has no ARS server or IP gateway: the settings area's keys stay absent
 	assert.deepEqual(m.general, { radioName: "Q0TST", dmrId: 9990567, groupHang: 6, privateHang: 10, bootLine1: "Test Radio", bootLine2: "Q0TST",
 		arsServer: null, ipGateway: null, callEndTone: null, totWarnTone: null, batteryTone: null, txDenyTone: null,
+		...Object.fromEntries(W2_KEYS.map((r) => [r.name, null])),	// RadioWorks keys: qdmr has none, Not set
 		sigBegin: null, sigEnd: null, sigIdle: null });
 	assert.deepEqual(m.contacts.map((c) => [c.number, c.name, c.id, c.type, c.timeslot]),
 		[[1, "TG 9", 9, "group", 0], [2, "Echo Test", 9990, "private", 2], [3, "201", 201, "group", 0], [4, "All Call", 0xFFFFFF, "all", 0]]);
@@ -596,6 +597,7 @@ test("dmrconf reads a file with the radioFoundry block and ignores the block", {
 // --- The recommended ham systems' templates (docs/spec/ham-trunking.md) ---
 
 import { newHamSystem, identityKey } from "../static/js/codeplug/channelmodes.js";
+import { W2_KEYS } from "../static/js/codeplug/kv.js";
 
 for (const [file, type] of [["ham-tier3.yaml", 1], ["ham-p25-trunked.yaml", 3]]) {
 	test(`template ${file}: opens without notes, holds the recommended system, validates and encodes`, () => {

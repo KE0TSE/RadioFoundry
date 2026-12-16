@@ -365,3 +365,26 @@ conversion copies the entries as they are. There is one key space for both forma
 - Per-channel settings: a key whose value starts with a channel number, or a table key. Not needed yet.
 - The signaling tone records (3.3) are the first record keys: the firmware sets them from the front
   (`CODEPLUG_KV_HEAD`, `codeplug_keys_store_record`) and so does the Codeplug Editor (`putKeys`).
+
+## 10. RadioWorks keys (this fork)
+
+The release firmware built for this site's radios (the MD-UV380 family's `p25-rx-release2` and the DM-32UV's RadioWorks
+`p25-tx-audio`) reads RadioWorks' (W2WFP) audio and paging keys. They are in the development range (2) and outside
+section 3's table, so `tools/check_keys.py` doesn't ask for firmware rows on this branch; the Codeplug Editor writes
+them from `W2_KEYS` (`site/static/js/codeplug/kv.js`), the Radio tab's Audio and Paging sections. Absent is Not set:
+the radio keeps its own setting.
+
+| Key | Name | Type | Bytes | Range | Read by |
+|---|---|---|---|---|---|
+| 0x802D | Mic sensitivity | enum | 1 | 0 medium, 1 low, 2 high | Settings > Audio, when the codeplug's value changes |
+| 0x802E | Mic gain | uint | 1 | 0-10, 2 dB a step, 5 unity | as 0x802D |
+| 0x802F | Receive sensitivity | enum | 1 | 0 normal, 1 medium, 2 low, 3 local | as 0x802D |
+| 0x8030 | Speaker EQ | enum | 1 | 0 flat, 1 clear voice, 2 bright, 3 bass boost, 4 warm, 5 low cut | as 0x802D |
+| 0x8031 | Mic EQ | enum | 1 | as 0x8030 | as 0x802D |
+| 0x803F-0x8042 | Mic gain FM, DMR, NXDN, P25 | uint | 1 | 0-10; absent: the mode sends Mic gain | as 0x802D |
+| 0x8048 | Paging gap | uint | 2 (LE) | 0-2000 ms | every page, at the codeplug's load |
+| 0x8049 | Paging first tone delay | uint | 2 (LE) | 0-2000 ms | as 0x8048 |
+| 0x804A | Paging sidetone | enum | 1 | 0 off, 1 on | as 0x8048 |
+
+A radio without paging ignores 0x8048-0x804A. The audio keys are taken only when the codeplug's value differs from the
+one last read, so a change made on the radio stays until the codeplug's value changes (RadioWorks' w2wfp.md 36).

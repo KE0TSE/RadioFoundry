@@ -16,7 +16,7 @@ import {
 } from "./records.js";
 import { parseTone, nameBytes } from "./fields.js";
 import { readHeader } from "./iddb.js";
-import { decodeArea, keyValid, recordValid, KEYS, RECORD_KEYS } from "./kv.js";
+import { decodeArea, keyValid, recordValid, AREA_KEYS, RECORD_KEYS } from "./kv.js";
 import { decodeModes, encodeModes, syncModes, removeModes, validateModes, MODE_LIMITS } from "./channelmodes.js";
 
 const REFS = ["contact", "rxList", "aprs"];
@@ -318,7 +318,7 @@ export function validate(m, { bands = null, features = null } = {}) {
 	else if (g.dmrId > 0xFFFFFF) err("general", null, "dmrId", "id_range");
 	if (g.radioName.length > LIMITS.radioName) err("general", null, "radioName", "too_long", { max: LIMITS.radioName });
 	// the settings area's keys (codeplug-settings.md 3): null is an absent key
-	const areaKeys = KEYS.filter((row) => g[row.name] != null);
+	const areaKeys = AREA_KEYS.filter((row) => g[row.name] != null);
 	for (const row of areaKeys) {
 		if (!keyValid(row, g[row.name])) err("general", null, row.name, "range", { min: row.min, max: row.max });
 	}

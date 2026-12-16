@@ -27,7 +27,29 @@ export const KEYS = [
 	{ name: "batteryTone", key: 0x0005, type: "bool", size: 1, min: 0, max: 1 },
 	{ name: "txDenyTone", key: 0x0006, type: "bool", size: 1, min: 0, max: 1 },
 ];
-export const KEY = Object.fromEntries(KEYS.map((k) => [k.name, k.key]));
+// RadioWorks (W2WFP) keys (codeplug-settings.md 10): the radio's Settings > Audio and the paging timings, read by the
+// release firmware built for this site's radios (it takes an audio key only when its value changes, so a change made
+// on the radio stays). They are in the development range (2), outside section 3's table and its checks
+// (tools/check_keys.py); otherwise they are rows like KEYS', and everything that follows a row follows these
+export const W2_KEYS = [
+	{ name: "micSens", key: 0x802D, type: "enum", size: 1, min: 0, max: 2 },	// 0 medium, 1 low, 2 high
+	{ name: "micGain", key: 0x802E, type: "uint", size: 1, min: 0, max: 10 },	// 2 dB a step, 5 unity
+	{ name: "rxSens", key: 0x802F, type: "enum", size: 1, min: 0, max: 3 },	// normal, medium, low, local
+	{ name: "eqRx", key: 0x8030, type: "enum", size: 1, min: 0, max: 5 },	// EQ_STYLES
+	{ name: "eqTx", key: 0x8031, type: "enum", size: 1, min: 0, max: 5 },
+	{ name: "micGainFm", key: 0x803F, type: "uint", size: 1, min: 0, max: 10 },	// a mode's own; absent: Mic gain
+	{ name: "micGainDmr", key: 0x8040, type: "uint", size: 1, min: 0, max: 10 },
+	{ name: "micGainNxdn", key: 0x8041, type: "uint", size: 1, min: 0, max: 10 },
+	{ name: "micGainP25", key: 0x8042, type: "uint", size: 1, min: 0, max: 10 },
+	{ name: "pagerGap", key: 0x8048, type: "uint", size: 2, min: 0, max: 2000 },	// ms
+	{ name: "pagerDelay", key: 0x8049, type: "uint", size: 2, min: 0, max: 2000 },	// ms
+	{ name: "pagerSidetone", key: 0x804A, type: "enum", size: 1, min: 0, max: 1 },
+];
+// The voice EQ styles in eqRx and eqTx's order (the firmware's VOICE_EQ_STYLES)
+export const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
+// Every scalar key the editor reads and writes
+export const AREA_KEYS = [...KEYS, ...W2_KEYS];
+export const KEY = Object.fromEntries(AREA_KEYS.map((k) => [k.name, k.key]));
 
 // The record keys the editor knows (3.2): one per signaling tone event (Settings > Signaling tones), 32 bytes each: the
 // outputs for DMR and FM (0 the radio's own sound, 1 off, 2 speaker, 3 on air, 4 both), then ten frequencies (u16) and ten
@@ -223,11 +245,11 @@ export function putArea(bytes, entries) {
 	return true;
 }
 
-// The keys an edit changes, written onto the area: vals is {name: value, or null for absent}, the names KEYS'. The
+// The keys an edit changes, written onto the area: vals is {name: value, or null for absent}, the names AREA_KEYS'. The
 // area is left alone when every key already reads as asked, and refused when it is newer (false)
 export function putKeys(bytes, vals) {
 	const area = decodeArea(bytes);
-	const todo = KEYS.filter((row) => row.name in vals && getKey(area.entries, row) !== vals[row.name]);
+	const todo = AREA_KEYS.filter((row) => row.name in vals && getKey(area.entries, row) !== vals[row.name]);
 	const recs = RECORD_KEYS.filter((row) => row.name in vals && !sameRecord(getRecord(area.entries, row), vals[row.name]));
 	if (!todo.length && !recs.length) return true;
 	if (area.state === "newer") return false;
