@@ -92,7 +92,7 @@ is `tools/bringup.py list --radio <id>`.
 | `vibrate` | off | ✕ | not recorded | ✕ | ✕ | ✕ | ✕ | off | ✕ | ✕ | not written |
 | `bt_ptt` | off | ✕ | ✕ | off | ✕ | ✕ | off | off | pass, needs re-run | ✕ | off |
 | `gps` | pass (seed) | not recorded | ✕ | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | partial | ✕ | ✕ |
-| `satellite_tle` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded |
+| `satellite_tle` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | not recorded | off | not recorded | not recorded |
 | `gps_icon` | not recorded | not recorded | ✕ | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | ✕ | ✕ |
 | `position` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | partial, needs re-run | pass, needs re-run | not recorded |
 | `dmr_data_rx` | not recorded | pass (seed) | pass (seed) | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | pass, needs re-run | pass, needs re-run | not recorded |
@@ -179,9 +179,9 @@ is `tools/bringup.py list --radio <id>`.
 | `air_rx_adapt` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `debuglink_dmrip` | off | off | off | off | off | off | off | off | off | off | off |
 | `audio_probe` | off | off | off | off | off | off | off | off | off | off | off |
-| `w2_audio` | off | off | off | off | off | not recorded | off | off | off | off | off |
+| `w2_audio` | off | off | off | off | off | not recorded | not recorded | off | off | off | off |
 | `pager` | off | off | off | off | off | off | off | off | off | off | off |
-| `dstar` | off | off | off | off | off | not recorded | off | off | off | off | off |
+| `dstar` | off | off | off | off | off | not recorded | not recorded | off | off | off | off |
 <!-- end generated -->
 
 What the records don't hold yet: limits and known problems from the bring-up pages.
@@ -301,7 +301,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `APRS_RX` | ● | ● | ● | ● | … | ● | ● | ● | ○ | ● | ● |
 | `APRS_IGATE` | ● | ○ | ● | ● | … | ○ | ● | ● | ○ | ● | ● |
 | `GPS_SKY` | ● | ● | ✕ | ● | ● | ● | ● | ● | ● | ✕ | ✕ |
-| `SATELLITE_TLE` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● | ● |
+| `SATELLITE_TLE` | ● | ● | ● | ● | ● | ● | ○ | ● | ○ | ● | ● |
 | `KEY_ASSIGN` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `CHANNEL_LIST` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ✕ | ● |
 | `CHANNEL_EDIT` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ✕ | ● |
@@ -314,9 +314,9 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `NXDN_SCRAMBLER` | ● | ● | ● | ● | … | ● | ● | ● | ● | ● | ● |
 | `YSF` | ● | ● | ● | ● | … | ● | ● | ● | ● | ● | ● |
 | `AIR_RX_ADAPT` | ● | ● | ● | ● | … | ● | ● | ● | ● | ● | ● |
-| `DSTAR` | ○ | ○ | ○ | ○ | ○ | ● | ○ | ○ | ○ | ○ | ○ |
+| `DSTAR` | ○ | ○ | ○ | ○ | ○ | ● | ● | ○ | ○ | ○ | ○ |
 | `PAGER` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| `W2_AUDIO` | ○ | ○ | ○ | ○ | ○ | ● | ○ | ○ | ○ | ○ | ○ |
+| `W2_AUDIO` | ○ | ○ | ○ | ○ | ○ | ● | ● | ○ | ○ | ○ | ○ |
 | `APRS_MAP` | ○ | ○ | ○ | ○ | ○ | ● | ○ | ○ | ○ | ○ | ○ |
 | Voltage reading (board, no switch) | Battery | Battery | Battery | None | Battery | Battery | Supply | Battery | Supply | Battery | Battery |
 | Clock kept through power-off (board, no switch) | Yes | ? | Yes | ? | ? | ? | ? | ? | ? | No (only while on) | Yes |
