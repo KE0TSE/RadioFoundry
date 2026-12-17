@@ -100,7 +100,7 @@ jobs:
     if: always() && (needs.dm32.result == 'success' || needs.dm32.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
-      # the site, the flasher and the tools from the branch this runs from (main); the MD-UV380 firmware from
+      # the site, the flasher and the tools from the branch this runs from (main); the TYT firmware from
       # firmware_ref, in fw/
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -116,7 +116,7 @@ jobs:
         uses: ./.github/actions/toolchain
         with:
           toolchain: arm
-      - name: Build the MD-UV380 family images
+      - name: Build the TYT images (MD-UV380 family, MD-9600)
         working-directory: fw
         run: |
           set -eu
@@ -125,6 +125,8 @@ jobs:
             make -s -j4 BOARD=mduv380 POWER=$p
             python3 tools/release.py --board mduv380 --build-option POWER=$p --version "$ver" --out ../build/dist
           done
+          make -s -j4 BOARD=md9600
+          python3 tools/release.py --board md9600 --version "$ver" --out ../build/dist
           ls -l ../build/dist
       - name: The DM-32UV image
         if: needs.dm32.result == 'success'

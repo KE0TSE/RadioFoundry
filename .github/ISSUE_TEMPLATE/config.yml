@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 blank_issues_enabled: false
 contact_links:
-  - name: Another radio (not the MD-UV380 family or the DM-32UV)
+  - name: Another radio (not the MD-UV380 family, the MD-9600 or the DM-32UV)
     url: https://github.com/radiofoundry/radiofoundry/issues
     about: Those radios run the original RadioFoundry firmware. Report problems with them to RadioFoundry too.
   - name: User manual

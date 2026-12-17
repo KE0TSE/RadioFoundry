@@ -11,7 +11,7 @@ body:
         dump or audio recordings: they can't be in this repository, and issues are public.
 
         This is KE0TSE's firmware (MM ComTech). Its own images are the TYT MD-UV380 family (MD-UV380, MD-UV390,
-        Retevis RT3S, MD-UV390 Plus 10 W) and the Baofeng DM-32UV. Other radios installed from this site run the
+        Retevis RT3S, MD-UV390 Plus 10 W), the TYT MD-9600 / Retevis RT90 and the Baofeng DM-32UV. Other radios installed from this site run the
         original RadioFoundry firmware: report those to
         [RadioFoundry's issues](https://github.com/radiofoundry/radiofoundry/issues) as well.
   - type: dropdown
@@ -49,7 +49,7 @@ body:
     attributes:
       label: Build
       options:
-        - Installed from KE0TSE's web installer (MD-UV380 family or DM-32UV image)
+        - Installed from KE0TSE's web installer (MD-UV380 family, MD-9600 or DM-32UV image)
         - Installed from KE0TSE's web installer (another radio, built by RadioFoundry)
         - Full (release)
         - Amateur (release)
