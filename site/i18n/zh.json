@@ -21,7 +21,7 @@
  "footer.license": "RadioFoundry 采用 MIT 许可证",
  "footer.source": "源代码",
  "footer.lic_site": "网站：MIT，The RadioFoundry Authors",
- "footer.lic_tyt": "TYT 固件（MD-UV380 系列、MD-9600）：MIT",
+ "footer.lic_tyt": "TYT 和 AnyTone 固件（MD-UV380 系列、MD-9600、AT-D578UV）：MIT",
  "footer.lic_dm32": "DM-32UV 固件：GPL-3.0-or-later",
  "footer.lic_source": "源代码",
  "footer.firmware": "固件 {version}",

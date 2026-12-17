@@ -21,7 +21,7 @@
  "footer.license": "RadioFoundry ha licenza MIT",
  "footer.source": "Codice sorgente",
  "footer.lic_site": "Sito: MIT, The RadioFoundry Authors",
- "footer.lic_tyt": "Firmware TYT (famiglia MD-UV380, MD-9600): MIT",
+ "footer.lic_tyt": "Firmware TYT e AnyTone (famiglia MD-UV380, MD-9600, AT-D578UV): MIT",
  "footer.lic_dm32": "Firmware del DM-32UV: GPL-3.0-or-later",
  "footer.lic_source": "sorgente",
  "footer.firmware": "Firmware {version}",
