@@ -53,6 +53,14 @@ SITE_URL = "https://radiofoundry.org/"
 COMMUNITY_URL = "https://www.facebook.com/groups/radiofoundry/"
 # Ko-fi: the donate button in the header and the coffee card in the footer
 DONATE_URL = "https://ko-fi.com/ke0tse"
+# The footer's licenses, each with its source: the site, then each firmware image this site serves (its i18n key, the
+# board, the repository its source is in (None: this one) and the branch it builds from). A link goes to the bundled
+# image's own commit when static/firmware/bundled.json has it, so the source offered is the source of the image served
+# (the DM-32UV image is GPL-3.0-or-later)
+FIRMWARE_LICENSES = (
+	("footer.lic_tyt", "mduv380", None, "p25-rx-release2"),
+	("footer.lic_dm32", "dm32", "https://github.com/KE0TSE/radioworks", "p25-tx-audio"),
+)
 BOARD_ORDER = {"supported": 0, "testing": 1, "in_progress": 2, "planned": 3}
 # a radio page's documentation links (board.toml [docs]), in this order
 DOC_ORDER = ("hardware", "install", "codec", "bringup")
@@ -202,6 +210,23 @@ class Site:
 				html.escape(self.i18n.t(lang, "footer.firmware", version=self.release)), line)
 		return line
 
+	def license_line(self, lang):
+		"""The footer's licenses: the site's, then each firmware image's, with a link to its source"""
+		t = lambda k: html.escape(self.i18n.t(lang, k))
+		src = lambda url: '<a href="%s">%s</a>' % (html.escape(url), t("footer.lic_source"))
+		bundled = {}
+		try:
+			with open(repo.path("site", "static", "firmware", "bundled.json"), encoding="utf-8") as f:
+				for b in json.load(f).get("images", []):
+					bundled.setdefault(b["board"], b.get("git") or "")
+		except (OSError, ValueError):
+			pass
+		parts = ["%s (%s)" % (t("footer.lic_site"), src(self.repo_url))]
+		for key, board, repo_url, branch in FIRMWARE_LICENSES:
+			ref = re.sub(r"-dirty$", "", bundled.get(board) or "") or branch
+			parts.append("%s (%s)" % (t(key), src("%s/tree/%s" % (repo_url or self.repo_url, ref))))
+		return " · ".join(parts)
+
 	def commit_time(self, commit):
 		"""A commit's time (Unix seconds) for manifests from before they carried git_time; None when the clone
 		doesn't have it"""
@@ -260,7 +285,7 @@ class Site:
 		       "languages": langs, "alternates": alternates, "og_locale": meta.get("locale", lang).replace("-", "_"),
 		       "git": self.git, "assets": self.asset_version, "version": self.version, "built": self.built,
 		       "built_at": self.built_at, "built_iso": self.built_iso, "git_full": self.git_full,
-		       "git_stamp": self.git + ("-dirty" if self.git_dirty else ""), "firmware_release": self.firmware_line(lang),
+		       "git_stamp": self.git + ("-dirty" if self.git_dirty else ""), "firmware_release": self.firmware_line(lang), "licenses": self.license_line(lang),
 		       "repo": self.repo_url, "community": COMMUNITY_URL, "donate": DONATE_URL, "nav_current": nav,
 		       "url": SITE_URL + (full[:-len("index.html")] if full.endswith("index.html") else full),
 		       "og_image": SITE_URL + "static/img/social.png?v=" + self.asset_version,
