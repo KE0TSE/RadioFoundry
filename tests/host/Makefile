@@ -250,6 +250,10 @@ airQueueTest: airQueueTest.c fuzz.h $(CORE)/dmr/dmrAirQueue.c $(CORE)/dmr/dmrAir
 TESTS   += sigToneTest
 sigToneTest: sigToneTest.c $(CORE)/radio/sigtone.c $(CORE)/radio/sigtone.h $(CORE)/radio/beep.c $(CORE)/radio/beep.h
 	$(CC) $(CFLAGS) -Wshadow -I$(ROOT)/hal -o $@ sigToneTest.c $(CORE)/radio/sigtone.c $(CORE)/radio/beep.c
+# The beep's custom patterns with the pager on and signaling tones off (a build that didn't link)
+TESTS   += beepPagerTest
+beepPagerTest: beepPagerTest.c $(CORE)/radio/beep.c $(CORE)/radio/beep.h
+	$(CC) $(CFLAGS) -Wshadow -I$(ROOT)/hal -DCONFIG_PAGER=1 -DCONFIG_SIG_TONES=0 -o $@ beepPagerTest.c $(CORE)/radio/beep.c
 
 # Tables of settings-area keys (core/codeplug/codeplug_keys.c) and the radio core's (core/radio/radio_keys.h): lookup,
 # the types and ranges, apply, write-back

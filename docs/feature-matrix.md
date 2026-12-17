@@ -179,7 +179,7 @@ is `tools/bringup.py list --radio <id>`.
 | `air_rx_adapt` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `debuglink_dmrip` | off | off | off | off | off | off | off | off | off | off | off |
 | `audio_probe` | off | off | off | off | off | off | off | off | off | off | off |
-| `w2_audio` | off | off | off | off | off | not recorded | not recorded | off | off | off | off |
+| `w2_audio` | off | off | off | off | off | not recorded | not recorded | off | not recorded | off | off |
 | `pager` | off | off | off | off | off | off | off | off | off | off | off |
 | `dstar` | off | off | off | off | off | not recorded | not recorded | off | off | off | off |
 <!-- end generated -->
@@ -316,7 +316,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `AIR_RX_ADAPT` | ● | ● | ● | ● | … | ● | ● | ● | ● | ● | ● |
 | `DSTAR` | ○ | ○ | ○ | ○ | ○ | ● | ● | ○ | ○ | ○ | ○ |
 | `PAGER` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
-| `W2_AUDIO` | ○ | ○ | ○ | ○ | ○ | ● | ● | ○ | ○ | ○ | ○ |
+| `W2_AUDIO` | ○ | ○ | ○ | ○ | ○ | ● | ● | ○ | ● | ○ | ○ |
 | `APRS_MAP` | ○ | ○ | ○ | ○ | ○ | ● | ○ | ○ | ○ | ○ | ○ |
 | Voltage reading (board, no switch) | Battery | Battery | Battery | None | Battery | Battery | Supply | Battery | Supply | Battery | Battery |
 | Clock kept through power-off (board, no switch) | Yes | ? | Yes | ? | ? | ? | ? | ? | ? | No (only while on) | Yes |
