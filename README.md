@@ -6,6 +6,13 @@
 the host tools; each radio adds a thin board layer. It brings the features low-cost stock firmware leaves
 out, with a UI designed from first principles. Anyone can use it for anything, commercial products included.
 
+> **MM ComTech build (KE0TSE).** This fork adds P25 fixes, D-STAR, RadioWorks audio settings and more for the TYT
+> MD-UV380/390, Retevis RT3S, TYT MD-9600 and AnyTone AT-D578UV. Install it from the
+> [MM ComTech web installer](https://ke0tse.github.io/RadioFoundry/).
+>
+> 📻 **Put a radio on the test bench.** Every radio gifted from my [Throne wishlist](https://throne.com/ke0tse) becomes
+> the next one this firmware supports. Yours could be next. ☕ Or [buy me a coffee](https://ko-fi.com/ke0tse).
+
 ### 🌐 [radiofoundry.org](https://radiofoundry.org)
 
 **The website is the recommended way to install RadioFoundry and to edit your radio's codeplug.** In a Chromium browser

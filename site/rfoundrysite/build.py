@@ -53,6 +53,8 @@ SITE_URL = "https://radiofoundry.org/"
 COMMUNITY_URL = "https://www.facebook.com/groups/radiofoundry/"
 # Ko-fi: the donate button in the header and the coffee card in the footer
 DONATE_URL = "https://ko-fi.com/ke0tse"
+# The Throne wishlist of radios to test: the footer card next to the coffee card
+WISHLIST_URL = "https://throne.com/ke0tse"
 # The footer's licenses, each with its source: the site, then each firmware image this site serves (its i18n key, the
 # board, the repository its source is in (None: this one) and the branch it builds from). A link goes to the bundled
 # image's own commit when static/firmware/bundled.json has it, so the source offered is the source of the image served
@@ -187,7 +189,7 @@ class Site:
 		return {
 			"site.json": {"format": "rfoundry-site/1", "git": self.git, "version": self.version, "built": self.built,
 				      "release": self.release, "beta": self.beta,
-				      "branch": self.branch, "repo": self.repo_url, "community": COMMUNITY_URL, "donate": DONATE_URL, "languages": self.i18n.languages, "default_language": self.i18n.default,
+				      "branch": self.branch, "repo": self.repo_url, "community": COMMUNITY_URL, "donate": DONATE_URL, "wishlist": WISHLIST_URL, "languages": self.i18n.languages, "default_language": self.i18n.default,
 				      "reports": {"sentry_dsn": self.sentry_dsn}, "tool": self.tool},
 			"radios.json": {"radios": radios, "planned": planned},
 			"features.json": {"groups": self.groups, "features": features, "reported": repo.reported_features()},
@@ -286,7 +288,7 @@ class Site:
 		       "git": self.git, "assets": self.asset_version, "version": self.version, "built": self.built,
 		       "built_at": self.built_at, "built_iso": self.built_iso, "git_full": self.git_full,
 		       "git_stamp": self.git + ("-dirty" if self.git_dirty else ""), "firmware_release": self.firmware_line(lang), "licenses": self.license_line(lang),
-		       "repo": self.repo_url, "community": COMMUNITY_URL, "donate": DONATE_URL, "nav_current": nav,
+		       "repo": self.repo_url, "community": COMMUNITY_URL, "donate": DONATE_URL, "wishlist": WISHLIST_URL, "nav_current": nav,
 		       "url": SITE_URL + (full[:-len("index.html")] if full.endswith("index.html") else full),
 		       "og_image": SITE_URL + "static/img/social.png?v=" + self.asset_version,
 		       "og_width": social.W * social.ZOOM, "og_height": social.H * social.ZOOM}

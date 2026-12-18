@@ -2,6 +2,9 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 blank_issues_enabled: false
 contact_links:
+  - name: Want your radio supported sooner? Put one on the test bench
+    url: https://throne.com/ke0tse
+    about: Every radio gifted from the MM ComTech wishlist on Throne becomes the next one this firmware supports.
   - name: Another radio (not the MD-UV380 family, the MD-9600, the AT-D578UV or the DM-32UV)
     url: https://github.com/radiofoundry/radiofoundry/issues
     about: Those radios run the original RadioFoundry firmware. Report problems with them to RadioFoundry too.

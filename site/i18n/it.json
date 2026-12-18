@@ -32,6 +32,8 @@
  "donate.button": "Offrimi un caffè",
  "donate.title": "Vuoi fare una donazione o offrirmi un caffè?",
  "donate.text": "Ogni tazza fa andare avanti il firmware: contribuisci su Ko-fi.",
+ "wishlist.text": "Ogni radio regalata dalla mia lista dei desideri su Throne diventa la prossima supportata da questo firmware. La tua potrebbe essere la prossima.",
+ "wishlist.title": "Metti una radio sul banco di prova",
  "footer.issues_title": "Hai trovato un bug? Vuoi che la tua radio sia supportata?",
  "footer.issues_text": "Apri una segnalazione su GitHub.",
  "home.title": "Firmware multimodo per radio digitali",

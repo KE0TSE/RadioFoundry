@@ -120,6 +120,9 @@ pre code { background: none; padding: 0; }
 }
 @media (max-width: 760px) { .site-nav a.donate-btn { align-self: flex-start; margin: var(--space-2) 0 0; } }
 .help-card-donate { border-color: var(--accent); background: var(--accent-soft); }
+/* a handheld radio (the Throne wishlist card) */
+.icon-radio { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 1h1.6v6H8z'/%3E%3Cpath d='M7 7h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm1 2.5v4h8v-4zM9 16a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm-6 3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z' fill-rule='evenodd'/%3E%3C/svg%3E"); }
+.help-card-wishlist { border-color: var(--accent); }
 /* where to get help: cards above the footer line */
 .footer-help { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .help-card { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border);

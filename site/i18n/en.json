@@ -32,6 +32,8 @@
  "donate.button": "Buy me a coffee",
  "donate.title": "Want to donate or buy me a coffee?",
  "donate.text": "Every cup keeps the firmware brewing: chip in on Ko-fi.",
+ "wishlist.text": "Every radio gifted from my Throne wishlist becomes the next one this firmware supports. Yours could be next.",
+ "wishlist.title": "Put a radio on the test bench",
  "footer.issues_title": "Found a bug? Want your radio supported?",
  "footer.issues_text": "Open an issue on GitHub.",
  "home.title": "Multi-Mode Firmware for Digital Radios",

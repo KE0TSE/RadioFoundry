@@ -32,6 +32,8 @@
  "donate.button": "请我喝杯咖啡",
  "donate.title": "想捐助或请我喝杯咖啡吗？",
  "donate.text": "每一杯咖啡都让固件持续更新：在 Ko-fi 上支持我们。",
+ "wishlist.text": "从我的 Throne 心愿单赠送的每一台电台，都会成为本固件支持的下一款。下一款可能就是你的。",
+ "wishlist.title": "送一台电台上测试台",
  "footer.issues_title": "发现了错误？希望支持您的电台？",
  "footer.issues_text": "在 GitHub 上提交问题。",
  "home.title": "适用于数字电台的多模固件",
