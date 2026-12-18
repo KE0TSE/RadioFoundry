@@ -3,6 +3,8 @@
 # which the flasher installs without the build service (tools/bundle_firmware.py, static/firmware/bundled.json):
 #   - the MD-UV380 family from this repository (5 W: MD-UV380, MD-UV390, RT3S; 10 W: MD-UV390 Plus)
 #   - the DM-32UV from a RadioWorks fork (KE0TSE/radioworks)
+#   - the DM-36 from the same fork and branch, with the DM-32UV's features (bring-up: the site goes on without it if
+#     it doesn't build)
 # Every other radio is built by the RadioFoundry build service, as on radiofoundry.org.
 #
 # Upstream deploys radiofoundry.org through Cloudflare Pages (site/cloudflare-build.sh); this workflow does not touch
@@ -23,7 +25,7 @@ on:
         default: "p25-rx-release2"
         required: false
       dm32_repo:
-        description: The RadioWorks repository for the DM-32UV image (empty = no DM-32UV image)
+        description: The RadioWorks repository for the DM-32UV and DM-36 images (empty = neither)
         default: KE0TSE/radioworks
         required: false
       dm32_ref:
@@ -48,7 +50,7 @@ concurrency:
 
 jobs:
   dm32:
-    name: DM-32UV image (RadioWorks)
+    name: DM-32UV and DM-36 images (RadioWorks)
     if: github.event_name == 'schedule' || inputs.dm32_repo != ''
     runs-on: ubuntu-24.04
     permissions:
@@ -87,6 +89,23 @@ jobs:
           set -eu
           ver="radioworks-$(git describe --tags --always)"
           python3 tools/release.py --board dm32 --version "$ver" --out dist --toolchain "csky-elf-gcc (RadioWorks CI)"
+          ls -l dist
+      # The DM-36 (boards/dm36 in the same fork: the DM-32UV's code and features on the DM-36 board). Bring-up, so a
+      # failed build or a RAM overflow leaves the DM-32UV image and the site as they were; the step's log says why
+      - name: The DM-36 image (bring-up)
+        continue-on-error: true
+        run: |
+          set -eu
+          if [ "${{ steps.image.outcome }}" = success ]; then
+            tools/docker/csky-toolchain/run.sh make BOARD=dm36
+          else
+            PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm36
+          fi
+          ver="radioworks-$(git describe --tags --always)"
+          python3 tools/release.py --board dm36 --version "$ver" --out dist-dm36 --toolchain "csky-elf-gcc (RadioWorks CI)"
+          # its files beside the DM-32UV's, its checksums added to the one SHA256SUMS
+          find dist-dm36 -type f ! -name SHA256SUMS -exec cp {} dist/ \;
+          cat dist-dm36/SHA256SUMS >> dist/SHA256SUMS
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
