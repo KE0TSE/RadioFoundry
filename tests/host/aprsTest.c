@@ -710,6 +710,24 @@ static void test_compressed_decode_all(void)
 
 static void test_nmea(void)
 {
+	static const struct {
+		const char *line;
+		bool time_ok, date_ok;
+	} cases[] = {
+		{ "$GPRMC,000000.00,A,4807.038,N,01131.000,E,,,290224", true, true },
+		{ "$GPRMC,235959,A,4807.038,N,01131.000,E,,,290223", true, false },
+		{ "$GPRMC,240000,A,4807.038,N,01131.000,E,,,310426", false, false },
+		{ "$GPRMC,126000,A,4807.038,N,01131.000,E,,,010126", false, true },
+		{ "$GPRMC,12345,A,4807.038,N,01131.000,E,,,01012", false, false },
+		{ "$GPGGA,120061,4807.038,N,01131.000,E,1,08,0.9,545.4,M", false, false },
+		{ "$GPGGA,235960,4807.038,N,01131.000,E,1,08,0.9,545.4,M", true, false },
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		nmea_fix_t x;
+		const char *s = cases[i].line;
+		CHECK(nmea_parse_unchecked((const uint8_t *)s, strlen(s), &x) && x.fix &&
+		      x.utc_valid == cases[i].time_ok && x.date_valid == cases[i].date_ok, "UTC fields: %s", s);
+	}
 	nmea_fix_t f;
 	const char *rmc = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A\r\n";
 	CHECK(nmea_parse(rmc, strlen(rmc), &f) && f.kind == NMEA_RMC && f.fix, "rmc");
