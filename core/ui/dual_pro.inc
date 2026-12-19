@@ -322,8 +322,8 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	}
 	gfx_clear(PRO_BG);
 	int top = big ? 23 : 13, gap = big ? 5 : 2;
-	// Only reserve the footer when there is a transient status to display.
-	bool status = s->toast || s->locked || d->back_to != UI_DUAL_NONE;
+	// Overlay brief messages (including Back) without reflowing the VFOs.
+	bool status = s->hints && (s->locked || d->back_to != UI_DUAL_NONE);
 	int bottom = status ? ui_layout.hint_y : h;
 	int ph = (bottom - top - (big ? 86 : 25) - 2 * gap) / 2;
 	if (ph < (big ? 90 : 28))
@@ -334,7 +334,7 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	pro_history(s, top + 2 * (ph + gap), bottom - 1, show);
 	if (show)
 		pro_card(v, s, tx);
-	if (status)
+	if (s->toast || status)
 		ui_draw_bottom(s, dual_hint(v, s));
 	return true;
 }

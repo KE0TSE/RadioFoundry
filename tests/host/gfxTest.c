@@ -896,6 +896,23 @@ int main(void)
 		flushes = 0;
 		gfx_flush();
 		CHECK(flushes > 0);
+		// The first Back press overlays a confirmation without moving either VFO.
+		static color_t panes[90][160];
+		for (int y = 0; y < 90; y++)
+			for (int x = 0; x < 160; x++)
+				panes[y][x] = gfx_get_pixel(x, y);
+		home.toast = "Back again: stop watch";
+		ui_draw_home_dual(&view, &home);
+		int moved = 0;
+		for (int y = 0; y < 90; y++)
+			for (int x = 0; x < 160; x++)
+				moved += panes[y][x] != gfx_get_pixel(x, y);
+		CHECK(moved == 0);
+		home.toast = NULL;
+		ui_draw_home_dual(&view, &home);
+		flushes = 0;
+		gfx_flush();
+		CHECK(flushes == 0);
 	}
 #endif
 
