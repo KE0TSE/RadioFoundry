@@ -254,6 +254,10 @@ sigToneTest: sigToneTest.c $(CORE)/radio/sigtone.c $(CORE)/radio/sigtone.h $(COR
 TESTS   += beepPagerTest
 beepPagerTest: beepPagerTest.c $(CORE)/radio/beep.c $(CORE)/radio/beep.h
 	$(CC) $(CFLAGS) -Wshadow -I$(ROOT)/hal -DCONFIG_PAGER=1 -DCONFIG_SIG_TONES=0 -o $@ beepPagerTest.c $(CORE)/radio/beep.c
+run: run-beep-pager
+run-beep-pager: beepPagerTest
+	./beepPagerTest | tail -1
+.PHONY: run-beep-pager
 
 # Tables of settings-area keys (core/codeplug/codeplug_keys.c) and the radio core's (core/radio/radio_keys.h): lookup,
 # the types and ranges, apply, write-back
