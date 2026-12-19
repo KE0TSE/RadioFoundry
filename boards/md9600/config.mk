@@ -77,4 +77,8 @@ CONFIG_W2_AUDIO ?= y
 # D-STAR DV (docs/spec/dstar.md): receive through the soft modem on the FM copy, transmit through the chip, voice on the
 # MCU's codec, as on the TYT handhelds. Untested on this radio. On with DMR and P25 (it needs both)
 CONFIG_DSTAR ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_P25),n)
+# Also out, for room for the spectrum scope, the RSSI graph and frequency search: DMR Tier III trunking (about 39 KB;
+# ham DMR doesn't use it, and P25 trunking stays) and zone and channel sharing (about 16 KB)
 CONFIG_SATELLITE_TLE ?= n
+CONFIG_DMR_TRUNK ?= n
+CONFIG_ZONE_SHARE ?= n
