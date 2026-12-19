@@ -762,6 +762,17 @@ static void test_battery_module(void)
 	}
 
 	// Backlight
+	// Two low readings cannot count towards a critical warning. Cross tick zero on the third critical sample.
+	batt_init(&b);
+	batt_update(&b, 6300, 6400, 6000, UINT32_MAX - 3u);
+	batt_update(&b, 6300, 6400, 6000, UINT32_MAX - 2u);
+	CHECK(batt_update(&b, 5900, 6400, 6000, UINT32_MAX - 1u) == BATT_EV_LOW);
+	CHECK(batt_update(&b, 5900, 6400, 6000, UINT32_MAX) == BATT_EV_NONE);
+	CHECK(batt_update(&b, 5900, 6400, 6000, 0) == BATT_EV_CRITICAL);
+	CHECK(batt_critical_for(&b, 0) == 0 && batt_critical_for(&b, 100) == 100);
+	CHECK(batt_update(&b, 5900, 6400, 6000, 100) == BATT_EV_NONE);
+	CHECK(batt_update(&b, 5900, 6400, 6000, BATT_CRIT_REPEAT_MS) == BATT_EV_CRITICAL);
+
 	CHECK(batt_backlight_pct(80, 30, 120, 0, BATT_OK) == 80);
 	CHECK(batt_backlight_pct(80, 30, 120, 30000, BATT_OK) == 16);
 	CHECK(batt_backlight_pct(10, 30, 120, 30000, BATT_OK) == 5);
