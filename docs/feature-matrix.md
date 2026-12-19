@@ -43,6 +43,8 @@ is `tools/bringup.py list --radio <id>`.
 | `fm` | pass (seed) | pass (seed) | pass (seed) | pass (seed) | pass (seed) | not recorded | partial, needs re-run | partial, needs re-run | fail | partial, needs re-run | not recorded |
 | `ref_trim` | pass (seed) | pass (seed) | pass (seed) | pass (seed) | pass (seed) | not recorded | pass, needs re-run | pass, needs re-run | pass, needs re-run | partial, needs re-run | not recorded |
 | `speaker_select` | ✕ | ✕ | ✕ | not recorded | ✕ | ✕ | ✕ | ✕ | ✕ | ✕ | ✕ |
+| `rssi_graph` | off | off | off | off | off | off | off | off | off | off | off |
+| `spectrum_scope` | off | off | off | off | off | off | not written | off | off | off | off |
 | `subtone` | pass (seed) | pass (seed) | pass (seed) | not recorded | pass (seed) | not recorded | pass, needs re-run | pass, needs re-run | pass, needs re-run | partial, needs re-run | not recorded |
 | `fm_tx_tones` | not recorded | pass (seed) | not recorded | not recorded | not written | not recorded | pass, needs re-run | partial, needs re-run | partial, needs re-run | partial, needs re-run | not recorded |
 | `tone_burst_key` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | pass, needs re-run | partial, needs re-run | not recorded |
@@ -68,10 +70,10 @@ is `tools/bringup.py list --radio <id>`.
 | `dmr_gps` | not recorded | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | pass, needs re-run | off | not recorded |
 | `dmr_emergency` | not recorded | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass | pass | pass | pass | not recorded |
 | `dmr_roaming` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | fail | fail | pass, needs re-run | not recorded |
-| `dmr_trunk` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | fail | off | not recorded | not recorded |
-| `dmr_trunk_tx` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | fail | off | not recorded | not recorded |
-| `dmr_trunk_supl` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded |
-| `dmr_trunk_gw` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded |
+| `dmr_trunk` | not recorded | not recorded | not recorded | not recorded | not recorded | off | off | fail | off | not recorded | not recorded |
+| `dmr_trunk_tx` | not recorded | not recorded | not recorded | not recorded | not recorded | off | off | fail | off | not recorded | not recorded |
+| `dmr_trunk_supl` | not recorded | not recorded | not recorded | not recorded | not recorded | off | off | not recorded | off | not recorded | not recorded |
+| `dmr_trunk_gw` | not recorded | not recorded | not recorded | not recorded | not recorded | off | off | not recorded | off | not recorded | not recorded |
 | `voice_capture` | off | off | off | off | off | off | off | off | off | off | off |
 | `dmr_signaling` | not recorded | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | pass, needs re-run | pass, needs re-run | not recorded |
 | `vfo` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | pass, needs re-run | ✕ | not recorded |
@@ -92,7 +94,7 @@ is `tools/bringup.py list --radio <id>`.
 | `vibrate` | off | ✕ | not recorded | ✕ | ✕ | ✕ | ✕ | off | ✕ | ✕ | not written |
 | `bt_ptt` | off | ✕ | ✕ | off | ✕ | ✕ | off | off | pass, needs re-run | ✕ | off |
 | `gps` | pass (seed) | not recorded | ✕ | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | partial | ✕ | ✕ |
-| `satellite_tle` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | not recorded | off | not recorded | not recorded |
+| `satellite_tle` | not recorded | not recorded | not recorded | not recorded | not recorded | off | off | not recorded | off | not recorded | not recorded |
 | `gps_icon` | not recorded | not recorded | ✕ | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | ✕ | ✕ |
 | `position` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | partial, needs re-run | pass, needs re-run | not recorded |
 | `dmr_data_rx` | not recorded | pass (seed) | pass (seed) | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | pass, needs re-run | pass, needs re-run | not recorded |
@@ -133,7 +135,7 @@ is `tools/bringup.py list --radio <id>`.
 | `usb_serial_request` | off | not recorded | off | off | not recorded | not recorded | not recorded | off | off | off | off |
 | `dmr_ip_gateway` | not recorded | not recorded | pass (seed) | not recorded | not recorded | not recorded | pass, needs re-run | partial, needs re-run | off | off | not recorded |
 | `dmr_tx_spacing` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | partial, needs re-run | partial, needs re-run | not recorded |
-| `zone_share` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | partial, needs re-run | off | ✕ | not recorded |
+| `zone_share` | not recorded | not recorded | not recorded | not recorded | not recorded | off | off | partial, needs re-run | off | ✕ | not recorded |
 | `dmr_control_station` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | partial, needs re-run | off | off | ✕ |
 | `net_tcp` | not recorded | not recorded | pass (seed) | pass (seed) | not recorded | not recorded | pass, needs re-run | partial, needs re-run | off | off | not recorded |
 | `net_kiss` | not recorded | not recorded | not recorded | not recorded | off | not recorded | pass, needs re-run | partial, needs re-run | off | off | not recorded |
@@ -224,13 +226,13 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `DMR_LRRP` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● |
 | `DMR_EMERGENCY` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `DMR_ROAMING` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
-| `DMR_TRUNK` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● | ● |
-| `DMR_TRUNK_TX` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● | ● |
-| `DMR_TRUNK_SUPL` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● | ● |
-| `DMR_TRUNK_GW` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ● | ● |
+| `DMR_TRUNK` | ● | ● | ● | ● | ● | ○ | ○ | ● | ○ | ● | ● |
+| `DMR_TRUNK_TX` | ● | ● | ● | ● | ● | ○ | ○ | ● | ○ | ● | ● |
+| `DMR_TRUNK_SUPL` | ● | ● | ● | ● | ● | ○ | ○ | ● | ○ | ● | ● |
+| `DMR_TRUNK_GW` | ● | ● | ● | ● | ● | ○ | ○ | ● | ○ | ● | ● |
 | `VOICE_CAPTURE` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | `DMR_IP_GATEWAY` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ | ● |
-| `ZONE_SHARE` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ✕ | ● |
+| `ZONE_SHARE` | ● | ● | ● | ● | ● | ○ | ○ | ● | ○ | ✕ | ● |
 | `DMR_UDP_COMPRESS` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `NET_TCP` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ | ● |
 | `NET_KISS` | ● | ● | ● | ● | ○ | ● | ● | ● | ○ | ○ | ● |
@@ -301,7 +303,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `APRS_RX` | ● | ● | ● | ● | … | ● | ● | ● | ○ | ● | ● |
 | `APRS_IGATE` | ● | ○ | ● | ● | … | ○ | ● | ● | ○ | ● | ● |
 | `GPS_SKY` | ● | ● | ✕ | ● | ● | ● | ● | ● | ● | ✕ | ✕ |
-| `SATELLITE_TLE` | ● | ● | ● | ● | ● | ● | ○ | ● | ○ | ● | ● |
+| `SATELLITE_TLE` | ● | ● | ● | ● | ● | ○ | ○ | ● | ○ | ● | ● |
 | `KEY_ASSIGN` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | `CHANNEL_LIST` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ✕ | ● |
 | `CHANNEL_EDIT` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ✕ | ● |
@@ -318,6 +320,8 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `PAGER` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | `W2_AUDIO` | ○ | ○ | ○ | ○ | ○ | ● | ● | ○ | ● | ○ | ○ |
 | `APRS_MAP` | ○ | ○ | ○ | ○ | ○ | ● | ○ | ○ | ○ | ○ | ○ |
+| `RSSI_GRAPH` | ○ | ○ | ○ | ○ | ○ | ● | ● | ○ | ○ | ○ | ○ |
+| `SPECTRUM_SCOPE` | ○ | ○ | ○ | ○ | ○ | ● | … | ○ | ○ | ○ | ○ |
 | Voltage reading (board, no switch) | Battery | Battery | Battery | None | Battery | Battery | Supply | Battery | Supply | Battery | Battery |
 | Clock kept through power-off (board, no switch) | Yes | ? | Yes | ? | ? | ? | ? | ? | ? | No (only while on) | Yes |
 <!-- end generated -->

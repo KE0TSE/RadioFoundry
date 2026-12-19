@@ -219,7 +219,7 @@ msgctxt "APRS_BANNER_MSG_FROM"
 msgid "APRS message from "
 msgstr "APRS 信息来自 "
 
-#: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
+#: core/ui/ui_app.c core/ui/ui_dual.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
 msgctxt "TOAST_SAVE_FAILED"
 msgid "Couldn't save: try again"
 msgstr "保存失败：请重试"
@@ -829,7 +829,7 @@ msgctxt "APRS_VALUE_BOTH"
 msgid "Both"
 msgstr "两者"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_rssi.c
 msgctxt "VALUE_AUTO"
 msgid "Auto"
 msgstr "自动"
@@ -839,7 +839,7 @@ msgctxt "POS_VALUE_COMPUTER"
 msgid "Computer"
 msgstr "电脑"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_rssi.c
 msgctxt "POS_VALUE_FIXED"
 msgid "Fixed"
 msgstr "固定"
@@ -1439,10 +1439,10 @@ msgctxt "DUAL_TITLE"
 msgid "Dual Watch"
 msgstr "双守候"
 
-#: core/ui/ui_dual.c core/ui/ui_menus.c
-msgctxt "HINT_1_5_PICK_BACK"
-msgid "1-5 pick  Back"
-msgstr "1-5 选  返回"
+#: core/ui/ui_dual.c
+msgctxt "DUAL_PRO_PICK"
+msgid "1-7 pick  Back"
+msgstr "1-7 选  返回"
 
 #: core/ui/ui_dual.c core/ui/ui_menus.c
 msgctxt "WORD_ZONE"
@@ -2820,6 +2820,11 @@ msgid "1-6 pick  Back"
 msgstr "1-6 选  返回"
 
 #: core/ui/ui_menus.c
+msgctxt "HINT_1_5_PICK_BACK"
+msgid "1-5 pick  Back"
+msgstr "1-5 选  返回"
+
+#: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_ADDED_TO"
 msgid "Added to "
 msgstr "已加入 "
@@ -3544,11 +3549,6 @@ msgctxt "ROAM_LABEL_BEACON_INTERVAL"
 msgid "Beacon interval"
 msgstr "信标间隔"
 
-#: core/ui/ui_menus.c core/ui/ui_rssi.c
-msgctxt "RSSI_GRAPH_TITLE"
-msgid "RSSI graph"
-msgstr "RSSI 信号"
-
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_BEACON_LENGTH"
 msgid "Beacon length"
@@ -3774,6 +3774,16 @@ msgctxt "WX_TITLE"
 msgid "Rooms"
 msgstr "房间"
 
+#: core/ui/ui_menus.c core/ui/ui_scope.c
+msgctxt "SCOPE_TITLE"
+msgid "Spectrum scope"
+msgstr "频段扫描"
+
+#: core/ui/ui_menus.c core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_TITLE"
+msgid "RSSI graph"
+msgstr "RSSI 信号"
+
 #: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
@@ -3788,6 +3798,11 @@ msgstr "网络"
 msgctxt "TOOLS_VALUE_USB_SERIAL"
 msgid "Serial"
 msgstr "串口"
+
+#: core/ui/ui_menus.c
+msgctxt "SCOPE_TOAST_NONE"
+msgid "This radio doesn't have the spectrum scope"
+msgstr "此电台不支持频段扫描"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"
@@ -4183,6 +4198,16 @@ msgstr "大字体"
 msgctxt "SET_LABEL_HINT_ROW"
 msgid "Hint row"
 msgstr "提示行"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DUAL_PRO"
+msgid "Modern Pro"
+msgstr "Modern Pro"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DUAL_CARD"
+msgid "Caller card"
+msgstr "来电显示"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
@@ -4760,6 +4785,16 @@ msgid "DMR position: not in this build"
 msgstr "DMR 定位：本版本无"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_CARD_LIVE"
+msgid "Live only"
+msgstr "仅当前"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_CARD_HOLD"
+msgid "Live + 3s"
+msgstr "当前 + 3 秒"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"
 msgid "Diagnostics: not in this build"
 msgstr "诊断：本版本无"
@@ -5079,6 +5114,11 @@ msgctxt "HINT_OK_CONNECT_BACK"
 msgid "OK connect  Back"
 msgstr "OK 连接  返回"
 
+#: core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_HINT"
+msgid "Up/Down Time  OK Scale"
+msgstr "上下 时间  OK 范围"
+
 #: core/ui/ui_satellite.c
 msgctxt "SATELLITE_TLE_STALE"
 msgid "TLE is 14+ days old; refresh from site"
@@ -5224,10 +5264,30 @@ msgctxt "SATELLITE_TOAST_STOPPED"
 msgid "Tracking stopped"
 msgstr "跟踪已停止"
 
-#: core/ui/ui_rssi.c
-msgctxt "RSSI_GRAPH_HINT"
-msgid "Up/Down Time  OK Scale"
-msgstr "上下 时间  OK 范围"
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_VALUE_HOLD"
+msgid "Hold"
+msgstr "保持"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_VALUE_LISTEN"
+msgid "Listen"
+msgstr "监听"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_HINT"
+msgid "Up/Dn Zoom  OK Hold"
+msgstr "上下 范围  OK 保持"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_TOAST_LISTEN_ON"
+msgid "The scope pauses when the channel is busy"
+msgstr "信道忙时扫描暂停"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_TOAST_LISTEN_OFF"
+msgid "The scope sweeps without listening"
+msgstr "扫描时不监听信道"
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_REPEAT"

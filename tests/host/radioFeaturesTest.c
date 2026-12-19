@@ -12,6 +12,7 @@
 #undef board
 #include "radio/radio_sm.h"
 #include "radio/scan.h"
+#include "radio/scope.h"
 #include "radio/beep.h"
 #include "radio/vibe.h"
 #include "usbaudio/audio_mux.h"
@@ -3588,6 +3589,121 @@ static void test_rx_open(void)
 	board.radio = &fake_radio;
 }
 
+#if CONFIG_SPECTRUM_SCOPE
+// KE0TSE the spectrum scope (radio/scope.h): the board's synthesizer on a point, and back on the channel
+static struct { uint32_t points, tunes, ends, during_tx, early; bool away; uint32_t hz, tuned_ms; } scope_hw;
+static bool r_scope_tune(uint32_t hz)
+{
+	scope_hw.tunes++;
+	scope_hw.away = true;
+	scope_hw.hz = hz;
+	scope_hw.tuned_ms = now;
+	scope_hw.during_tx += sm.view.state == RS_TX;
+	return true;
+}
+// The level is read a dwell after the tune: an early read is the old point's on the radio
+static int16_t r_scope_level(void)
+{
+	scope_hw.points++;
+	scope_hw.early += now - scope_hw.tuned_ms < radio_scope.cfg.dwell_ms;
+	scope_hw.during_tx += sm.view.state == RS_TX;
+	for (int i = 0; i < MAX_SIG; i++)
+		if (hw.sig[i].hz != 0 && hw.sig[i].hz == scope_hw.hz)
+			return -60;
+	return -125;
+}
+static void r_scope_end(void) { scope_hw.ends++; scope_hw.away = false; }
+
+// It sweeps an idle receiver; PTT, a signal heard (listen) and a stop put the receiver back on its channel
+static void test_scope(void)
+{
+	hal_radio_t scope_radio = fake_radio;
+	scope_radio.scope_tune = r_scope_tune;
+	scope_radio.scope_level = r_scope_level;
+	scope_radio.scope_end = r_scope_end;
+	board.radio = &scope_radio;
+	start();
+	memset(&scope_hw, 0, sizeof scope_hw);
+	radio_scope_want = (scope_cfg_t){ .center_hz = 146520000u, .step_hz = 12500u, .dwell_ms = 50u, .bins = 32u };
+	signal_on(1, 146545000u, 30, no_tone);	// a station two bins above the channel
+	req(RREQ_SCOPE, 1);
+	run(4000);
+	CHECK(radio_scope.sweeps >= 2 && scope_hw.points >= 64u);
+	CHECK(scope_hw.early == 0);	// every level read a dwell after its tune
+	CHECK(scope_peak_bin(&radio_scope) == 18 && radio_scope.level[18] == (uint8_t)(-60 + SCOPE_DBM_OFFSET));
+	CHECK(radio_scope.level[0] == (uint8_t)(-125 + SCOPE_DBM_OFFSET));
+	CHECK(sm.view.state == RS_IDLE && scope_hw.away);	// listen off: it stays away between polls
+
+	// PTT: back on the channel, transmits, no point read while transmitting; the sweep goes on after
+	req(RREQ_PTT, 1);
+	run(100);
+	CHECK(sm.view.state == RS_TX && !scope_hw.away && scope_hw.during_tx == 0);
+	uint32_t points = scope_hw.points;
+	run(200);
+	CHECK(scope_hw.points == points);
+	req(RREQ_PTT, 0);
+	run(500);
+	CHECK(sm.view.state != RS_TX && scope_hw.points > points && scope_hw.during_tx == 0);
+
+	// Listen: back on the channel between batches, and a signal there opens the squelch and pauses the sweep
+	radio_scope_want.listen = 1;
+	run(1000);
+	uint32_t ends = scope_hw.ends;
+	run(3000);
+	CHECK(scope_hw.ends > ends + 3);	// a return after every batch
+	signal_on(0, 146520000u, 30, no_tone);
+	run(500);
+	CHECK(sm.view.state == RS_RX && !scope_hw.away);
+	points = scope_hw.points;
+	run(500);
+	CHECK(scope_hw.points == points && hw.audio);	// paused while it is heard
+	hw.sig[0].hz = 0;
+	run(2000);
+	CHECK(sm.view.state == RS_IDLE && scope_hw.points > points);
+
+	// Battery saving waits while it runs
+	CHECK(hw.sleeps == 0);
+
+	// Stop: back on the channel, no more points
+	radio_scope_want.listen = 0;
+	run(500);
+	req(RREQ_SCOPE, 0);
+	CHECK(!scope_hw.away);
+	points = scope_hw.points;
+	run(500);
+	CHECK(scope_hw.points == points);
+	hw.sig[1].hz = 0;
+
+	// Dual watch on: the scope still sweeps, and dual watch still looks at the other channel between batches
+	req(RREQ_ZONE_POS, 0);
+	req2(RREQ_SCAN, RSCAN_DUAL, 6);
+	CHECK(sm.view.scan == SCAN_DUAL);
+	req(RREQ_SCOPE, 1);
+	points = scope_hw.points;
+	uint32_t switches = 0;
+	uint8_t at = sm.dual_at;
+	for (int i = 0; i < 200; i++) {
+		run(25);
+		switches += sm.dual_at != at;
+		at = sm.dual_at;
+	}
+	CHECK(scope_hw.points > points + 40u);	// sweeping, not stopped by dual watch
+	CHECK(switches >= 2);			// dual watch kept moving between its channels
+	CHECK(scope_hw.early == 0);
+	req(RREQ_SCOPE, 0);
+	req(RREQ_SCAN, RSCAN_STOP);
+	run(200);
+	CHECK(!scope_hw.away);
+
+	// A board without it: the request does nothing
+	board.radio = &fake_radio;
+	start();
+	req(RREQ_SCOPE, 1);
+	run(200);
+	CHECK(!sm.scope_on);
+}
+#endif
+
 static void set_bcl_carrier(radio_settings_t *s) { s->bcl = RADIO_BCL_CARRIER; }
 static void set_bcl_tone(radio_settings_t *s) { s->bcl = RADIO_BCL_WRONG_TONE; }
 static void set_inhibit(radio_settings_t *s) { s->tx_inhibit = true; }
@@ -5730,6 +5846,9 @@ static void test_host_audio(void)
 
 int main(void)
 {
+#if CONFIG_SPECTRUM_SCOPE
+	test_scope();
+#endif
 	test_scan_engine();
 	test_battery_module();
 	test_beep_module();

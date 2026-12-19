@@ -160,6 +160,16 @@ bool ui_svc_zone_pending(void);
 // Write the talk target into the channel (UI_TALK_PERMANENT): false if it isn't a stored contact or can't be written
 bool ui_svc_save_talk_target(uint32_t id, bool private_call);
 
+#if CONFIG_SPECTRUM_SCOPE
+#include "radio/scope.h"
+// KE0TSE the spectrum scope (radio/scope.h): whether this radio has it; on (sweeps from *ui_svc_scope_want(), changes
+// counting from the next sweep) or off; the levels swept so far
+bool ui_svc_scope_available(void);
+void ui_svc_scope(bool on);
+volatile scope_cfg_t *ui_svc_scope_want(void);
+const scope_t *ui_svc_scope_data(void);
+#endif
+
 // --- Scan (radio-features). Whether a scan runs is radio_view_t.scan ---
 bool ui_svc_scan(bool on);			// on: the zone (in the VFO: the band); off: stop where it is
 bool ui_svc_scan_skip(void);			// nuisance delete of the channel that stopped the scan

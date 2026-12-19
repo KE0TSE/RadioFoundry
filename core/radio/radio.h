@@ -926,6 +926,11 @@ void radio_req_power_off(void);
 bool radio_power_off_busy(void);
 // The radio is still running after a power off (the knob holds the supply): back to normal operation
 void radio_req_power_off_cancel(void);
+#if CONFIG_SPECTRUM_SCOPE
+// KE0TSE the spectrum scope (radio/scope.h): on (sweeps from radio_scope_want, whose changes count from the next sweep)
+// or off (the receiver back on its channel)
+void radio_req_scope(bool on);
+#endif
 // The backlight percent for the UI: batt_backlight_pct with the settings and the current battery level
 uint8_t radio_backlight_pct(uint8_t brightness, uint32_t idle_ms);
 // The radio does something the user would want to see, so the backlight comes on: a transmission they keyed, a

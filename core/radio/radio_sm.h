@@ -216,6 +216,9 @@ typedef enum {
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
 #endif
 	RREQ_APRS_LISTEN,	// APRS map tracking (CONFIG_APRS_MAP): arg = the APRS frequency's Hz (0 = back), arg2 = radio_bw_t
+#if CONFIG_SPECTRUM_SCOPE
+	RREQ_SCOPE,		// KE0TSE the spectrum scope: arg 1 start (from radio_scope_want), 0 stop
+#endif
 	// New request types go above
 
 	RREQ_COUNT		// KEEP LAST: sizes req_flags[] (radio_sm.c)
@@ -447,6 +450,17 @@ typedef struct {
 	bool dual_peek_heard;
 	uint32_t dual_wait_ms;
 #endif
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	// KE0TSE the spectrum scope (radio/scope.h): on, the receiver away on a swept point, when it came back to the
+	// channel (listen: the readings settle before the squelch is read), and whether a poll has listened since
+	bool scope_on;
+	bool scope_away;
+	bool scope_tuned;	// the board is on the next point since scope_tune_ms; its level is read a dwell later
+	uint8_t scope_left;	// listening: points before the next return to the channel
+	uint32_t scope_tune_ms;
+	bool scope_listened;
+	uint32_t scope_back_ms;
 #endif
 	batt_t batt;
 	uint32_t batt_ms;		// last battery reading

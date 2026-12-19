@@ -2237,6 +2237,49 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	}
 }
 bool ui_svc_scan_skip(void) { radio_req_channel_step(1); return true; }
+#if CONFIG_SPECTRUM_SCOPE
+// The spectrum scope as the radio core sweeps it (radio/scope.c): whole sweeps at once, a floor about -120 dBm, the
+// channel's carrier at the receiver's level (the rssi: token; none when it reads 0) and a station 25 kHz above it at
+// -95 dBm
+static bool sim_scope_on;
+bool ui_svc_scope_available(void) { return true; }
+volatile scope_cfg_t *ui_svc_scope_want(void) { return &radio_scope_want; }
+void ui_svc_scope(bool on)
+{
+	sim_scope_on = on;
+	if (on) {
+		scope_cfg_t w = radio_scope_want;
+		scope_begin(&radio_scope, &w);
+	}
+}
+
+const scope_t *ui_svc_scope_data(void)
+{
+	if (!sim_scope_on)
+		return &radio_scope;
+	uint8_t before[SCOPE_BINS_MAX];
+	memcpy(before, radio_scope.level, sizeof before);
+	scope_cfg_t w = radio_scope_want;
+	for (unsigned n = 0; n < 2u * SCOPE_BINS_MAX; n++) {
+		uint32_t hz = scope_point_hz(&radio_scope);
+		if (hz == 0)
+			break;
+		uint32_t half = radio_scope.cfg.step_hz / 2u;
+		int16_t dbm = (int16_t)(-120 + (int)(hz / radio_scope.cfg.step_hz % 5u));
+		uint32_t ch = view.ch.rx_hz;
+		if (view.rssi_dbm < 0 && hz + half > ch && hz <= ch + half)
+			dbm = view.rssi_dbm;
+		else if (hz + half > ch + 25000u && hz <= ch + 25000u + half)
+			dbm = -95;
+		bool end = scope_put(&radio_scope, dbm, &w);
+		if (end && n >= radio_scope.cfg.bins)
+			break;
+	}
+	if (memcmp(before, radio_scope.level, sizeof before) != 0)
+		radio_scope.seq++;
+	return &radio_scope;
+}
+#endif
 // Dual watch as the radio core does it with a receiver per channel: the view stays on the selected channel (the
 // keys act on it); `tune:a` / `tune:b` move it to a channel, as the alternating receiver does when a call holds it
 // Each channel keeps its changes for now while the receiver is on the other (as radio_sm.c's dual_keep)

@@ -1057,6 +1057,11 @@ void radio_req_power_off_cancel(void)
 	post(RREQ_POWER_OFF, 1, pdMS_TO_TICKS(50));
 }
 
+#if CONFIG_SPECTRUM_SCOPE
+// A stop must not be lost: the receiver would stay on swept points
+void radio_req_scope(bool on) { post(RREQ_SCOPE, on ? 1 : 0, pdMS_TO_TICKS(50)); }
+#endif
+
 bool radio_power_off_busy(void)
 {
 	return power_off_busy;

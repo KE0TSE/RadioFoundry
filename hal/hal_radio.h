@@ -184,6 +184,14 @@ typedef struct {
 	uint16_t (*tx_drive_top)(void);
 	bool (*tx_drive_now)(uint16_t drive);
 	bool (*tx_mark)(int8_t step);
+	// Optional (NULL: no spectrum scope; KE0TSE, radio/scope.h): scope_tune moves the receiver's synthesizer alone to
+	// hz (no filter, tone or audio change) and returns at once; false when hz is not a frequency the receiver tunes.
+	// scope_level reads the level there in dBm, as status() would, once the core has waited the dwell (INT16_MIN: no
+	// reading). scope_end puts the receiver back where rx() left it. Radio task, receiver idle (squelch closed), never
+	// while transmitting
+	bool (*scope_tune)(uint32_t hz);
+	int16_t (*scope_level)(void);
+	void (*scope_end)(void);
 } hal_radio_t;
 
 #endif

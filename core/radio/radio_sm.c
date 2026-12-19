@@ -41,6 +41,7 @@
 #include "radio/beep.h"	// beep_t (beep_play only with CONFIG_BEEP)
 #include "radio/spk_aux.h"
 #include "radio/sigtone.h"
+#include "radio/scope.h"	// KE0TSE the spectrum scope
 #include "radio/vibe.h"	// vibe_t (vibe_play only with CONFIG_VIBRATE)
 #include "radio/tx_limit.h"	// the test TX limit (radio-features.md 3.1)
 #if CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF
@@ -1513,6 +1514,10 @@ static void load_channel(radio_sm_t *sm, const channel_t *ch)
 	clear_temporary(sm);
 	apply_tot(sm);
 }
+
+#if CONFIG_SPECTRUM_SCOPE
+static void scope_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms);
+#endif
 
 #if CONFIG_YSF
 // Channel number (0: the VFO) is the one in use: the last one's DG-IDs for now are dropped. Not by dual watch, which
@@ -10423,6 +10428,9 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		break;
 	case RREQ_BANDWIDTH: bandwidth_request(sm, req, busy, now_ms); break;
 	case RREQ_TONE: tone_request(sm, req, busy, now_ms); break;
+#if CONFIG_SPECTRUM_SCOPE
+	case RREQ_SCOPE: scope_request(sm, req, now_ms); break;
+#endif
 #if CONFIG_DMR
 	case RREQ_REPLY_CANCEL:
 		dmr_call_reply_cancel();
@@ -10755,6 +10763,11 @@ static bool save_allowed(const radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_VOX
 	if (sm->set.vox != RADIO_VOX_OFF) {
 		return false;	// VOX listens to the microphone; keep the radio fully awake
+	}
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	if (sm->scope_on) {
+		return false;	// the scope sweeps the receiver
 	}
 #endif
 	return now_ms - sm->activity_ms >= (uint32_t)sm->set.rx_save_idle_s * 1000u;
@@ -11275,6 +11288,107 @@ static void pager_fm_audio_tick(radio_sm_t *sm, uint32_t now_ms)
 }
 #endif	// CONFIG_PAGER
 
+#if CONFIG_SPECTRUM_SCOPE
+// ---- KE0TSE the spectrum scope (radio/scope.h, radio-features.md 2.3) ----
+
+// The receiver back on its channel after a batch of points
+static void scope_home(radio_sm_t *sm, uint32_t now_ms)
+{
+	sm->scope_tuned = false;	// a point left unread is read again on the next visit
+	if (sm->scope_away) {
+		board.radio->scope_end();
+		sm->scope_away = false;
+		sm->scope_back_ms = now_ms;
+		sm->scope_listened = false;
+	}
+}
+
+static void scope_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
+{
+	if (req->arg != 0 && board.radio->scope_tune != NULL && board.radio->scope_level != NULL &&
+	    board.radio->scope_end != NULL) {
+		scope_cfg_t want = radio_scope_want;
+		scope_begin(&radio_scope, &want);
+		sm->scope_on = true;
+		sm->scope_tuned = false;
+		sm->scope_left = 0;
+		sm->scope_listened = false;
+		sm->scope_back_ms = now_ms - SCAN_SETTLE_MS;
+	} else {
+		scope_home(sm, now_ms);
+		sm->scope_on = false;
+	}
+}
+
+// The scope's part of a poll. True: it had the receiver this poll (a point tuned, settling or read, or the readings
+// after a return still settling), so the squelch, scan and the rest skip it. It sweeps only an idle receiver: a signal heard, PTT, a scan,
+// the frequency search, a hotspot or broadcast FM pause it on the channel. Listen: one poll back on the
+// channel between batches, so a signal there opens the squelch and pauses the sweep
+static bool scope_poll(radio_sm_t *sm, bool own_rx, uint32_t now_ms)
+{
+	if (!sm->scope_on) {
+		return false;
+	}
+	// Dual watch keeps running: the scope sweeps between its stops, and a look at the other channel in the wait after a
+	// signal puts the scope home until it ends
+	bool idle = own_rx && !sm->ptt && !sm->hotspot && !BENCH_HELD(sm) && sm->view.state == RS_IDLE && !sm->view.monitor &&
+		    !sm->view.bcast && !dual_peeking(sm);
+#if CONFIG_SCAN
+	idle = idle && (!scan_on(&sm->scan) || dual_running(sm));
+#endif
+#if CONFIG_FREQ_SEARCH
+	idle = idle && sm->fsearch.state == FS_OFF;
+#endif
+	if (!idle || scope_point_hz(&radio_scope) == 0) {
+		scope_home(sm, now_ms);
+		return false;
+	}
+	// With dual watch on, every batch is followed by a poll on the channel, so dual watch keeps its timing
+	bool listen = radio_scope.cfg.listen || dual_running(sm);
+	if (listen && !sm->scope_away) {
+		if (now_ms - sm->scope_back_ms < SCAN_SETTLE_MS) {
+			return true;	// back on the channel: its readings settle first
+		}
+		if (!sm->scope_listened) {
+			sm->scope_listened = true;
+			return false;	// one poll on the channel: the squelch can open
+		}
+	}
+	// One point at a time: tune it, let the other polls run while the level settles, read it a dwell later, then the
+	// next. A blocking wait here would hold up DMR, the keys and the rest for the whole sweep
+	scope_cfg_t want = radio_scope_want;
+	if (sm->scope_tuned) {
+		if (now_ms - sm->scope_tune_ms < radio_scope.cfg.dwell_ms) {
+			return true;	// still settling
+		}
+		int16_t dbm = board.radio->scope_level();
+		sm->scope_tuned = false;
+		scope_put(&radio_scope, dbm, &want);
+		radio_scope.seq++;
+		if (listen && sm->scope_left > 0 && --sm->scope_left == 0) {
+			scope_home(sm, now_ms);
+			return true;
+		}
+	}
+	if (listen && sm->scope_left == 0) {
+		sm->scope_left = scope_batch(&radio_scope.cfg);
+	}
+	// Points the receiver can't tune are marked without a wait; at most one sweep of them a poll
+	for (uint8_t n = radio_scope.cfg.bins; n > 0; n--) {
+		uint32_t hz = scope_point_hz(&radio_scope);
+		if (board_in_band(hz, false) && board.radio->scope_tune(hz)) {
+			sm->scope_away = true;
+			sm->scope_tuned = true;
+			sm->scope_tune_ms = now_ms;
+			break;
+		}
+		scope_put(&radio_scope, INT16_MIN, &want);
+		radio_scope.seq++;
+	}
+	return true;
+}
+#endif
+
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 {
 #if CONFIG_RSSI_GRAPH
@@ -11361,6 +11475,12 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 		return;		// the bench has the modem: no squelch, scan or time-out here (bench_tick caps a keying)
 	}
 #endif
+#if CONFIG_SPECTRUM_SCOPE
+	if (scope_poll(sm, own_rx, now_ms)) {
+		outputs(sm);
+		return;		// the scope has the receiver: no squelch, scan or time-out here
+	}
+#endif
 #if CONFIG_BCAST_FM
 	if (sm->view.bcast && own_rx)
 		bcast_status(sm, &st);
@@ -11374,7 +11494,10 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 #endif
 	sm->view.rssi_dbm = rssi_held(sm, st.rssi_dbm);
 #if CONFIG_RSSI_GRAPH
-	if (own_rx && !sm->hotspot && !sm->view.scan && sm->view.state != RS_TX && st.rssi_dbm < 0) {
+	// Dual watch too, but only while the receiver is on the selected channel: the graph follows that one
+	if (own_rx && !sm->hotspot &&
+	    (!sm->view.scan || (dual_running(sm) && !dual_peeking(sm) && sm->dual_at == sm->view.dual_sel)) &&
+	    sm->view.state != RS_TX && st.rssi_dbm < 0) {
 		sm->view.rssi_sample_hz = sm->view.ch.rx_hz;
 		sm->view.rssi_sample_ms = now_ms;
 		sm->view.rssi_sample_dbm = st.rssi_dbm;

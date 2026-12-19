@@ -217,7 +217,7 @@ msgctxt "APRS_BANNER_MSG_FROM"
 msgid "APRS message from "
 msgstr "Mensaje APRS de "
 
-#: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
+#: core/ui/ui_app.c core/ui/ui_dual.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
 msgctxt "TOAST_SAVE_FAILED"
 msgid "Couldn't save: try again"
 msgstr "No se guardó: reintenta"
@@ -827,7 +827,7 @@ msgctxt "APRS_VALUE_BOTH"
 msgid "Both"
 msgstr "Ambos"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_rssi.c
 msgctxt "VALUE_AUTO"
 msgid "Auto"
 msgstr "Auto"
@@ -837,7 +837,7 @@ msgctxt "POS_VALUE_COMPUTER"
 msgid "Computer"
 msgstr "PC"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_rssi.c
 msgctxt "POS_VALUE_FIXED"
 msgid "Fixed"
 msgstr "Fija"
@@ -1437,10 +1437,10 @@ msgctxt "DUAL_TITLE"
 msgid "Dual Watch"
 msgstr "Doble escucha"
 
-#: core/ui/ui_dual.c core/ui/ui_menus.c
-msgctxt "HINT_1_5_PICK_BACK"
-msgid "1-5 pick  Back"
-msgstr "1-5 elegir  Atrás"
+#: core/ui/ui_dual.c
+msgctxt "DUAL_PRO_PICK"
+msgid "1-7 pick  Back"
+msgstr "1-7 elegir  Atrás"
 
 #: core/ui/ui_dual.c core/ui/ui_menus.c
 msgctxt "WORD_ZONE"
@@ -2818,6 +2818,11 @@ msgid "1-6 pick  Back"
 msgstr "1-6 elegir  Atrás"
 
 #: core/ui/ui_menus.c
+msgctxt "HINT_1_5_PICK_BACK"
+msgid "1-5 pick  Back"
+msgstr "1-5 elegir  Atrás"
+
+#: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_ADDED_TO"
 msgid "Added to "
 msgstr "Añadido a "
@@ -3542,11 +3547,6 @@ msgctxt "ROAM_LABEL_BEACON_INTERVAL"
 msgid "Beacon interval"
 msgstr "Intervalo baliza"
 
-#: core/ui/ui_menus.c core/ui/ui_rssi.c
-msgctxt "RSSI_GRAPH_TITLE"
-msgid "RSSI graph"
-msgstr "Gráfica RSSI"
-
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_BEACON_LENGTH"
 msgid "Beacon length"
@@ -3772,6 +3772,16 @@ msgctxt "WX_TITLE"
 msgid "Rooms"
 msgstr "Salas"
 
+#: core/ui/ui_menus.c core/ui/ui_scope.c
+msgctxt "SCOPE_TITLE"
+msgid "Spectrum scope"
+msgstr "Analizador de espectro"
+
+#: core/ui/ui_menus.c core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_TITLE"
+msgid "RSSI graph"
+msgstr "Gráfica RSSI"
+
 #: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
@@ -3786,6 +3796,11 @@ msgstr "Red"
 msgctxt "TOOLS_VALUE_USB_SERIAL"
 msgid "Serial"
 msgstr "Serie"
+
+#: core/ui/ui_menus.c
+msgctxt "SCOPE_TOAST_NONE"
+msgid "This radio doesn't have the spectrum scope"
+msgstr "Esta radio no tiene analizador de espectro"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"
@@ -4181,6 +4196,16 @@ msgstr "Texto grande"
 msgctxt "SET_LABEL_HINT_ROW"
 msgid "Hint row"
 msgstr "Ayuda de comandos"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DUAL_PRO"
+msgid "Modern Pro"
+msgstr "Modern Pro"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DUAL_CARD"
+msgid "Caller card"
+msgstr "Tarjeta de llamada"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
@@ -4758,6 +4783,16 @@ msgid "DMR position: not in this build"
 msgstr "Posición DMR: no disponible"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_CARD_LIVE"
+msgid "Live only"
+msgstr "Solo en vivo"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_CARD_HOLD"
+msgid "Live + 3s"
+msgstr "En vivo + 3 s"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"
 msgid "Diagnostics: not in this build"
 msgstr "Diagnóstico: no disponible"
@@ -5077,6 +5112,11 @@ msgctxt "HINT_OK_CONNECT_BACK"
 msgid "OK connect  Back"
 msgstr "OK conectar  Atrás"
 
+#: core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_HINT"
+msgid "Up/Down Time  OK Scale"
+msgstr "Arr/Ab Tiempo  OK Escala"
+
 #: core/ui/ui_satellite.c
 msgctxt "SATELLITE_TLE_STALE"
 msgid "TLE is 14+ days old; refresh from site"
@@ -5222,10 +5262,30 @@ msgctxt "SATELLITE_TOAST_STOPPED"
 msgid "Tracking stopped"
 msgstr "Seguimiento detenido"
 
-#: core/ui/ui_rssi.c
-msgctxt "RSSI_GRAPH_HINT"
-msgid "Up/Down Time  OK Scale"
-msgstr "Arr/Ab Tiempo  OK Escala"
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_VALUE_HOLD"
+msgid "Hold"
+msgstr "Retener"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_VALUE_LISTEN"
+msgid "Listen"
+msgstr "Escuchar"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_HINT"
+msgid "Up/Dn Zoom  OK Hold"
+msgstr "Arr/Ab Zoom  OK Retener"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_TOAST_LISTEN_ON"
+msgid "The scope pauses when the channel is busy"
+msgstr "El analizador se detiene cuando el canal está ocupado"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_TOAST_LISTEN_OFF"
+msgid "The scope sweeps without listening"
+msgstr "El analizador barre sin escuchar el canal"
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_REPEAT"

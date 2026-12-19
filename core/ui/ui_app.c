@@ -159,7 +159,7 @@ static void update_focus_target(void)
 		ui_svc_focus_target(0, false);
 }
 
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP || CONFIG_SPECTRUM_SCOPE
 // Screens from the top down to stack level `from` leave the stack: each runs its leave hook (the backlight tests give
 // the light back)
 static void left(uint8_t from)
@@ -2128,6 +2128,9 @@ void ui_app_init(void)
 #if CONFIG_RSSI_GRAPH
 	ui_rssi_reset();
 #endif
+#if CONFIG_SPECTRUM_SCOPE
+	ui_scope_reset();
+#endif
 #if CONFIG_DMR_ROAMING
 	roams_known = false;
 #endif
@@ -2210,7 +2213,7 @@ bool ui_app_take_backlight_reapply(void)
 bool ui_app_power_off_due(void) { return power_off_due; }
 
 #if CONFIG_RSSI_GRAPH
-// Tools > RSSI graph is on screen (DM32-nxdn-p25): the UI samples the signal for it each tick
+// Tools > RSSI graph is on screen (lyra XE1POC): the UI samples the signal for it each tick
 bool ui_app_rssi_graph_open(void)
 {
 	return stack[sp].scr == SCR_RSSI_GRAPH && !view->hotspot;
@@ -2772,6 +2775,10 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 #if CONFIG_RSSI_GRAPH
 	if (ui_app_rssi_graph_open())
 		ui_rssi_tick(v, now_ms);
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	if (stack[sp].scr == SCR_SCOPE)
+		ui_scope_tick(v);
 #endif
 	knob_tick(v);
 	ui_svc_poll();

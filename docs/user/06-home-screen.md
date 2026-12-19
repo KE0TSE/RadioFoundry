@@ -122,3 +122,30 @@ Open **Tools > RSSI graph** to see the receive level over time in dBm. Press **U
 a window of 2, 5, 10, 20, or 30 seconds. Press **OK** to switch between **Fixed** and **Auto**.
 Fixed keeps the same dBm scale while you rotate the antenna. Auto adjusts the scale to the levels in view.
 Press **Back** to return to Tools. Gaps indicate periods without a current reading on the tuned frequency.
+With dual watch on, the graph follows the selected channel. While the radio listens on the other channel, the line
+holds the selected channel's last level.
+
+## Spectrum scope
+
+Open **Tools > Spectrum scope** to see the receive level across the frequencies around the channel. Each column is
+one frequency step, and the center line marks the channel. The top line shows the center frequency, then the
+strongest signal's frequency and level in dBm. Leaving the screen puts the receiver back on its channel.
+
+<img src="../ux/screens/160x120i5/spectrum_scope.png" width="200" alt="Spectrum scope with peak hold">
+
+| Key | What it does |
+|---|---|
+| **Up** / **Down** | Zoom out or in by changing the step between columns (1 kHz to 1 MHz). The labels under the graph show the span on each side |
+| **4** / **6** | Move the center down or up by a quarter of the span |
+| **5** | Center the scope on the channel again |
+| **2** / **8** | Raise or lower the top of the scale by 10 dB |
+| **1** / **3** | Show a smaller or larger dB range |
+| **7** / **9** | Shorten or lengthen the time spent on each frequency (40 to 200 ms). Shorter sweeps faster, longer gives steadier levels. A full sweep takes about 3 seconds at the default |
+| **0** | Turn listening on or off |
+| **OK** | Turn peak hold on or off. Peak hold marks the highest level seen on each frequency |
+
+The scope sweeps only while the channel is quiet. It also works with dual watch on: the radio keeps watching both
+channels between short sweeps. With listening off, the scope sweeps as fast as it can and the
+radio doesn't hear the channel. With listening on, the radio returns to the channel between short sweeps, so a
+signal there opens the squelch and the scope pauses until it ends. Press **PTT** at any time to transmit on the
+channel. The scope pauses while you transmit and continues afterward.

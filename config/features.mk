@@ -412,6 +412,10 @@ endif
 # Tools > RSSI graph: a time history for the tuned receive frequency.
 CONFIG_RSSI_GRAPH ?= n
 FEATURES += RSSI_GRAPH
+# KE0TSE Tools > Spectrum scope: the receiver's level across the frequencies around the channel, swept while the
+# receiver is idle (needs the board's hal_radio_t.scope_tune, scope_level and scope_end; docs/spec/radio-features.md)
+CONFIG_SPECTRUM_SCOPE ?= n
+FEATURES += SPECTRUM_SCOPE
 
 # Dependencies
 feature_on = $(filter y,$(CONFIG_$(1)))
