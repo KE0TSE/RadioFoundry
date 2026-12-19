@@ -103,10 +103,12 @@ static void pro_strip(const radio_view_t *v, const ui_state_t *s, int h)
 	int bw = 2 * f->w, bh = f->h / 2 + 1;
 	x -= bw + 4;
 	gfx_icon_battery(x, (h - bh) / 2, bw, bh, s->battery_pct, PRO_TEXT, PRO_TEXT);
+#if CONFIG_GPS
 	if (s->gps != UI_GPS_NONE && h >= 18) {
 		const gps_glyph_t *g = gps_glyph(bh);
 		gps_icon(x - g->w - 3, (h - g->h) / 2, g, s->gps, PRO_TEXT);
 	}
+#endif
 }
 
 static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx)
