@@ -311,7 +311,8 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 		pro_card(v, s, tx);
 		return true;
 	}
-	if (!big && (h < 120 || w < 160))
+	// gfx dimensions exclude the TYT bezel (two columns, one row).
+	if (!big && (h < 119 || w < 158))
 		return false;
 	if (d->classic) {
 		if (!show || s->toast)

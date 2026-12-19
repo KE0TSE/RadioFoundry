@@ -934,6 +934,41 @@ int main(void)
 		flushes = 0;
 		gfx_flush();
 		CHECK(flushes == 0);
+#if GFX_INDEXED
+		// MD-UV380/390 has a 160x128 panel with two columns and one row under the bezel.
+		hal_display_t uv = disp;
+		uv.height = 128;
+		uv.bpp = 4;
+		uv.flush_indexed = d_flush_indexed;
+		uv.inset_left = 2;
+		uv.inset_top = 1;
+		CHECK(gfx_init(&uv));
+		ui_layout_init();
+		CHECK(gfx_width() == 158 && gfx_height() == 127);
+		home.dual.on = true;
+		ui_draw_home_dual(&view, &home);
+		gfx_flush();
+		home.dual.classic = true;
+		ui_draw_home_dual(&view, &home);
+		flushes = 0;
+		gfx_flush();
+		CHECK(flushes > 0);
+		home.dual.classic = false;
+		home.dual.rx = home.dual.source_pane = 1;
+		home.dual.pane[1].rx = home.dual.live = true;
+		strcpy(home.dual.pane[1].caller, "KE0TSE Joseph");
+		home.dual.src = 1234567;
+		view.state = RS_RX;
+		ui_draw_home_dual(&view, &home);
+		gfx_flush();
+		home.dual.card = true;
+		ui_draw_home_dual(&view, &home);
+		flushes = 0;
+		gfx_flush();
+		CHECK(flushes > 0);
+		CHECK(gfx_init(&disp));
+		ui_layout_init();
+#endif
 	}
 #endif
 
