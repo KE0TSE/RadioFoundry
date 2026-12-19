@@ -57,7 +57,10 @@ CONFIG_DSTAR ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_P25),n)
 # flash it held (about 14 KB with 13 KB free before). CONFIG_DSTAR=n CONFIG_PAGER=y builds it back
 CONFIG_PAGER ?= $(if $(filter y,$(CONFIG_DSTAR)),n,y)
 
-# KE0TSE's build: room for the spectrum scope, the RSSI graph and frequency search. Out: DMR Tier III trunking (about
+# KE0TSE's build: the spectrum scope and the RSSI graph in Tools
+CONFIG_SPECTRUM_SCOPE ?= y
+CONFIG_RSSI_GRAPH ?= y
+# Room for them. Out: DMR Tier III trunking (about
 # 39 KB; ham DMR doesn't use it, and P25 trunking stays), satellite tracking (about 27 KB) and zone and channel sharing
 # (about 16 KB). CONFIG_<name>=y on the make line brings one back
 CONFIG_DMR_TRUNK ?= n

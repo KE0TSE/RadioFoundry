@@ -77,7 +77,11 @@ CONFIG_W2_AUDIO ?= y
 # D-STAR DV (docs/spec/dstar.md): receive through the soft modem on the FM copy, transmit through the chip, voice on the
 # MCU's codec, as on the TYT handhelds. Untested on this radio. On with DMR and P25 (it needs both)
 CONFIG_DSTAR ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_P25),n)
-# Also out, for room for the spectrum scope, the RSSI graph and frequency search: DMR Tier III trunking (about 39 KB;
+# KE0TSE's build: the RSSI graph in Tools. The spectrum scope needs a synthesizer-only retune for each point
+# (md9600_rf_rx programs the PLL and the IF chain and waits for them to settle), not written yet
+CONFIG_RSSI_GRAPH ?= y
+BOARD_NOT_WRITTEN += SPECTRUM_SCOPE	# a synthesizer-only retune for each point (hal_radio_t.scope_tune)
+# Also out, for room: DMR Tier III trunking (about 39 KB;
 # ham DMR doesn't use it, and P25 trunking stays) and zone and channel sharing (about 16 KB)
 CONFIG_SATELLITE_TLE ?= n
 CONFIG_DMR_TRUNK ?= n

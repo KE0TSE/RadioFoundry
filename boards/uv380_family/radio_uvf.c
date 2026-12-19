@@ -926,6 +926,10 @@ static bool ref_trim(int16_t ppb)
 }
 #endif
 
+#if CONFIG_SPECTRUM_SCOPE
+static bool scoped;	// KE0TSE: the AT1846S is on a spectrum scope point, not rx_tune_hz (scope_tune)
+#endif
+
 // Enter RX (hardware-dm1701.md 6): PA off first, RX supply for the band, AT1846S to RX, then the HR_C6000. keep (the
 // end of a DMR transmission, dmr_tx_end): the burst switch already put the AT1846S in RX; on the same channel (registers
 // as the driver's cache has them) its frequency and state stay as they are
@@ -940,6 +944,9 @@ static bool rx_set(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone, bool ke
 		dmr_disarm();
 	}
 	uint32_t tune = rx_tune(hz);
+#if CONFIG_SPECTRUM_SCOPE
+	scoped = false;	// a full tune below unless back (the same frequency as the last tune)
+#endif
 	bool back = keep && same && r.mode == RADIO_MODE_DMR && r.rf_tuned_hz == tune &&
 		    !r.rf_rx_pending && !r.asleep;
 	r.asleep = false;
@@ -1165,6 +1172,12 @@ static void dmr_tx_end(void)
 	tx_end(true);
 }
 
+// The AT1846S's RSSI reading in dBm on the tuned band: field calibration constants (hardware-dm1701.md 5.9)
+static int16_t rssi_dbm(uint8_t rssi)
+{
+	return r.rx_uhf ? (int16_t)(rssi - 151) : (int16_t)(-164 + rssi * 32 / 27);
+}
+
 static void status(radio_status_t *st)
 {
 	if (stm32_hrc_dmr_tx_active() || r.afsk) {
@@ -1184,13 +1197,58 @@ static void status(radio_status_t *st)
 	r.diag.rssi = rssi;
 	r.diag.noise = noise;
 	r.diag.flags = flags;
-	// Field calibration constants (hardware-dm1701.md 5.9)
-	st->rssi_dbm = r.rx_uhf ? (int16_t)(rssi - 151) : (int16_t)(-164 + rssi * 32 / 27);
+	st->rssi_dbm = rssi_dbm(rssi);
 	st->noise = noise;
 	st->carrier = (flags & AT1846S_FLAG_SQ) != 0;
 	st->tone_ok = at1846s_tone_match(flags, type);
 	r.last_status = *st;
 }
+
+#if CONFIG_SPECTRUM_SCOPE
+// KE0TSE the spectrum scope (hal_radio_t.scope_tune / scope_level / scope_end, radio/scope.h): the AT1846S alone to
+// the point, with the channel's bandwidth, mode and receive offset; the RX supply, tone and audio path stay as rx() set
+// them. Only points in the channel's band: the other band's front end is off, so its points read nothing. The core
+// reads the level a dwell later, as status() reads it. Never while transmitting, asleep or sending AFSK tones
+static bool scope_tune(uint32_t hz)
+{
+	if (r.tx_on || r.asleep || r.afsk || !r.rx_valid || stm32_hrc_dmr_tx_active() || find_band(hz) == NULL ||
+	    (hz >= UHF_MIN_HZ) != r.rx_uhf) {
+		return false;
+	}
+	if (r.mode == RADIO_MODE_DMR) {
+		dmr_disarm();
+	}
+	uint32_t tune = rx_tune(hz);
+	scoped = true;
+	count(at1846s_set_freq(&r.rf, tune, hz));
+	count(at1846s_set_state(&r.rf, AT1846S_STATE_RX));
+	r.rf_tuned_hz = tune;
+	return true;
+}
+
+static int16_t scope_level(void)
+{
+	uint8_t rssi, noise;
+	if (!scoped || r.tx_on || r.asleep || r.afsk || !at1846s_read_signal(&r.rf, &rssi, &noise)) {
+		return INT16_MIN;
+	}
+	return rssi_dbm(rssi);
+}
+
+// Back on the channel: a full tune, and the DMR receiver searches again. While transmitting the TX path owns the
+// AT1846S, and the receive tune at its end puts it back
+static void scope_end(void)
+{
+	if (!scoped || r.tx_on || r.asleep) {
+		return;
+	}
+	subtone_t tone = r.rx_tone;
+	rx_set(r.rx_hz, r.rx_bw, &tone, false);
+	if (r.mode == RADIO_MODE_DMR) {
+		stm32_hrc_dmr_rx_restart();
+	}
+}
+#endif
 
 // Soft volume (hardware-dm1701.md 11.2, 17): the knob's 0..100 % maps linearly to -31..+31 HR_C6000 RX gain steps,
 // which scale the PCM path (beeps, DMR voice) too
@@ -1426,6 +1484,11 @@ const hal_radio_t uvf_radio = {
 	.tx_drive_top = tx_drive_top,
 	.tx_drive_now = tx_drive_now,
 	.mic_gain = mic_gain,
+#if CONFIG_SPECTRUM_SCOPE
+	.scope_tune = scope_tune,
+	.scope_level = scope_level,
+	.scope_end = scope_end,
+#endif
 };
 
 void uvf_radio_diag(uvf_radio_diag_t *d)
