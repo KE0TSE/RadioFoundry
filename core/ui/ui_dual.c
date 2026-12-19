@@ -566,6 +566,28 @@ void ui_dual_stop(void)
 	stop(true);
 }
 
+// Both menus edit the same preferences, even when the watch is stopped.
+// Keep the saved channel and resume bits untouched while editing the display.
+void ui_dual_display_toggle(bool card)
+{
+	int32_t code = ui_svc_setting_get(UI_SET_DUAL_B);
+	bool classic = (code & UI_DUAL_CLASSIC) != 0;
+	uint8_t hold = (uint8_t)((code & UI_DUAL_DISPLAY) >> UI_DUAL_HOLD_SHIFT);
+	if (hold > 2)
+		hold = 0;
+	if (card)
+		hold = (uint8_t)((hold + 1u) % 3u);
+	else
+		classic = !classic;
+	code = (code & ~UI_DUAL_DISPLAY) | (classic ? UI_DUAL_CLASSIC : 0) | ((int32_t)hold << UI_DUAL_HOLD_SHIFT);
+	if (!ui_svc_setting_set(UI_SET_DUAL_B, code)) {
+		ui_toast(TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
+		return;
+	}
+	dual()->classic = classic;
+	dual()->hold = hold;
+}
+
 // Back on Home with nothing else to clear: the first press says how to stop the watch, a second one soon after stops it.
 // Back is pressed without much thought; one press must not end it (docs/ux/dual-watch.md)
 void ui_dual_back(void)
@@ -1418,13 +1440,11 @@ static void actions_select(uint16_t i, bool hold)
 		ui_open_caller_actions();
 		break;
 	case DA_STYLE:
-		dual()->classic = !dual()->classic;
-		state_save();
+		ui_dual_display_toggle(false);
 		ui_go_home();
 		break;
 	case DA_OVERLAY:
-		dual()->hold = (uint8_t)((dual()->hold + 1u) % 3u);
-		state_save();
+		ui_dual_display_toggle(true);
 		ui_go_home();
 		break;
 	case DA_STOP:
