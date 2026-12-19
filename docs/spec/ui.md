@@ -190,6 +190,12 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 
 The gallery (section 7) shows every screen at every display class.
 
+**Tools > RSSI graph** (`CONFIG_RSSI_GRAPH`) displays the raw RSSI of the tuned channel in dBm, even with the
+squelch closed. The radio publishes its latest receive sample with the tuned frequency and timestamp. The UI stores
+one point per 100 ms while the graph is visible and leaves gaps during TX, receiver sleep, scanning or stale readings.
+A retune to another frequency clears the trace. The graph uses a fixed −150 to −30 dBm range or an automatic range
+based on the visible history. The backlight uses its active brightness while the graph is visible.
+
 ### 2.1 Channel editor
 
 The Channel screen edits a working copy of the channel. Nothing is written until the user saves.

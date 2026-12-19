@@ -36,6 +36,12 @@
 #define ADV_BELOW_DIAG_N	0
 #endif
 
+#if CONFIG_RSSI_GRAPH
+#define TOOLS_LAST_EXISTING "ok 6 up up"
+#else
+#define TOOLS_LAST_EXISTING "ok 6 up"
+#endif
+
 static int fails, flows_run;
 
 typedef struct {
@@ -66,6 +72,13 @@ typedef struct {
 
 static const flow_t flows[] = {
 #if CONFIG_SATELLITE_TLE
+#if CONFIG_RSSI_GRAPH
+	{ "RSSI graph from Tools", "", "ok 6 up ok rssi:-113 expect:screen=rssi-graph expect:shows=-113 up ok rssi:-72",
+	  "screen=rssi-graph shows=-72 shows=10_s shows=Auto", 6, false },
+	{ "RSSI graph shows a gap for unavailable measurements", "ok 6 up ok rssi:-113", "rssi:0",
+	  "screen=rssi-graph shows=--_dBm", 0, false },
+	{ "RSSI graph exits with Back", "ok 6 up ok", "back", "screen=tools", 1, false },
+#endif
 	{ "Satellite asks to load TLEs when the store is empty", "satempty", "ok 6 9",
 	  "screen=satellite-passes shows=No_TLEs:_load_from_site", 4, false },
 	{ "Satellite pass list selects tracking detail", "", "ok 6 9 ok",

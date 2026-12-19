@@ -409,6 +409,10 @@ ifeq ($(HW_SECOND_SOC),y)
 BOARD_UNSUPPORTED += BATTERY_SAVE	# the radio this is part of powers its receiver up and down
 endif
 
+# Tools > RSSI graph: a time history for the tuned receive frequency.
+CONFIG_RSSI_GRAPH ?= n
+FEATURES += RSSI_GRAPH
+
 # Dependencies
 feature_on = $(filter y,$(CONFIG_$(1)))
 ifneq ($(call feature_on,SUBTONE),)

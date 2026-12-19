@@ -114,3 +114,11 @@ The low and critical battery levels also limit transmitting. See [Battery and po
 it fits. The radio keeps this setting across power off. It keeps **Settings > Display > Hint row** too.
 
 <img src="../ux/screens/160x120i5/home_large_text.png" width="200" alt="Home in large text">
+
+
+## RSSI graph
+
+Open **Tools > RSSI graph** to see the receive level over time in dBm. Press **Up** or **Down** to select
+a window of 2, 5, 10, 20, or 30 seconds. Press **OK** to switch between **Fixed** and **Auto**.
+Fixed keeps the same dBm scale while you rotate the antenna. Auto adjusts the scale to the levels in view.
+Press **Back** to return to Tools. Gaps indicate periods without a current reading on the tuned frequency.

@@ -4426,6 +4426,31 @@ static void test_supply_voltage(void)
 	board.caps &= ~CAP_NO_BATTERY;
 }
 
+#if CONFIG_RSSI_GRAPH
+static void test_rssi_sample(void)
+{
+	start();
+	hw.floor_dbm = -121;
+	run(50);
+	CHECK(sm.view.rssi_sample_hz == 146520000 && sm.view.rssi_sample_dbm == -121);
+	uint32_t sampled = sm.view.rssi_sample_ms;
+	hw.floor_dbm = -120;
+	run(50);
+	CHECK(sm.view.rssi_sample_dbm == -120 && sm.view.rssi_sample_ms > sampled);
+
+	req(RREQ_PTT, 1);
+	run(100);
+	CHECK(sm.view.state == RS_TX && sm.view.rssi_sample_hz == 0);
+	req(RREQ_PTT, 0);
+	run(100);
+	CHECK(sm.view.state == RS_IDLE && sm.view.rssi_sample_hz == sm.view.ch.rx_hz);
+
+	req(RREQ_VFO_SET, 145500000);
+	run(100);
+	CHECK(sm.view.rssi_sample_hz == 145500000 && sm.view.rssi_sample_dbm == -120);
+}
+#endif
+
 static void set_save(radio_settings_t *s) { s->rx_save = 2; s->rx_save_idle_s = 5; }
 
 static void test_battery_save(void)
@@ -5760,6 +5785,9 @@ int main(void)
 	test_battery();
 	test_no_battery();
 	test_supply_voltage();
+#if CONFIG_RSSI_GRAPH
+	test_rssi_sample();
+#endif
 	test_battery_save();
 	test_battery_save_brief_open();
 	test_battery_save_slotted();

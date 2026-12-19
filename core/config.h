@@ -436,6 +436,9 @@
 #ifndef CONFIG_GPS_SKY
 #define CONFIG_GPS_SKY			CONFIG_GPS
 #endif
+#ifndef CONFIG_RSSI_GRAPH
+#define CONFIG_RSSI_GRAPH		0
+#endif
 #ifndef CONFIG_NET_KISS
 #define CONFIG_NET_KISS			(CONFIG_NET_TCP && CONFIG_APRS_AFSK)
 #endif

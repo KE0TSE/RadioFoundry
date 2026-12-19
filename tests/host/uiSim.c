@@ -37,6 +37,9 @@
 
 // Screens for the gallery: a name and the script that reaches it from Home (zone 0, channel 3, a DMR channel)
 static const struct { const char *name, *script; } gallery[] = {
+#if CONFIG_RSSI_GRAPH
+	{ "rssi_graph", "ok 6 up ok rssi:-113 wait:800 rssi:-112 wait:650 rssi:-92 wait:650 rssi:-78 wait:700 rssi:-94 wait:350" },
+#endif
 	{ "boot", "splash" },
 	{ "stub_entry", "splash:loader" },	// while the flashing tools have the radio (web flasher)
 	{ "home_dmr", "" },

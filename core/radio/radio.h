@@ -512,6 +512,11 @@ typedef struct {
 	bool rx_unlocked;	// the receiver's synthesizer can't lock here (radio_status_t.unlocked): no TX either
 #endif
 	int16_t rssi_dbm;
+#if CONFIG_RSSI_GRAPH
+	uint32_t rssi_sample_hz;	// zero when there is no sample for the tuned channel
+	uint32_t rssi_sample_ms;
+	int16_t rssi_sample_dbm;	// raw, before the display meter's hold and deadband
+#endif
 	uint8_t noise;
 	uint8_t sql_close;	// polls over the close line the squelch's last close took (1 or 2 as a carrier goes, more
 				// after a voice peak hold); 0 none yet

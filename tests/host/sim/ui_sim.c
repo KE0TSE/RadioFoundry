@@ -2782,6 +2782,11 @@ static void step(void)
 		ui_notify(&ev);
 	}
 	view.hotspot = hotspot_on;
+#if CONFIG_RSSI_GRAPH
+	view.rssi_sample_hz = view.ch.rx_hz;
+	view.rssi_sample_ms = now_ms;
+	view.rssi_sample_dbm = view.rssi_dbm;
+#endif
 	view.hs_power = view.power;	// as the radio core with the host's RF level at its default (FF)
 	if (ui_app_tick(&view, now_ms))
 		ui_app_draw();
@@ -3331,6 +3336,13 @@ static bool run_token(char *t, char *err, size_t len)
 	char *arg = strchr(t, ':');
 	if (arg != NULL)
 		*arg++ = 0;
+#if CONFIG_RSSI_GRAPH
+	if (arg != NULL && strcmp(t, "rssi") == 0) {
+		view.rssi_dbm = (int16_t)atoi(arg);
+		advance(100);
+		return true;
+	}
+#endif
 	if (strcmp(t, "long") == 0)
 		return press(arg, true, err, len);
 	if (strcmp(t, "ptt") == 0) {

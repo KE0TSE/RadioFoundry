@@ -2125,6 +2125,9 @@ static bool roams_known;
 
 void ui_app_init(void)
 {
+#if CONFIG_RSSI_GRAPH
+	ui_rssi_reset();
+#endif
 #if CONFIG_DMR_ROAMING
 	roams_known = false;
 #endif
@@ -2205,6 +2208,14 @@ bool ui_app_take_backlight_reapply(void)
 }
 #endif
 bool ui_app_power_off_due(void) { return power_off_due; }
+
+#if CONFIG_RSSI_GRAPH
+// Tools > RSSI graph is on screen (DM32-nxdn-p25): the UI samples the signal for it each tick
+bool ui_app_rssi_graph_open(void)
+{
+	return stack[sp].scr == SCR_RSSI_GRAPH && !view->hotspot;
+}
+#endif
 
 static uint16_t clamp_u16(int32_t v) { return (uint16_t)(v < 0 ? 0 : v > 0xFFFF ? 0xFFFF : v); }
 
@@ -2758,6 +2769,10 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 	ui_app_set_view(v);
 	now = now_ms;
 	ui_st.now_ms = now_ms;
+#if CONFIG_RSSI_GRAPH
+	if (ui_app_rssi_graph_open())
+		ui_rssi_tick(v, now_ms);
+#endif
 	knob_tick(v);
 	ui_svc_poll();
 	ui_svc_keys_poll();

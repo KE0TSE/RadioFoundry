@@ -3542,6 +3542,11 @@ msgctxt "ROAM_LABEL_BEACON_INTERVAL"
 msgid "Beacon interval"
 msgstr "Interv. balises"
 
+#: core/ui/ui_menus.c core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_TITLE"
+msgid "RSSI graph"
+msgstr "Courbe RSSI"
+
 #: core/ui/ui_menus.c
 msgctxt "ROAM_LABEL_BEACON_LENGTH"
 msgid "Beacon length"
@@ -5216,6 +5221,11 @@ msgstr "Suivi non arrêté"
 msgctxt "SATELLITE_TOAST_STOPPED"
 msgid "Tracking stopped"
 msgstr "Suivi arrêté"
+
+#: core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_HINT"
+msgid "Up/Down Time  OK Scale"
+msgstr "Haut/Bas Temps  OK Échelle"
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_REPEAT"
