@@ -2319,6 +2319,10 @@ static void call_back_key(void)
 void ui_app_key(const input_event_t *ev)
 {
 #if CONFIG_DUAL_WATCH
+	if (ui_st.dual.on && ui_st.dual.card && ev->gesture == GESTURE_PRESS) {
+		ui_st.dual.dismissed = true;
+		dirty = true;
+	}
 	// The UI task refreshes the radio's view before a key, in place: where the last tick left the view on it (the
 	// receiver was on the selected channel), the receiver may be on the other one now. The selected channel's
 	// settings again, so VFO digits typed on B don't open Find while the receiver is on A's channel (#1013)

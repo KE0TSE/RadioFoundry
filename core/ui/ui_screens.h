@@ -55,7 +55,8 @@ typedef struct {
 	uint16_t number;	// codeplug channel number (0: the VFO)
 	uint8_t mode;		// radio_mode_t
 	bool am;		// an FM channel (or the VFO) received in AM: the air band (radio_am_channel)
-	uint32_t rx_hz;
+	uint32_t rx_hz, tx_hz;
+	uint8_t power;
 	char name[CODEPLUG_NAME_LEN + 1];
 	char zone[CODEPLUG_NAME_LEN + 1];	// the zone's name, "VFO" for the VFO
 	char target[32];	// what PTT talks to here on DMR: "TG 3100 USA" ("" on FM: Home shows the frequency)
@@ -90,6 +91,12 @@ typedef struct {
 		char caller[48];
 	} hist[4];		// the last calls, newest first: Home lists them where there is room
 	ui_dual_pane_t pane[2];
+	// Dual watch presentation, style and hold saved in dual_state. Hold 0 = three seconds, 1 = live, 2 = off.
+	bool classic, card, dismissed, live, group;
+	uint8_t hold, source_pane;
+	int16_t signal;
+	uint32_t src, dst, began, seconds;
+	char extra[36];
 	bool talk_back;		// the setting: after a call on the other channel, PTT talks there a while
 	uint8_t back_to;	// talk back running: the pane selected before it, UI_DUAL_NONE when none runs
 	uint32_t back_ms;	// ... when it goes back (moved on by a call or a transmission there)

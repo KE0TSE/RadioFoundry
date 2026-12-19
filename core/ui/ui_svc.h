@@ -422,6 +422,9 @@ bool ui_svc_zone_offer_import(uint32_t serial, uint16_t zone);
 #define UI_DUAL_CODE	0xFFFF
 #define UI_DUAL_ON	0x10000
 #define UI_DUAL_B_SEL	0x20000
+#define UI_DUAL_CLASSIC 0x40000
+#define UI_DUAL_HOLD_SHIFT 19
+#define UI_DUAL_DISPLAY 0x1C0000 // dual_state bits 2..4 in the upper half
 
 #define UI_KEY_ROLES	9	// KEYASSIGN_ROLES (core/input/keyassign.h)
 

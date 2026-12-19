@@ -5777,6 +5777,16 @@ static void test_ui_glue(void)
 	CHECK(ui_svc_setting_get(UI_SET_DUAL_B) == (1024 | UI_DUAL_ON | UI_DUAL_B_SEL));
 	settings_read(&sv);
 	CHECK(sv.dual_b == 1024 && sv.dual_state == (SETTINGS_DUAL_ON | SETTINGS_DUAL_B_SEL) && sv.mic_gain == 8);
+	// Presentation and channel state share one record, including while watch is off.
+	for (int style = 0; style < 2; style++)
+		for (int hold = 0; hold < 3; hold++) {
+			int32_t prefs = (style ? UI_DUAL_CLASSIC : 0) | (hold << UI_DUAL_HOLD_SHIFT);
+			int32_t running = prefs | UI_DUAL_ON | UI_DUAL_B_SEL | UI_DUAL_B_VFO;
+			CHECK(ui_svc_setting_set(UI_SET_DUAL_B, running));
+			CHECK(ui_svc_setting_get(UI_SET_DUAL_B) == running);
+			CHECK(ui_svc_setting_set(UI_SET_DUAL_B, prefs));
+			CHECK(ui_svc_setting_get(UI_SET_DUAL_B) == prefs);
+		}
 	CHECK(ui_svc_setting_set(UI_SET_DUAL_B, UI_DUAL_B_VFO2) && ui_svc_setting_get(UI_SET_DUAL_B) == UI_DUAL_B_VFO2);
 	CHECK(ui_svc_setting_set(UI_SET_DUAL_B, 0) && ui_svc_setting_get(UI_SET_DUAL_B) == 0);
 #endif

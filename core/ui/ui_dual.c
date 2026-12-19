@@ -140,10 +140,11 @@ static void state_save(void)
 {
 	const ui_dual_t *d = dual();
 	uint8_t sel = d->back_to != UI_DUAL_NONE ? d->back_to : d->sel;
+	int32_t style = (d->classic ? UI_DUAL_CLASSIC : 0) | ((int32_t)d->hold << UI_DUAL_HOLD_SHIFT);
 	if (!d->on)
-		ui_svc_setting_set(UI_SET_DUAL_B, b_known ? pane_code(1) : 0);
+		ui_svc_setting_set(UI_SET_DUAL_B, style | (b_known ? pane_code(1) : 0));
 	else
-		ui_svc_setting_set(UI_SET_DUAL_B, pane_code(!sel) | UI_DUAL_ON | (sel ? UI_DUAL_B_SEL : 0));
+		ui_svc_setting_set(UI_SET_DUAL_B, style | pane_code(!sel) | UI_DUAL_ON | (sel ? UI_DUAL_B_SEL : 0));
 }
 
 static void ref_here(const radio_view_t *v, ui_dual_ref_t *r)
@@ -235,6 +236,8 @@ static void pane_fill(uint8_t i)
 	p->mode = shown_mode(&ui_tmp_ch);
 	p->am = p->mode == RADIO_MODE_FM && radio_am_channel(&ui_tmp_ch);	// as the receiver hears it (Home's mode word)
 	p->rx_hz = ui_tmp_ch.rx_hz;
+	p->tx_hz = ui_tmp_ch.tx_hz;
+	p->power = s->valid ? s->power : ui_tmp_ch.power != CODEPLUG_POWER_DEFAULT ? ui_tmp_ch.power : ui_view()->power;
 	if (p->mode == RADIO_MODE_P25 || p->mode == RADIO_MODE_NXDN || p->mode == RADIO_MODE_YSF ||
 	    p->mode == RADIO_MODE_DSTAR)
 		return;	// no tone or slot: the engine's own squelch (the channel's settings say which)
@@ -459,6 +462,7 @@ static void watch_on(ui_dual_t *d)
 	d->ended[0] = d->ended[1] = false;
 	d->caller[0] = 0;
 	d->calls = 0;
+	d->card = d->live = d->dismissed = false;
 	memset(snap, 0, sizeof snap);
 	memset(&d->pane, 0, sizeof d->pane);
 	pane_fill(0);
@@ -860,6 +864,8 @@ static const char *signal_word(const ui_dual_pane_t *p, bool dmr)
 }
 
 // Cache each receiver separately. The directory is in flash, so read it only at call start or a change of ID.
+// The optional remainder of an ID record may contain a surname or location.
+static char directory_extra[2][36];
 static const char *dual_identity(unsigned pane, bool starting, const ui_dual_rx_t *x)
 {
 	static uint32_t id[2];
@@ -871,6 +877,7 @@ static const char *dual_identity(unsigned pane, bool starting, const ui_dual_rx_
 	}
 	if (starting || id[pane] != x->src) {
 		id[pane] = x->src;
+		directory_extra[pane][0] = 0;
 		if (!ui_svc_dual_identity(x->src, name, sizeof label[0])) {
 			name[0] = 0;
 		} else {
@@ -880,8 +887,10 @@ static const char *dual_identity(unsigned pane, bool starting, const ui_dual_rx_
 				while (*first == ' ')
 					first++;
 				char *end = strchr(first, ' ');
-				if (end)
-					*end = 0;
+				if (end) {
+					*end++ = 0;
+					str_copy(directory_extra[pane], sizeof directory_extra[pane], end);
+				}
 			}
 		}
 	}
@@ -1077,6 +1086,10 @@ static bool resume_poll(ui_dual_t *d, const radio_view_t *v)
 		return false;	// not on a channel yet
 	resume = false;
 	int32_t code = ui_svc_setting_get(UI_SET_DUAL_B);
+	d->classic = (code & UI_DUAL_CLASSIC) != 0;
+	d->hold = (uint8_t)((code & UI_DUAL_DISPLAY) >> UI_DUAL_HOLD_SHIFT);
+	if (d->hold > 2)
+		d->hold = 0;
 	if (!(code & UI_DUAL_ON))
 		return false;
 	uint8_t sel = (code & UI_DUAL_B_SEL) ? 1 : 0;
@@ -1269,13 +1282,43 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 			strcpy(d->caller, d->pane[heard].caller);
 		dirty = true;
 	}
+	// The radio view may be mixed for the selected channel. Follow the actual audio receiver.
+	if (heard < 2 && v->state != RS_TX) {
+		const ui_dual_rx_t *x = &r[heard];
+		uint32_t src = x->dmr ? x->src : 0;
+		if (!d->live || d->source_pane != heard || d->src != src || d->dst != (x->dmr ? x->dst : 0)) {
+			d->source_pane = heard;
+			d->src = src;
+			d->dst = x->dmr ? x->dst : 0;
+			d->group = x->group;
+			d->began = now;
+			d->seconds = 0;
+			d->live = true;
+			d->dismissed = false;
+			d->card = true;
+			str_copy(d->extra, sizeof d->extra, src ? directory_extra[heard] : "");
+			dirty = true;
+		}
+		d->signal = x->rssi_dbm;
+		uint32_t elapsed = (now - d->began) / 1000u;
+		if (elapsed != d->seconds) {
+			d->seconds = elapsed;
+			dirty = true;
+		}
+	} else {
+		d->live = false;
+		if (d->card && (d->hold || d->last != d->source_pane || now - d->last_ms >= 3000u || v->state == RS_TX)) {
+			d->card = false;
+			dirty = true;
+		}
+	}
 	talk_back_poll(d, v, now);
 	return dirty || d->sel != sel0 || d->back_to != back0;
 }
 
 // ======================= Dual watch actions (# on Home while it runs) =======================
 
-enum { DA_SELECT, DA_CHANGE_A, DA_CHANGE_B, DA_CALLER, DA_STOP, DA_COUNT };
+enum { DA_SELECT, DA_CHANGE_A, DA_CHANGE_B, DA_CALLER, DA_STOP, DA_STYLE, DA_OVERLAY, DA_COUNT };
 
 static uint16_t actions_count(void) { return DA_COUNT; }
 
@@ -1344,6 +1387,14 @@ static void actions_item(uint16_t i, ui_item_t *it)
 		else
 			caller_age(&vb, d->caller, ui_st.now_ms - d->last_ms);
 		break;
+	case DA_STYLE:
+		sb_str(&b, "Home style");
+		sb_str(&vb, d->classic ? "Classic" : "Modern Pro");
+		break;
+	case DA_OVERLAY:
+		sb_str(&b, "Caller card");
+		sb_str(&vb, d->hold == 2 ? "Off" : d->hold == 1 ? "Live only" : "Live + 3s");
+		break;
 	case DA_STOP:
 		sb_str(&b, d->sel ? TR(DUAL_ROW_STOP_ON_B, "Stop, stay on B") :
 			TR(DUAL_ROW_STOP_ON_A, "Stop, stay on A"));
@@ -1366,6 +1417,16 @@ static void actions_select(uint16_t i, bool hold)
 	case DA_CALLER:
 		ui_open_caller_actions();
 		break;
+	case DA_STYLE:
+		dual()->classic = !dual()->classic;
+		state_save();
+		ui_go_home();
+		break;
+	case DA_OVERLAY:
+		dual()->hold = (uint8_t)((dual()->hold + 1u) % 3u);
+		state_save();
+		ui_go_home();
+		break;
 	case DA_STOP:
 		ui_go_home();
 		ui_dual_stop();
@@ -1375,7 +1436,7 @@ static void actions_select(uint16_t i, bool hold)
 
 const ui_scr_def_t ui_dual_screen = {
 	.name = "dual", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .prefix = TRN(DUAL_TITLE, "Dual Watch"),
-	.hint = TRN(HINT_1_5_PICK_BACK, "1-5 pick  Back"),
+	.hint = TRN(DUAL_PRO_PICK, "1-7 pick  Back"),
 	.count = actions_count, .item = actions_item, .select = actions_select,
 };
 

@@ -3403,7 +3403,16 @@ static void __attribute__((noinline)) dual_choose(int avail, int gap, dual_fit_t
 	*out = *ft;
 }
 
+static void dual_classic(const radio_view_t *v, const ui_state_t *s);
+#include "dual_pro.inc"
+
 void ui_draw_home_dual(const radio_view_t *v, const ui_state_t *s)
+{
+	if (!pro_home(v, s))
+		dual_classic(v, s);
+}
+
+static void dual_classic(const radio_view_t *v, const ui_state_t *s)
 {
 	const ui_layout_t *L = &ui_layout;
 	int w = gfx_width();

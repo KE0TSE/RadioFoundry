@@ -320,7 +320,7 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		uint8_t dual_state = SETTINGS_FIELD(dual_state);
 		if (dual_b > UI_DUAL_B_VFO2)
 			return 0;
-		return dual_b | ((dual_state & SETTINGS_DUAL_ON) ? UI_DUAL_ON : 0) |
+		return (((int32_t)dual_state << 16) & UI_DUAL_DISPLAY) | dual_b | ((dual_state & SETTINGS_DUAL_ON) ? UI_DUAL_ON : 0) |
 		       ((dual_state & SETTINGS_DUAL_B_SEL) ? UI_DUAL_B_SEL : 0);
 	}
 #endif
@@ -817,7 +817,8 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_DUAL_B:
 		st = settings_begin();
 		st->dual_b = (uint16_t)clamp16(value & UI_DUAL_CODE, 0, UI_DUAL_B_VFO2);
-		st->dual_state = (uint8_t)(((value & UI_DUAL_ON) ? SETTINGS_DUAL_ON : 0) |
+		st->dual_state = (uint8_t)(((value & UI_DUAL_DISPLAY) >> 16) |
+					   ((value & UI_DUAL_ON) ? SETTINGS_DUAL_ON : 0) |
 					   ((value & UI_DUAL_B_SEL) ? SETTINGS_DUAL_B_SEL : 0));
 		settings_end(hal_millis());
 		return true;
