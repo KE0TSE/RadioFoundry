@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radio crash reader</title>
+<style>body{background:#071527;color:#e5f3ff;font:18px/1.5 system-ui;max-width:720px;margin:6vh auto;padding:20px}b,h2{color:#68e9ca}button,a{background:#68e9ca;color:#071527;padding:12px 18px;border:0;border-radius:8px;font:bold 17px system-ui;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:#102440;padding:16px}button:disabled{opacity:.6}</style>
+<b>RADIOWORKS / RADIOFOUNDRY</b><h1>Save the crash log</h1>
+<p>Use desktop Edge or Chrome. Leave the radio powered on in normal operation. Connect the programming cable and close other software using the port. Select only your radio cable when prompted.</p>
+<p>Reads crash and task diagnostics only. Nothing is uploaded or cleared. Review the file before sharing it privately with the firmware maintainer. It may include fragments of radio memory.</p>
+<p>For RadioWorks or RadioFoundry firmware with crash logging. Save the log before updating. The model labels your report and is not detected automatically.</p>
+<p><label>Radio <select id="model" style="font:inherit;padding:8px;border-radius:6px">
+<option value="">Choose your model</option>
+<option>Baofeng DM-32UV</option><option>Baofeng DM-36</option>
+<option>TYT MD-UV390</option><option>TYT MD-UV380</option><option>Retevis RT3S</option>
+<option>TYT MD-9600</option><option>AnyTone AT-D578UV</option>
+</select></label></p>
+<button id="go" disabled>Read crash log</button> <a hidden id="save" download="radio-crash.txt">Save text file</a>
+<p id="msg" role="status"></p><pre id="log">Waiting for the radio.</pre>
+<script>
+const go=document.querySelector('#go'),msg=document.querySelector('#msg'),log=document.querySelector('#log'),save=document.querySelector('#save');
+const model=document.querySelector('#model');
+model.onchange=()=>{
+ go.disabled=!model.value;
+ save.hidden=true;
+ log.textContent='Waiting for the radio.';
+ msg.textContent='';
+};
+function crc(bytes){
+ let c=65535;
+ for(const b of bytes){c^=b<<8;for(let i=0;i<8;i++)c=((c<<1)^((c&32768)?4129:0))&65535}
+ return c
+}
+function query(section){
+ if(section!==21&&section!==20)throw Error('Unsupported view');
+ const body=[9,section,1,0,section],c=crc(body);
+ return new Uint8Array([165,90,...body,c&255,c>>8])
+}
+function parse(a,id){
+ for(let i=0;i+8<=a.length;i++){
+  if(a[i]!==165||a[i+1]!==90||a[i+2]!==137||a[i+3]!==id)continue;
+  const n=a[i+4]+256*a[i+5],end=i+6+n;
+  if(!n||end+2>a.length||crc(a.slice(i+2,end))!==a[end]+256*a[end+1])continue;
+  if(a[i+6]!==0)throw Error('Radio returned status '+a[i+6]);
+  const prefix=id===21?'crash.':'tasks.';
+  const lines=new TextDecoder().decode(Uint8Array.from(a.slice(i+12,end))).split(/\r?\n/).filter(x=>x.startsWith(prefix));
+  if(lines.length)return lines.join('\n')+'\n';
+ }
+}
+async function read(port,id){
+ const reader=port.readable.getReader(),writer=port.writable.getWriter();
+ const timer=setTimeout(()=>reader.cancel().catch(()=>{}),4500);
+ try{
+  await writer.write(query(id));let a=[];
+  while(a.length<65536){
+   const {value,done}=await reader.read();if(done)break;
+   a=a.concat(Array.from(value));const result=parse(a,id);if(result)return result;
+  }
+  throw Error('No valid response. Check the port and close other radio tools.')
+ }finally{clearTimeout(timer);reader.releaseLock();writer.releaseLock()}
+}
+go.onclick=async()=>{
+ if(!navigator.serial){msg.textContent='Open this file in desktop Chrome or Edge.';return}
+ if(!model.value)return;
+ const radio=model.value;
+ model.disabled=true;
+ save.download=radio.replaceAll(' ','-')+'-crash.txt';
+ let port;go.disabled=true;save.hidden=true;log.textContent='';msg.textContent='Select the programming cable.';
+ try{
+  port=await navigator.serial.requestPort();await port.open({baudRate:115200,bufferSize:65536});
+  msg.textContent='Reading the saved record…';const record=await read(port,21);log.textContent='Selected model: '+radio+'\nCollected: '+new Date().toISOString()+'\n'+record;
+  try{log.textContent+='\n'+await read(port,20)}catch{log.textContent+='\nTask readings unavailable.\n'}
+  msg.textContent=record.includes('crash.built=0')?'Crash logging is unavailable on this build.':record.includes('crash.valid=1')?'Record recovered. Save the file before restarting.':'No saved crash found. Save these diagnostics if helpful.';
+  if(save.href)URL.revokeObjectURL(save.href);
+  save.href=URL.createObjectURL(new Blob([log.textContent],{type:'text/plain'}));save.hidden=false
+ }catch(e){msg.textContent=e.message}finally{if(port)await port.close().catch(()=>{});model.disabled=false;go.disabled=false}
+}
+</script></html>
