@@ -5,6 +5,7 @@
 // latches, privacy with the stored key, scan, key beeps and the radio's settings (docs/spec/radio-features.md).
 // These are the strong definitions; ui_svc_stub.c keeps the weak ones for what other packages still have to provide.
 #include "ui_svc.h"
+#include "codeplug/dmr_iddb.h"
 #include "board.h"
 #include "hal_time.h"
 #include "radio/speaker_out.h"
@@ -389,6 +390,16 @@ bool ui_svc_dual_get(ui_dual_ref_t ref[2], uint8_t *sel)
 uint8_t ui_svc_receivers(void)
 {
 	return board.rx2 != NULL ? 2 : 1;
+}
+
+bool ui_svc_dual_identity(uint32_t src, char *out, size_t len)
+{
+#if CONFIG_DMR
+	return dmr_iddb_lookup(src, out, len);
+#else
+	(void)src; (void)out; (void)len;
+	return false;
+#endif
 }
 
 // Each pane's own receiver: the main one on the selected pane, the second on the other. False while the second

@@ -193,6 +193,8 @@ typedef struct {
 	uint16_t gps_bearing;
 } ui_dual_rx_t;
 bool ui_svc_dual_rx(const radio_view_t *v, uint8_t pane, ui_dual_rx_t *out);
+// Full DMR directory text for the caller, before the contact label length limit.
+bool ui_svc_dual_identity(uint32_t src, char *out, size_t len);
 // VFO `index`'s settings (0 or 1) while something else is on view (a dual watch pane). False: not known
 bool ui_svc_vfo_get(uint8_t index, channel_t *out);
 

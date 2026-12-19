@@ -874,6 +874,30 @@ int main(void)
 	// 160x120 color
 	ui_layout_init();
 	render_set("160x120");
+#if CONFIG_DUAL_WATCH
+	// The two channel headers depend on names, never the channel numbers.
+	{
+		radio_view_t view;
+		ui_state_t home = { 0 };
+		base_view(&view);
+		home.dual.rx = home.dual.last = home.dual.back_to = UI_DUAL_NONE;
+		strcpy(home.dual.pane[0].name, "Mountain");
+		strcpy(home.dual.pane[1].name, "Local DMR");
+		ui_draw_home_dual(&view, &home);
+		gfx_flush();
+		home.dual.pane[0].number = 123;
+		home.dual.pane[1].number = 456;
+		ui_draw_home_dual(&view, &home);
+		flushes = 0;
+		gfx_flush();
+		CHECK(flushes == 0);
+		strcpy(home.dual.pane[1].name, "Metro");
+		ui_draw_home_dual(&view, &home);
+		flushes = 0;
+		gfx_flush();
+		CHECK(flushes > 0);
+	}
+#endif
 
 	// Flushing sends only rows whose content changed
 	radio_view_t v;

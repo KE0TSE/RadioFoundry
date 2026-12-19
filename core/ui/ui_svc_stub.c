@@ -84,6 +84,11 @@ WEAK bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel) { (void)ref; (voi
 WEAK bool ui_svc_dual_get(ui_dual_ref_t ref[2], uint8_t *sel) { (void)ref; (void)sel; return false; }
 WEAK bool ui_svc_vfo_get(uint8_t index, channel_t *out) { (void)index; (void)out; return false; }
 WEAK uint8_t ui_svc_receivers(void) { return 1; }
+WEAK bool ui_svc_dual_identity(uint32_t src, char *out, size_t len)
+{
+	(void)src; (void)out; (void)len;
+	return false;
+}
 WEAK bool ui_svc_dual_rx(const radio_view_t *v, uint8_t pane, ui_dual_rx_t *out)
 {
 	(void)v;

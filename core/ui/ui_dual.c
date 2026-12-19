@@ -859,7 +859,36 @@ static const char *signal_word(const ui_dual_pane_t *p, bool dmr)
 	return p->am ? TR(DUAL_VALUE_AM_SIGNAL, "AM signal") : TR(DUAL_VALUE_FM_SIGNAL, "FM signal");
 }
 
-// "Joe Smith TG 91", with "Joe Smith" as the shorter alternate (font.h): the caller's name gives way last. Without a
+// Cache each receiver separately. The directory is in flash, so read it only at call start or a change of ID.
+static const char *dual_identity(unsigned pane, bool starting, const ui_dual_rx_t *x)
+{
+	static uint32_t id[2];
+	static char label[2][sizeof caller_buf];
+	char *name = label[pane];
+	if (!x->dmr || !x->src) {
+		id[pane] = 0;
+		return x->src_name;
+	}
+	if (starting || id[pane] != x->src) {
+		id[pane] = x->src;
+		if (!ui_svc_dual_identity(x->src, name, sizeof label[0])) {
+			name[0] = 0;
+		} else {
+			// Directory records are "callsign first-name [surname, city ...]".
+			char *first = strchr(name, ' ');
+			if (first) {
+				while (*first == ' ')
+					first++;
+				char *end = strchr(first, ' ');
+				if (end)
+					*end = 0;
+			}
+		}
+	}
+	return name[0] ? name : x->src_name;
+}
+
+// With no directory or contact, keep the numeric ID and talk target. Without a
 // DMR caller: what pane p hears ("FM signal")
 static void caller_text(char *out, size_t len, const ui_dual_pane_t *p, bool dmr, uint32_t src, const char *name,
 			uint32_t dst, bool group)
@@ -870,12 +899,13 @@ static void caller_text(char *out, size_t len, const ui_dual_pane_t *p, bool dmr
 		sb_str(&b, signal_word(p, dmr));
 		return;
 	}
+	if (name[0]) {
+		sb_str(&b, name);
+		return;
+	}
 	sb_str(&b, TEXT_ALT_OPEN);
 	for (int alt = 0; alt < 2; alt++) {
-		if (name[0])
-			sb_str(&b, name);
-		else
-			sb_u32(&b, src, 1);
+		sb_u32(&b, src, 1);
 		if (alt == 0) {
 			if (group) {
 				sb_str(&b, " TG ");
@@ -1208,7 +1238,8 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 				caller_ysf(caller_buf, sizeof caller_buf, x);
 			else
 #endif
-				caller_text(caller_buf, sizeof caller_buf, p, x->dmr, x->src, x->src_name, x->dst, x->group);
+				caller_text(caller_buf, sizeof caller_buf, p, x->dmr, x->src,
+					    dual_identity(i, !p->rx, x), x->dst, x->group);
 			if (strcmp(caller_buf, p->caller) != 0) {
 				strcpy(p->caller, caller_buf);
 				dirty = true;

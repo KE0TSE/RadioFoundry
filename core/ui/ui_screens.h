@@ -65,7 +65,7 @@ typedef struct {
 	bool busy;		// one receiver: a look in the wait after a call on the other pane found a signal here (not
 				// played; the watch comes here when the wait ends)
 	int16_t rssi_dbm;
-	char caller[48];	// the call coming in: "Joe Smith TG 91" (with a shorter alternate, font.h)
+	char caller[48];	// the caller on this pane, e.g. "N1ABC Alexandra"
 #if CONFIG_YSF
 	bool range;		// a YSF caller's distance and direction are known (its short form is in caller)
 	uint16_t bearing;
@@ -82,7 +82,7 @@ typedef struct {
 	uint32_t last_ms;	// when that call ended
 	bool ended[2];		// a call has ended on pane i since the watch started (or its channel last changed)
 	uint32_t ended_ms[2];	// ... when the last one there ended: each pane says how long ago
-	char caller[48];	// the current or last caller: "Joe Smith TG 91", "FM signal"
+	char caller[48];	// the current or last caller: "N1ABC Alexandra", "FM signal"
 	uint8_t calls;		// calls in hist[]
 	struct {
 		uint8_t pane;
