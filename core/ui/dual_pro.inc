@@ -115,17 +115,19 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 {
 	const ui_dual_pane_t *p = &s->dual.pane[i];
 	int w = gfx_width();
-	bool big = h >= 75, sel = s->dual.sel == i;
-	int margin = big ? 6 : 2, x = big ? 15 : 6, end = w - x;
-	const font_t *f = big ? &font_aa_8x16 : &font_5x8;
-	int row = big ? 18 : 8;
+	bool big = gfx_height() >= 280, sel = s->dual.sel == i;
+	int margin = big ? 6 : 2, x = big ? 12 : 6, end = w - x;
+	const font_t *f = big ? ui_layout.small : &font_5x8;
+	int row = big ? 20 : 8;
+	int title = big ? row : h >= 36 ? 12 : row;
+	const font_t *label = !big && title == 12 ? &font_aa_6x12 : f;
 	color_t ink = dim ? PRO_LINE : PRO_TEXT, blue = dim ? PRO_LINE : PRO_BLUE;
 	color_t accent = dim ? PRO_LINE : tx ? PRO_TX : p->rx ? PRO_RX : sel ? PRO_BLUE : PRO_LINE;
 	pro_box(margin, y, w - 2 * margin, h, big ? 6 : 3, accent, PRO_PANEL);
-	int top = y + (big ? 5 : 2);
-	int tag = big ? 19 : 9;
-	gfx_fill(x, top, tag, row, blue);
-	pro_text(f, x, top, tag, row, i ? "B" : "A", 0, PRO_BG);
+	int top = y + (big ? 4 : 2);
+	int tag = big ? 24 : 10;
+	gfx_fill(x, top, tag, title, blue);
+	pro_text(label, x, top, tag, title, i ? "B" : "A", 0, PRO_BG);
 	const char *state = tx ? "TX" : p->rx ? "RX" : p->busy ? "BUSY" : sel ? "PTT" : "";
 	char buf[48];
 	dual_name(s, i, buf, sizeof buf);
@@ -135,18 +137,20 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 		pro_text(f, mx, top, 49, row, dual_mode_word(p), 0, PRO_BG);
 		pro_text(f, mx + 56, top, end - mx - 94, row, ui_power_name(p->power, p->tx_hz), -1, ink);
 		pro_text(f, end - 36, top, 36, row, state, 1, tx || p->rx ? accent : ink);
-		pro_text(ui_layout.large, x, top + row, end - x, h - 61, buf, -1, ink);
+		pro_text(ui_layout.large, x, top + row, end - x, h - 66, buf, -1, ink);
 	} else {
-		pro_text(f, x + tag + 3, top, 28, row, dual_mode_word(p), -1, blue);
-		pro_text(f, x + tag + 32, top, end - x - tag - 55, row, buf, -1, ink);
-		pro_text(f, end - 22, top, 22, row, state, 1, ink);
+		pro_text(label, x + tag + 3, top, 28, title, dual_mode_word(p), -1, blue);
+		pro_text(label, x + tag + 32, top, end - x - tag - 55, title, buf, -1, ink);
+		pro_text(label, end - 22, top, 22, title, state, 1, ink);
 	}
-	int fy = big ? y + h - 40 : y + (h - row) / 2;
+	int freq_h = big ? row : h >= 38 ? 12 : row;
+	const font_t *freq = !big && freq_h == 12 ? &font_aa_6x12 : f;
+	int fy = big ? y + h - 42 : top + title + (h - 4 - title - freq_h - row) / 2;
 	int half = (end - x) / 2;
 	pro_freq(buf, sizeof buf, "RX ", p->rx_hz);
-	pro_text(f, x, fy, half - 1, row, buf, -1, ink);
+	pro_text(freq, x, fy, half - 1, freq_h, buf, -1, ink);
 	pro_freq(buf, sizeof buf, "TX ", p->tx_hz);
-	pro_text(f, x + half, fy, half, row, buf, 1, dim ? PRO_LINE : PRO_TX);
+	pro_text(freq, x + half, fy, half, freq_h, buf, 1, dim ? PRO_LINE : PRO_TX);
 	sbuf_t b;
 	sb_init(&b, buf, sizeof buf);
 	sb_str(&b, p->detail);
@@ -154,7 +158,7 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 		sb_chr(&b, ' ');
 		sb_str(&b, p->target);
 	}
-	int dy = y + h - row - (big ? 4 : 2), mw = big ? 78 : 40;
+	int dy = y + h - row - 2, mw = big ? 78 : 40;
 	pro_text(f, x, dy, end - x - mw - 3, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
 	pro_meter(end - mw, dy + row / 4, mw, row / 2, p->rx ? p->rssi_dbm : 0, dim ? PRO_LINE : PRO_RX);
 }
@@ -318,24 +322,19 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	}
 	gfx_clear(PRO_BG);
 	int top = big ? 23 : 13, gap = big ? 5 : 2;
-	int ph = big ? 86 : (h - top - 24 - 12 - 2 * gap) / 2;
-	int bottom = h - (big ? 28 : 11);
+	// Only reserve the footer when there is a transient status to display.
+	bool status = s->toast || s->locked || d->back_to != UI_DUAL_NONE;
+	int bottom = status ? ui_layout.hint_y : h;
+	int ph = (bottom - top - (big ? 86 : 25) - 2 * gap) / 2;
+	if (ph < (big ? 90 : 28))
+		return false;
 	pro_strip(v, s, top - 1);
 	for (int i = 0; i < 2; i++)
 		pro_pane(s, i, top + i * (ph + gap), ph, show, tx && i == d->sel);
 	pro_history(s, top + 2 * (ph + gap), bottom - 1, show);
 	if (show)
 		pro_card(v, s, tx);
-	if (s->toast || s->locked || d->back_to != UI_DUAL_NONE)
+	if (status)
 		ui_draw_bottom(s, dual_hint(v, s));
-	else if (s->hints) {
-		const font_t *f = big ? &font_aa_8x16 : &font_5x8;
-		const char *labels[] = { "# Options", "A / B", "Menu" };
-		for (int i = 0; i < 3; i++) {
-			int x = i * w / 3;
-			gfx_fill(x, bottom, w / 3 - 1, h - bottom, PRO_BAR);
-			pro_text(f, x, bottom, w / 3 - 1, h - bottom, labels[i], 0, show ? PRO_SOFT : PRO_TEXT);
-		}
-	}
 	return true;
 }
