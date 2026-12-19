@@ -298,7 +298,7 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 {
 	const ui_dual_t *d = &s->dual;
 	if (s->large_text || s->entry || ui_theme != UI_THEME_DARK || v->state == RS_TX_DENIED ||
-	    s->banner.kind != UI_BANNER_NONE || v->aprs_tx || d->sel >= 2)
+	    v->aprs_tx || d->sel >= 2)
 		return false;
 	bool tx = v->state == RS_TX;
 	bool show = d->hold != 2 && (tx || (d->card && !d->dismissed && d->source_pane < 2));
@@ -322,19 +322,23 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	}
 	gfx_clear(PRO_BG);
 	int top = big ? 23 : 13, gap = big ? 5 : 2;
-	// Overlay brief messages (including Back) without reflowing the VFOs.
-	bool status = s->hints && (s->locked || d->back_to != UI_DUAL_NONE);
-	int bottom = status ? ui_layout.hint_y : h;
-	int ph = (bottom - top - (big ? 86 : 25) - 2 * gap) / 2;
+	// The panes keep the full height whatever shows at the bottom: the key lock, talk back, a toast and a banner draw
+	// over the last heard list. Reserving room for them shrank the panes below their minimum, so Home went back to
+	// the classic layout every time one appeared.
+	bool banner = s->banner.kind != UI_BANNER_NONE;
+	bool status = s->toast || banner || (s->hints && (s->locked || d->back_to != UI_DUAL_NONE));
+	int ph = (h - top - (big ? 86 : 25) - 2 * gap) / 2;
 	if (ph < (big ? 90 : 28))
 		return false;
 	pro_strip(v, s, top - 1);
 	for (int i = 0; i < 2; i++)
 		pro_pane(s, i, top + i * (ph + gap), ph, show, tx && i == d->sel);
-	pro_history(s, top + 2 * (ph + gap), bottom - 1, show);
+	pro_history(s, top + 2 * (ph + gap), h - 1, show);
 	if (show)
 		pro_card(v, s, tx);
-	if (s->toast || status)
+	if (status)
 		ui_draw_bottom(s, dual_hint(v, s));
+	if (banner)
+		ui_draw_banner(s);
 	return true;
 }

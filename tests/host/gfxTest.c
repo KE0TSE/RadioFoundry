@@ -909,6 +909,27 @@ int main(void)
 				moved += panes[y][x] != gfx_get_pixel(x, y);
 		CHECK(moved == 0);
 		home.toast = NULL;
+		// Talk back and the key lock show a status line, and a banner a box at the bottom; the VFOs keep their place
+		// instead of the screen going back to the classic layout
+		home.hints = true;
+		home.dual.back_to = 0;
+		ui_draw_home_dual(&view, &home);
+		moved = 0;
+		for (int y = 0; y < 90; y++)
+			for (int x = 0; x < 160; x++)
+				moved += panes[y][x] != gfx_get_pixel(x, y);
+		CHECK(moved == 0);
+		home.dual.back_to = UI_DUAL_NONE;
+		home.banner.kind = UI_BANNER_INFO;
+		strcpy(home.banner.title, "Radio check");
+		ui_draw_home_dual(&view, &home);
+		moved = 0;
+		for (int y = 0; y < 40; y++)
+			for (int x = 0; x < 160; x++)
+				moved += panes[y][x] != gfx_get_pixel(x, y);
+		CHECK(moved == 0);
+		memset(&home.banner, 0, sizeof home.banner);
+		home.hints = false;
 		ui_draw_home_dual(&view, &home);
 		flushes = 0;
 		gfx_flush();
