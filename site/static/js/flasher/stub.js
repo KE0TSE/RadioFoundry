@@ -14,7 +14,7 @@
 
 import { be32, concat, crc32, equal, le32, sleep, u32le } from "./bytes.js";
 import { decodeBlock } from "./lz4.js";
-import { Link, LinkError, crc16 } from "./link.js";
+import { CMD, Link, LinkError, crc16 } from "./link.js";
 import * as protect from "./protect.js";
 
 // USB-serial chips known to take the boot ROM load well (adapter.js names a cable by these)
@@ -438,7 +438,19 @@ export class Stub {
 	// CONFIG_STUB_ENTRY: it refuses the command). strict: no answer throws instead of giving null. A port that went
 	// away (the radio switched off or into update mode since it was connected) once read as "built without" on a
 	// build that had stub entry
-	static async rfoundryOffer(link, { strict = false } = {}) {
+	static async rfoundryOffer(link, { strict = false, board = "" } = {}) {
+		// Older Baofeng firmware offers the live D-STAR engine's RAM.
+		// Check before INFO parks the codec. No offer selects the boot ROM.
+		if (board === "dm32" || board === "dm36") {
+			try {
+				const channel = await link.request(CMD.GET_VIEW, new Uint8Array([1]));
+				const mode = /^ch\.mode=([a-z0-9]+)$/m.exec(new TextDecoder().decode(channel.subarray(5)))?.[1];
+				if (!["fm", "dmr", "p25", "nxdn", "ysf"].includes(mode)) return null;
+			} catch (e) {
+				if (e instanceof LinkError && [1, 4].includes(e.status)) return null;
+				throw e;
+			}
+		}
 		let r;
 		try {
 			r = await link.request(DL_STUB, new Uint8Array([0]));
@@ -542,6 +554,10 @@ export class Stub {
 					if (!(e instanceof LinkError) || /status/.test(e.message)) break;
 				}
 			}
+			if (payload[0] === 3 && last instanceof LinkError) {
+				if (last.status === 2) throw new StubError("The radio could not verify the loader in RAM (status 2). Use the power cycle option.");
+				if (last.status === 7) throw new StubError("The radio refused this loader (status 7). Reload the page to get the latest loader.");
+			}
 			throw new StubError(`RadioFoundry refused ${what} (${last?.message})`);
 		};
 		const offer = await Stub.rfoundryOffer(link, { strict: true });
@@ -555,7 +571,7 @@ export class Stub {
 			progress(Math.min(off + offer.chunk, image.length), image.length);
 		}
 		// Refused (7) with reason 1: the radio's watchdog runs and this loader doesn't feed it (an older copy of the site)
-		await dl(concat(new Uint8Array([3]), le32(STUB_MAGIC)), "to start the loader (image incomplete or CRC mismatch; status 7: this firmware needs a newer loader, reload the page)");
+		await dl(concat(new Uint8Array([3]), le32(STUB_MAGIC)), "to start the loader");
 		this.log("RadioFoundry is jumping to the stub");
 		this.jumped = true;
 		await this.afterJump();

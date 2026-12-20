@@ -489,7 +489,7 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 				if (!answersAs().includes(p.board))
 					return cableStep({ text: t("flash.err.wrong_board", { board: p.board, name: S().board.name }) });
 				if (bridged()) return await secondState(link);
-				const offer = await Stub.rfoundryOffer(link);
+				const offer = await Stub.rfoundryOffer(link, { board: boardId() });
 				if (offer) return fromRFoundry(offer);
 				return await restartRFoundry();
 			}
