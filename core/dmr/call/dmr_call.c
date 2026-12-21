@@ -827,6 +827,22 @@ static bool crypt_rx(uint8_t v[DMR_VOICE_BYTES], uint8_t i)
 }
 #endif
 
+// Revalidate acquired calls without creating a reply target for rejected audio.
+static void rx_revalidate(uint32_t now)
+{
+	if (s.rx != RXC_PLAY)
+		return;
+	dmr_lc_t l;
+	dmr_lc_unpack(s.call_lc, &l);
+	if (rx_accept(&l, now))
+		return;
+	if (s.sink && s.sink->end)
+		s.sink->end(s.sink->ctx);
+	s.rx = RXC_OTHER;
+	s.have_index = false;
+	s.dirty = true;
+}
+
 // slot: the modem's slot counter for the burst (0 = none). Bursts may arrive in batches, so a repeat is told by the
 // burst index and the slot counter, never by arrival time (that is only the fallback for a modem without a counter)
 static void rx_play(const dmr_burst_t *b, uint32_t now, uint32_t slot)
@@ -1285,6 +1301,7 @@ static void rx_burst(const dmr_burst_t *b, uint32_t now, uint32_t slot)
 		}
 		break;
 	case DMR_BURST_VOICE:
+		rx_revalidate(now);
 #if CONFIG_SFR
 		if (sfr_both() && !sfrDedupVoice(&s.sfr_dd, b->voice_index % 6, now)) {
 			if (s.rx != RXC_NONE)
@@ -2389,8 +2406,11 @@ void dmr_call_configure(const dmr_call_config_t *cfg)
 	// The call ended above may still be on the air: the modem reports it again, with its LC (issue 1759)
 	if (s.running && (rf_change || narrowed) && s.modem->rx_call_ended)
 		s.modem->rx_call_ended();
-	if (!rf_change && s.rx == RXC_OTHER)
-		rx_recheck(s.now);
+	if (!rf_change) {
+		rx_revalidate(s.now);
+		if (s.rx == RXC_OTHER)
+			rx_recheck(s.now);
+	}
 }
 
 bool dmr_call_start(void)
