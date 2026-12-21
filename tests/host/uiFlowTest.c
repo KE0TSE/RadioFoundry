@@ -2578,11 +2578,18 @@ static void volume_bar_checks(void)
 		fails++;
 	}
 #if CONFIG_DUAL_WATCH
-	// In dual watch side A's knob shows both too
-	if (!vol_run(sim_geom_find("160x128"), "quick 7 ctx 3 5 ok wait:3000 knob:50 knobb:40 knob:75",
-		     "volbar=12 volbar_b=6 volbar_side=a", err, sizeof err)) {
-		printf("FAIL volume bar dual watch: %s\n", err);
-		fails++;
+	// The two bars must leave the top pane's labels intact on compact and inset screens.
+	static const char *const screens[] = { "160x128", "220x176", "240x320i10x5", "240x320", "320x240" };
+	for (size_t i = 0; i < sizeof screens / sizeof screens[0]; i++) {
+		char issue[1][160];
+		if (!vol_run(sim_geom_find(screens[i]), "quick 7 ctx 3 5 ok wait:3000 knob:50 knobb:40 knob:75",
+			     "dual=1 volbar=12 volbar_b=6 volbar_side=a", err, sizeof err)) {
+			printf("FAIL volume bar dual watch %s: %s\n", screens[i], err);
+			fails++;
+		} else if (sim_layout_issues(issue, 1)) {
+			printf("FAIL volume bar dual watch %s: %s\n", screens[i], issue[0]);
+			fails++;
+		}
 	}
 #endif
 	// Property: random turns and pauses against a model of the rule
