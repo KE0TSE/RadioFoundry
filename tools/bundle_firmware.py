@@ -7,7 +7,7 @@
 Each DIR holds release images and their manifests (tools/release.py --out). Every image whose manifest checks out is
 copied to --out with its manifest, and --out/bundled.json lists them: board, build options, version, git, the image,
 the manifest and the image's SHA-256. The flasher (site/static/js/flasher/app.js loadBundledList) installs the one for
-the radio and its build options. Two images for one board and the same build options stop the script.
+the radio and its build options. Two images for one board and the same DMR AES setting and build options stop the script.
 """
 import argparse
 import glob
@@ -39,13 +39,20 @@ def main(argv=None):
             if sha != m["image"]["sha256"] or len(data) != m["image"]["size"]:
                 sys.exit("bundle_firmware: %s doesn't match its manifest %s" % (img, mpath))
             opts = m.get("build_options") or {}
-            key = (m["board"], tuple(sorted(opts.items())))
+            features = set(m["features"].split(","))
+            aes = "DMR_AES" in features
+            if aes and not {"DMR", "DMR_PRIVACY"} <= features:
+                sys.exit("bundle_firmware: missing AES dependencies in %s" % mpath)
+            profile = m.get("variant")
+            if profile in ("mmstandard", "mmaes") and aes != (profile == "mmaes"):
+                sys.exit("bundle_firmware: wrong AES setting in %s" % mpath)
+            key = (m["board"], tuple(sorted(opts.items())), aes)
             if key in seen:
                 sys.exit("bundle_firmware: %s and %s are both for %s %s" % (seen[key], mpath, m["board"], opts or ""))
             seen[key] = mpath
             shutil.copy2(img, args.out)
             shutil.copy2(mpath, args.out)
-            images.append({"name": args.name, "board": m["board"], "options": opts, "version": m["version"],
+            images.append({"name": args.name, "aes": aes, "board": m["board"], "options": opts, "version": m["version"],
                            "git": m.get("git", ""), "image": os.path.basename(img),
                            "manifest": os.path.basename(mpath), "size": len(data), "sha256": sha})
     if not images:

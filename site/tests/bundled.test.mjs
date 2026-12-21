@@ -33,3 +33,27 @@ test("bundled images for another radio leave this radio's build step as it was",
 	assert.doesNotMatch(p.text(), /comes with Fork Firmware/);
 	assert.match(p.text(), /Build Firmware|Full/);
 });
+
+test("DMR AES is opt-in and a mislabeled download cannot advance the installer", async () => {
+	const base = BUNDLED.images[0];
+	const images = [{ ...base, aes: true, version: "protected", image: "aes.bin", manifest: "aes.json" },
+		{ ...base, aes: false, version: "standard" }];
+	const p = await openPage("", { service: (url) => {
+		if (service(url)) return { ...BUNDLED, images };
+		if (url.endsWith("/aes.json")) return { features: "DMR,DMR_PRIVACY", image: { sha256: base.sha256 } };
+		if (url.endsWith("/aes.bin")) return { size: 4 };
+	} });
+	await p.press("Install");
+	await p.press(R.name);
+	await p.press(O.values[0].title);
+	assert.match(p.text(), /Fork Firmware standard/);
+	await p.press("Include AES-256");
+	assert.match(p.text(), /Fork Firmware protected/);
+	assert.match(p.text(), /only where authorized/);
+	await p.press("Next");
+	assert.match(p.text(), /on this site is damaged/);
+	await p.press("Standard (no AES)");
+	assert.match(p.text(), /Fork Firmware standard/);
+	assert.doesNotMatch(p.text(), /on this site is damaged/);
+	assert.deepEqual(p.calls.filter((c) => /POST .*builds/.test(c)), []);
+});

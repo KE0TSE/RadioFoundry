@@ -985,7 +985,8 @@ async function connectForUpdate(status) {
 	S.decided = {};
 	planUpdate(S.current, S.selection, S.decided);
 	// a build the radio doesn't say: the build step, starting from the closest variant
-	S.editBuild = S.current.kind === "unknown";
+	S.bundleAES = p.version?.preset === "mmaes" || (p.features || "").split(",").includes("DMR_AES");
+	S.editBuild = S.current.kind === "unknown" || hasProfiles(r.id);
 	diag.note("update: radio", { board: p.board, git: p.git, git_time: p.version?.git_time ?? null, said: p.version?.preset ?? null,
 		start: p.version?.start ?? null, record: record ? (record.from_update ? "update" : "yes") : "no", build: S.current.kind,
 		preset: S.current.preset || S.current.guess || null });
@@ -1110,7 +1111,7 @@ function updateView() {
 			h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.update.radio")), h("dd", {}, S.radio.name),
 				h("dt", {}, t("flash.update.version")), h("dd", {}, t("flash.update.from_to", { from: firmwareName(p.version), to: updateVersion() })),
-				h("dt", {}, t("flash.update.build")), h("dd", {}, buildText, " ", cur.kind === "unknown" ? null : edit)),
+				h("dt", {}, t("flash.update.build")), h("dd", {}, buildText, " ", cur.kind === "unknown" || hasProfiles(S.radio.id) ? null : edit)),
 			cur.kind === "unknown" ? notice(t("flash.update.unknown_text", { variant: vtitle(cur.guess) }), "info") : null,
 			S.editBuild ? null : startAsk, S.editBuild ? null : dropped, S.editBuild ? null : asks, S.editBuild ? null : added, S.editBuild ? null : needed, backup, backupPanel, image, status));
 		const busy = building && !S.build.error;
@@ -1219,6 +1220,7 @@ function selectRadio(r) {
 	S.langAdded = null;
 	S.firmware = null;
 	S.buildOptions = {};
+	S.bundleAES = false;
 	S.variant = null;	// the hardware variant is read from the radio again
 	S.stockRead = null;
 	// a variant picked for this card stays picked, and the page works with its board again (Back to the radio list and
@@ -1251,6 +1253,7 @@ function useVariantBoard(code) {
 	S.langAdded = null;
 	S.firmware = null;
 	S.buildOptions = {};
+	S.bundleAES = false;
 	return true;
 }
 
@@ -1303,6 +1306,23 @@ function buildView() {
 						h("strong", {}, v.title), v.text ? h("span", { class: "small muted" }, v.text) : null)))));
 			const missing = buildOptions().find((o) => !S.buildOptions?.[o.name]);
 			const b = missing ? null : bundledFor(S.radio.id, S.buildOptions);
+			if (!missing && hasProfiles(S.radio.id)) {
+				const choose = (aes) => {
+					S.bundleAES = aes;
+					S.firmware = S.build = null;
+					draw();
+				};
+				opts.push(h("div", {}, h("h3", {}, t("flash.build.voice_profile")),
+					h("div", { class: "choice-grid", role: "radiogroup", "aria-label": t("flash.build.voice_profile") },
+						[false, true].map((aes) => {
+							const available = bundledFor(S.radio.id, S.buildOptions, aes);
+							const pick = card(S.bundleAES === aes, () => choose(aes),
+								h("strong", {}, t(aes ? "flash.build.with_aes" : "flash.build.no_aes")));
+							pick.disabled = !available;
+							return pick;
+						})),
+					S.bundleAES ? notice(t("flash.build.aes_help"), "info") : null));
+			}
 			const building = S.build && S.build.selection === selectionKey(sel);
 			const busy = building && !S.build.error;
 			forward(button(busy ? [spinner(), t("flash.nav.building")] : t(missing ? "flash.nav.choose" : `flash.nav.to_${stepsFor()[S.step + 1]}`,
@@ -1319,8 +1339,9 @@ function buildView() {
 					filePicker(t("flash.build.own_manifest"), ".json", async (f) => { S.ownManifest = JSON.parse(new TextDecoder().decode(f.data)); }))));
 		};
 		const go = async () => {
+			const key = selectionKey(sel);
 			if (!S.firmware) await requestBuild(draw);
-			if (S.firmware) next();
+			if (S.firmware && S.selection === sel && selectionKey(sel) === key) next();
 		};
 		draw();
 		return wrap;
@@ -1547,7 +1568,7 @@ function nest(items) {
 	return out;
 }
 
-const selectionKey = (sel) => `${VERSION_REF || ""}:${sel.radio.id}:${JSON.stringify(S.buildOptions || {})}:${[...sel.on].sort().join(",")}`;
+const selectionKey = (sel) => `${VERSION_REF || ""}:${sel.radio.id}:${!!S.bundleAES}:${JSON.stringify(S.buildOptions || {})}:${[...sel.on].sort().join(",")}`;
 
 // One image from the build API: asked for, waited for (said(status) while it is queued or built; false ends the wait)
 // and checked against its manifest. {manifest, image, build}, or null when the wait ended
@@ -1588,9 +1609,10 @@ async function loadBundledList() {
 	}
 }
 const bundledImages = (radioId) => (S.data?.bundled || []).filter((b) => b.board === radioId);
-function bundledFor(radioId, options) {
+const hasProfiles = (id) => !VERSION_REF && !S.sim && bundledImages(id).some((b) => typeof b.aes === "boolean");
+function bundledFor(radioId, options, aes = S.bundleAES) {
 	const o = options || {};
-	return bundledImages(radioId).find((b) => Object.entries(b.options || {}).every(([k, v]) => o[k] === v)
+	return bundledImages(radioId).find((b) => !!b.aes === !!aes && Object.entries(b.options || {}).every(([k, v]) => o[k] === v)
 		&& Object.keys(o).every((k) => (b.options || {})[k] === o[k])) || null;
 }
 
@@ -1602,8 +1624,10 @@ async function loadBundled(b, key, redraw) {
 		if (!ri.ok || !rm.ok) throw new Error(t("flash.build.bundled_missing", { name: b.name }));
 		const img = new Uint8Array(await ri.arrayBuffer());
 		const m = await rm.json();
-		if (b.sha256 !== m.image?.sha256) throw new Error(t("flash.build.bundled_bad", { name: b.name }));
+		if (b.sha256 !== m.image?.sha256 || (typeof b.aes === "boolean" &&
+			(typeof m.features !== "string" || b.aes !== m.features.split(",").includes("DMR_AES")))) throw new Error(t("flash.build.bundled_bad", { name: b.name }));
 		await verify(m, img, fb(), S.board.id);
+		if (S.build?.selection !== key || !S.selection || selectionKey(S.selection) !== key) return;
 		S.firmware = { manifest: m, image: img, source: t("flash.build.bundled", { name: b.name, version: b.version }),
 			origin: "bundled", variant: "custom", selection: key };
 		S.build = null;

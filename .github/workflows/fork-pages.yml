@@ -50,6 +50,11 @@ concurrency:
 
 jobs:
   dm32:
+    strategy:
+      matrix:
+        profile: [mmstandard, mmaes]
+    env:
+      PROFILE: ${{ matrix.profile }}
     name: DM-32UV and DM-36 images (RadioWorks)
     if: github.event_name == 'schedule' || inputs.dm32_repo != ''
     runs-on: ubuntu-24.04
@@ -63,10 +68,16 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && env.SCHEDULE_DM32_REF || inputs.dm32_ref }}
           submodules: recursive
           fetch-depth: 0
+      - name: Configure DMR voice profile
+        run: |
+          # Separate variant directories keep object files and release metadata in sync.
+          aes=n
+          if [ "$PROFILE" = mmaes ]; then aes=y; fi
+          printf '# SPDX-License-Identifier: MIT\nCONFIG_DMR_PRIVACY := y\nCONFIG_DMR_AES := %s\n' "$aes" > "config/variants/$PROFILE.mk"
       - name: Build with the published C-SKY image
         id: image
         continue-on-error: true
-        run: tools/docker/csky-toolchain/run.sh make BOARD=dm32
+        run: tools/docker/csky-toolchain/run.sh make VARIANT="$PROFILE" BOARD=dm32
       - name: Cache the C-SKY compiler (fallback)
         if: steps.image.outcome != 'success'
         uses: actions/cache@v4
@@ -83,12 +94,12 @@ jobs:
           fi
       - name: Build the image (fallback)
         if: steps.image.outcome != 'success'
-        run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32
+        run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make VARIANT="$PROFILE" BOARD=dm32
       - name: Release image and manifest
         run: |
           set -eu
           ver="radioworks-$(git describe --tags --always)"
-          python3 tools/release.py --board dm32 --version "$ver" --out dist --toolchain "csky-elf-gcc (RadioWorks CI)"
+          python3 tools/release.py --variant "$PROFILE" --board dm32 --version "$ver" --out dist --toolchain "csky-elf-gcc (RadioWorks CI)"
           ls -l dist
       # The DM-36 (boards/dm36 in the same fork: the DM-32UV's code and features on the DM-36 board). Bring-up, so a
       # failed build or a RAM overflow leaves the DM-32UV image and the site as they were; the step's log says why
@@ -97,19 +108,19 @@ jobs:
         run: |
           set -eu
           if [ "${{ steps.image.outcome }}" = success ]; then
-            tools/docker/csky-toolchain/run.sh make BOARD=dm36
+            tools/docker/csky-toolchain/run.sh make VARIANT="$PROFILE" BOARD=dm36
           else
-            PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm36
+            PATH="$HOME/toolchains/csky-elf/bin:$PATH" make VARIANT="$PROFILE" BOARD=dm36
           fi
           ver="radioworks-$(git describe --tags --always)"
-          python3 tools/release.py --board dm36 --version "$ver" --out dist-dm36 --toolchain "csky-elf-gcc (RadioWorks CI)"
+          python3 tools/release.py --variant "$PROFILE" --board dm36 --version "$ver" --out dist-dm36 --toolchain "csky-elf-gcc (RadioWorks CI)"
           # its files beside the DM-32UV's, its checksums added to the one SHA256SUMS
           find dist-dm36 -type f ! -name SHA256SUMS -exec cp {} dist/ \;
           cat dist-dm36/SHA256SUMS >> dist/SHA256SUMS
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
-          name: dm32-release
+          name: dm32-release-${{ matrix.profile }}
           path: dist/
           retention-days: 1
 
@@ -140,22 +151,29 @@ jobs:
         run: |
           set -eu
           ver="ke0tse-$(git log -1 --format=%cd --date=format:%Y%m%d)-$(git rev-parse --short HEAD)"
-          for p in 5w 10w; do
-            make -s -j4 BOARD=mduv380 POWER=$p
-            python3 tools/release.py --board mduv380 --build-option POWER=$p --version "$ver" --out ../build/dist
-          done
-          make -s -j4 BOARD=md9600
-          python3 tools/release.py --board md9600 --version "$ver" --out ../build/dist
-          for b in d578uv d578uva; do
-            make -s -j4 BOARD=$b
-            python3 tools/release.py --board $b --version "$ver" --out ../build/dist
+          for PROFILE in mmstandard mmaes; do
+            # Separate variant directories keep object files and release metadata in sync.
+            aes=n
+            if [ "$PROFILE" = mmaes ]; then aes=y; fi
+            printf '# SPDX-License-Identifier: MIT\nCONFIG_DMR_PRIVACY := y\nCONFIG_DMR_AES := %s\n' "$aes" > "config/variants/$PROFILE.mk"
+            for p in 5w 10w; do
+              make -s -j4 VARIANT="$PROFILE" BOARD=mduv380 POWER=$p
+              python3 tools/release.py --variant "$PROFILE" --board mduv380 --build-option POWER=$p --version "$ver" --out ../build/dist
+            done
+            make -s -j4 VARIANT="$PROFILE" BOARD=md9600
+            python3 tools/release.py --variant "$PROFILE" --board md9600 --version "$ver" --out ../build/dist
+            for b in d578uv d578uva; do
+              make -s -j4 VARIANT="$PROFILE" BOARD=$b
+              python3 tools/release.py --variant "$PROFILE" --board $b --version "$ver" --out ../build/dist
+            done
           done
           ls -l ../build/dist
       - name: The DM-32UV image
         if: needs.dm32.result == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: dm32-release
+          pattern: dm32-release-*
+          merge-multiple: true
           path: build/dist-dm32
       - uses: actions/setup-python@v5
         with:
