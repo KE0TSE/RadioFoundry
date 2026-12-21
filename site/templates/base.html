@@ -23,21 +23,21 @@
 <link rel="apple-touch-icon" href="{{root}}static/img/apple-touch-icon.png?v={{ assets }}">
 {{{ styles }}}<link rel="stylesheet" href="{{root}}static/css/tokens.css?v={{ assets }}">
 <link rel="stylesheet" href="{{root}}static/css/site.css?v={{ assets }}">
-<script>try{var t=localStorage.getItem("rfoundry-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="{{root}}static/css/modern-pro.css?v={{ assets }}">
 </head>
 <body class="page-{{ page_class }}" data-root="{{root}}" data-home="{{ home }}" data-gl-more="{{t glossary.more}}">
 <a class="skip" href="#main">{{t nav.skip}}</a>
 <header class="site-header">
 	<div class="wrap header-row">
 		<a class="brand" href="{{ home }}index.html">
-			<img src="{{root}}static/img/icon.svg?v={{ assets }}" alt="" width="28" height="28">
-			<span>MM <b>ComTech</b></span>
+			<img src="{{root}}static/img/icon.svg?v={{ assets }}" alt="" width="42" height="42">
+			<span>MM <b>COMTECH</b></span>
 		</a>
 		<button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">{{t nav.menu}}</button>
 		<nav id="site-nav" class="site-nav" aria-label="{{t nav.label}}">{{{ nav }}}<a class="donate-btn" href="{{ donate }}" target="_blank" rel="noopener" title="{{t donate.title}}"><span class="icon icon-coffee" aria-hidden="true"></span><span class="donate-label">{{t donate.button}}</span></a></nav>
 		<div class="header-tools">
 			{{{ languages }}}
-			<button class="theme-toggle" type="button" aria-label="{{t nav.theme}}" title="{{t nav.theme}}">◐</button>
+			<span class="operator">KE0TSE</span>
 		</div>
 	</div>
 </header>
@@ -45,23 +45,10 @@
 {{{ content }}}
 </main>
 <footer class="site-footer">
-	<div class="wrap footer-help">
-		<a class="help-card" href="{{ community }}" target="_blank" rel="noopener">
-			<span class="icon icon-facebook help-card-icon" aria-hidden="true"></span>
-			<span><strong>{{t footer.community_title}}</strong><span class="small muted">{{t footer.community_text}}</span></span>
-		</a>
-		<a class="help-card" href="{{ repo }}/issues/new/choose" target="_blank" rel="noopener">
-			<span class="icon icon-github help-card-icon" aria-hidden="true"></span>
-			<span><strong>{{t footer.issues_title}}</strong><span class="small muted">{{t footer.issues_text}}</span></span>
-		</a>
-		<a class="help-card help-card-donate" href="{{ donate }}" target="_blank" rel="noopener">
-			<span class="icon icon-coffee help-card-icon" aria-hidden="true"></span>
-			<span><strong>{{t donate.title}}</strong><span class="small muted">{{t donate.text}}</span></span>
-		</a>
-		<a class="help-card help-card-wishlist" href="{{ wishlist }}" target="_blank" rel="noopener">
-			<span class="icon icon-radio help-card-icon" aria-hidden="true"></span>
-			<span><strong>{{t wishlist.title}}</strong><span class="small muted">{{t wishlist.text}}</span></span>
-		</a>
+	<div class="wrap footlinks">
+		<strong>MM COMTECH</strong>
+		<a href="{{ repo }}/issues/new/choose">{{t footer.issues_text}}</a>
+		<a href="{{ wishlist }}">{{t wishlist.title}}</a>
 	</div>
 	{{{ footer }}}
 	<div class="wrap footer-row">

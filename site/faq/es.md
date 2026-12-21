@@ -22,9 +22,9 @@ La radio sigue en su gestor de arranque. Apágala y enciéndela sin pulsar ningu
 
 Elige Radio atascada en modo de actualización en el instalador web y selecciona la radio. La reinicia o te dice qué hacer. Si nada responde, quita la batería unos segundos. [Más](../../docs/user/02-installing.md#if-something-goes-wrong)
 
-## Si RadioFoundry no me gusta, ¿puedo volver atrás?
+## Si MM ComTech no me gusta, ¿puedo volver atrás?
 
-Sí. El instalador hace una copia de seguridad de tu radio y de su codeplug original al instalar, y Restaurar vuelve a poner el firmware original a partir del archivo de firmware del fabricante. Guarda una copia de ese archivo. RadioFoundry nunca borra el gestor de arranque de fábrica, así que como último recurso siempre puedes iniciarlo a mano y cargar el firmware de fábrica. [Más](../../docs/user/02-installing.md#going-back-to-the-stock-firmware)
+Sí. El instalador hace una copia de seguridad de tu radio y de su codeplug original al instalar, y Restaurar vuelve a poner el firmware original a partir del archivo de firmware del fabricante. Guarda una copia de ese archivo. MM ComTech nunca borra el gestor de arranque de fábrica, así que como último recurso siempre puedes iniciarlo a mano y cargar el firmware de fábrica. [Más](../../docs/user/02-installing.md#going-back-to-the-stock-firmware)
 
 ## ¿Cómo llego al VFO?
 
@@ -32,11 +32,11 @@ De tres formas: Menú, 4 (Zonas), donde el VFO es la primera fila; una tecla lat
 
 ## Me cuesta acceder a mi hotspot o a un repetidor concreto en DMR
 
-RadioFoundry usa la calibración de frecuencia de fábrica de tu radio, y los hotspots son muy sensibles a la frecuencia. Si tu radio está un poco desviada, ajusta Ajustes > Avanzado > Ajuste frec, en las radios que lo tienen. Mide antes el error, mejor con un SDR calibrado, un frecuencímetro o la prueba BER de un hotspot, e introdúcelo con el signo cambiado. [Más](../../docs/user/17-settings.md#advanced-last-row)
+MM ComTech usa la calibración de frecuencia de fábrica de tu radio, y los hotspots son muy sensibles a la frecuencia. Si tu radio está un poco desviada, ajusta Ajustes > Avanzado > Ajuste frec, en las radios que lo tienen. Mide antes el error, mejor con un SDR calibrado, un frecuencímetro o la prueba BER de un hotspot, e introdúcelo con el signo cambiado. [Más](../../docs/user/17-settings.md#advanced-last-row)
 
-## ¿RadioFoundry hace modos de datos?
+## ¿MM ComTech hace modos de datos?
 
-Sí. Además de packet analógico (APRS y un TNC KISS), RadioFoundry envía datos DMR nativos: mensajes de texto compatibles con radios DMR comerciales y datos IP con las cabeceras UDP comprimidas de ETSI. El complemento gratuito takRF para ATAK te pone en el aire en segundos con tu cable de programación y un cable USB OTG económico para tu teléfono o tableta. [Más](https://takrf.com/dmr)
+Sí. Además de packet analógico (APRS y un TNC KISS), MM ComTech envía datos DMR nativos: mensajes de texto compatibles con radios DMR comerciales y datos IP con las cabeceras UDP comprimidas de ETSI. El complemento gratuito takRF para ATAK te pone en el aire en segundos con tu cable de programación y un cable USB OTG económico para tu teléfono o tableta. [Más](https://takrf.com/dmr)
 
 ## ¿Qué cables necesito para datos DMR?
 
@@ -44,7 +44,7 @@ Solo el cable de programación de tu radio. Para conectarlo a un teléfono o tab
 
 ## El trunking DMR Tier III no me funciona
 
-Se ha probado con repetidores Tier III reales de RadioFoundryGateway, hotspots dúplex y simuladores de software, con las implementaciones del protocolo comparadas y validadas con capturas de paquetes de sistemas Tier III comerciales. Abre una incidencia con los detalles: el sistema, sus canales de control y de tráfico, los ajustes del sistema en tu codeplug y lo que muestra la radio, con la información de soporte de la página Soporte. [Más](../../docs/user/09-dmr.md#trunked-systems)
+Se ha probado con repetidores Tier III reales, hotspots dúplex y simuladores de software, con las implementaciones del protocolo comparadas y validadas con capturas de paquetes de sistemas Tier III comerciales. Abre una incidencia con los detalles: el sistema, sus canales de control y de tráfico, los ajustes del sistema en tu codeplug y lo que muestra la radio, con la información de soporte de la página Soporte. [Más](../../docs/user/09-dmr.md#trunked-systems)
 
 ## ¿Puede una radio solo FM hacer DMR u otros modos digitales?
 
@@ -60,7 +60,7 @@ El grupo de conversación no es el destino del canal ni está en su lista de esc
 
 ## Mis ajustes vuelven a los valores por defecto
 
-La radio encontró datos de otro firmware donde RadioFoundry guarda sus ajustes, y no los borra por su cuenta. [Más](../../docs/user/20-troubleshooting.md#settings-are-not-kept)
+La radio encontró datos de otro firmware donde MM ComTech guarda sus ajustes, y no los borra por su cuenta. [Más](../../docs/user/20-troubleshooting.md#settings-are-not-kept)
 
 ## La radio se reinició sola
 

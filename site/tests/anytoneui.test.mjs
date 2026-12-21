@@ -58,7 +58,7 @@ test("connect: a radio of the variant with an image passes; the user's wrong pic
 	let p = page(models[runs][0]);
 	let box = ui.connectView();
 	await press(p.last());
-	assert.match(box.textContent, /can run RadioFoundry/);
+	assert.match(box.textContent, /can run MM ComTech/);
 	assert.equal(p.last().textContent, "Continue");
 	if (!other) return;
 	// the user said the radio is the other variant: refused, nothing goes on
@@ -124,7 +124,7 @@ test("connect: Auto-detect asks the radio, picks its variant and keeps the updat
 	await sleep(100);
 	assert.equal(p.S.atChosen, runs);
 	assert.equal(p.S.variant.via, "update-mode");
-	assert.match(box.textContent, /can run RadioFoundry/);
+	assert.match(box.textContent, /can run MM ComTech/);
 	assert.equal(p.last().textContent, "Continue", "no second connect needed");
 });
 
@@ -198,6 +198,6 @@ test("update: a radio of another variant that runs the same board as the running
 	const p = page(model, "update", { radio, atChosen: runs }, { fb: () => fb });
 	const box = ui.connectView();
 	await press(p.last());
-	assert.match(box.textContent, /can run RadioFoundry/);
+	assert.match(box.textContent, /can run MM ComTech/);
 	assert.equal(p.last().textContent, "Continue");
 });

@@ -170,9 +170,9 @@ class SecondLanguage(unittest.TestCase):
 				 r'data-no="[^"]+">English</a>')
 		self.assertRegex(sw, r'href="\.\./\.\./es/radios/index\.html" aria-current="true" lang="es" hreflang="es" '
 				 r'data-hint="[^"]+"[^>]*>Español</a>')
-		self.assertIn('<link rel="alternate" hreflang="en" href="https://radiofoundry.org/radios/">', page)
-		self.assertIn('<link rel="alternate" hreflang="es" href="https://radiofoundry.org/es/radios/">', page)
-		self.assertIn('<link rel="alternate" hreflang="x-default" href="https://radiofoundry.org/radios/">', page)
+		self.assertIn('<link rel="alternate" hreflang="en" href="https://ke0tse.github.io/RadioFoundry/radios/">', page)
+		self.assertIn('<link rel="alternate" hreflang="es" href="https://ke0tse.github.io/RadioFoundry/es/radios/">', page)
+		self.assertIn('<link rel="alternate" hreflang="x-default" href="https://ke0tse.github.io/RadioFoundry/radios/">', page)
 		self.assertIn('<meta property="og:locale" content="es_ES">', page)
 		self.assertIn('lang-switch', self.read("radios/index.html"))
 
@@ -184,6 +184,18 @@ class SecondLanguage(unittest.TestCase):
 		# links between pages stay in the language
 		self.assertIn('href="../es/features/index.html"', page)
 		self.assertIn("capturas · ", self.read("es/screenshots/index.html"))
+
+	def test_console_and_flasher(self):
+		for prefix in ("", "es/"):
+			home = self.read(prefix + "index.html")
+			flash = self.read(prefix + "flash/index.html")
+			for task in ("install", "backup", "restore", "help", "restart"):
+				self.assertIn("flash/index.html#task=" + task, home)
+			self.assertIn("flash/index.html#update", home)
+			self.assertIn('id="beta-notice"', flash)
+			for page in (home, flash):
+				self.assertIn("modern-pro.css", page)
+				self.assertNotRegex(re.sub(r"<[^>]+>", "", page), r"(?i)radio ?foundry")
 
 	def test_scripts_get_the_language(self):
 		strings = json.loads(re.search(r'<script type="application/json" id="i18n">(.*?)</script>',

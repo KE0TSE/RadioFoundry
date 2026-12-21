@@ -48,7 +48,7 @@ def release_and_beta(versions, beta):
 # feature-matrix.md groups of developer tools that never ship in a release: not on the visitor pages
 BENCH_ONLY = {"Bench"}
 # the production address: link previews need absolute URLs (og:url, og:image)
-SITE_URL = "https://radiofoundry.org/"
+SITE_URL = "https://ke0tse.github.io/RadioFoundry/"
 # where users help each other: the footer and every failure message link it, next to the GitHub issues
 COMMUNITY_URL = "https://www.facebook.com/groups/radiofoundry/"
 # Ko-fi: the donate button in the header and the coffee card in the footer
@@ -120,6 +120,10 @@ class Site:
 
 	def load(self):
 		self.features = repo.features()
+		for feature in self.features:
+			for key in ("notes", "help", "title"):
+				if feature.get(key):
+					feature[key] = feature[key].replace("RadioFoundry", "MM ComTech")
 		self.fmap = {f["name"]: f for f in self.features}
 		self.variants = repo.variants()
 		vids = [v["id"] for v in self.variants]
@@ -223,7 +227,7 @@ class Site:
 					bundled.setdefault(b["board"], b.get("git") or "")
 		except (OSError, ValueError):
 			pass
-		parts = ["%s (%s)" % (t("footer.lic_site"), src(self.repo_url))]
+		parts = ['<a href="{{root}}LICENSE.txt">%s</a> (%s)' % (t("footer.lic_site"), src(self.repo_url))]
 		for key, board, repo_url, branch in FIRMWARE_LICENSES:
 			ref = re.sub(r"-dirty$", "", bundled.get(board) or "") or branch
 			parts.append("%s (%s)" % (t(key), src("%s/tree/%s" % (repo_url or self.repo_url, ref))))
@@ -292,14 +296,15 @@ class Site:
 		       "url": SITE_URL + (full[:-len("index.html")] if full.endswith("index.html") else full),
 		       "og_image": SITE_URL + "static/img/social.png?v=" + self.asset_version,
 		       "og_width": social.W * social.ZOOM, "og_height": social.H * social.ZOOM}
-		ctx["nav"] = self.nav(lang, ctx["home"], nav)
+		ctx["nav"] = self.nav(lang, ctx["home"], nav or page_class)
 		self.write(full, self.tpl.render("base", ctx, lang).replace("{{root}}", root).replace("{{home}}", root + prefix))
 
 	def nav(self, lang, home, current):
-		items = [("radios", "radios/index.html"), ("features", "features/index.html"),
+		items = [("home", "index.html"),
 			 ("flash", "flash/index.html"), ("codeplug", "codeplug/index.html"), ("docs", "docs/index.html"),
-			 ("screenshots", "screenshots/index.html"), ("tools", "tools/index.html"), ("support", "support/index.html")]
-		return "".join('<a href="%s%s"%s>%s</a>' % (home, href, ' aria-current="page"' if key == current else "",
+			 ("tools", "tools/index.html"), ("radios", "radios/index.html"), ("features", "features/index.html"),
+			 ("screenshots", "screenshots/index.html"), ("support", "support/index.html")]
+		return "".join('<a class="nav-%s" href="%s%s"%s>%s</a>' % (key, home, href, ' aria-current="page"' if key == current else "",
 							    html.escape(self.i18n.t(lang, "nav." + key)))
 			       for key, href in items)
 
@@ -396,6 +401,7 @@ class Site:
 		os.makedirs(self.out)
 		self.docs = docsmod.Docs(self.repo_url, self.ref, self.i18n.codes, self.i18n.default)
 		shutil.copytree(repo.path("site", "static"), os.path.join(self.out, "static"))
+		shutil.copyfile(repo.path("LICENSE"), os.path.join(self.out, "LICENSE.txt"))
 		self.version_imports(os.path.join(self.out, "static", "js"))
 		shutil.rmtree(os.path.join(self.out, "static", "img", "radios", "src"), ignore_errors=True)
 		# the drawings with the boot screen in them follow the pages: its copy's scale depends on where they show it

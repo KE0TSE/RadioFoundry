@@ -905,8 +905,8 @@ function startView() {
 	const usb = S.sim || usbSupported(), serial = S.sim || serialSupported();
 	const support = supportNotices({ usb, serial }).map(([key, level]) => notice(t(key), level));
 	if (support.length) support.push(notice(t("flash.kit.start"), "info"));
-	const choice = (task, icon) => h("button", { class: "choice", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },
-		h("strong", {}, `${icon} ${t(`flash.task.${task}`)}`), h("span", { class: "small muted" }, t(`flash.task.${task}.text`)));
+	const choice = (task, icon) => h("button", { class: "choice console-task", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },
+		h("span", { class: "task-symbol", "aria-hidden": "true" }, icon), h("strong", {}, t(`flash.task.${task}`)), h("span", { class: "small muted" }, t(`flash.task.${task}.text`)));
 	return h("div", { class: "flasher" },
 		...support,
 		panel(t("flash.start.title"),
@@ -3643,7 +3643,12 @@ async function main() {
 	const m = location.hash.match(/radio=(\w+)/);
 	const r = m && S.data.radios.find((x) => x.id === m[1]);
 	// #update: the Update task (the Codeplug Editor's Update Firmware button)
-	if (/(?:^#|&)update(?:&|$)/.test(location.hash)) {
+	const launch = /^#task=(install|backup|restore|help|restart)$/.exec(location.hash);
+	if (launch) {
+		// A console shortcut opens the first step. USB access still requires a user action.
+		S.task = launch[1];
+		S.step = 0;
+	} else if (/(?:^#|&)update(?:&|$)/.test(location.hash)) {
 		S.task = "update";
 		S.step = 0;
 	} else if (r && available(r, "install")) {

@@ -22,9 +22,9 @@
 
 在网页安装程序中选择“电台停留在更新模式”，然后选择电台。它会重启电台或告诉你怎么做。如果没有响应，取下电池几秒钟。 [详情](../../docs/user/02-installing.md#if-something-goes-wrong)
 
-## 如果不喜欢 RadioFoundry，能改回去吗？
+## 如果不喜欢 MM ComTech，能改回去吗？
 
-可以。安装程序在安装时会备份电台及其原始码表，“恢复”可以用厂商的固件文件装回原厂固件。请保留该文件的副本。RadioFoundry 从不擦除原厂引导程序，因此作为最后手段，你总能手动进入引导程序并装回原厂固件。 [详情](../../docs/user/02-installing.md#going-back-to-the-stock-firmware)
+可以。安装程序在安装时会备份电台及其原始码表，“恢复”可以用厂商的固件文件装回原厂固件。请保留该文件的副本。MM ComTech 从不擦除原厂引导程序，因此作为最后手段，你总能手动进入引导程序并装回原厂固件。 [详情](../../docs/user/02-installing.md#going-back-to-the-stock-firmware)
 
 ## 如何进入 VFO？
 
@@ -32,11 +32,11 @@
 
 ## 在 DMR 上很难连上我的热点或某个中继
 
-RadioFoundry 使用电台的原厂频率校准，而热点对频率非常敏感。如果电台频率略有偏差，在支持的电台上调整 设置 > 高级 > 频率微调。请先测量误差，最好用校准过的 SDR、频率计或热点的 BER 测试，然后以相反的符号输入。 [详情](../../docs/user/17-settings.md#advanced-last-row)
+MM ComTech 使用电台的原厂频率校准，而热点对频率非常敏感。如果电台频率略有偏差，在支持的电台上调整 设置 > 高级 > 频率微调。请先测量误差，最好用校准过的 SDR、频率计或热点的 BER 测试，然后以相反的符号输入。 [详情](../../docs/user/17-settings.md#advanced-last-row)
 
-## RadioFoundry 支持数据模式吗？
+## MM ComTech 支持数据模式吗？
 
-支持。除模拟分组（APRS 和 KISS TNC）外，RadioFoundry 还支持原生 DMR 数据：与商用 DMR 电台兼容的短信，以及使用 ETSI 压缩 UDP 头的 IP 数据。免费的 ATAK 插件 takRF 只需写频线和一根便宜的 USB OTG 线连接手机或平板，几秒钟即可上线。 [详情](https://takrf.com/dmr)
+支持。除模拟分组（APRS 和 KISS TNC）外，MM ComTech 还支持原生 DMR 数据：与商用 DMR 电台兼容的短信，以及使用 ETSI 压缩 UDP 头的 IP 数据。免费的 ATAK 插件 takRF 只需写频线和一根便宜的 USB OTG 线连接手机或平板，几秒钟即可上线。 [详情](https://takrf.com/dmr)
 
 ## 使用 DMR 数据需要什么线缆？
 
@@ -44,7 +44,7 @@ RadioFoundry 使用电台的原厂频率校准，而热点对频率非常敏感�
 
 ## DMR Tier III 集群无法使用
 
-它已在真实的 RadioFoundryGateway Tier III 中继、双工热点和软件模拟器上测试过，协议实现也已与商用 Tier III 系统的数据包抓包进行比对和验证。请提交问题并附上详情：系统、控制信道和业务信道、码表中的系统设置和电台显示的内容，以及“支持”页面下载的支持信息。 [详情](../../docs/user/09-dmr.md#trunked-systems)
+它已在真实的 Tier III 中继、双工热点和软件模拟器上测试过，协议实现也已与商用 Tier III 系统的数据包抓包进行比对和验证。请提交问题并附上详情：系统、控制信道和业务信道、码表中的系统设置和电台显示的内容，以及“支持”页面下载的支持信息。 [详情](../../docs/user/09-dmr.md#trunked-systems)
 
 ## 只有 FM 的电台能用 DMR 或其他数字模式吗？
 
@@ -60,7 +60,7 @@ RadioFoundry 使用电台的原厂频率校准，而热点对频率非常敏感�
 
 ## 我的设置恢复成了默认值
 
-电台在 RadioFoundry 保存设置的位置发现了其他固件的数据，不会自行擦除。 [详情](../../docs/user/20-troubleshooting.md#settings-are-not-kept)
+电台在 MM ComTech 保存设置的位置发现了其他固件的数据，不会自行擦除。 [详情](../../docs/user/20-troubleshooting.md#settings-are-not-kept)
 
 ## 电台自己重启了
 

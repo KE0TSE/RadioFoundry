@@ -1,78 +1,57 @@
-<section class="hero">
-	<div class="wrap hero-grid">
-		<div class="hero-text">
-			<h1>{{t home.headline}}</h1>
-			<p class="lead">{{t home.lead}}</p>
-			<div class="actions">
-				<a class="btn btn-primary" href="{{home}}flash/index.html">{{t home.cta_flash}}</a>
-				<a class="btn" href="{{home}}docs/user/index.html">{{t home.cta_manual}}</a>
+<section class="wrap console">
+	<div class="deck">
+		<div class="station">
+			<div class="eyebrow"><i></i> MM COMTECH &nbsp; / &nbsp; MODERN PRO</div>
+			<h1>{{t home.title}}</h1>
+			<p class="intro">{{t home.lead}}</p>
+			<div class="launchers">
+				<a class="launch install" href="{{home}}flash/index.html#task=install">
+					<svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+					<span><strong>{{t flash.task.install}}</strong>{{t flash.task.install.text}}</span>
+				</a>
+				<a class="launch update" href="{{home}}flash/index.html#update">
+					<svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>
+					<span><strong>{{t flash.task.update}}</strong>{{t flash.task.update.text}}</span>
+				</a>
+				<a class="launch" href="{{home}}flash/index.html#task=backup">
+					<svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/></svg>
+					<span><strong>{{t flash.task.backup}}</strong>{{t flash.task.backup.text}}</span>
+				</a>
+				<a class="launch" href="{{home}}flash/index.html#task=restore">
+					<svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6m-2 2h4v-5"/></svg>
+					<span><strong>{{t flash.task.restore}}</strong>{{t flash.task.restore.text}}</span>
+				</a>
 			</div>
-			<p class="small muted">{{t home.codec}}</p>
-			<dl class="feature-rows">
-				<div><dt>{{t home.f_voice}}</dt><dd>{{t home.f_voice_text}}</dd></div>
-				<div><dt>{{t home.f_data}}</dt><dd>{{t home.f_data_text}}</dd></div>
-				<div><dt>{{t home.f_network}}</dt><dd>{{t home.f_network_text}}</dd></div>
-				<div><dt>{{t home.f_tools}}</dt><dd>{{t home.f_tools_text}}</dd></div>
-			</dl>
-			<p class="features-all"><a href="{{home}}features/index.html">{{t home.features_all}} →</a></p>
+			<div class="utilities">
+				<a href="{{home}}flash/index.html#task=help">{{t flash.task.help}} ↗</a>
+				<a href="{{home}}flash/index.html#task=restart">{{t flash.task.restart}} ↗</a>
+			</div>
 		</div>
-		<figure class="hero-device">
-			<img src="{{root}}static/img/radios/{{ flagship_id }}.svg" alt="{{ flagship_name }}">
+		<figure class="receiver">
+			<div class="lcd" aria-hidden="true">
+				<div class="lcd-head">DUAL <b>MM COMTECH</b><span>▰▰▰</span></div>
+				<div class="vfo selected">
+					<div><b>A</b><em>DMR</em> 1W <small>PTT</small></div>
+					<strong>County Dispatch</strong>
+					<div class="freq">RX 453.6250 <span>TX 458.6250</span></div>
+					<div class="detail">TS1 CC1 TG 3100 <i></i></div>
+				</div>
+				<div class="vfo">
+					<div><b>B</b><em>P25</em> 5W</div>
+					<strong>Metro North</strong>
+					<div class="freq">RX 154.2500 <span>TX 154.2500</span></div>
+					<div class="detail">NAC 293 <i></i></div>
+				</div>
+				<div class="history">LAST HEARD</div>
+				<div class="heard"><b>A</b> KE0TSE <span>00:12</span></div>
+				<div class="heard"><b>B</b> Metro North <span>02:24</span></div>
+			</div>
+			<figcaption><a href="{{home}}screenshots/index.html">{{t home.screens_title}} &nbsp;→</a></figcaption>
 		</figure>
 	</div>
-</section>
-
-<section class="wrap section">
-	<div class="section-head">
-		<h2>{{t home.screens_title}}</h2>
-		<a href="{{home}}screenshots/index.html">{{t home.screens_all}} →</a>
+	<div class="dock">
+		<a href="{{home}}radios/index.html"><span>{{ radio_count }}</span>{{t nav.radios}}</a>
+		<a href="{{home}}codeplug/index.html"><span>CP</span>{{t editor.title}}</a>
+		<a href="{{home}}docs/user/index.html"><span>?</span>{{t home.cta_manual}}</a>
 	</div>
-	<div class="carousel" data-carousel>
-		<div class="carousel-track" role="region" aria-roledescription="{{t home.carousel}}" aria-label="{{t home.screens_title}}" tabindex="0">
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/240x320i10x5/home_dual_tx_b.png" alt="{{t screen.home_dual_tx_b}}" width="220" height="310" loading="lazy"><figcaption aria-hidden="true">{{t screen.home_dual_tx_b}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/160x120i5/rx_group.png" alt="{{t screen.rx_group}}" width="150" height="120" loading="lazy"><figcaption aria-hidden="true">{{t screen.rx_group}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/240x320i10x5/tools.png" alt="{{t screen.tools}}" width="220" height="310" loading="lazy"><figcaption aria-hidden="true">{{t screen.tools}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/160x120i5/message_view.png" alt="{{t screen.message_view}}" width="150" height="120" loading="lazy"><figcaption aria-hidden="true">{{t screen.message_view}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/160x120i5/zone_offer.png" alt="{{t screen.zone_offer}}" width="150" height="120" loading="lazy"><figcaption aria-hidden="true">{{t screen.zone_offer}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/128x64/home_fm.png" alt="{{t screen.home_fm}}" width="128" height="64" loading="lazy"><figcaption aria-hidden="true">{{t screen.home_fm}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/240x320i10x5/channel.png" alt="{{t screen.channel}}" width="220" height="310" loading="lazy"><figcaption aria-hidden="true">{{t screen.channel}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/128x64/home_dual.png" alt="{{t screen.home_dual}}" width="128" height="64" loading="lazy"><figcaption aria-hidden="true">{{t screen.home_dual}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/160x128/settings.png" alt="{{t screen.settings}}" width="160" height="128" loading="lazy"><figcaption aria-hidden="true">{{t screen.settings}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/160x120i5/position.png" alt="{{t screen.position}}" width="150" height="120" loading="lazy"><figcaption aria-hidden="true">{{t screen.position}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/240x320/quick_dmr.png" alt="{{t screen.quick_dmr}}" width="240" height="320" loading="lazy"><figcaption aria-hidden="true">{{t screen.quick_dmr}}</figcaption></figure>
-			<figure class="carousel-slide"><img src="{{root}}static/img/screens/128x64/tx.png" alt="{{t screen.tx}}" width="128" height="64" loading="lazy"><figcaption aria-hidden="true">{{t screen.tx}}</figcaption></figure>
-		</div>
-		<div class="carousel-controls" hidden>
-			<button class="carousel-prev" type="button" aria-label="{{t home.screens_prev}}">‹</button>
-			<span class="carousel-pos small muted" aria-live="polite" data-range="{{t home.screens_pos}}" data-one="{{t home.screens_pos_one}}"></span>
-			<button class="carousel-next" type="button" aria-label="{{t home.screens_next}}">›</button>
-		</div>
-	</div>
-</section>
-
-<section class="wrap section">
-	<div class="section-head">
-		<h2>{{t home.radios_title}}</h2>
-		<a href="{{home}}radios/index.html">{{t home.radios_all}} →</a>
-	</div>
-	<div class="cards">{{{ cards }}}</div>
-</section>
-
-<section class="wrap section">
-	<div class="section-head">
-		<h2>{{t home.dev_title}}</h2>
-		<a href="{{home}}radios/index.html">{{t home.dev_all}} →</a>
-	</div>
-	<div class="dev-grid">
-		<div class="card"><ul class="dev-list">{{{ dev_rows }}}</ul></div>
-		{{{ request_card }}}
-	</div>
-</section>
-
-<section class="wrap section">
-	<div class="section-head">
-		<h2>{{t home.variants_title}}</h2>
-		<a href="{{home}}features/index.html">{{t home.variants_all}} →</a>
-	</div>
-	<div class="cards variants">{{{ variants }}}</div>
 </section>

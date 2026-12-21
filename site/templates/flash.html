@@ -1,13 +1,7 @@
 <section class="wrap section page-head">
+	<div class="eyebrow"><i></i> MODERN PRO &nbsp; / &nbsp; USB</div>
 	<h1>{{t flash.title}}</h1>
 	<p class="lead">{{t flash.lead}}</p>
-	<details id="crash-reader">
-		<summary>{{t flash.crash_reader_title}}</summary>
-		<p>Baofeng DM-32UV / DM-36 · TYT MD-UV390 / MD-UV380 / MD-9600 · Retevis RT3S · AnyTone AT-D578UV</p>
-		<p>{{t flash.crash_reader_help}}</p>
-		<p><a class="btn btn-primary" href="{{root}}static/diagnostics/Radio-crash-reader.html">{{t flash.crash_reader_open}}</a>
-		<a class="btn" href="{{root}}static/diagnostics/Radio-crash-reader.zip" download>{{t flash.crash_reader_zip}}</a></p>
-	</details>
 </section>
 {{{ beta }}}
 <section class="wrap section">
@@ -15,4 +9,13 @@
 	<div id="flasher" class="flasher" aria-live="polite">
 		<p class="muted">{{t flash.loading}}</p>
 	</div>
+</section>
+<section class="wrap section diagnostics">
+	<details id="crash-reader">
+		<summary>{{t flash.crash_reader_title}}</summary>
+		<p>Baofeng DM-32UV / DM-36 · TYT MD-UV390 / MD-UV380 / MD-9600 · Retevis RT3S · AnyTone AT-D578UV</p>
+		<p>{{t flash.crash_reader_help}}</p>
+		<p><a class="btn btn-primary" href="{{root}}static/diagnostics/Radio-crash-reader.html">{{t flash.crash_reader_open}}</a>
+		<a class="btn" href="{{root}}static/diagnostics/Radio-crash-reader.zip" download>{{t flash.crash_reader_zip}}</a></p>
+	</details>
 </section>

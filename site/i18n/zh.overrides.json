@@ -203,7 +203,7 @@
  "feature.NXDN.title": "NXDN 常规语音，4800 与 9600 bit/s：帧编解码、接收、呼叫层、引擎与 NXDN 模式",
  "feature.NXDN.help": "NXDN 常规语音（core/nxdn，docs/spec/nxdn.md）：4800 和 9600 bit/s 帧、呼叫层及其空中接口上的引擎，以及 NXDN 信道模式。语音帧经 DMR 语音路径送往/取自板子为 DMR 已有的声码器；其中不含声码器本身。需要 DMR",
  "feature.NXDN_SCRAMBLER.title": "NXDN 加扰（15 位）",
- "feature.NXDN_SCRAMBLER.help": "NXDN 加扰（15 位）：需要 NXDN；支持常规语音呼叫。NXDN 空中接口必须支持所请求的方向。已用另一台运行 RadioFoundry 的电台和一台商用手持台在空中验证（docs/testing/dm32-bringup.md）",
+ "feature.NXDN_SCRAMBLER.help": "NXDN 加扰（15 位）：需要 NXDN；支持常规语音呼叫。NXDN 空中接口必须支持所请求的方向。已用另一台运行 MM ComTech 的电台和一台商用手持台在空中验证（docs/testing/dm32-bringup.md）",
  "flash.bootloader.Turn the radio off and connect the programming cable.": "关闭电台，连接编程线。",
  "flash.bootloader.Hold PTT and SK1.": "按住 PTT 和 SK1。",
  "flash.bootloader.Turn the radio on while you hold both keys. The green LED lights.": "保持按住两个键的同时开机。绿色 LED 亮起。",

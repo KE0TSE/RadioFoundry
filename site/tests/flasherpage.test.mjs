@@ -36,7 +36,7 @@ test("practice mode: an install of the card with variants through Write Channels
 	await p.until(/channels, \d+ zones/, 20000);
 	await p.press("Continue");
 	await p.press("Connect", 300);
-	await p.until(/can run RadioFoundry/);
+	await p.until(/can run MM ComTech/);
 	await p.press("Continue");
 	await p.press("Write", 50);
 	await p.until(/Continue/, 30000);
@@ -91,7 +91,7 @@ test("practice Update of each board a card covers: the running radio names its v
 		assert.ok(keys && p.text().includes(`hold ${keys} as the steps below describe`), b.id);
 		assert.deepEqual(p.find(`${b.code}: `), [], `${b.id}: no variant choice`);
 		await p.press("Connect", 300);
-		await p.until(/can run RadioFoundry/);
+		await p.until(/can run MM ComTech/);
 		assert.match(p.text(), new RegExp(`Variant${b.code} \\(`));
 		await p.press("Continue");
 		await p.press("Write", 100);
@@ -103,7 +103,7 @@ test("practice Update of each board a card covers: the running radio names its v
 			await box.fire("change");
 			await p.press("Install");
 		}
-		await p.until(/Written\. The radio installs RadioFoundry/, 30000);
+		await p.until(/Written\. The radio installs MM ComTech/, 30000);
 		await p.press("Continue");
 		assert.equal(p.step(), "Done");
 		assert.deepEqual(portCalls(p), [], b.id);
@@ -150,7 +150,7 @@ test("the variant corrected at Connect: the page builds again for its board, the
 	await p.press("Next", 300);
 	await p.press("Skip: Start Without Channels");
 	await p.press("Connect", 300);
-	await p.until(/can run RadioFoundry/);
+	await p.until(/can run MM ComTech/);
 	assert.match(p.text(), new RegExp(`Variant${OTHER.code} \\(`));
 	assert.deepEqual(portCalls(p), []);
 });

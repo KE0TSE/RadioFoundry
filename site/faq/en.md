@@ -38,9 +38,9 @@ The radio is still in its bootloader. Turn it off and on again without holding a
 
 Choose Radio Stuck in Update Mode in the web installer and pick the radio. It restarts the radio or says what to do. If nothing answers, take the battery out for a few seconds. [More](../../docs/user/02-installing.md#if-something-goes-wrong)
 
-## If I don't like RadioFoundry, can I go back?
+## If I don't like MM ComTech, can I go back?
 
-Yes. The installer backs up your radio and its original codeplug when it installs, and Restore puts the original firmware back from the manufacturer's firmware file. Keep a copy of that file. RadioFoundry never erases the factory bootloader, so as a last resort you can always start the bootloader by hand and load the factory firmware. [More](../../docs/user/02-installing.md#going-back-to-the-stock-firmware)
+Yes. The installer backs up your radio and its original codeplug when it installs, and Restore puts the original firmware back from the manufacturer's firmware file. Keep a copy of that file. MM ComTech never erases the factory bootloader, so as a last resort you can always start the bootloader by hand and load the factory firmware. [More](../../docs/user/02-installing.md#going-back-to-the-stock-firmware)
 
 ## How do I get to the VFO?
 
@@ -48,11 +48,11 @@ Three ways: Menu, 4 (Zones), where the VFO is the first row; a side key set to V
 
 ## I have trouble reaching my hotspot or one particular repeater on DMR
 
-RadioFoundry uses your radio's factory frequency calibration, and hotspots are very sensitive to frequency. If your radio is a little off, set Settings > Advanced > Freq trim, on radios that have it. Measure the error first, best with a calibrated SDR, a frequency counter or a hotspot's BER test, and enter it with the sign reversed. [More](../../docs/user/17-settings.md#advanced-last-row)
+MM ComTech uses your radio's factory frequency calibration, and hotspots are very sensitive to frequency. If your radio is a little off, set Settings > Advanced > Freq trim, on radios that have it. Measure the error first, best with a calibrated SDR, a frequency counter or a hotspot's BER test, and enter it with the sign reversed. [More](../../docs/user/17-settings.md#advanced-last-row)
 
-## Does RadioFoundry do data modes?
+## Does MM ComTech do data modes?
 
-Yes. Besides analog packet (APRS and a KISS TNC), RadioFoundry sends native DMR data: text messages compatible with commercial DMR radios, and IP data with ETSI's compressed UDP headers. The free takRF plug-in for ATAK gets you on the air in seconds with your programming cable and an inexpensive USB OTG cable for your phone or tablet. [More](https://takrf.com/dmr)
+Yes. Besides analog packet (APRS and a KISS TNC), MM ComTech sends native DMR data: text messages compatible with commercial DMR radios, and IP data with ETSI's compressed UDP headers. The free takRF plug-in for ATAK gets you on the air in seconds with your programming cable and an inexpensive USB OTG cable for your phone or tablet. [More](https://takrf.com/dmr)
 
 ## What cables do I need for DMR data?
 
@@ -60,7 +60,7 @@ Only your radio's programming cable. To connect it to an Android phone or tablet
 
 ## Tier III DMR trunking isn't working for me
 
-It has been tested against real RadioFoundryGateway Tier III repeaters, duplex hotspots and software simulators, with the protocol implementations compared and validated against packet captures from commercial Tier III systems. Open an issue with the specifics: the system, its control and traffic channels, the system's settings in your codeplug and what the radio shows, with the support info from the Support page. [More](../../docs/user/09-dmr.md#trunked-systems)
+It has been tested against real Tier III repeaters, duplex hotspots and software simulators, with the protocol implementations compared and validated against packet captures from commercial Tier III systems. Open an issue with the specifics: the system, its control and traffic channels, the system's settings in your codeplug and what the radio shows, with the support info from the Support page. [More](../../docs/user/09-dmr.md#trunked-systems)
 
 ## Can an FM-only radio do DMR or the other digital modes?
 
@@ -76,7 +76,7 @@ The talkgroup isn't the channel's talk target or in its listen list. Press Monit
 
 ## My settings go back to the defaults
 
-The radio found another firmware's data where RadioFoundry keeps its settings, and doesn't erase it on its own. [More](../../docs/user/20-troubleshooting.md#settings-are-not-kept)
+The radio found another firmware's data where MM ComTech keeps its settings, and doesn't erase it on its own. [More](../../docs/user/20-troubleshooting.md#settings-are-not-kept)
 
 ## The radio restarted by itself
 

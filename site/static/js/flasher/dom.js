@@ -14,6 +14,9 @@ export const ROOT = globalThis.document?.body.dataset.root || "";
 // the root of the page's language (data-home): links to other pages, so they stay in the visitor's language
 export const HOME = globalThis.document?.body.dataset.home ?? ROOT;
 
+// Brand display copy and backend messages only. Leave device signatures, links and files intact.
+const displayText = value => String(value).replace(/(?<![\w/])Radio ?Foundry(?![\w/]|\.org)/gi, "MM ComTech");
+
 export function h(tag, attrs = {}, ...children) {
 	const el = document.createElement(tag);
 	for (const [k, v] of Object.entries(attrs || {})) {
@@ -22,7 +25,7 @@ export function h(tag, attrs = {}, ...children) {
 		else if (k === "class") el.className = v;
 		else el.setAttribute(k, v === true ? "" : v);
 	}
-	for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
+	for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : displayText(c));
 	return el;
 }
 
@@ -128,7 +131,7 @@ export function progressBar({ stay = true } = {}) {
 
 export function logBox() {
 	const el = h("pre", { class: "log", "aria-live": "off" });
-	return { el, add(line) { el.textContent += line + "\n"; el.scrollTop = el.scrollHeight; note(line); } };
+	return { el, add(line) { el.textContent += displayText(line) + "\n"; el.scrollTop = el.scrollHeight; note(line); } };
 }
 
 export const notice = (text, kind = "") => {
