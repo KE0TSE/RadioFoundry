@@ -29,6 +29,7 @@ The flasher is plain ES modules. The logic ports rfoundry, and the tests check t
 | `backup.js`, `zip.js` | Backup bundles | |
 | `restore.js` | What a bundle can put back, and the plans for it | |
 | `select.js` | À la carte feature selection with the dependencies, matching prebuilt variants | |
+| `forkbuilds.js` | The MM ComTech radios' feature picker: their images' own switches (`static/firmware/fork-builds.json`), the prebuilt image for the full pick and the fork's build service for any other ([tools/fork_build/README.md](../../tools/fork_build/README.md)) | |
 | `update.js` | The Update task's build: which build a radio runs (below) and the build its update installs | |
 | `codeplug.js` | Codeplug formats and the converter registry | |
 | `migrate.js` | The original firmware's channels after an install: a stock codeplug found, converted, written and read back (below) | `tools/codeplug_port.py` |
@@ -931,6 +932,16 @@ A build too big for the radio fails at the build service with `too big: <region>
 linker's region, flash first). The build step shows it as a notice, not an error to report: how many KB too big for
 the program memory (or the RAM), to turn features off in Custom or pick a smaller build, and, when the Radio language
 added a pack, that English leaves it out again (`flasher/buildfit.js`; strings `flash.build.too_big*`).
+
+### The MM ComTech radios
+
+The fork's own radios (the MD-UV380 family, the MD-9600, the AT-D578UV and the DM-32UV and DM-36) are built from other
+branches and repositories than the site, so their switches come from `static/firmware/fork-builds.json`
+(`tools/fork_build/board_data.py`, written by the Fork web site workflow from the images' own commits), not from
+`data/features.json`. When that file names a build service (`api`), the build step offers every switch of the image:
+the full pick installs the prebuilt image from `bundled.json`, any other goes to the fork's build service at the image's
+commit (`forkbuilds.js`, `.github/workflows/custom-build.yml`, [tools/fork_build/README.md](../../tools/fork_build/README.md)).
+Without it, those radios install the prebuilt image alone.
 
 ## Version links
 

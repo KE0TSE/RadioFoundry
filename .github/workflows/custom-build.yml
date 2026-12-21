@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MIT
+# One custom image for the web flasher's feature picker, started by the MM ComTech build service
+# (tools/fork_build/worker, a Cloudflare Worker) when someone picks features that no prebuilt image has. The service
+# finds this run by its name (custom-build <build id>) and serves the image from its artifact, custom-<build id>.
+#
+# The board decides the firmware: the DM-32UV and DM-36 from KE0TSE/radioworks, the others from this repository. The
+# commit is the one the site's prebuilt image came from (static/firmware/bundled.json), so the picker's switches
+# (static/firmware/fork-builds.json, from the same commit) are the ones this build has. Every input is checked again in
+# tools/fork_build/custom_build.py; none is put into a script by ${{ }}, only through the environment.
+name: Custom build
+run-name: custom-build ${{ inputs.build_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: The build service's id for this selection (hex)
+        required: true
+      board:
+        description: The board (dm32, dm36, mduv380, md9600, d578uv, d578uva)
+        required: true
+      ref:
+        description: The firmware commit (40 hex digits) or release branch
+        required: true
+      features:
+        description: The switches on, space separated (make print-config names)
+        required: false
+        default: ""
+      options:
+        description: Build options, space separated NAME=VALUE (such as POWER=10w)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: custom-build-${{ inputs.build_id }}
+  cancel-in-progress: false
+
+env:
+  BUILD_ID: ${{ inputs.build_id }}
+  BOARD: ${{ inputs.board }}
+  REF: ${{ inputs.ref }}
+  FEATURES: ${{ inputs.features }}
+  OPTIONS: ${{ inputs.options }}
+  RADIOWORKS: KE0TSE/radioworks
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Which firmware
+        id: route
+        run: |
+          set -eu
+          mkdir -p out
+          fail() { printf '{"build":"%s","board":"%s","status":"failed","error":"%s"}' "$BUILD_ID" "$BOARD" "$1" > out/result.json; echo "::error::$1"; exit 1; }
+          echo "$BUILD_ID" | grep -Eq '^[0-9a-f]{16,64}$' || fail "bad build id"
+          case "$BOARD" in
+            dm32|dm36) repo="$RADIOWORKS"; toolchain=csky; ok_branch=p25-tx-audio ;;
+            mduv380|md9600|d578uv|d578uva) repo="$GITHUB_REPOSITORY"; toolchain=arm; ok_branch=p25-rx-release2 ;;
+            *) fail "unknown board $BOARD" ;;
+          esac
+          echo "$REF" | grep -Eq '^[0-9a-f]{40}$' || [ "$REF" = "$ok_branch" ] || fail "unknown ref $REF"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+      # this repository's main: the build scripts and the toolchain action
+      - uses: actions/checkout@v4
+        with:
+          path: site
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.route.outputs.repo }}
+          ref: ${{ inputs.ref }}
+          path: fw
+          submodules: ${{ steps.route.outputs.toolchain == 'csky' && 'recursive' || 'false' }}
+          fetch-depth: 0
+      - name: third_party submodules
+        if: steps.route.outputs.toolchain == 'arm'
+        working-directory: fw
+        run: tools/checkout-submodules.sh
+      - name: Arm toolchain
+        if: steps.route.outputs.toolchain == 'arm'
+        uses: ./site/.github/actions/toolchain
+        with:
+          toolchain: arm
+      - name: C-SKY toolchain (the published image, else the cached compiler)
+        if: steps.route.outputs.toolchain == 'csky'
+        id: csky
+        working-directory: fw
+        run: |
+          if tools/docker/csky-toolchain/run.sh true; then echo "prefix=tools/docker/csky-toolchain/run.sh" >> "$GITHUB_OUTPUT"; else echo "prefix=" >> "$GITHUB_OUTPUT"; fi
+      - name: Cache the C-SKY compiler (fallback)
+        if: steps.route.outputs.toolchain == 'csky' && steps.csky.outputs.prefix == ''
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/csky-elf
+          key: csky-elf-${{ hashFiles('fw/tools/build-csky-toolchain.sh', 'fw/platform/hrc7000/platform.toml') }}
+      - name: Build the C-SKY compiler from source (fallback, first run only)
+        if: steps.route.outputs.toolchain == 'csky' && steps.csky.outputs.prefix == ''
+        working-directory: fw
+        run: |
+          if [ ! -x ~/toolchains/csky-elf/bin/csky-elf-gcc ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq build-essential texinfo libgmp-dev libmpfr-dev libmpc-dev flex bison
+            tools/build-csky-toolchain.sh
+          fi
+      - name: Build
+        working-directory: fw
+        env:
+          PREFIX: ${{ steps.csky.outputs.prefix }}
+          TOOLCHAIN: ${{ steps.route.outputs.toolchain }}
+        run: |
+          set -eu
+          export PATH="$HOME/toolchains/csky-elf/bin:$PATH"
+          if [ "$TOOLCHAIN" = csky ]; then
+            ver="radioworks-$(git describe --tags --always)"; tc="csky-elf-gcc (MM ComTech build service)"
+          else
+            ver="ke0tse-$(git log -1 --format=%cd --date=format:%Y%m%d)-$(git rev-parse --short HEAD)"; tc=""
+          fi
+          python3 ../site/tools/fork_build/custom_build.py --fw . --board "$BOARD" --features "$FEATURES" \
+            --options "$OPTIONS" --build-id "$BUILD_ID" --version-prefix "$ver" --out ../out \
+            --make-prefix "$PREFIX" --toolchain "$tc"
+      - name: Note an unexpected failure
+        if: failure()
+        run: |
+          mkdir -p out
+          [ -f out/result.json ] || printf '{"build":"%s","board":"%s","status":"failed","error":"the build service failed: see the Custom build run"}' "$BUILD_ID" "$BOARD" > out/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: custom-${{ inputs.build_id }}
+          path: out/
+          retention-days: 7

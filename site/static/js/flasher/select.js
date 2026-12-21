@@ -6,9 +6,11 @@
 // the user builds with make).
 
 export class Selection {
-	constructor(radio, features, variants) {
+	constructor(radio, features, variants, groups = null) {
 		this.radio = radio;
 		this.features = features;
+		// the feature-matrix groups in their order (data/features.json groups: the order each first appears)
+		this.groups = groups || [...new Set(features.map((f) => f.group))];
 		this.byName = Object.fromEntries(features.map((f) => [f.name, f]));
 		this.variants = variants;
 		this.on = new Set();

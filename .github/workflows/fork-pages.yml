@@ -7,6 +7,11 @@
 #     it doesn't build)
 # Every other radio is built by the RadioFoundry build service, as on radiofoundry.org.
 #
+# The feature picker: with the repository variable MMCT_BUILD_API set (the MM ComTech build service's address,
+# tools/fork_build/README.md), the flasher offers every switch of these images too, and a pick other than the full build
+# is built on request by .github/workflows/custom-build.yml from the same commit. static/firmware/fork-builds.json
+# carries each image's switches (tools/fork_build/board_data.py).
+#
 # Upstream deploys radiofoundry.org through Cloudflare Pages (site/cloudflare-build.sh); this workflow does not touch
 # that. One-time set-up: Settings > Pages > Source: "GitHub Actions". Then Actions > Fork web site > Run workflow, from
 # main, naming the branches to build.
@@ -107,6 +112,16 @@ jobs:
           find dist-dm36 -type f ! -name SHA256SUMS -exec cp {} dist/ \;
           cat dist-dm36/SHA256SUMS >> dist/SHA256SUMS
           ls -l dist
+      # the feature picker's switches for these images (tools/fork_build/board_data.py, from main), beside them; the
+      # site goes on without the picker if this fails
+      - name: The feature picker's data (DM-32UV, DM-36)
+        continue-on-error: true
+        run: |
+          set -eu
+          git -C .. clone -q --depth 1 --filter=blob:none --sparse "https://github.com/${{ github.repository }}" fork-tools
+          git -C ../fork-tools sparse-checkout set tools/fork_build
+          python3 ../fork-tools/tools/fork_build/board_data.py --repo . --repo-name "${{ github.event_name == 'schedule' && env.SCHEDULE_DM32_REPO || inputs.dm32_repo }}" \
+            --boards "$(ls dist | grep -q dm36 && echo dm32,dm36 || echo dm32)" --git "$(git rev-parse HEAD)" --out dist/fork-part-radioworks.json
       - uses: actions/upload-artifact@v4
         with:
           name: dm32-release
@@ -160,6 +175,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # the feature picker's switches for the TYT and AnyTone images, read from the commit they were built from
+      - name: The feature picker's data (TYT, AnyTone)
+        continue-on-error: true
+        run: |
+          python3 tools/fork_build/board_data.py --repo fw --repo-name "${{ github.repository }}" \
+            --boards mduv380,md9600,d578uv,d578uva --git "$(git -C fw rev-parse HEAD)" --out build/fork-part-radiofoundry.json
       - name: Build the site, the images in it
         run: |
           set -eu
@@ -169,6 +190,13 @@ jobs:
           dirs="build/dist"
           [ -d build/dist-dm32 ] && dirs="$dirs build/dist-dm32"
           python3 tools/bundle_firmware.py --name "KE0TSE Firmware" --out site/static/firmware $dirs
+          # the feature picker (site/static/js/flasher/forkbuilds.js): the switches of each image, and the build service's
+          # address, the repository variable MMCT_BUILD_API (tools/fork_build/README.md). Without the variable the flasher
+          # installs the prebuilt images alone, as before
+          parts=$(ls build/fork-part-*.json build/dist-dm32/fork-part-*.json 2>/dev/null || true)
+          if [ -n "$parts" ]; then
+            python3 tools/fork_build/board_data.py --merge $parts --api "${{ vars.MMCT_BUILD_API }}" --out site/static/firmware/fork-builds.json
+          fi
           python3 site/build.py --out build/site \
             --repo-url "https://github.com/${{ github.repository }}" \
             --ref "${{ github.event_name == 'schedule' && env.SCHEDULE_FIRMWARE_REF || inputs.firmware_ref || github.ref_name }}"

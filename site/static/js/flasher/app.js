@@ -33,6 +33,7 @@ import { Link, LinkError, CableError, SerialStream, RFOUNDRY_USB, RFOUNDRY_NET, 
 import { readRadio, makeBundle, openBundle, bundleFolder, notBundle, bundleName, describeFirmware, CODEPLUG_SPAN } from "./backup.js";
 import { targets, planInternal, planStock, codeplugSectors, writeCodeplug, codeplugLayout } from "./restore.js";
 import { Selection, secondSelection } from "./select.js";
+import { loadForkBuilds, forkApi, forkBoard, selectionInputs, forkPlan } from "./forkbuilds.js";
 import { codecPresent, decideCodec, DecisionError } from "./decide.js";
 import { tooBig } from "./buildfit.js";
 import { suggestPack, packCode, startCode, startLanguages, startLanguage, setStartLanguage } from "./langsuggest.js";
@@ -207,8 +208,8 @@ function versionBanner() {
 		h("p", {}, h("a", { href: "#", onclick: (e) => { e.preventDefault(); dropVersion(); } }, t("flash.version.use_release"))));
 }
 
-async function api(method, path, body) {
-	const r = await fetch(new URL(path, API), body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method });
+async function api(method, path, body, base = API) {
+	const r = await fetch(new URL(path, base), body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method });
 	const j = await r.json().catch(() => ({}));
 	if (!r.ok) throw new ApiError(typeof j.detail === "string" ? j.detail : `HTTP ${r.status}`);
 	return j;
@@ -404,7 +405,7 @@ async function loadData() {
 	const feats = features.features.map((f) => ({ ...f, title: tOr(`feature.${f.name}.title`, f.title), help: tOr(`feature.${f.name}.help`, f.help) }));
 	const vars = variants.variants.map((v) => ({ ...v, title: tOr(`variant.${v.id}.title`, v.title), summary: tOr(`variant.${v.id}.summary`, v.summary) }));
 	return { radios: radios.radios, features: feats, groups: features.groups, reported: features.reported || [],
-		variants: vars, fb, releases: releases.releases, site, bundled: await loadBundledList() };
+		variants: vars, fb, releases: releases.releases, site, bundled: await loadBundledList(), fork: await loadForkBuilds(ROOT) };
 }
 
 const fb = () => (S.sim ? S.sim.fb : S.data.fb);
@@ -981,7 +982,8 @@ async function connectForUpdate(status) {
 		await codecFromRadio(S.link, p, status);
 	}
 	const record = await buildRecord(p, r);
-	S.current = currentBuild(p, r, S.data.releases.filter((x) => x.board === r.id), S.data.reported, record);
+	// the fork's own radios compare with their image's switches (forkbuilds.js), which S.selection was made from
+	S.current = currentBuild(p, forkBuild() ? S.selection.radio : r, S.data.releases.filter((x) => x.board === r.id), S.data.reported, record);
 	S.decided = {};
 	planUpdate(S.current, S.selection, S.decided);
 	// a build the radio doesn't say: the build step, starting from the closest variant
@@ -996,7 +998,8 @@ async function connectForUpdate(status) {
 // or when the service doesn't answer in time: the update then goes by off= alone
 async function buildRecord(p, r) {
 	const v = p.version || {};
-	if (S.sim || v.preset !== "custom" || v.off === undefined || !p.git) return null;
+	// upstream's service keeps no record of the fork's builds
+	if (S.sim || v.preset !== "custom" || v.off === undefined || !p.git || forkBuild()) return null;
 	const q = new URLSearchParams({ board: r.id, git: p.git, off: v.off,
 		options: Object.entries(S.buildOptions || {}).map(([k, x]) => `${k}=${x}`).sort().join(",") });
 	try {
@@ -1203,6 +1206,17 @@ function variantLines(r) {
 	return [line("flash.radio.variants_supported", g.supported), line("flash.radio.variants_dev", g.dev), line("flash.radio.variants_none", g.none)].filter(Boolean);
 }
 
+// A radio's feature selection: from the site's data, or for the fork's own radios from their image's switches
+// (forkbuilds.js), with the page's translations of the texts
+function newSelection(r) {
+	const inp = selectionInputs(r, S.data, tOr);
+	return new Selection(inp.radio, inp.features, inp.variants, inp.groups);
+}
+
+// The fork's build service builds this radio's custom picks (forkbuilds.js): its record, or null. A version link
+// (?version=) is upstream's build service's, so it keeps the prebuilt image's behavior
+const forkBuild = () => (!VERSION_REF && forkApi(S.data?.fork) && forkBoard(S.data.fork, S.radio?.id)) || null;
+
 function selectRadio(r) {
 	// S.radio is a variant board's record once its variant is known: the card says whether this is another radio
 	if (S.radio && (S.card || S.radio).id !== r.id) {
@@ -1214,7 +1228,7 @@ function selectRadio(r) {
 	S.card = r;
 	S.radio = r;
 	S.board = fb().boards[r.flash.board];
-	S.selection = new Selection(r, S.data.features, S.data.variants);
+	S.selection = newSelection(r);
 	S.selection.useVariant("full");
 	S.langAdded = null;
 	S.firmware = null;
@@ -1246,7 +1260,7 @@ function useVariantBoard(code) {
 	if (!rec || rec.flash.board === S.radio.flash.board) return false;
 	S.radio = rec;
 	S.board = fb().boards[rec.flash.board];
-	S.selection = new Selection(rec, S.data.features, S.data.variants);
+	S.selection = newSelection(rec);
 	S.selection.useVariant("full");
 	S.langAdded = null;
 	S.firmware = null;
@@ -1262,7 +1276,7 @@ function buildView() {
 	const wrap = h("div", { class: "flasher" });
 	const vtitle = (v) => (t(`variant.${v.id}.title`) !== `variant.${v.id}.title` ? t(`variant.${v.id}.title`) : v.title);
 	const gtitle = (g) => (t(`group.${slug(g)}`) !== `group.${slug(g)}` ? t(`group.${slug(g)}`) : g);
-	const supportedCount = S.data.features.filter((f) => sel.supported(f.name) && !startCode(f.name)).length;
+	const supportedCount = sel.features.filter((f) => sel.supported(f.name) && !startCode(f.name)).length;
 	// The build type follows the checkboxes: a selection equal to a prebuilt variant is that variant, anything else is
 	// custom. The Custom card can also be picked by hand before any change (it opens the groups).
 	const change = (name, value) => {
@@ -1291,7 +1305,7 @@ function buildView() {
 	const forward = S.forward;
 	// The fork's own images for this radio (static/firmware/bundled.json): the build options to pick, then Next takes the
 	// image; nothing is built. A build of your own still goes in by hand
-	if (!VERSION_REF && !S.sim && bundledImages(S.radio.id).length) {
+	if (!VERSION_REF && !S.sim && bundledImages(S.radio.id).length && !forkBuild()) {
 		const draw = () => {
 			if (S.firmware?.selection && S.firmware.selection !== selectionKey(sel)) S.firmware = null;
 			const card = (checked, onclick, ...body) => h("button", { class: "choice", type: "button", role: "radio",
@@ -1327,7 +1341,7 @@ function buildView() {
 	}
 	// the browser asks for a language the radio has a pack for and the build leaves it out: offer it (langsuggest.js)
 	const packNotice = () => {
-		const pack = suggestPack(S.data.features, globalThis.navigator?.languages, sel, S.packsDismissed);
+		const pack = suggestPack(sel.features, globalThis.navigator?.languages, sel, S.packsDismissed);
 		if (!pack) return null;
 		const title = sel.byName[pack.name]?.title || pack.name;
 		return h("div", { class: "notice pack-suggest", role: "status" },
@@ -1339,9 +1353,9 @@ function buildView() {
 	// the language the radio starts in (LANG_DEFAULT_<CODE>): a choice of its own, not a feature in the groups. Picked,
 	// or on an installation the page's language when its pack is on; an update keeps the radio's
 	const startChoice = () => {
-		const langs = startLanguages(S.data.features, sel);
+		const langs = startLanguages(sel.features, sel);
 		if (langs.length < 2) return null;
-		const cur = startLanguage(S.data.features, sel);
+		const cur = startLanguage(sel.features, sel);
 		return h("div", { class: "start-lang" },
 			h("label", {}, h("b", {}, t("flash.build.start_lang")), " ",
 				h("select", { onchange: (e) => pickStart(e.target.value) },
@@ -1361,7 +1375,7 @@ function buildView() {
 		const want = S.startLang ?? (S.task === "install" ? LANG : null);
 		if (want) {
 			const before = new Set(sel.on);
-			setStartLanguage(S.data.features, sel, want, { include: S.startLang != null });
+			setStartLanguage(sel.features, sel, want, { include: S.startLang != null });
 			S.langAdded = [...sel.on].find((n) => packCode(n) && !before.has(n)) || S.langAdded;
 		}
 		// the variant cards and the summary don't count the start language: Full in Spanish is still Full
@@ -1375,26 +1389,26 @@ function buildView() {
 			h("div", { class: "choice-grid", role: "radiogroup" }, o.values.map((v) =>
 				card(S.buildOptions?.[o.name] === v.id, () => { S.buildOptions = { ...S.buildOptions, [o.name]: v.id }; draw(); },
 					h("strong", {}, v.title), v.text ? h("span", { class: "small muted" }, v.text) : null)))));
-		const cards = S.data.variants.map((v) => card(match === v.id, () => { sel.useVariant(v.id); S.langAdded = null; S.customPicked = false; draw(); },
+		const cards = sel.variants.map((v) => card(match === v.id, () => { sel.useVariant(v.id); S.langAdded = null; S.customPicked = false; draw(); },
 			h("strong", {}, vtitle(v)),
 			h("span", { class: "small" }, v.summary),
-			h("span", { class: "small muted" }, t("flash.build.count", { n: S.radio.config[v.id].length, total: supportedCount }))));
+			h("span", { class: "small muted" }, t("flash.build.count", { n: sel.radio.config[v.id].length, total: supportedCount }))));
 		cards.push(card(!match, () => {
 			S.customPicked = true;
-			for (const g of S.data.groups) S.openGroups.add(g);
+			for (const g of sel.groups) S.openGroups.add(g);
 			draw();
 		},
 		h("strong", {}, t("flash.build.custom")),
 		h("span", { class: "small" }, t("flash.build.custom_card_text")),
 		h("span", { class: "small muted" }, t("flash.build.count", { n: [...sel.on].filter((n) => !startCode(n)).length, total: supportedCount }))));
 		// every feature this radio supports, one collapsible group per feature-matrix group, each with its count
-		const groups = S.data.groups.map((g) => {
+		const groups = sel.groups.map((g) => {
 			// what this radio can't run is listed too, grayed out, so nobody wonders where it went
-			const all = S.data.features.filter((f) => f.group === g && f.name !== "BENCH_DIAG" && !startCode(f.name));
+			const all = sel.features.filter((f) => f.group === g && f.name !== "BENCH_DIAG" && !startCode(f.name));
 			const items = all.filter((f) => sel.supported(f.name));
 			if (!all.length) return null;
 			const on = items.filter((f) => sel.on.has(f.name)).length;
-			const base = S.radio.config[sel.base];
+			const base = sel.radio.config[sel.base];
 			const changed = items.filter((f) => base.includes(f.name) !== sel.on.has(f.name)).length;
 			const details = h("details", { class: "feature-group", open: S.openGroups.has(g),
 				ontoggle: (e) => { if (e.target.open) S.openGroups.add(g); else S.openGroups.delete(g); } },
@@ -1404,7 +1418,7 @@ function buildView() {
 			nest(all).map(({ f, depth }) => {
 				const na = !sel.supported(f.name);
 				const isOn = sel.on.has(f.name);
-				const off = S.data.variants.find((v) => v.id === sel.base)?.off.find((o) => o.name === f.name);
+				const off = sel.variants.find((v) => v.id === sel.base)?.off.find((o) => o.name === f.name);
 				// a needed feature outside this group that is off: turning this on turns it on too
 				const away = (f.needs?.all || []).filter((n) => !items.some((i) => i.name === n) && sel.supported(n) && !sel.on.has(n));
 				// one line per feature; the help (written for developers) is the tooltip, the board's or the build's reason
@@ -1430,8 +1444,8 @@ function buildView() {
 		const building = S.build && S.build.selection === selectionKey(sel);
 		const d = sel.diff(match || sel.base);
 		d.added = d.added.filter((n) => !startCode(n));
-		const baseTitle = vtitle(S.data.variants.find((v) => v.id === sel.base));
-		const summary = h("div", {}, match ? h("b", {}, t("flash.build.prebuilt", { variant: vtitle(S.data.variants.find((v) => v.id === match)) }))
+		const baseTitle = vtitle(sel.variants.find((v) => v.id === sel.base));
+		const summary = h("div", {}, match ? h("b", {}, t("flash.build.prebuilt", { variant: vtitle(sel.variants.find((v) => v.id === match)) }))
 			: h("span", {}, h("b", {}, t("flash.build.custom")), " ",
 				d.added.length || d.removed.length
 					? t("flash.build.custom_diff", { added: d.added.length, removed: d.removed.length, variant: baseTitle })
@@ -1551,13 +1565,14 @@ const selectionKey = (sel) => `${VERSION_REF || ""}:${sel.radio.id}:${JSON.strin
 
 // One image from the build API: asked for, waited for (said(status) while it is queued or built; false ends the wait)
 // and checked against its manifest. {manifest, image, build}, or null when the wait ended
-async function buildImage({ board, flashBoard, ref, features, options, id }, said) {
+// base: the build API (upstream's, or the fork's build service for its own radios)
+async function buildImage({ board, flashBoard, ref, features, options, id, base = API }, said) {
 	let b = await api("POST", "builds", { board, ref, features, options, tool: "web", tool_version: S.data.site.version || "", task: "install", id,
-		...(id ? { languages: browserLanguages() } : {}) });
+		...(id ? { languages: browserLanguages() } : {}) }, base);
 	while (b.status === "queued" || b.status === "running") {
 		if (!said(b)) return null;
 		await new Promise((ok) => setTimeout(ok, 3000));
-		b = await api("GET", `builds/${b.id}`);
+		b = await api("GET", `builds/${b.id}`, undefined, base);
 	}
 	if (b.status !== "done") {
 		const why = b.error || b.status;
@@ -1566,8 +1581,8 @@ async function buildImage({ board, flashBoard, ref, features, options, id }, sai
 		// a feature or option the built version doesn't have: explained by errorText, not as a failed compile
 		throw /^unknown (feature|option)/i.test(why) ? new ApiError(why) : new Error(t("flash.build.failed", { error: why }));
 	}
-	const [m, img] = await Promise.all([fetch(new URL(b.manifest, API)).then((r) => r.json()),
-		fetch(new URL(b.image, API)).then((r) => r.arrayBuffer()).then((x) => new Uint8Array(x))]);
+	const [m, img] = await Promise.all([fetch(new URL(b.manifest, base)).then((r) => r.json()),
+		fetch(new URL(b.image, base)).then((r) => r.arrayBuffer()).then((x) => new Uint8Array(x))]);
 	await verify(m, img, fb(), flashBoard);
 	for (const [name, value] of Object.entries(options))
 		if (m.build_options?.[name] !== value) throw new Error(t("flash.build.wrong_options", { name, value }));
@@ -1615,7 +1630,14 @@ async function loadBundled(b, key, redraw) {
 
 async function requestBuild(redraw) {
 	const sel = S.selection, key = selectionKey(sel);
-	if (!VERSION_REF && bundledImages(S.radio.id).length) {
+	const fork = forkBuild();
+	// the fork's picker: the prebuilt image when the pick is the full build, else the fork's build service
+	if (fork) {
+		const b = bundledFor(S.radio.id, S.buildOptions);
+		if (forkPlan({ api: forkApi(S.data.fork), bundled: b, full: sel.radio.config.full || [], on: sel.on }).use === "bundled")
+			return loadBundled(b, key, redraw);
+	}
+	if (!fork && !VERSION_REF && bundledImages(S.radio.id).length) {
 		const b = bundledFor(S.radio.id, S.buildOptions);
 		if (b) return loadBundled(b, key, redraw);
 		S.build = { selection: key, error: { text: t("flash.build.bundled_none", { radio: S.radio.name }) } };
@@ -1627,7 +1649,9 @@ async function requestBuild(redraw) {
 	try {
 		const rels = S.data.releases.filter((x) => x.board === S.radio.id);
 		if (VERSION_REF && !validRef(VERSION_REF)) throw new Error(t("flash.version.bad", { ref: VERSION_REF }));
-		const ref = VERSION_REF || (rels.length ? rels[rels.length - 1].version : defaultRef(S.data.site.branch));
+		const ref = fork ? fork.firmware.git || bundledFor(S.radio.id, S.buildOptions)?.git || ""
+			: VERSION_REF || (rels.length ? rels[rels.length - 1].version : defaultRef(S.data.site.branch));
+		const base = fork ? forkApi(S.data.fork) : API;
 		const second = S.radio.flash.second;
 		// the build furthest from done speaks for both
 		const states = {};
@@ -1642,7 +1666,7 @@ async function requestBuild(redraw) {
 		};
 		// the flash log's row for this use is the radio's own build: the second chip's request names no use
 		const [first, other] = await Promise.all([
-			buildImage({ board: S.radio.id, flashBoard: S.board.id, ref, features: [...sel.on].sort(), options: S.buildOptions || {}, id: useId() }, said("first")),
+			buildImage({ board: S.radio.id, flashBoard: S.board.id, ref, features: [...sel.on].sort(), options: S.buildOptions || {}, id: useId(), base }, said("first")),
 			second ? buildImage({ board: second.board, flashBoard: second.board, ref, features: [...secondSelection(sel, second).on].sort(), options: {} }, said("second")) : null]);
 		if (!first || (second && !other) || !current()) return;
 		// two images of one radio run together: both from the same commit (a branch that moved between the two requests)

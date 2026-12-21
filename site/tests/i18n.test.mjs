@@ -77,7 +77,7 @@ test("the build step offers the pack the browser asks for, once, and only when t
 // app.js needs the DOM, so its use of the offer is checked in its source
 test("the build step shows the offer with a button that turns the pack on", () => {
 	const src = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
-	assert.match(src, /suggestPack\(S\.data\.features, globalThis\.navigator\?\.languages, sel, S\.packsDismissed\)/);
+	assert.match(src, /suggestPack\(sel\.features, globalThis\.navigator\?\.languages, sel, S\.packsDismissed\)/);
 	assert.match(src, /button\(t\("flash\.build\.pack_on"[^)]*\)[^)]*\), \(\) => change\(pack\.name, true\)/);
 	assert.match(src, /S\.packsDismissed\.add\(pack\.code\)/);
 });
@@ -138,7 +138,7 @@ test("a radio language picked by hand is built in, and a pack the radio can't ha
 
 test("the build step builds a picked radio language in and takes it out again when the pick changes", () => {
 	const src = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
-	assert.match(src, /setStartLanguage\(S\.data\.features, sel, want, \{ include: S\.startLang != null \}\)/);
+	assert.match(src, /setStartLanguage\(sel\.features, sel, want, \{ include: S\.startLang != null \}\)/);
 	assert.match(src, /if \(S\.langAdded && S\.langAdded !== `LANG_\$\{code\.toUpperCase\(\)\}`\) sel\.set\(S\.langAdded, false\);/);
 	// the pack left out by hand takes the pick with it
 	assert.match(src, /packCode\(name\) === S\.startLang\) S\.startLang = "en";/);
@@ -151,7 +151,7 @@ test("the build step builds a picked radio language in and takes it out again wh
 test("the build step offers the start language, preset to the page's on an installation only", () => {
 	const src = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
 	assert.match(src, /const want = S\.startLang \?\? \(S\.task === "install" \? LANG : null\);/);
-	assert.match(src, /S\.data\.features\.filter\(\(f\) => f\.group === g && f\.name !== "BENCH_DIAG" && !startCode\(f\.name\)\)/);
+	assert.match(src, /sel\.features\.filter\(\(f\) => f\.group === g && f\.name !== "BENCH_DIAG" && !startCode\(f\.name\)\)/);
 	for (const lang of ["en", "es", "it"]) {
 		const cat = JSON.parse(readFileSync(new URL(`../i18n/${lang}.json`, import.meta.url), "utf8"));
 		for (const k of ["flash.build.start_lang", "flash.build.start_lang_help"]) assert.ok(cat[k], `${lang}: ${k}`);

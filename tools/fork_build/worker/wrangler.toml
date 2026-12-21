@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# The MM ComTech build service (tools/fork_build/README.md). Deploy from this folder: npx wrangler deploy
+name = "mmcomtech-builds"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+REPO = "KE0TSE/RadioFoundry"
+WORKFLOW = "custom-build.yml"
+WORKFLOW_REF = "main"
+# the web flasher's address; more than one, comma separated
+ORIGINS = "https://ke0tse.github.io"
+# builds waiting or running at once; more are told the service is busy
+MAX_ACTIVE = "8"
+
+# GITHUB_TOKEN is a secret, never written here: npx wrangler secret put GITHUB_TOKEN
+
+# At most 3 new builds a minute from one address
+# (delete these lines if wrangler doesn't know rate limiting on your account: the busy limit above still holds)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }

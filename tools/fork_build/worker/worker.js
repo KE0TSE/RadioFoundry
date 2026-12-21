@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: MIT
+// The MM ComTech build service: the build API the web flasher's feature picker calls (site/static/js/flasher/app.js
+// buildImage), answered by GitHub Actions. A Cloudflare Worker, so the site stays on GitHub Pages and nothing runs
+// when nobody builds. Set-up: tools/fork_build/README.md.
+//
+//   POST /v1/builds            {board, ref, features: [...], options: {...}} -> {id, status: "queued"}
+//   GET  /v1/builds/<id>       -> {id, status: queued|running|done|failed, position?, error?, manifest?, image?}
+//   GET  /v1/builds/<id>/manifest, /v1/builds/<id>/image   the release manifest and image, from the run's artifact
+//
+// It keeps no state of its own. The build's id is the SHA-256 of what it builds (board, commit, switches, options), so
+// the same pick is one build: a second request finds the first's run (the workflow is named "custom-build <hash>",
+// .github/workflows/custom-build.yml) and its image. The id the page gets adds the time of the request, so a run that
+// never shows up ends as a failure instead of a page that waits forever.
+//
+// Environment: GITHUB_TOKEN (secret: a fine-grained token with Actions read and write on REPO), REPO (owner/name),
+// WORKFLOW (custom-build.yml), WORKFLOW_REF (main), ORIGINS (the site's origins, comma separated, or *), MAX_ACTIVE (runs
+// queued or building at once; more are refused as busy). Optional LIMITER: a rate limiting binding, keyed by address.
+
+const BOARDS = {
+	dm32: "p25-tx-audio", dm36: "p25-tx-audio",
+	mduv380: "p25-rx-release2", md9600: "p25-rx-release2", d578uv: "p25-rx-release2", d578uva: "p25-rx-release2",
+};
+const NAME = /^[A-Z][A-Z0-9_]{0,47}$/;
+const OPT_NAME = /^[A-Z][A-Z0-9_]{0,31}$/;
+const OPT_VALUE = /^[A-Za-z0-9_.-]{1,32}$/;
+const SHA = /^[0-9a-f]{40}$/;
+const ID = /^([0-9a-f]{24})-([0-9a-z]{1,12})$/;
+const START_GRACE_MS = 5 * 60 * 1000;	// a dispatched run that isn't listed by then didn't start
+const QUEUED = new Set(["queued", "waiting", "requested", "pending"]);
+
+export class HttpError extends Error {
+	constructor(status, detail) {
+		super(detail);
+		this.status = status;
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the request
+
+export function checkRequest(body) {
+	if (!body || typeof body !== "object") throw new HttpError(400, "a JSON body");
+	const { board, ref } = body;
+	if (!Object.hasOwn(BOARDS, board)) throw new HttpError(422, `unknown board ${String(board).slice(0, 20)}`);
+	if (!(SHA.test(ref) || ref === BOARDS[board])) throw new HttpError(422, `unknown ref ${String(ref).slice(0, 48)}`);
+	const features = Array.isArray(body.features) ? body.features : [];
+	if (features.length > 400) throw new HttpError(422, "too many features");
+	for (const f of features) if (typeof f !== "string" || !NAME.test(f)) throw new HttpError(422, `unknown feature ${String(f).slice(0, 48)}`);
+	const options = body.options && typeof body.options === "object" ? body.options : {};
+	for (const [k, v] of Object.entries(options))
+		if (!OPT_NAME.test(k) || typeof v !== "string" || !OPT_VALUE.test(v)) throw new HttpError(422, `unknown option ${String(k).slice(0, 32)}`);
+	return { board, ref, features: [...new Set(features)].sort(), options: Object.fromEntries(Object.entries(options).sort()) };
+}
+
+export async function buildHash(req) {
+	const text = JSON.stringify([req.board, req.ref, req.features, req.options]);
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// GitHub
+
+function gh(env, path, init = {}) {
+	return fetch(`https://api.github.com/repos/${env.REPO}${path}`, {
+		...init,
+		headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+			"User-Agent": "mmcomtech-build-service", ...(init.headers || {}) },
+	});
+}
+
+async function ghJson(env, path) {
+	const r = await gh(env, path);
+	if (!r.ok) throw new HttpError(502, `GitHub answered ${r.status}`);
+	return r.json();
+}
+
+// The workflow's recent runs, newest first
+async function runs(env) {
+	const j = await ghJson(env, `/actions/workflows/${env.WORKFLOW}/runs?event=workflow_dispatch&per_page=100`);
+	return j.workflow_runs || [];
+}
+
+export const runFor = (list, hash) => list.find((r) => r.display_title === `custom-build ${hash}` || r.name === `custom-build ${hash}`) || null;
+
+async function dispatch(env, hash, req) {
+	const r = await gh(env, `/actions/workflows/${env.WORKFLOW}/dispatches`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ ref: env.WORKFLOW_REF || "main", inputs: { build_id: hash, board: req.board, ref: req.ref,
+			features: req.features.join(" "), options: Object.entries(req.options).map(([k, v]) => `${k}=${v}`).join(" ") } }),
+	});
+	if (r.status !== 204) throw new HttpError(502, `GitHub refused the build (${r.status})`);
+}
+
+// The run's artifact as a zip (the download URL redirects to storage that must not get the token)
+async function artifactZip(env, run, hash) {
+	const j = await ghJson(env, `/actions/runs/${run.id}/artifacts?name=custom-${hash}`);
+	const a = (j.artifacts || []).find((x) => x.name === `custom-${hash}` && !x.expired);
+	if (!a) return null;
+	const r = await gh(env, `/actions/artifacts/${a.id}/zip`, { redirect: "manual" });
+	const loc = r.headers.get("Location");
+	const z = loc ? await fetch(loc) : r;
+	if (!z.ok) throw new HttpError(502, `the build's files answered ${z.status}`);
+	return new Uint8Array(await z.arrayBuffer());
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// zip (what GitHub's artifacts are: stored or deflated entries, a central directory at the end)
+
+export async function unzip(bytes) {
+	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	let eocd = -1;
+	for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--)
+		if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+	if (eocd < 0) throw new Error("not a zip");
+	const count = dv.getUint16(eocd + 10, true);
+	let p = dv.getUint32(eocd + 16, true);
+	const files = {};
+	for (let n = 0; n < count; n++) {
+		if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("bad zip directory");
+		const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+		const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+		const local = dv.getUint32(p + 42, true);
+		const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen));
+		const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+		const data = bytes.subarray(start, start + size);
+		files[name] = method === 0 ? data
+			: method === 8 ? new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer())
+			: null;
+		p += 46 + nameLen + extraLen + commentLen;
+	}
+	return files;
+}
+
+// The image and manifest out of the artifact's files
+export function release(files) {
+	const result = files["result.json"] ? JSON.parse(new TextDecoder().decode(files["result.json"])) : null;
+	for (const [name, data] of Object.entries(files)) {
+		if (!name.endsWith(".json") || name === "result.json" || !data) continue;
+		const m = JSON.parse(new TextDecoder().decode(data));
+		if (!String(m.format || "").endsWith("-release/1")) continue;
+		const image = files[m.image?.file];
+		if (image) return { result, manifest: data, image };
+	}
+	return { result, manifest: null, image: null };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// answers
+
+function status(run, list) {
+	if (QUEUED.has(run.status)) {
+		const ahead = list.filter((r) => QUEUED.has(r.status) && new Date(r.created_at) <= new Date(run.created_at)).length;
+		return { status: "queued", position: ahead };
+	}
+	if (run.status !== "completed") return { status: "running" };
+	return { status: run.conclusion === "success" ? "done" : "failed" };
+}
+
+async function cachedFiles(env, run, hash, ctx) {
+	const key = new Request(`https://build-cache.invalid/${env.REPO}/${run.id}/${hash}`);
+	const cache = globalThis.caches?.default;
+	const hit = cache && (await cache.match(key));
+	let zip;
+	if (hit) zip = new Uint8Array(await hit.arrayBuffer());
+	else {
+		zip = await artifactZip(env, run, hash);
+		if (!zip) return null;
+		if (cache) ctx?.waitUntil?.(cache.put(key, new Response(zip, { headers: { "Cache-Control": "max-age=604800" } })));
+	}
+	return release(await unzip(zip));
+}
+
+async function getBuild(env, id, ctx) {
+	const m = ID.exec(id);
+	if (!m) throw new HttpError(404, "no such build");
+	const [, hash, t36] = m;
+	const list = await runs(env);
+	const run = runFor(list, hash);
+	if (!run) {
+		const asked = parseInt(t36, 36);
+		return Date.now() - asked < START_GRACE_MS ? { id, status: "queued" } : { id, status: "failed", error: "the build didn't start: try again" };
+	}
+	const s = status(run, list);
+	if (s.status === "queued" || s.status === "running") return { id, ...s };
+	const files = await cachedFiles(env, run, hash, ctx);
+	if (s.status === "done" && files?.image) return { id, status: "done", manifest: `builds/${id}/manifest`, image: `builds/${id}/image` };
+	return { id, status: "failed", error: files?.result?.error || `the build ${run.conclusion || "failed"}` };
+}
+
+async function postBuild(env, body, ip) {
+	if (env.LIMITER) {
+		const { success } = await env.LIMITER.limit({ key: ip || "?" });
+		if (!success) throw new HttpError(429, "too many builds from this address: try again in a minute");
+	}
+	const req = checkRequest(body);
+	const hash = await buildHash(req);
+	const id = `${hash}-${Date.now().toString(36)}`;
+	const list = await runs(env);
+	const run = runFor(list, hash);
+	// the same pick built before (or building): its run answers. A run that GitHub cancelled or that broke outside the
+	// build is tried again
+	if (run && !(run.status === "completed" && ["cancelled", "timed_out", "startup_failure"].includes(run.conclusion))) {
+		const s = status(run, list);
+		return { id, ...(s.status === "done" || s.status === "failed" ? { status: "running" } : s) };
+	}
+	const active = list.filter((r) => r.status !== "completed").length;
+	if (active >= Number(env.MAX_ACTIVE || 8)) throw new HttpError(503, "the build service is busy: try again in a few minutes");
+	await dispatch(env, hash, req);
+	return { id, status: "queued" };
+}
+
+async function getFile(env, id, which, ctx) {
+	const m = ID.exec(id);
+	if (!m) throw new HttpError(404, "no such build");
+	const hash = m[1];
+	const run = runFor(await runs(env), hash);
+	if (!run || run.status !== "completed" || run.conclusion !== "success") throw new HttpError(404, "not built");
+	const files = await cachedFiles(env, run, hash, ctx);
+	if (!files?.image) throw new HttpError(404, "no image");
+	return which === "image"
+		? new Response(files.image, { headers: { "Content-Type": "application/octet-stream", "Cache-Control": "public, max-age=86400" } })
+		: new Response(files.manifest, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" } });
+}
+
+function cors(env, request) {
+	const origin = request.headers.get("Origin") || "";
+	const allowed = String(env.ORIGINS || "*").split(",").map((s) => s.trim()).filter(Boolean);
+	const ok = allowed.includes("*") ? "*" : allowed.includes(origin) ? origin : allowed[0] || "";
+	return { "Access-Control-Allow-Origin": ok, "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+		"Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", Vary: "Origin" };
+}
+
+const json = (obj, statusCode = 200) => new Response(JSON.stringify(obj), { status: statusCode, headers: { "Content-Type": "application/json" } });
+
+export async function handle(request, env, ctx) {
+	const url = new URL(request.url);
+	const path = url.pathname.replace(/\/+$/, "");
+	const m = /^\/v1\/builds(?:\/([^/]+))?(?:\/(manifest|image))?$/.exec(path);
+	if (request.method === "OPTIONS") return new Response(null, { status: 204 });
+	try {
+		if (path === "/v1" || path === "") return json({ service: "MM ComTech build service", boards: Object.keys(BOARDS) });
+		if (!m) throw new HttpError(404, "not here");
+		if (request.method === "POST" && !m[1]) {
+			const body = await request.json().catch(() => null);
+			return json(await postBuild(env, body, request.headers.get("CF-Connecting-IP")), 201);
+		}
+		if (request.method === "GET" && m[1] && m[2]) return await getFile(env, m[1], m[2], ctx);
+		if (request.method === "GET" && m[1]) return json(await getBuild(env, m[1], ctx));
+		throw new HttpError(405, "not allowed");
+	} catch (e) {
+		const code = e instanceof HttpError ? e.status : 500;
+		return json({ detail: e instanceof HttpError ? e.message : "the build service failed" }, code);
+	}
+}
+
+export default {
+	async fetch(request, env, ctx) {
+		const r = await handle(request, env, ctx);
+		const headers = new Headers(r.headers);
+		for (const [k, v] of Object.entries(cors(env, request))) headers.set(k, v);
+		return new Response(r.body, { status: r.status, headers });
+	},
+};

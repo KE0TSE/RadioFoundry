@@ -1,0 +1,5 @@
+{
+ "_about": "ES modules for the build service and its test (node --test tools/fork_build/worker/worker.test.mjs). No packages.",
+ "private": true,
+ "type": "module"
+}
