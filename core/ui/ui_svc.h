@@ -542,6 +542,7 @@ typedef enum {
 	// RadioWorks (W2WFP) audio (settings_t.w2_audio; radio/voice_audio.h): Mic sensitivity MIC_SENS_*, Receive
 	// sensitivity RX_SENS_*, the speaker's and the microphone's EQ styles VOICE_EQ_*
 	UI_SET_W2_MIC_SENS, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX, UI_SET_W2_EQ_TX,
+	UI_SET_DMR_BUSY_DENY,
 	UI_SET_COUNT
 } ui_setting_t;
 

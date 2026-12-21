@@ -7226,6 +7226,9 @@ static const set_item_t s_talk[] = {
 		UI_SET_W2_EQ_RX, v_eq, n_eq),
 	LIST(TRN(AUDIO_LABEL_RX_SENSITIVITY, "Receive sensitivity"), "weak signals squelch RSSI local distant",
 		UI_SET_W2_RX_SENS, v_rx_sens, n_rx_sens),
+#if CONFIG_DMR
+	TOGGLE(TRN(SET_LABEL_DMR_BUSY_DENY, "DMR TX deny busy"), "busy channel lockout polite disconnect", UI_SET_DMR_BUSY_DENY),
+#endif
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
 static const set_item_t s_privacy[] = {

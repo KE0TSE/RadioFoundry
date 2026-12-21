@@ -4385,6 +4385,11 @@ msgid "Receive sensitivity"
 msgstr "接收灵敏度"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_DMR_BUSY_DENY"
+msgid "DMR TX deny busy"
+msgstr "DMR 忙时禁发"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
 msgid "Key type"
 msgstr "按键类型"

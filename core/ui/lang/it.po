@@ -4383,6 +4383,11 @@ msgid "Receive sensitivity"
 msgstr "Sensibilità RX"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_DMR_BUSY_DENY"
+msgid "DMR TX deny busy"
+msgstr "Blocco TX DMR"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
 msgid "Key type"
 msgstr "Tipo chiave"

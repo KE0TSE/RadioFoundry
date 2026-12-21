@@ -6314,6 +6314,14 @@ static void test_ui_settings(void)
 	CHECK(ui_svc_setting_set(UI_SET_MASTER_POWER, 0) && ui_svc_setting_get(UI_SET_MASTER_POWER) == 0);
 	settings_read(&sv);
 	CHECK(sv.master_power == 0);
+#if CONFIG_DMR
+	CHECK(ui_svc_setting_get(UI_SET_DMR_BUSY_DENY) == 1);
+	uint8_t saved_cp_flags = SETTINGS_FIELD(cp_flags);
+	CHECK(ui_svc_setting_set(UI_SET_DMR_BUSY_DENY, 0) && ui_svc_setting_get(UI_SET_DMR_BUSY_DENY) == 0);
+	CHECK(SETTINGS_FIELD(cp_flags) == (saved_cp_flags | SETTINGS_CP_DMR_BUSY_OVERRIDE));
+	CHECK(ui_svc_setting_set(UI_SET_DMR_BUSY_DENY, 1) && ui_svc_setting_get(UI_SET_DMR_BUSY_DENY) == 1);
+	CHECK(SETTINGS_FIELD(cp_flags) == saved_cp_flags);
+#endif
 	CHECK(ui_svc_setting_set(UI_SET_HOTSPOT_AUTO, 0) && ui_svc_setting_get(UI_SET_HOTSPOT_AUTO) == 0);
 	CHECK(ui_svc_setting_set(UI_SET_HOTSPOT_AUTO, 5) && ui_svc_setting_get(UI_SET_HOTSPOT_AUTO) == 1);
 	CHECK(ui_svc_setting_set(UI_SET_MIC_GAIN, 40) && ui_svc_setting_get(UI_SET_MIC_GAIN) == 10);

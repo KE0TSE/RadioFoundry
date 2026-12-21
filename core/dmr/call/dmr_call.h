@@ -120,6 +120,7 @@ typedef struct {
 	bool rmo;			// through a repeater (BS sync, BS activation, terminators not trusted for call end)
 	dmr_target_t talk_target;
 	dmr_listen_filter_t listen;
+	bool busy_override;		// manual busy override keeps the selected target when interrupting RX
 	dmr_access_t access;		// voice PTT policy
 	uint16_t memory;		// stored channel number, 0 outside ordinary memory operation
 	uint16_t access_wait_ms;	// polite and busy: wait this long for the channel (0 = refuse at once)

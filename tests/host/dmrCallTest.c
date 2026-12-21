@@ -3251,6 +3251,28 @@ static void test_emb_pi_not_privacy(void)
 	}
 }
 
+static void test_busy_disconnect(void)
+{
+	dmr_call_config_t c = base_cfg();
+	c.talk_target.id = 4000;
+	c.busy_override = true;
+	c.reply_window_s = 5;
+	c.access = DMR_ACCESS_IMPOLITE;
+	setup(&c);
+	uint8_t lc[9];
+	unsigned frame = 1;
+	mk_lc(lc, 0, TG_LIST, 9997030);
+	rx_call(lc, 1, true, 0, 1, false, &frame);
+	CHECK(!dmr_call_channel_clear(now) && V()->caller.dst == TG_LIST);
+	dmr_call_ptt(true);
+	run_ms(500);
+	CHECK(sim.tx_begins == 1 && sim.last_access == DMR_ACCESS_IMPOLITE);
+	CHECK(sim.emb_lc_set && sim.emb_lc[0] == DMR_FLCO_GROUP_VOICE);
+	CHECK(sim.emb_lc[3] == 0 && sim.emb_lc[4] == 0x0f && sim.emb_lc[5] == 0xa0);
+	dmr_call_ptt(false);
+	run_ms(600);
+}
+
 // An emergency call (docs/spec/dmr-emergency.md 3): the emergency service option in the voice LC headers, the embedded
 // LC and the terminator, sent with impolite access as the radio core sets it in emergency
 static void test_emergency_tx(void)
@@ -4866,6 +4888,7 @@ int main(void)
 	test_alias_and_privacy();
 	test_privacy_hook();
 	test_emb_pi_not_privacy();
+	test_busy_disconnect();
 	test_emergency_tx();
 	test_impolite_over_call();
 	test_modem_color_code();
