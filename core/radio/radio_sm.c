@@ -11656,7 +11656,11 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_RSSI_GRAPH
 	// Dual watch too, but only while the receiver is on the selected channel: the graph follows that one
 	if (own_rx && !sm->hotspot &&
+#if CONFIG_SCAN
 	    (!sm->view.scan || (dual_running(sm) && !dual_peeking(sm) && sm->dual_at == sm->view.dual_sel)) &&
+#else
+	    !sm->view.scan &&	// no scan or dual watch in the build (dual_at is the scan's)
+#endif
 	    sm->view.state != RS_TX && st.rssi_dbm < 0) {
 		sm->view.rssi_sample_hz = sm->view.ch.rx_hz;
 		sm->view.rssi_sample_ms = now_ms;
