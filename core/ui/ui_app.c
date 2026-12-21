@@ -435,6 +435,13 @@ static void recent_update(const radio_view_t *v)
 	if (d->last_ms != 0 && d->last_ms != recent_seen_ms && d->last.src != 0 && d->last.src != d->own_id) {
 		bool fresh = recent_n == 0 || recent[0].src != d->last.src || recent[0].dst != d->last.dst || recent[0].out;
 		recent_seen_ms = d->last_ms;
+#if CONFIG_DUAL_WATCH
+		if (fresh && ui_buddy(d->last.src)) {
+			if (ui_st.message_tone)
+				ui_svc_beep(UI_BEEP_MESSAGE);
+			ui_toast("Buddy on air");
+		}
+#endif
 		if (fresh) {
 			ui_recent_t r;
 			memset(&r, 0, sizeof r);
@@ -2499,6 +2506,12 @@ void ui_app_key(const input_event_t *ev)
 			return;
 #endif
 #if CONFIG_DUAL_WATCH
+		case ACT_COMMAND_CENTER:
+			if (sp == 0 && !ui_st.entry)
+				ui_push(SCR_COMMAND, 0);
+			else if (stack[sp].scr == SCR_COMMAND)
+				ui_pop();
+			return;
 		case ACT_DUAL_WATCH:
 			ui_dual_key();
 			return;

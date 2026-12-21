@@ -1040,7 +1040,7 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, mic_gain_p25), 415 },
 		{ offsetof(settings_t, w2_audio), 416 },
 	};
-	CHECK(sizeof(settings_t) == 420);	// RadioWorks audio: two bytes and two reserved at the end
+	CHECK(sizeof(settings_t) == 456); // MM disconnect ID, four buddies and four saved stations
 	settings_t d;
 	settings_defaults(&d);
 	CHECK(d.mic_gain_fm == SETTINGS_UNSET8 && d.mic_gain_dmr == SETTINGS_UNSET8 && d.mic_gain_nxdn == SETTINGS_UNSET8 &&

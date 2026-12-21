@@ -465,6 +465,12 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 
 int32_t ui_svc_setting_get(uint8_t id)
 {
+#if CONFIG_DUAL_WATCH
+	if (id == UI_SET_DISCONNECT_TG)
+		return SETTINGS_FIELD(disconnect_tg);
+	if (id >= UI_SET_BUDDY && id <= UI_SET_MM_LAST)
+		return (int32_t)settings_read_field(offsetof(settings_t, mm_ids) + (id - UI_SET_BUDDY) * 4u, 4);
+#endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {	// not under setting_get_flash's frame: key_apply is deep
 		return key_get(id);
@@ -477,6 +483,19 @@ int32_t ui_svc_setting_get(uint8_t id)
 bool ui_svc_setting_set(uint8_t id, int32_t value)
 {
 	settings_t *st;
+#if CONFIG_DUAL_WATCH
+	if (id >= UI_SET_DISCONNECT_TG && id <= UI_SET_MM_LAST) {
+		if (value < 0 || value > 16776415 || (id == UI_SET_DISCONNECT_TG && !value))
+			return false;
+		st = settings_begin();
+		if (id == UI_SET_DISCONNECT_TG)
+			st->disconnect_tg = (uint32_t)value;
+		else
+			st->mm_ids[id - UI_SET_BUDDY] = (uint32_t)value;
+		settings_end(hal_millis());
+		return true;
+	}
+#endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {
 		return key_set(id, value);

@@ -92,7 +92,7 @@ typedef struct {
 	} hist[4];		// the last calls, newest first: Home lists them where there is room
 	ui_dual_pane_t pane[2];
 	// Dual watch presentation, style and hold saved in dual_state. Hold 0 = three seconds, 1 = live, 2 = off.
-	bool classic, card, dismissed, live, group;
+	bool classic, pro2, buddy, card, dismissed, live, group;
 	uint8_t hold, source_pane;
 	int16_t signal;
 	uint32_t src, dst, began, seconds;
@@ -288,6 +288,7 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s);
 #if CONFIG_DUAL_WATCH
 // Home while dual watch runs: both channels, each with its frequency, which one PTT uses (PTT) and which one a call is
 // coming in on (RX) or came in on last (Heard)
+void ui_draw_command(const radio_view_t *v, const ui_state_t *s, unsigned focus, unsigned mask, const char *grid);
 void ui_draw_home_dual(const radio_view_t *v, const ui_state_t *s);
 #endif
 void ui_draw_quick(const radio_view_t *v, const ui_state_t *s);

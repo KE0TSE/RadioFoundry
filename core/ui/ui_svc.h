@@ -434,7 +434,9 @@ bool ui_svc_zone_offer_import(uint32_t serial, uint16_t zone);
 #define UI_DUAL_B_SEL	0x20000
 #define UI_DUAL_CLASSIC 0x40000
 #define UI_DUAL_HOLD_SHIFT 19
-#define UI_DUAL_DISPLAY 0x1C0000 // dual_state bits 2..4 in the upper half
+#define UI_DUAL_V2 0x200000
+#define UI_DUAL_HOLD_MASK 0x180000
+#define UI_DUAL_DISPLAY 0x3C0000 // dual_state bits 2..5 in the upper half
 
 #define UI_KEY_ROLES	9	// KEYASSIGN_ROLES (core/input/keyassign.h)
 
@@ -543,6 +545,8 @@ typedef enum {
 	// sensitivity RX_SENS_*, the speaker's and the microphone's EQ styles VOICE_EQ_*
 	UI_SET_W2_MIC_SENS, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX, UI_SET_W2_EQ_TX,
 	UI_SET_DMR_BUSY_DENY,
+	UI_SET_DISCONNECT_TG,
+	UI_SET_BUDDY, UI_SET_PIN = UI_SET_BUDDY + 4, UI_SET_MM_LAST = UI_SET_PIN + 3,
 	UI_SET_COUNT
 } ui_setting_t;
 
@@ -555,6 +559,20 @@ enum {
 	UI_ACCENT_PURPLE, UI_ACCENT_PINK, UI_ACCENT_COUNT
 };
 int32_t ui_svc_setting_get(uint8_t id);
+static inline uint32_t ui_disconnect_tg(void)
+{
+	int32_t id = ui_svc_setting_get(UI_SET_DISCONNECT_TG);
+	return id > 0 && id <= 16776415 ? (uint32_t)id : 4000u;
+}
+
+static inline bool ui_buddy(uint32_t id)
+{
+	if (id)
+		for (int i = 0; i < 4; i++)
+			if ((uint32_t)ui_svc_setting_get(UI_SET_BUDDY + i) == id)
+				return true;
+	return false;
+}
 bool ui_svc_setting_set(uint8_t id, int32_t value);
 // The RAM table behind the stub (defaults until set): for the settings no package stores
 int32_t ui_svc_ram_get(uint8_t id);

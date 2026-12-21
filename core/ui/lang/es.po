@@ -1442,10 +1442,15 @@ msgctxt "DUAL_TITLE"
 msgid "Dual Watch"
 msgstr "Doble escucha"
 
+#: core/ui/ui_dual.c core/ui/ui_menus.c
+msgctxt "MM_COMMAND"
+msgid "Command Center"
+msgstr "Centro de mando"
+
 #: core/ui/ui_dual.c
 msgctxt "DUAL_PRO_PICK"
-msgid "1-7 pick  Back"
-msgstr "1-7 elegir  Atrás"
+msgid "1-8 pick  Back"
+msgstr "1-8 elegir  Atrás"
 
 #: core/ui/ui_dual.c core/ui/ui_menus.c
 msgctxt "WORD_ZONE"
@@ -3743,6 +3748,11 @@ msgid "Crash report not sent"
 msgstr "Informe de fallo no enviado"
 
 #: core/ui/ui_menus.c
+msgctxt "MM_TG_HINT"
+msgid "Type TG  OK save"
+msgstr "TG  OK guardar"
+
+#: core/ui/ui_menus.c
 msgctxt "TOOLS_HINT_OPEN_BACK"
 msgid " open  Back"
 msgstr " abrir  Atrás"
@@ -4381,6 +4391,11 @@ msgstr "EQ del altavoz"
 msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
 msgid "Receive sensitivity"
 msgstr "Sensibilidad RX"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DISCONNECT_TG"
+msgid "Disconnect TG"
+msgstr "TG desconexión"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DMR_BUSY_DENY"

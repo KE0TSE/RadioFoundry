@@ -1444,10 +1444,15 @@ msgctxt "DUAL_TITLE"
 msgid "Dual Watch"
 msgstr "双守候"
 
+#: core/ui/ui_dual.c core/ui/ui_menus.c
+msgctxt "MM_COMMAND"
+msgid "Command Center"
+msgstr "指挥中心"
+
 #: core/ui/ui_dual.c
 msgctxt "DUAL_PRO_PICK"
-msgid "1-7 pick  Back"
-msgstr "1-7 选  返回"
+msgid "1-8 pick  Back"
+msgstr "1-8 选择 返回"
 
 #: core/ui/ui_dual.c core/ui/ui_menus.c
 msgctxt "WORD_ZONE"
@@ -3745,6 +3750,11 @@ msgid "Crash report not sent"
 msgstr "崩溃报告未发送"
 
 #: core/ui/ui_menus.c
+msgctxt "MM_TG_HINT"
+msgid "Type TG  OK save"
+msgstr "输入组号 OK保存"
+
+#: core/ui/ui_menus.c
 msgctxt "TOOLS_HINT_OPEN_BACK"
 msgid " open  Back"
 msgstr " 打开  返回"
@@ -4383,6 +4393,11 @@ msgstr "扬声器均衡"
 msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
 msgid "Receive sensitivity"
 msgstr "接收灵敏度"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DISCONNECT_TG"
+msgid "Disconnect TG"
+msgstr "断开通话组"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_DMR_BUSY_DENY"

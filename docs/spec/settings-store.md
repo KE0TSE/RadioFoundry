@@ -123,6 +123,11 @@ callsign. The own DMR ID is always the codeplug's.
 
 ## 3. Fields and the append-only rule
 
+MM ComTech appends a 32-bit disconnect group (zero selects 4000) and eight 32-bit station IDs.
+The first four IDs are buddies and the remaining four are manually saved logbook entries.
+Zero means empty. Only explicit saves and removals write these fields. The two-page layout stays unchanged.
+
+
 `settings_t` (`core/settings/settings.h`) is the payload. The rules that keep old records readable:
 
 1. **Fields are only appended.** A new field goes at the end, before nothing. Its default comes from

@@ -46,6 +46,7 @@ typedef enum {
 	KEYFN_SPLIT,		// a duplex channel's repeat, talkaround, reverse in turn, for now (radio-features.md 6.3)
 	KEYFN_YSF_ROOMS,	// the Rooms page (CONFIG_YSF; on a YSF channel)
 	KEYFN_APRS_MAP,		// the APRS map (CONFIG_APRS_MAP, aprs-map.md 2)
+	KEYFN_COMMAND_CENTER,
 	KEYFN_COUNT
 } keyfn_t;
 
