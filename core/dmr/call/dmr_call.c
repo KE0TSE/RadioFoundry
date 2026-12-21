@@ -1637,7 +1637,12 @@ static void tx_fill(uint32_t now)
 static void tx_start_voice(uint32_t now)
 {
 	wake_listen(false);	// listened through the slot verify (slot_unverified): back to the transmit set-up
-	rx_end(now);	// keying over a call (impolite): it ends here, and its caller becomes the reply target
+	// Ending reception opens a reply window. A busy-channel override must still send to the
+	// selected destination (for example a disconnect group), not the interrupted caller.
+	bool override = s.cfg.busy_override && s.rx != RXC_NONE;
+	rx_end(now);
+	if (override)
+		s.reply_set = false;
 
 	dmr_target_t t = effective_target(now);
 	dmr_lc_t l = {

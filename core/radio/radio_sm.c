@@ -2215,6 +2215,15 @@ static void dmr_configure(radio_sm_t *sm)
 	const channel_t *ch = &sm->view.ch;
 	dmr_call_config_t cfg;
 	dmr_call_config_default(&cfg);
+	// Conventional DMR voice only. Trunk grants and the other transmit checks still apply.
+	if ((SETTINGS_FIELD(cp_flags) & SETTINGS_CP_DMR_BUSY_OVERRIDE) != 0
+#if CONFIG_DMR_TRUNK
+	    && !sm->t3_on
+#endif
+	) {
+		cfg.busy_override = true;
+		cfg.access = DMR_ACCESS_IMPOLITE;
+	}
 	// Only a change of the selected memory ends the reply. A scan step or roaming visit is temporary.
 	cfg.memory = sm->view.channel_number;
 #if CONFIG_SCAN
@@ -2320,6 +2329,7 @@ static void dmr_configure(radio_sm_t *sm)
 			cfg.listen.base_group = 0;	// the emergency target replaces a one-shot's too
 		}
 		cfg.tx_svc |= DMR_SVC_EMERGENCY;
+		cfg.busy_override = false;
 		cfg.access = DMR_ACCESS_IMPOLITE;
 	}
 	sm->em_cfg_serial = dmr_emergency_config_serial();
