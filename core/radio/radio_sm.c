@@ -1533,6 +1533,11 @@ static void ysf_channel(const radio_sm_t *sm)
 // A channel change
 static void set_channel(radio_sm_t *sm, uint16_t pos, const channel_t *ch)
 {
+#if CONFIG_DMR
+	if (sm->dmr_running && (sm->view.vfo || sm->view.channel_number != sm->zone.channels[pos]) &&
+	    !codeplug_kind_trunked(sm->view.ch.kind) && !codeplug_kind_trunked(ch->kind))
+		dmr_end(sm);
+#endif
 #if CONFIG_DMR_TRUNK
 	// A trunked channel starts its system; any other leaves it. Another channel of the system running keeps the
 	// engine where it is (a payload channel, another TSCC), not on the record's frequencies
@@ -2637,6 +2642,7 @@ static void dmr_end(radio_sm_t *sm)
 #endif
 	dmr_call_ptt(false);
 	dmr_call_stop();
+	dmr_call_reply_cancel();
 	ambeVoiceStop();
 	if (sm->dmr_keyed) {
 		sm->dmr_keyed = false;
