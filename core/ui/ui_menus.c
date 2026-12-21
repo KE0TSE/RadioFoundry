@@ -7132,6 +7132,9 @@ static const set_item_t s_sound[] = {
 	TOGGLE(TRN(SET_LABEL_HANDSET_SPK, "Hand mic speaker"), "speaker mic handset hand microphone external",
 	       UI_SET_HANDSET_SPK),
 #endif
+#if CONFIG_FM_TX_TONES
+	TOGGLE(TRN(SET_LABEL_FM_ROGER, "FM roger beep"), "end tone PTT release", UI_SET_FM_ROGER),
+#endif
 };
 #if CONFIG_SIG_TONES
 // Settings > Signaling tones: where each event sounds, then a row per event that opens its chain's steps (SCR_SIG_CHAIN:
@@ -7195,6 +7198,12 @@ static const tr_id_t n_eq[] = { TRN(AUDIO_EQ_FLAT, "Flat"), TRN(AUDIO_EQ_CLEAR_V
 static const int16_t v_rx_sens[] = { RX_SENS_NORMAL, RX_SENS_MEDIUM, RX_SENS_LOW, RX_SENS_LOCAL };
 static const tr_id_t n_rx_sens[] = { TRN(AUDIO_VALUE_NORMAL, "Normal"), TRN(AUDIO_VALUE_MEDIUM, "Medium"),
 	TRN(AUDIO_VALUE_LOW, "Low"), TRN(AUDIO_VALUE_LOCAL, "Local") };
+#if CONFIG_FM
+static const int16_t v_bcl[] = { RADIO_BCL_OFF, RADIO_BCL_CARRIER, RADIO_BCL_WRONG_TONE };
+static const tr_id_t n_bcl[] = {
+	TRN(VALUE_OFF, "Off"), TRN(SET_VALUE_BCL_CARRIER, "Carrier"), TRN(SET_VALUE_BCL_WRONG, "Wrong tone")
+};
+#endif
 static const set_item_t s_talk[] = {
 	NUMBER(TRN(SET_LABEL_REPLY_WINDOW, "Reply window"), NULL, UI_SET_REPLY_S, 0, 30, 1, " s"),
 	LIST(TRN(SET_LABEL_TX_TIMEOUT, "TX timeout"), "TOT", UI_SET_TOT_S, v_tot, n_tot),
@@ -7251,6 +7260,10 @@ static const set_item_t s_talk[] = {
 	ACTION(TRN(SET_DISCONNECT_TG, "Disconnect TG"), "network unlink group", SA_DISCONNECT),
 #endif
 	TOGGLE(TRN(SET_LABEL_DMR_BUSY_DENY, "DMR TX deny busy"), "busy channel lockout polite disconnect", UI_SET_DMR_BUSY_DENY),
+#endif
+#if CONFIG_FM
+	LIST(TRN(SET_LABEL_FM_BCL, "FM busy lockout"), "BCL busy channel lockout carrier CTCSS DCS", UI_SET_FM_BCL,
+	     v_bcl, n_bcl),
 #endif
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
@@ -7879,6 +7892,11 @@ static const char *set_why_not(const set_item_t *s)
 	switch (s->id) {
 	case UI_SET_VOICE_PROMPTS:
 		return TR(WHY_VOICE_PROMPTS_NOT_IN_BUILD, "Voice prompts: not in this build");
+#if CONFIG_SIG_TONES && CONFIG_FM_TX_TONES
+	case UI_SET_FM_ROGER:
+		return ui_svc_setting_get(UI_SET_SIG_FM + SIG_EV_END) == SIG_OUT_DEFAULT ? NULL :
+			TR(WHY_FM_END_DEFAULT, "Set FM end tone to Default");
+#endif
 	case UI_SET_TALK_PERMIT:
 		return CONFIG_DMR && CONFIG_BEEP ? NULL :
 			TR(WHY_PERMIT_TONE_NOT_IN_BUILD, "Talk permit tone: not in this build");

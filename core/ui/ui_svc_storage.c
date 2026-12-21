@@ -206,6 +206,16 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 		radio_get_settings(&rs);
 		return rs.bcast_step == RADIO_BCAST_STEP_100 ? 100 : 200;
 #endif
+#if CONFIG_FM
+	case UI_SET_FM_BCL:
+		radio_get_settings(&rs);
+		return rs.bcl;
+#endif
+#if CONFIG_FM_TX_TONES
+	case UI_SET_FM_ROGER:
+		radio_get_settings(&rs);
+		return rs.roger_beep;
+#endif
 	case UI_SET_TALK_PERMIT:
 	case UI_SET_SCAN_TONE:
 		radio_get_settings(&rs);
@@ -502,6 +512,14 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	}
 #endif
 	switch (id) {
+#if CONFIG_FM
+	case UI_SET_FM_BCL:
+		return value >= RADIO_BCL_OFF && value <= RADIO_BCL_WRONG_TONE;
+#endif
+#if CONFIG_FM_TX_TONES
+	case UI_SET_FM_ROGER:
+		return value == 0 || value == 1;
+#endif
 	case UI_SET_KEY_TONES:
 	case UI_SET_TONE_VOLUME:
 	case UI_SET_TOT_S:

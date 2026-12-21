@@ -14977,6 +14977,36 @@ static void test_detour(void)
 }
 #endif
 
+static void test_fm_menu(void)
+{
+#if CONFIG_FM && CONFIG_FM_TX_TONES
+	settings_t sv;
+	setup_codeplug();
+	start();
+	// FM controls share the existing radio settings record, independent of DMR beeps.
+	CHECK(!ui_svc_setting_set(UI_SET_FM_BCL, -1) && !ui_svc_setting_set(UI_SET_FM_BCL, 3));
+	for (int mode = RADIO_BCL_CARRIER; mode <= RADIO_BCL_WRONG_TONE; mode++) {
+		CHECK(ui_svc_setting_set(UI_SET_FM_BCL, mode));
+		ui_svc_apply(UI_SET_FM_BCL, mode);
+		run(20);
+		settings_read(&sv);
+		CHECK(ui_svc_setting_get(UI_SET_FM_BCL) == mode && sv.rs_bcl == mode);
+	}
+	CHECK(ui_svc_setting_set(UI_SET_FM_ROGER, 1));
+	ui_svc_apply(UI_SET_FM_ROGER, 1);
+	run(20);
+	settings_read(&sv);
+	CHECK(ui_svc_setting_get(UI_SET_FM_ROGER) && (sv.rs_flags & SETTINGS_RS_ROGER_BEEP));
+	CHECK(sv.rs_bcl == RADIO_BCL_WRONG_TONE);
+	ui_svc_apply(UI_SET_FM_BCL, RADIO_BCL_OFF);
+	run(20);
+	ui_svc_apply(UI_SET_FM_ROGER, 0);
+	run(20);
+	settings_read(&sv);
+	CHECK(!sv.rs_bcl && !(sv.rs_flags & SETTINGS_RS_ROGER_BEEP));
+#endif
+}
+
 int main(void)
 {
 #if FAKE_MODEM_VOICE
@@ -15178,6 +15208,7 @@ int main(void)
 	test_detour();
 #endif
 	test_volume_step_of();
+	test_fm_menu();
 	CHECK(rekeys == 0);	// every keying in every test above was ended before the next
 	printf("# radioCoreTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;

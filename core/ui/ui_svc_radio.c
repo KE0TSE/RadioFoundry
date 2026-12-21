@@ -556,6 +556,18 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	case UI_SET_KEY_TONES:
 		rs.key_beep = value != 0;
 		break;
+#if CONFIG_FM
+	case UI_SET_FM_BCL:
+		if (value < RADIO_BCL_OFF || value > RADIO_BCL_WRONG_TONE)
+			return;
+		rs.bcl = (uint8_t)value;
+		break;
+#endif
+#if CONFIG_FM_TX_TONES
+	case UI_SET_FM_ROGER:
+		rs.roger_beep = value != 0;
+		break;
+#endif
 	case UI_SET_TALK_PERMIT:
 		rs.talk_permit = value != 0;
 		break;
