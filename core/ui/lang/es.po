@@ -1427,6 +1427,11 @@ msgctxt "DUAL_ROW_CALLER"
 msgid "Caller"
 msgstr "Origen"
 
+#: core/ui/ui_dual.c core/ui/ui_menus.c
+msgctxt "MM_COMMAND"
+msgid "Command Center"
+msgstr "Centro de mando"
+
 #: core/ui/ui_dual.c
 msgctxt "DUAL_ROW_STOP_ON_B"
 msgid "Stop, stay on B"
@@ -1441,11 +1446,6 @@ msgstr "Parar, quedarse en A"
 msgctxt "DUAL_TITLE"
 msgid "Dual Watch"
 msgstr "Doble escucha"
-
-#: core/ui/ui_dual.c core/ui/ui_menus.c
-msgctxt "MM_COMMAND"
-msgid "Command Center"
-msgstr "Centro de mando"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_PRO_PICK"
@@ -4128,6 +4128,11 @@ msgid "Hand mic speaker"
 msgstr "Altavoz del micro"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_ROGER"
+msgid "FM roger beep"
+msgstr "Roger FM"
+
+#: core/ui/ui_menus.c
 msgctxt "SIG_ROW_DMR_START_TONE"
 msgid "DMR start tone"
 msgstr "Tono de inicio DMR"
@@ -4278,6 +4283,16 @@ msgid "Local"
 msgstr "Local"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_BCL_CARRIER"
+msgid "Carrier"
+msgstr "Portadora"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_BCL_WRONG"
+msgid "Wrong tone"
+msgstr "Tono distinto"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"
 msgid "Reply window"
 msgstr "Ventana resp"
@@ -4401,6 +4416,11 @@ msgstr "TG desconexión"
 msgctxt "SET_LABEL_DMR_BUSY_DENY"
 msgid "DMR TX deny busy"
 msgstr "Bloqueo TX DMR"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_BCL"
+msgid "FM busy lockout"
+msgstr "Bloqueo FM ocupado"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -4721,6 +4741,11 @@ msgstr " paso"
 msgctxt "SIG_UNIT_STEPS"
 msgid " steps"
 msgstr " pasos"
+
+#: core/ui/ui_menus.c
+msgctxt "WHY_FM_END_DEFAULT"
+msgid "Set FM end tone to Default"
+msgstr "Fin FM: elige Predet."
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_PERMIT_TONE_NOT_IN_BUILD"

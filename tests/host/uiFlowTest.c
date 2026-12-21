@@ -1695,6 +1695,13 @@ static const flow_t flows_k[] = {
 	  false },
 #endif
 #undef FINAL_KEY_STEP
+#if CONFIG_FM
+	{ "FM busy lockout carrier", "", "ok 7 3 up ok", "focus=FM_busy_lockout shows=Carrier", 5, false },
+	{ "FM busy lockout wrong tone", "", "ok 7 3 up ok ok", "focus=FM_busy_lockout shows=Wrong_tone", 6, false },
+#endif
+#if CONFIG_FM_TX_TONES
+	{ "FM roger beep toggle", "", "ok 7 1 up ok", "focus=FM_roger_beep shows=On", 5, false },
+#endif
 	{ "K top key hold: TG name / number after call back", "ok 7 8 up ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok", "ok",
 	  "set47=19 shows=TG_name", 1, false },
 	{ "K a key set to power", "", "powerkey", "power=5", 1, false },

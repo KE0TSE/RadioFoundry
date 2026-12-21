@@ -3013,6 +3013,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	hwopt_val[0] = HWOPT_NONE;
 	hwopt_val[1] = 0;
 	ui_svc_setting_set(UI_SET_VOLUME, RADIO_VOLUME_DEFAULT);
+	ui_svc_setting_set(UI_SET_FM_BCL, RADIO_BCL_OFF);
+	ui_svc_setting_set(UI_SET_FM_ROGER, 0);
+	ui_svc_setting_set(UI_SET_DMR_BUSY_DENY, 1);
 	ui_svc_setting_set(UI_SET_HINTS, 1);
 	ui_svc_setting_set(UI_SET_LARGE_TEXT, 0);
 	ui_svc_setting_set(UI_SET_BRIGHTNESS, 100);

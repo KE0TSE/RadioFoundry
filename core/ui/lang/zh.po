@@ -1429,6 +1429,11 @@ msgctxt "DUAL_ROW_CALLER"
 msgid "Caller"
 msgstr "来电方"
 
+#: core/ui/ui_dual.c core/ui/ui_menus.c
+msgctxt "MM_COMMAND"
+msgid "Command Center"
+msgstr "快捷菜单"
+
 #: core/ui/ui_dual.c
 msgctxt "DUAL_ROW_STOP_ON_B"
 msgid "Stop, stay on B"
@@ -1443,11 +1448,6 @@ msgstr "停止，留在 A"
 msgctxt "DUAL_TITLE"
 msgid "Dual Watch"
 msgstr "双守候"
-
-#: core/ui/ui_dual.c core/ui/ui_menus.c
-msgctxt "MM_COMMAND"
-msgid "Command Center"
-msgstr "指挥中心"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_PRO_PICK"
@@ -4130,6 +4130,11 @@ msgid "Hand mic speaker"
 msgstr "麦克风扬声器"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_ROGER"
+msgid "FM roger beep"
+msgstr "FM 结束音"
+
+#: core/ui/ui_menus.c
 msgctxt "SIG_ROW_DMR_START_TONE"
 msgid "DMR start tone"
 msgstr "DMR 起始音"
@@ -4280,6 +4285,16 @@ msgid "Local"
 msgstr "本地"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_BCL_CARRIER"
+msgid "Carrier"
+msgstr "载波"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_BCL_WRONG"
+msgid "Wrong tone"
+msgstr "亚音不同"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"
 msgid "Reply window"
 msgstr "回复窗口"
@@ -4403,6 +4418,11 @@ msgstr "断开通话组"
 msgctxt "SET_LABEL_DMR_BUSY_DENY"
 msgid "DMR TX deny busy"
 msgstr "DMR 忙时禁发"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_BCL"
+msgid "FM busy lockout"
+msgstr "FM 忙信道锁定"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -4723,6 +4743,11 @@ msgstr " 步"
 msgctxt "SIG_UNIT_STEPS"
 msgid " steps"
 msgstr " 步"
+
+#: core/ui/ui_menus.c
+msgctxt "WHY_FM_END_DEFAULT"
+msgid "Set FM end tone to Default"
+msgstr "FM 结束音设为默认"
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_PERMIT_TONE_NOT_IN_BUILD"
