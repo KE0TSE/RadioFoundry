@@ -270,6 +270,8 @@ typedef struct {
 	// the microphone's. The same packing as RadioWorks'
 	uint8_t w2_audio[2];
 	uint8_t reserved12[2];		// 0
+	// MM ComTech: zero means default disconnect destination, or an empty saved ID.
+	uint32_t disconnect_tg, mm_ids[8];	// four buddies, four manually pinned stations
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size

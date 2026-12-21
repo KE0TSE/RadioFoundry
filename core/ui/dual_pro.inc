@@ -62,6 +62,69 @@ static void pro_freq(char *out, size_t len, const char *prefix, uint32_t hz)
 		sb_u32(&b, hz % 100u, 2);
 }
 
+// Twenty samples around the dial. No trigonometry or framebuffer allocation on the radio.
+static void pro_dial(int x, int y, int radius, int percent, color_t accent)
+{
+	static const int8_t sine[] = {0, 31, 59, 81, 95, 100, 95, 81, 59, 31, 0, -31, -59, -81, -95, -100, -95, -81, -59, -31};
+	for (int i = 0; i < 20; i++) {
+		int dx = radius * sine[i] / 100, dy = radius * sine[(i + 5) % 20] / 100;
+		gfx_fill(x + dx - 1, y - dy - 1, 3, 3, i * 5 < percent ? accent : PRO_LINE);
+	}
+}
+
+void ui_draw_command(const radio_view_t *v, const ui_state_t *s, unsigned focus, unsigned mask, const char *grid)
+{
+	static const char *const names[] = {"Radio", "Scan", "Scope", "Satellite", "Logbook", "Recent", "Buddies", "GPS", "TG", "Quick"};
+	int w = gfx_width(), h = gfx_height();
+	bool mono = gfx_bpp() == 1, big = h >= 240 && w >= 200;
+	color_t bg = mono ? 0 : PRO_BG, ink = mono ? 1 : PRO_TEXT, accent = mono ? 1 : PRO_BLUE;
+	const font_t *f = big ? &font_aa_8x16 : &font_5x8;
+	int gap = big ? 5 : 1, head = big ? 28 : 10, strip = big ? 55 : h >= 104 ? 24 : 0;
+	int top = head + strip, row = (h - top) / 5, col = w / 2;
+	char buf[32];
+	sbuf_t b;
+	gfx_clear(bg);
+	gfx_fill(0, 0, w, head, mono ? ink : PRO_BAR);
+	pro_text(f, gap, 0, w - gap * 2, head, "COMMAND CENTER", 0, mono ? bg : ink);
+	if (strip) {
+		for (int i = 0; i < 2; i++) {
+			const ui_dual_pane_t *p = &s->dual.pane[i];
+			int x = col * i + gap, width = col - 2 * gap;
+			bool selected = s->dual.on ? s->dual.sel == i : i == 0;
+			color_t edge = mono ? ink : selected ? PRO_RX : PRO_SOFT;
+			sb_init(&b, buf, sizeof buf);
+			sb_str(&b, i ? "B " : "A ");
+			if (s->dual.on) sb_str(&b, p->name);
+			else sb_str(&b, i ? "OFF" : ui_mode_name(v->ch.mode));
+			pro_text(f, x, head, width, strip / 2, buf, -1, edge);
+			if (s->dual.on || !i) {
+				pro_freq(buf, sizeof buf, "", s->dual.on ? p->rx_hz : v->ch.rx_hz);
+				pro_text(f, x, head + strip / 2, width, strip / 2 - 1, buf, -1, ink);
+			}
+			gfx_hline(x, top - 1, width, edge);
+		}
+	}
+	for (unsigned i = 0; i < 10; i++) {
+		int x = (i % 2) * col + gap, y = top + (i / 2) * row + gap / 2;
+		bool active = focus == i, available = (mask & (1u << i)) != 0;
+		color_t fg = active ? bg : mono || available ? ink : PRO_SOFT;
+		int width = col - 2 * gap, height = row - gap;
+		if (mono || row < 15)
+			gfx_fill(x, y, width, height, active ? accent : bg);
+		else
+			pro_box(x, y, width, height, big ? 5 : 2, active ? accent : PRO_LINE, active ? accent : PRO_PANEL);
+		sb_init(&b, buf, sizeof buf);
+		sb_chr(&b, '0' + (i + 1) % 10);
+		sb_chr(&b, available ? ' ' : '-');
+		sb_str(&b, i == 7 && *grid ? grid : names[i]);
+		if (i == 8) {
+			sb_chr(&b, ' ');
+			sb_u32(&b, ui_disconnect_tg(), 1);
+		}
+		pro_text(f, x + 2, y, width - 4, height, buf, 0, fg);
+	}
+}
+
 static void pro_strip(const radio_view_t *v, const ui_state_t *s, int h)
 {
 	int w = gfx_width();
@@ -94,7 +157,7 @@ static void pro_strip(const radio_view_t *v, const ui_state_t *s, int h)
 		sb_str(&b, "DUAL");
 	}
 	pro_text(f, 4, 0, 6 * f->w, h, buf, -1, PRO_TEXT);
-	pro_text(f, 0, 0, w, h, "MM COMTECH", 0, PRO_TEXT);
+	pro_text(f, 0, 0, w, h, s->dual.pro2 ? "MM PRO 2.0" : "MM COMTECH", 0, PRO_TEXT);
 	sb_init(&b, buf, sizeof buf);
 	sb_u32(&b, s->battery_pct, 1);
 	sb_chr(&b, '%');
@@ -131,6 +194,24 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 	const char *state = tx ? "TX" : p->rx ? "RX" : p->busy ? "BUSY" : sel ? "PTT" : "";
 	char buf[48];
 	dual_name(s, i, buf, sizeof buf);
+	if (s->dual.pro2 && big) {
+		int cx = end - 25, cy = y + h / 2;
+		int signal = p->rx && p->rssi_dbm < 0 ? p->rssi_dbm : 0;
+		pro_dial(cx, cy, 22, signal ? (signal + 130) * 100 / 60 : 0, dim ? PRO_LINE : PRO_RX);
+		char db[12];
+		sbuf_t meter;
+		sb_init(&meter, db, sizeof db);
+		if (signal) sb_i32(&meter, signal);
+		else sb_str(&meter, state[0] ? state : "--");
+		pro_text(&font_aa_6x12, cx - 18, cy - 7, 36, 14, db, 0, ink);
+		pro_text(f, x + tag + 5, top, 50, row, dual_mode_word(p), -1, blue);
+		pro_text(f, x + tag + 55, top, end - x - tag - 110, row, ui_power_name(p->power, p->tx_hz), 1, ink);
+		pro_text(ui_layout.large, x, top + row, end - x - 54, h - 66, buf, -1, ink);
+		pro_freq(buf, sizeof buf, "", p->rx_hz);
+		pro_text(f, x, y + h - 42, end - x - 54, row, buf, -1, ink);
+		pro_text(f, x, y + h - row - 2, end - x, row, p->target[0] ? p->target : p->detail, -1, dim ? PRO_LINE : PRO_SOFT);
+		return;
+	}
 	if (big) {
 		int mx = x + tag + 6;
 		gfx_fill(mx, top, 49, row, blue);
@@ -159,6 +240,16 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 		sb_str(&b, p->target);
 	}
 	int dy = y + h - row - 2, mw = big ? 78 : 40;
+	if (s->dual.pro2 && !big) {
+		pro_text(f, x, dy, end - x - 35, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
+		if (p->rx && p->rssi_dbm < 0 && p->rssi_dbm != INT16_MIN) {
+			sb_init(&b, buf, sizeof buf);
+			sb_i32(&b, p->rssi_dbm);
+			pro_text(f, end - 34, dy, 34, row, buf, 1, dim ? PRO_LINE : PRO_RX);
+		} else
+			pro_meter(end - 30, dy + 2, 30, 4, 0, PRO_LINE);
+		return;
+	}
 	pro_text(f, x, dy, end - x - mw - 3, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
 	pro_meter(end - mw, dy + row / 4, mw, row / 2, p->rx ? p->rssi_dbm : 0, dim ? PRO_LINE : PRO_RX);
 }
@@ -237,7 +328,7 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, accent);
 	const font_t *f = big ? &font_aa_8x16 : &font_5x8;
 	pro_text(big ? ui_layout.medium : f, x, y + 2, width - (big ? 55 : 32), head,
-		 tx ? "TRANSMITTING" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
+		 tx ? "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
 	pro_text(f, w - x - 5 * f->w, y + 2, 5 * f->w, head, pane ? "VFO B" : "VFO A", 1, paper);
 	y += head + 3;
 	char name[48], value[48];
@@ -249,7 +340,18 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	if (!name[0])
 		str_copy(name, sizeof name, dual_mode_word(p));
 	int title = big ? 40 : mono ? 9 : 18;
-	pro_text(big ? ui_layout.large : mono ? f : &font_aa_8x16, x, y, width, title, name, 0, ink);
+		bool timer = d->pro2 && tx && big && v->tot_s && !mono;
+	if (timer) {
+		unsigned used = v->tx_elapsed_ms / 1000u;
+		unsigned left = used < v->tot_s ? v->tot_s - used : 0;
+		pro_dial(x + width - 21, y + title / 2, 17, (int)(100u * left / v->tot_s), PRO_TX);
+		char text[8];
+		sbuf_t t;
+		sb_init(&t, text, sizeof text);
+		sb_u32(&t, left, 1);
+		pro_text(&font_5x8, x + width - 34, y, 26, title, text, 0, ink);
+	}
+	pro_text(big ? ui_layout.large : mono ? f : &font_aa_8x16, x, y, width - (timer ? 43 : 0), title, name, 0, ink);
 	y += title;
 	int sub = big ? 24 : mono ? 8 : 12;
 	pro_text(big ? ui_layout.medium : mono ? f : &font_aa_6x12, x, y, width, sub,

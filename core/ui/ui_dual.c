@@ -140,7 +140,7 @@ static void state_save(void)
 {
 	const ui_dual_t *d = dual();
 	uint8_t sel = d->back_to != UI_DUAL_NONE ? d->back_to : d->sel;
-	int32_t style = (d->classic ? UI_DUAL_CLASSIC : 0) | ((int32_t)d->hold << UI_DUAL_HOLD_SHIFT);
+	int32_t style = (d->classic ? UI_DUAL_CLASSIC : d->pro2 ? UI_DUAL_V2 : 0) | ((int32_t)d->hold << UI_DUAL_HOLD_SHIFT);
 	if (!d->on)
 		ui_svc_setting_set(UI_SET_DUAL_B, style | (b_known ? pane_code(1) : 0));
 	else
@@ -584,19 +584,24 @@ void ui_dual_display_toggle(bool card)
 {
 	int32_t code = ui_svc_setting_get(UI_SET_DUAL_B);
 	bool classic = (code & UI_DUAL_CLASSIC) != 0;
-	uint8_t hold = (uint8_t)((code & UI_DUAL_DISPLAY) >> UI_DUAL_HOLD_SHIFT);
+	bool pro2 = !classic && (code & UI_DUAL_V2) != 0;
+	uint8_t hold = (uint8_t)((code & UI_DUAL_HOLD_MASK) >> UI_DUAL_HOLD_SHIFT);
 	if (hold > 2)
 		hold = 0;
 	if (card)
 		hold = (uint8_t)((hold + 1u) % 3u);
-	else
-		classic = !classic;
-	code = (code & ~UI_DUAL_DISPLAY) | (classic ? UI_DUAL_CLASSIC : 0) | ((int32_t)hold << UI_DUAL_HOLD_SHIFT);
+	else {
+		bool was_classic = classic;
+		classic = !classic && !pro2;
+		pro2 = was_classic;
+	}
+	code = (code & ~UI_DUAL_DISPLAY) | (classic ? UI_DUAL_CLASSIC : pro2 ? UI_DUAL_V2 : 0) | ((int32_t)hold << UI_DUAL_HOLD_SHIFT);
 	if (!ui_svc_setting_set(UI_SET_DUAL_B, code)) {
 		ui_toast(TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
 		return;
 	}
 	dual()->classic = classic;
+	dual()->pro2 = pro2;
 	dual()->hold = hold;
 }
 
@@ -1146,7 +1151,8 @@ static bool resume_poll(ui_dual_t *d, const radio_view_t *v)
 	resume = false;
 	int32_t code = ui_svc_setting_get(UI_SET_DUAL_B);
 	d->classic = (code & UI_DUAL_CLASSIC) != 0;
-	d->hold = (uint8_t)((code & UI_DUAL_DISPLAY) >> UI_DUAL_HOLD_SHIFT);
+	d->pro2 = !d->classic && (code & UI_DUAL_V2) != 0;
+	d->hold = (uint8_t)((code & UI_DUAL_HOLD_MASK) >> UI_DUAL_HOLD_SHIFT);
 	if (d->hold > 2)
 		d->hold = 0;
 	if (!(code & UI_DUAL_ON))
@@ -1348,6 +1354,7 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 		if (!d->live || d->source_pane != heard || d->src != src || d->dst != (x->dmr ? x->dst : 0)) {
 			d->source_pane = heard;
 			d->src = src;
+			d->buddy = ui_buddy(src);
 			d->dst = x->dmr ? x->dst : 0;
 			d->group = x->group;
 			d->began = now;
@@ -1377,7 +1384,7 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 
 // ======================= Dual watch actions (# on Home while it runs) =======================
 
-enum { DA_SELECT, DA_CHANGE_A, DA_CHANGE_B, DA_CALLER, DA_STOP, DA_STYLE, DA_OVERLAY, DA_COUNT };
+enum { DA_SELECT, DA_CHANGE_A, DA_CHANGE_B, DA_CALLER, DA_STOP, DA_STYLE, DA_OVERLAY, DA_COMMAND, DA_COUNT };
 
 static uint16_t actions_count(void) { return DA_COUNT; }
 
@@ -1446,9 +1453,10 @@ static void actions_item(uint16_t i, ui_item_t *it)
 		else
 			caller_age(&vb, d->caller, ui_st.now_ms - d->last_ms);
 		break;
+	case DA_COMMAND: sb_str(&b, TR(MM_COMMAND, "Command Center")); break;
 	case DA_STYLE:
 		sb_str(&b, "Home style");
-		sb_str(&vb, d->classic ? "Classic" : "Modern Pro");
+		sb_str(&vb, d->classic ? "Classic" : d->pro2 ? "Modern Pro 2.0" : "Modern Pro");
 		break;
 	case DA_OVERLAY:
 		sb_str(&b, "Caller card");
@@ -1476,6 +1484,7 @@ static void actions_select(uint16_t i, bool hold)
 	case DA_CALLER:
 		ui_open_caller_actions();
 		break;
+	case DA_COMMAND: ui_push(SCR_COMMAND, 0); break;
 	case DA_STYLE:
 		ui_dual_display_toggle(false);
 		ui_go_home();
@@ -1493,7 +1502,7 @@ static void actions_select(uint16_t i, bool hold)
 
 const ui_scr_def_t ui_dual_screen = {
 	.name = "dual", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .prefix = TRN(DUAL_TITLE, "Dual Watch"),
-	.hint = TRN(DUAL_PRO_PICK, "1-7 pick  Back"),
+	.hint = TRN(DUAL_PRO_PICK, "1-8 pick  Back"),
 	.count = actions_count, .item = actions_item, .select = actions_select,
 };
 

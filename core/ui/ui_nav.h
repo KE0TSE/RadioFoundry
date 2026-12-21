@@ -63,6 +63,7 @@ typedef enum {
 #if CONFIG_SPECTRUM_SCOPE
 	SCR_SCOPE,			// KE0TSE Tools > Spectrum scope
 #endif
+	SCR_COMMAND, SCR_MM_IDS, SCR_DISCONNECT,
 	SCR_COUNT
 } ui_scr_t;
 
@@ -298,6 +299,9 @@ bool ui_pager_key(const input_event_t *ev);
 void ui_diag_draw(void);
 bool ui_diag_key(const input_event_t *ev);
 void ui_home_draw(void);
+#if CONFIG_GPS_SKY
+void ui_grid_locator(char out[7], int32_t lat_e7, int32_t lon_e7);
+#endif
 bool ui_home_key(const input_event_t *ev);
 #if CONFIG_DMR
 bool ui_talk_step(int dir);	// Up / Down set to Talk target: the next talk target (false: nothing to step through)
