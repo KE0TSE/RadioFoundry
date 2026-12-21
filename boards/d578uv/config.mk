@@ -23,6 +23,10 @@ CONFIG_P25_TRUNK ?= n
 # RAM with P25 and NXDN on: satellite tracking (about 1.2 KB) and signaling tones (about 0.7 KB) don't fit beside them
 CONFIG_SATELLITE_TLE ?= n
 CONFIG_SIG_TONES ?= n
+# KE0TSE: the Command Center's settings (the disconnect talkgroup and eight saved IDs, 36 bytes in each of the
+# settings' four RAM copies) left no room: the GPS sky plot (about 160 bytes) is off here; Tools > Position shows the
+# fix as text. The feature picker can still turn it on in place of something else
+CONFIG_GPS_SKY ?= n
 ifeq ($(CONFIG_DMR),y)
 CONFIG_USB_NETWORK ?= n
 CONFIG_ZONE_SHARE ?= n
