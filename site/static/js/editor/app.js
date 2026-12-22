@@ -215,7 +215,33 @@ function renderView(p) {
 	const update = () => actions.replaceChildren(...tableActions(tab, g));
 	S.grid = { table: tab, g, update };
 	update();
-	view.replaceChildren(h("div", { class: "ed-bar" }, actions, filter), g.el);
+	view.replaceChildren(tab === "aprs" ? callsignField() : "", h("div", { class: "ed-bar" }, actions, filter), g.el);
+}
+
+// KE0TSE: the APRS tab's Identity callsign (kv.js "callsign", key 0x8058): what APRS and the repeater CW ID send.
+// Typed in upper case, A-Z 0-9 and /; empty removes the key, and the radio takes its radio name when that is a callsign
+function callsignField() {
+	const g = S.model.general;
+	const input = h("input", { type: "text", id: "g-callsign", maxlength: "10", class: "mono", autocomplete: "off", spellcheck: "false",
+		placeholder: t("editor.callsign.placeholder"), value: g.callsign ?? "" });
+	const msg = h("span", { class: "small", role: "status" });
+	const save = () => {
+		const v = input.value.toUpperCase().replace(/\s+/g, "");
+		input.value = v;
+		if (v && !/^[A-Z0-9/]{1,10}$/.test(v)) return msg.replaceChildren(t("editor.callsign.bad"));
+		msg.replaceChildren("");
+		if ((S.model.general.callsign ?? "") === v) return;
+		change(t("editor.undo.edit"), () => (S.model.general = { ...S.model.general, callsign: v || null }));
+	};
+	input.addEventListener("input", () => {
+		const at = input.selectionStart;
+		input.value = input.value.toUpperCase();
+		input.setSelectionRange(at, at);
+	});
+	input.addEventListener("change", save);
+	return h("div", { class: "ed-callsign" },
+		h("div", { class: "form-row" }, h("label", { for: "g-callsign" }, t("editor.callsign.label")), input, msg),
+		h("p", { class: "small muted" }, t("editor.callsign.help")));
 }
 
 function tableActions(tab, g) {

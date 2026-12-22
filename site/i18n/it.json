@@ -2755,5 +2755,11 @@
  "editor.rr.note.contacts_full": "{n} talkgroup non entravano: i contatti sono pieni.",
  "editor.rr.note.channels_full": "Alcuni canali non entravano: i canali sono pieni.",
  "editor.rr.note.rx_lists_full": "{n} liste RX non entravano; quei canali ascoltano solo il primo talkgroup.",
- "editor.rr.note.zones_full": "Le zone sono piene: i nuovi canali non sono in nessuna zona."
+ "editor.rr.note.zones_full": "Le zone sono piene: i nuovi canali non sono in nessuna zona.",
+ "editor.callsign.label": "Nominativo di identità",
+ "editor.callsign.placeholder": "nome radio",
+ "editor.callsign.help": "Il nominativo che inviano l'APRS e l'identificativo CW del ripetitore (lettere, cifre e /, fino a 10). Si può impostare anche dal menu APRS della radio. Vuoto: la radio usa il suo nome radio se è un nominativo.",
+ "editor.callsign.bad": "Solo lettere, cifre e /, fino a 10.",
+ "editor.problem.callsign": "Il {field} accetta solo lettere, cifre e /, fino a {max}.",
+ "editor.field.callsign": "nominativo di identità"
 }

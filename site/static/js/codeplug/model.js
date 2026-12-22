@@ -320,7 +320,9 @@ export function validate(m, { bands = null, features = null } = {}) {
 	// the settings area's keys (codeplug-settings.md 3): null is an absent key
 	const areaKeys = AREA_KEYS.filter((row) => g[row.name] != null);
 	for (const row of areaKeys) {
-		if (!keyValid(row, g[row.name])) err("general", null, row.name, "range", { min: row.min, max: row.max });
+		if (keyValid(row, g[row.name])) continue;
+		if (row.type === "str") err("aprs", null, row.name, "callsign", { max: row.max });	// on the APRS tab
+		else err("general", null, row.name, "range", { min: row.min, max: row.max });
 	}
 	const recKeys = RECORD_KEYS.filter((row) => g[row.name] != null);
 	for (const row of recKeys) {

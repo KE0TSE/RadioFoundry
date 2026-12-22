@@ -414,7 +414,7 @@ export function modeAreaUse(m, b, baseNames) {
 	const area = decodeArea(b);
 	const entries = area.state === "valid" ? dedupe(area.entries) : [];
 	let out = modeEntries(m, entries, baseNames, true);
-	for (const row of AREA_KEYS) if (m.general?.[row.name] != null && !getValue(out, row.key)) out = [...out, { key: row.key, value: new Uint8Array(row.size) }];
+	for (const row of AREA_KEYS) if (m.general?.[row.name] != null && !getValue(out, row.key)) out = [...out, { key: row.key, value: new Uint8Array(row.type === "str" ? m.general[row.name].length : row.size) }];
 	const hdr = area.state === "valid" ? b[KV_ADDR + 5] : KV_HDR;
 	return { used: out.reduce((n, e) => n + 4 + e.value.length, 0), max: KV_SIZE - hdr };
 }

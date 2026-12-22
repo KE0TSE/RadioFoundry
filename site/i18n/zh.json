@@ -2755,5 +2755,11 @@
  "editor.rr.note.contacts_full": "{n} 个通话组放不下：联系人已满。",
  "editor.rr.note.channels_full": "部分信道放不下：信道已满。",
  "editor.rr.note.rx_lists_full": "{n} 个接收组列表放不下；这些信道只收听第一个通话组。",
- "editor.rr.note.zones_full": "区域已满：新信道不在任何区域中。"
+ "editor.rr.note.zones_full": "区域已满：新信道不在任何区域中。",
+ "editor.callsign.label": "身份呼号",
+ "editor.callsign.placeholder": "电台名",
+ "editor.callsign.help": "APRS 和中继 CW 识别发送的呼号（字母、数字和 /，最多 10 个）。也可在电台的 APRS 菜单中设置。留空：若电台名是呼号，电台会使用电台名。",
+ "editor.callsign.bad": "只能用字母、数字和 /，最多 10 个。",
+ "editor.problem.callsign": "{field}只能包含字母、数字和 /，最多 {max} 个。",
+ "editor.field.callsign": "身份呼号"
 }

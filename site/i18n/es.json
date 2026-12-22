@@ -2755,5 +2755,11 @@
  "editor.rr.note.contacts_full": "{n} grupos no cupieron: los contactos están llenos.",
  "editor.rr.note.channels_full": "Algunos canales no cupieron: los canales están llenos.",
  "editor.rr.note.rx_lists_full": "{n} listas RX no cupieron; esos canales solo escuchan su primer grupo.",
- "editor.rr.note.zones_full": "Las zonas están llenas: los canales nuevos no están en ninguna zona."
+ "editor.rr.note.zones_full": "Las zonas están llenas: los canales nuevos no están en ninguna zona.",
+ "editor.callsign.label": "Indicativo de identidad",
+ "editor.callsign.placeholder": "nombre de radio",
+ "editor.callsign.help": "El indicativo que envían APRS y la identificación CW del repetidor (letras, dígitos y /, hasta 10). También se puede definir en el menú APRS de la radio. Vacío: la radio usa su nombre de radio si es un indicativo.",
+ "editor.callsign.bad": "Solo letras, dígitos y /, hasta 10.",
+ "editor.problem.callsign": "El {field} solo admite letras, dígitos y /, hasta {max}.",
+ "editor.field.callsign": "indicativo de identidad"
 }

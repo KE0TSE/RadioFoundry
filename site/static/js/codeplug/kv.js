@@ -48,6 +48,9 @@ export const W2_KEYS = [
 	{ name: "pagerGap", key: 0x8048, type: "uint", size: 2, min: 0, max: 2000 },	// ms
 	{ name: "pagerDelay", key: 0x8049, type: "uint", size: 2, min: 0, max: 2000 },	// ms
 	{ name: "pagerSidetone", key: 0x804A, type: "enum", size: 1, min: 0, max: 1 },
+	// Identity's callsign (radioworks w2wfp.md 50, KE0TSE's fork): what APRS and the repeater CW ID send. Text, A-Z 0-9
+	// and /, 1 to 10, upper case. Absent: the radio takes its radio name when that is a callsign
+	{ name: "callsign", key: 0x8058, type: "str", size: 10, min: 1, max: 10, re: /^[A-Z0-9/]+$/ },
 ];
 // The voice EQ styles in eqRx and eqTx's order (the firmware's VOICE_EQ_STYLES)
 export const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
@@ -135,6 +138,7 @@ export function dedupe(entries) {
 
 // Whether v is a value row's setting takes: a bool is true or false, the others an integer in the row's range
 export function keyValid(row, v) {
+	if (row.type === "str") return typeof v === "string" && v.length >= row.min && v.length <= row.max && row.re.test(v);
 	return row.type === "bool" ? typeof v === "boolean" : Number.isInteger(v) && v >= row.min && v <= row.max;
 }
 
@@ -143,6 +147,13 @@ export function keyValid(row, v) {
 // absent (3.1). A shorter value zero-extends, an int sign-extends from its stored length
 export function getKey(entries, row) {
 	const v = getValue(entries, row.key);
+	if (row.type === "str") {
+		// text, NUL-padded at most: what's before the first NUL
+		if (!v) return null;
+		const end = v.indexOf(0);
+		const s = String.fromCharCode(...(end < 0 ? v : v.subarray(0, end)));
+		return keyValid(row, s) ? s : null;
+	}
 	if (!v || v.length === 0 || v.length > SCALAR_MAX) return null;
 	if (row.type === "bool") return v.some((x) => x !== 0);
 	const fill = row.type === "int" && (v[v.length - 1] & 0x80) ? 0xFF : 0;
@@ -158,6 +169,7 @@ export function getKey(entries, row) {
 
 // The value a writer stores for a scalar: row.size bytes, little endian. A scalar is written whole (4)
 export function keyValue(row, v) {
+	if (row.type === "str") return Uint8Array.from(v, (c) => c.charCodeAt(0) & 0x7F);	// as long as the text
 	const n = row.type === "bool" ? (v ? 1 : 0) : v;
 	return Uint8Array.from({ length: row.size }, (_, i) => Math.floor(n / 2 ** (8 * i)) & 0xFF);
 }

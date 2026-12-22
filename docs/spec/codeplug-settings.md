@@ -385,6 +385,7 @@ the radio keeps its own setting.
 | 0x8048 | Paging gap | uint | 2 (LE) | 0-2000 ms | every page, at the codeplug's load |
 | 0x8049 | Paging first tone delay | uint | 2 (LE) | 0-2000 ms | as 0x8048 |
 | 0x804A | Paging sidetone | enum | 1 | 0 off, 1 on | as 0x8048 |
+| 0x8058 | Identity callsign | text | 1-10 | A-Z, 0-9 and /, no terminator (a NUL pad is read as the end); absent: the radio name when it is a callsign | APRS and the repeater CW ID, when sent; the radio's APRS menu sets it too. The editor's APRS tab |
 
 A radio without paging ignores 0x8048-0x804A. The audio keys are taken only when the codeplug's value differs from the
 one last read, so a change made on the radio stays until the codeplug's value changes (RadioWorks' w2wfp.md 36).

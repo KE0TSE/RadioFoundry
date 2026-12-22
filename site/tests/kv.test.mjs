@@ -229,6 +229,7 @@ test("general settings: the RadioWorks audio and paging keys", () => {
 		micGainFm: [0x803F, 1, 10], micGainDmr: [0x8040, 1, 10], micGainNxdn: [0x8041, 1, 10], micGainP25: [0x8042, 1, 10],
 		pagerGap: [0x8048, 2, 2000], pagerDelay: [0x8049, 2, 2000], pagerSidetone: [0x804A, 1, 1],
 		utcOffset: [0x802B, 1, 14, -12], styleExtras: [0x802C, 1, 63],	// the Home clock (radioworks w2wfp.md 42)
+		callsign: [0x8058, 10, 10, 1],	// Identity's callsign, text (radioworks w2wfp.md 50)
 	};
 	assert.deepEqual(W2_KEYS.map((r) => r.name).sort(), Object.keys(want).sort());
 	for (const r of W2_KEYS) {
@@ -503,4 +504,33 @@ test("general settings: the signaling tone records, absent until set", () => {
 	assert.equal(validate(m).filter((p) => p.code === "sig_range" && p.field === "sigEnd").length, 1);
 	const bad = decode(encode(m)).general;
 	assert.equal(bad.sigEnd, null, "a value out of range is not written");
+});
+
+// KE0TSE: Identity's callsign (key 0x8058), text: the bytes the radio reads (codeplug_callsign), absent when empty,
+// a bad value never written and a Problems error, an area the radio changed kept
+test("general settings: the Identity callsign", () => {
+	const row = W2_KEYS.find((r) => r.name === "callsign");
+	assert.equal(keyValid(row, "KE0TSE"), true);
+	for (const bad of ["", "ke0tse", "KE0 TSE", "KE0TSE-7", "ABCDEFGHIJK", 5]) assert.equal(keyValid(row, bad), false, String(bad));
+	const m = empty();
+	assert.equal(m.general.callsign, null);
+	m.general = { ...m.general, callsign: "VE3/KE0TSE" };
+	const img = encode(m);
+	assert.deepEqual([...getValue(decodeArea(img.bytes).entries, 0x8058)], [..."VE3/KE0TSE"].map((c) => c.charCodeAt(0)));
+	assert.equal(decode(img).general.callsign, "VE3/KE0TSE");
+	assert.equal(validate(m).filter((p) => p.field === "callsign").length, 0);
+	// a NUL-padded value (a radio may pad) reads up to the NUL; text the radio can't send reads absent
+	assert.equal(getKey([e(0x8058, 0x4B, 0x31, 0x41, 0x0, 0x0)], row), "K1A");
+	assert.equal(getKey([e(0x8058, 0x6B, 0x31, 0x61)], row), null);
+	// cleared: the key goes, the rest of the area stays
+	const m2 = decode(img);
+	m2.general = { ...m2.general, callsign: null, micGain: 5 };
+	const d2 = decodeArea(encode(m2).bytes).entries;
+	assert.equal(getValue(d2, 0x8058), null);
+	assert.deepEqual([...getValue(d2, 0x802E)], [5]);
+	// a bad one: a Problems error on the APRS tab, and nothing written
+	const m3 = empty();
+	m3.general = { ...m3.general, callsign: "ke0 tse" };
+	assert.deepEqual(validate(m3).filter((p) => p.field === "callsign").map((p) => [p.level, p.table, p.code]), [["error", "aprs", "callsign"]]);
+	assert.ok(area(encode(m3)).every((x) => x === 0xFF));
 });

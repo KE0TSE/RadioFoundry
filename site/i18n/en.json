@@ -2755,5 +2755,11 @@
  "editor.rr.note.contacts_full": "{n} talkgroups didn't fit: the contacts are full.",
  "editor.rr.note.channels_full": "Some channels didn't fit: the channels are full.",
  "editor.rr.note.rx_lists_full": "{n} RX lists didn't fit; those channels listen to their first talkgroup only.",
- "editor.rr.note.zones_full": "The zones are full: the new channels are in no zone."
+ "editor.rr.note.zones_full": "The zones are full: the new channels are in no zone.",
+ "editor.callsign.label": "Identity callsign",
+ "editor.callsign.placeholder": "radio name",
+ "editor.callsign.help": "The callsign APRS and the repeater CW ID send (letters, digits and /, up to 10). The radio's APRS menu can set it too. Empty: the radio uses its radio name when that is a callsign.",
+ "editor.callsign.bad": "Letters, digits and / only, up to 10.",
+ "editor.problem.callsign": "The {field} takes letters, digits and / only, up to {max}.",
+ "editor.field.callsign": "Identity callsign"
 }

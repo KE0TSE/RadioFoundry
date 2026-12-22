@@ -82,7 +82,7 @@ TFTP ([USB network](15-usb-network.md#programming-over-the-network)).
 | Zones | Zones and their channels |
 | Contacts | Talkgroups and private-call contacts |
 | RX Group Lists | The talkgroups each channel listens to |
-| DTMF Contacts, APRS | DTMF contacts and APRS configurations |
+| DTMF Contacts, APRS | DTMF contacts and APRS configurations. APRS also has the **Identity callsign** that APRS and the repeater CW ID send (DM-32UV and DM-36): empty, the radio uses its radio name when that is a callsign |
 | Systems | Trunked systems and the identity of other digital modes: sites, control channels, channel plans and keys. Shown when the radio reports such a mode, or the codeplug has one ([below](#digital-modes-and-systems)) |
 | DMR ID Database | Names for DMR IDs that aren't contacts, built from RadioID.net ([below](#dmr-id-database-and-contacts-from-radioidnet)) |
 | Problems | Errors and warnings, each with a link to the record |
