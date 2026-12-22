@@ -82,3 +82,13 @@ Then run **Fork web site** as usual. The flasher's build step now shows the feat
 
 Tests: `node --test tools/fork_build/worker/worker.test.mjs`, `python3 -m pytest tools/fork_build`, and
 `site/tests/forkbuilds.test.mjs` with the site's tests.
+
+### Optional emergency builds
+
+The Emergency group reads its defaults and dependencies from the selected firmware checkout.
+Use the firmware revisions containing EM_MENU and its companion switches before generating the
+production board manifests. The existing build service passes those feature names through.
+EM_MENU needs DMR_EMERGENCY and UI_SETTINGS. EM_GPS also needs GPS, and EM_TILE needs DUAL_WATCH.
+The menu and every additional switch are opt-in. Man down remains unavailable on targets without
+a verified orientation driver. Read the firmware's docs/spec/dmr-emergency.md before enabling
+automatic transmission. Verify image size and memory headroom per board before release.

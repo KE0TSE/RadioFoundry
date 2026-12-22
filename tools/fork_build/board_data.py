@@ -24,6 +24,19 @@ import sys
 KEEP_FEATURE = ("name", "title", "group", "help", "needs")
 # switches the fork added without a feature-matrix row: their title and group in the picker (others: the name)
 EXTRA = {
+    "EM_MENU": ("Emergency settings", "Emergency"),
+    "EM_MODE": ("Alarm and call modes", "Emergency"),
+    "EM_TARGET": ("Emergency destination", "Emergency"),
+    "EM_TRIES": ("Alarm attempts", "Emergency"),
+    "EM_MIC": ("Hot microphone timer", "Emergency"),
+    "EM_FORMAT": ("Alarm format", "Emergency"),
+    "EM_GPS": ("GPS emergency beacon", "Emergency"),
+    "EM_SILENT": ("Silent emergency", "Emergency"),
+    "EM_LONE": ("Lone worker", "Emergency"),
+    "EM_REVERT": ("Emergency channel revert", "Emergency"),
+    "EM_TILE": ("Command Center emergency tile", "Emergency"),
+    "EM_MANDOWN": ("Man down", "Emergency"),
+
     "DSTAR": ("D-STAR voice", "Radio and voice"),
     "DSTAR_TX_EQ": ("D-STAR microphone shaping", "Radio and voice"),
     "DSTAR_TX_GMSK": ("D-STAR GMSK transmit", "Radio and voice"),
