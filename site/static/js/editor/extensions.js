@@ -13,6 +13,8 @@ export function register(part) {
 export const extensions = {
 	saveItems: (api) => parts.flatMap((p) => p.saveItems?.(api) || []),
 	tableActions: (tab, api) => parts.flatMap((p) => p.tableActions?.(tab, api) || []),
+	// the Systems tab's own buttons (MM ComTech: From RadioReference)
+	systemsActions: (api) => parts.flatMap((p) => p.systemsActions?.(api) || []),
 	async openText(file, name, api) {
 		for (const p of parts) if (await p.openText?.(file, name, api)) return true;
 		return false;

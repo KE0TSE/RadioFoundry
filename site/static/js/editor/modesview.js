@@ -10,6 +10,7 @@ import { specField, parseSpec, formatSpec, label, liveSystemFields } from "./mod
 import { SYSTEM_TYPES, typeRow, typeName, offeredTypes, offeredKinds } from "../codeplug/modes.js";
 import { newSystem, newHamSystem, syncModes, systemTx, SHARE, MODE_LIMITS } from "../codeplug/channelmodes.js";
 import { remove, assignNumbers } from "../codeplug/model.js";
+import { extensions } from "./extensions.js";
 
 const SHARE_LEVELS = [SHARE.off, SHARE.identity, SHARE.whole];
 // A system's transmit choice from its flag and fields: 0 never, 1 yes, 2 yes without registering (a module with noRegField)
@@ -36,7 +37,7 @@ export function systemsTab(api, features) {
 			button(t("editor.modes.add"), () => {
 				const s = newSystem(m, Number(pick.value), newName(m, t));
 				systemDialog(api, s, true);
-			}, { disabled: full }), ham)) : null,
+			}, { disabled: full }), ham, ...extensions.systemsActions(api))) : null,
 	];
 	if (!systems.length) parts.push(h("p", { class: "grid-empty muted" }, t("editor.empty.systems")));
 	else {
