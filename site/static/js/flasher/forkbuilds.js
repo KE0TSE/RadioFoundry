@@ -41,7 +41,8 @@ export function selectionInputs(radio, data, tr = (_k, v) => v) {
 	if (!fb) return { radio, features: data.features, variants: data.variants, groups: data.groups };
 	const rec = { ...radio };
 	for (const k of BOARD_FIELDS) if (fb.board[k] !== undefined) rec[k] = fb.board[k];
-	const features = fb.firmware.features.map((f) => ({ ...f, title: tr(`feature.${f.name}.title`, f.title), help: tr(`feature.${f.name}.help`, f.help) }));
+	const features = fb.firmware.features.map((f) => ({ ...f, title: tr(`feature.${f.name}.title`, f.title), help: tr(`feature.${f.name}.help`, f.help),
+		...(f.warning ? { warning: tr(`feature.${f.name}.warning`, f.warning) } : {}) }));
 	const variants = fb.firmware.variants.filter((v) => rec.config?.[v.id])
 		.map((v) => ({ ...v, title: tr(`variant.${v.id}.title`, v.title), summary: tr(`variant.${v.id}.summary`, v.summary) }));
 	return { radio: rec, features, variants, groups: null };

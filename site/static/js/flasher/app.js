@@ -1436,6 +1436,8 @@ function buildView() {
 							"aria-label": t("flash.build.info", { name: f.title }),
 							onclick: (e) => { e.stopPropagation(); S.openTip = tipOpen ? null : f.name; draw(); focusInfo(f.name); } }, "i"),
 						note.length ? h("span", { class: "why" }, note.join(" ")) : null,
+						// the fork's warning for a switch (forkbuilds.js): what turning it on means on the air
+						f.warning && !na ? h("span", { class: "why warn", role: "note" }, f.warning) : null,
 						tipOpen ? featureTip(f, tipId) : null),
 					h("code", { class: "small" }, f.name));
 			}));

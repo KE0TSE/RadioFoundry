@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 
-KEEP_FEATURE = ("name", "title", "group", "help", "needs")
+KEEP_FEATURE = ("name", "title", "group", "help", "needs", "warning")
 # switches the fork added without a feature-matrix row: their title and group in the picker (others: the name)
 EXTRA = {
     "DSTAR": ("D-STAR voice", "Radio and voice"),
@@ -40,6 +40,14 @@ EXTRA = {
     "DMR_RX_LOG": ("DMR receive log (debug link)", "Bench"),
 }
 FALLBACK_GROUP = "MM ComTech extras"
+
+# A warning the picker shows beside the switch (forkbuilds.js, app.js): what turning it on means on the air
+WARNINGS = {
+    "DMR_EMERGENCY": "Warning: holding the emergency key sends an emergency alarm to your talkgroup and then transmits "
+                     "your microphone by itself for 10 seconds (hot mic), without PTT. On a ham network that alarm "
+                     "reaches everyone on the talkgroup. Set Hot mic to 0 and the target in Settings > Talk & listen "
+                     "after flashing.",
+}
 
 KEEP_BOARD =("required", "config", "unsupported", "not_written", "unconfirmed", "default_off")
 
@@ -66,6 +74,8 @@ def read_checkout(root, board_ids, git, repo_name):
         title, group = EXTRA.get(f["name"], (None, None))
         f["title"] = f.get("title") or title or f["name"].replace("_", " ").capitalize()
         f["group"] = f.get("group") or group or FALLBACK_GROUP
+        if f["name"] in WARNINGS:
+            f["warning"] = WARNINGS[f["name"]]
         for key in ("help", "title"):
             if f.get(key):
                 f[key] = f[key].replace("RadioFoundry", "MM ComTech")

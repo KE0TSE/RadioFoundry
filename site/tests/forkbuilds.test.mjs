@@ -17,7 +17,8 @@ const GIT = "f".repeat(40);
 const API = "https://builds.example/v1/";
 
 // the image's own switches: the site's, and one main doesn't have
-const XTRA = { name: "MMCT_XTRA", title: "MM ComTech Extra", group: "MM ComTech extras", help: "only in the fork's image", needs: { all: [], any: [] } };
+const XTRA = { name: "MMCT_XTRA", title: "MM ComTech Extra", group: "MM ComTech extras", help: "only in the fork's image", needs: { all: [], any: [] },
+	warning: "Warning: this keys the transmitter by itself." };
 const FORK = (api) => ({
 	format: "mmcomtech-fork-builds/1", api,
 	firmwares: [{ repo: "KE0TSE/RadioFoundry", git: GIT, features: [...FEATURES, XTRA],
@@ -46,6 +47,7 @@ test("fork data: a board the fork builds gets its image's switches and variants"
 	assert.equal(forkBoard(data.fork, "nope"), null);
 	const inp = selectionInputs(R, data);
 	assert.ok(inp.features.some((f) => f.name === "MMCT_XTRA"));
+	assert.equal(inp.features.find((f) => f.name === "MMCT_XTRA").warning, XTRA.warning);
 	assert.deepEqual(inp.variants.map((v) => v.id), ["full", "lite"]);
 	assert.ok(inp.radio.config.full.includes("MMCT_XTRA"));
 	assert.equal(inp.radio.name, R.name);
@@ -70,6 +72,11 @@ test("with the service: the picker shows the image's features, and a custom pick
 	// the image's own group and variant (the groups are folded: their names show)
 	assert.match(p.text(), /MM ComTech extras/);
 	assert.match(p.text(), /Lite/);
+	// the switch's warning shows beside it
+	const group = p.root.all().find((e) => e.tagName === "DETAILS" && e.textContent.includes("MM ComTech extras"));
+	assert.ok(group, "the fork's group");
+	const warn = group.all().find((e) => e.attrs?.role === "note");
+	assert.ok(warn && /keys the transmitter by itself/.test(warn.textContent), group.textContent.slice(0, 300));
 	await p.press("Lite");
 	await p.press("Build");
 	await p.until(/2 KB/);
