@@ -2693,5 +2693,19 @@
  "editor.dstar.rpt2_help": "Indicativo de la puerta de enlace del hotspot, por ejemplo N0CALL G.",
  "editor.problem.dstar_ur_chars": "Usa hasta ocho caracteres entre A–Z, 0–9, barra y espacio.",
  "editor.problem.dstar_route_pair": "Completa RPT1 y RPT2 o deja ambos vacíos.",
- "editor.problem.dstar_rpt_format": "Escribe el indicativo seguido de la letra del módulo, por ejemplo N0CALL B."
+ "editor.problem.dstar_rpt_format": "Escribe el indicativo seguido de la letra del módulo, por ejemplo N0CALL B.",
+ "editor.clock.title": "Reloj",
+ "editor.clock.help": "El reloj de la pantalla de inicio del DM-32UV y DM-36 (estilos Modern y Tactical) es la hora GPS, que es UTC. Ajuste aquí sus horas desde UTC y el horario de verano, o en la radio en Ajustes > Pantalla. Otras radios no tienen este reloj.",
+ "editor.clock.utc": "Horas desde UTC",
+ "editor.clock.utc_help": "En hora estándar: Este de EE. UU. −5, Centro −6, Montaña −7, Pacífico −8. Sin ajustar muestra UTC.",
+ "editor.clock.dst": "Horario de verano",
+ "editor.clock.dst_off": "No (hora estándar todo el año)",
+ "editor.clock.dst_us": "EE. UU. / Canadá",
+ "editor.clock.dst_eu": "Europa",
+ "editor.clock.dst_help": "La radio adelanta y atrasa el reloj una hora en estas fechas, según la fecha GPS. Arizona y Hawái: No.",
+ "editor.clock.zulu": "Hora del reloj",
+ "editor.clock.zulu_local": "Local",
+ "editor.clock.zulu_utc": "Zulu (UTC, con Z)",
+ "editor.clock.zulu_help": "Zulu muestra UTC como 1432Z, sean cuales sean las horas desde UTC.",
+ "editor.clock.computer": "Usar la zona horaria de este equipo"
 }

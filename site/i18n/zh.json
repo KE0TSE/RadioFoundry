@@ -2693,5 +2693,19 @@
  "editor.dstar.rpt2_help": "热点网关呼号，例如 N0CALL G。",
  "editor.problem.dstar_ur_chars": "最多使用八个字符，仅限 A–Z、0–9、斜杠和空格。",
  "editor.problem.dstar_route_pair": "请同时填写 RPT1 和 RPT2，或将两者都留空。",
- "editor.problem.dstar_rpt_format": "请输入呼号和模块字母，例如 N0CALL B。"
+ "editor.problem.dstar_rpt_format": "请输入呼号和模块字母，例如 N0CALL B。",
+ "editor.clock.title": "时钟",
+ "editor.clock.help": "DM-32UV 和 DM-36 主屏幕上的时钟（Modern 和 Tactical 风格）是 GPS 时间，即 UTC。请在此处或电台的 设置 > 显示 中设置与 UTC 的时差和夏令时。其他电台没有此时钟。",
+ "editor.clock.utc": "UTC时差",
+ "editor.clock.utc_help": "标准时间：美国东部 −5，中部 −6，山地 −7，太平洋 −8。未设置则显示 UTC。",
+ "editor.clock.dst": "夏令时",
+ "editor.clock.dst_off": "关（全年标准时间）",
+ "editor.clock.dst_us": "美国 / 加拿大",
+ "editor.clock.dst_eu": "欧洲",
+ "editor.clock.dst_help": "电台根据 GPS 日期在这些日期把时钟拨快或拨慢一小时。亚利桑那和夏威夷：关。",
+ "editor.clock.zulu": "时钟时间",
+ "editor.clock.zulu_local": "本地",
+ "editor.clock.zulu_utc": "Zulu（UTC，带 Z）",
+ "editor.clock.zulu_help": "Zulu 以 1432Z 的形式显示 UTC，与 UTC 时差无关。",
+ "editor.clock.computer": "使用本电脑的时区"
 }

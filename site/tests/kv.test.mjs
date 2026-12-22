@@ -228,10 +228,11 @@ test("general settings: the RadioWorks audio and paging keys", () => {
 		micSens: [0x802D, 1, 2], micGain: [0x802E, 1, 10], rxSens: [0x802F, 1, 3], eqRx: [0x8030, 1, 5], eqTx: [0x8031, 1, 5],
 		micGainFm: [0x803F, 1, 10], micGainDmr: [0x8040, 1, 10], micGainNxdn: [0x8041, 1, 10], micGainP25: [0x8042, 1, 10],
 		pagerGap: [0x8048, 2, 2000], pagerDelay: [0x8049, 2, 2000], pagerSidetone: [0x804A, 1, 1],
+		utcOffset: [0x802B, 1, 14, -12], styleExtras: [0x802C, 1, 63],	// the Home clock (radioworks w2wfp.md 42)
 	};
 	assert.deepEqual(W2_KEYS.map((r) => r.name).sort(), Object.keys(want).sort());
 	for (const r of W2_KEYS) {
-		assert.deepEqual([r.key, r.size, r.min, r.max], [...want[r.name].slice(0, 2), 0, want[r.name][2]], r.name);
+		assert.deepEqual([r.key, r.size, r.min, r.max], [...want[r.name].slice(0, 2), want[r.name][3] ?? 0, want[r.name][2]], r.name);
 		assert.ok(r.key >= 0x8000 && !KEYS.some((k) => k.key === r.key || k.name === r.name), r.name);
 	}
 	assert.equal(new Set(AREA_KEYS.map((k) => k.key)).size, AREA_KEYS.length);
@@ -247,6 +248,15 @@ test("general settings: the RadioWorks audio and paging keys", () => {
 	assert.deepEqual([...getValue(d.entries, 0x802D)], [0], "0 (Medium) is a key, not an absent one");
 	assert.deepEqual([...getValue(d.entries, 0x8042)], [7]);
 	assert.deepEqual([...getValue(d.entries, 0x8048)], [0xDC, 0x05], "1500 ms as a u16 LE");
+	// the clock: -5 hours as a one-byte int the radio sign-extends, the US rule in the extras' bit 4
+	const mc = empty();
+	mc.general = { ...mc.general, utcOffset: -5, styleExtras: 16 };
+	const ic = decodeArea(encode(mc).bytes);
+	assert.deepEqual([...getValue(ic.entries, 0x802B)], [0xFB]);
+	assert.deepEqual([...getValue(ic.entries, 0x802C)], [16]);
+	const bc = decode(encode(mc)).general;
+	assert.equal(bc.utcOffset, -5);
+	assert.equal(bc.styleExtras, 16);
 	assert.equal(getValue(d.entries, 0x802E), null, "a Not set key is not written");
 	const back = decode(img).general;
 	assert.deepEqual([back.micSens, back.micGainP25, back.eqRx, back.pagerGap, back.pagerSidetone, back.micGain, back.arsServer],

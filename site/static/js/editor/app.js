@@ -12,6 +12,7 @@ import { decode, encode, empty, remove, validate, newChannel, newContact, number
 import { LIMITS, decodeGeneral } from "../codeplug/records.js";
 import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
+import { computerZone, DST_MASK } from "../codeplug/clock.js";
 import { areaForWrite, AREA_KEYS, EQ_STYLES, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
 import { convert as convertDb, readHeader as dbHeader } from "../codeplug/iddb.js";
@@ -516,6 +517,42 @@ function radioTab() {
 			areaSel("eqRx", t("editor.w2.eq_rx"), EQ_STYLES.map((k, i) => [i, t("editor.w2.eq_" + k)]), t("editor.w2.eq_rx_help")),
 			areaSel("rxSens", t("editor.w2.rx_sens"), [[0, t("editor.w2.normal")], [1, t("editor.w2.medium")], [2, t("editor.w2.low")],
 				[3, t("editor.w2.local")]], t("editor.w2.rx_sens_help"))),
+		// The Home clock (kv.js W2_KEYS: utcOffset, styleExtras bits 3-5; the DM-32UV and DM-36 images). GPS time plus
+		// the hours from UTC and the daylight saving rule; without them the radio shows UTC. Each select keeps the
+		// extras' other bits
+		h("h3", {}, t("editor.clock.title")),
+		h("p", { class: "small muted" }, t("editor.clock.help")),
+		h("div", { class: "form-grid ed-radio-form" }, ...(() => {
+			const bits = (mask, v) => {
+				const next = ((g.styleExtras ?? 0) & ~mask) | v;
+				return next === 0 && g.styleExtras == null ? null : next;
+			};
+			const sel = (id, opts, val, onSet) => {
+				const el = h("select", { id }, ...opts.map(([v, label]) => h("option", { value: String(v) }, label)));
+				el.value = String(val);
+				el.addEventListener("change", () => change(t("editor.undo.edit"),
+					() => (S.model.general = { ...S.model.general, styleExtras: onSet(Number(el.value)) })));
+				return el;
+			};
+			const dst = (g.styleExtras ?? 0) & DST_MASK;
+			return [
+				areaSel("utcOffset", t("editor.clock.utc"), Array.from({ length: 27 }, (_, i) => [i - 12, "UTC" + (i - 12 >= 0 ? "+" : "\u2212") + Math.abs(i - 12)]),
+					t("editor.clock.utc_help")),
+				h("div", { class: "form-row" }, h("label", { for: "g-dst" }, t("editor.clock.dst")),
+					sel("g-dst", [[0, t("editor.clock.dst_off")], [16, t("editor.clock.dst_us")], [32, t("editor.clock.dst_eu")]],
+						dst === 48 ? 16 : dst, (v) => bits(DST_MASK, v)),
+					h("span", { class: "small muted" }, t("editor.clock.dst_help"))),
+				h("div", { class: "form-row" }, h("label", { for: "g-zulu" }, t("editor.clock.zulu")),
+					sel("g-zulu", [[0, t("editor.clock.zulu_local")], [8, t("editor.clock.zulu_utc")]], (g.styleExtras ?? 0) & 8, (v) => bits(8, v)),
+					h("span", { class: "small muted" }, t("editor.clock.zulu_help"))),
+				h("div", { class: "form-row" }, h("span", {}),
+					button(t("editor.clock.computer"), () => change(t("editor.undo.edit"), () => {
+						const z = computerZone();
+						const x = ((g.styleExtras ?? 0) & ~DST_MASK) | z.dst;
+						S.model.general = { ...S.model.general, utcOffset: z.offset, styleExtras: x === 0 && g.styleExtras == null ? null : x };
+					}), { quiet: true })),
+			];
+		})()),
 		// RadioWorks paging's timings (a radio with paging; others don't read these keys)
 		h("h3", {}, t("editor.paging.title")),
 		h("p", { class: "small muted" }, t("editor.paging.help")),

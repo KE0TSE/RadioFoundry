@@ -32,6 +32,10 @@ export const KEYS = [
 // on the radio stays). They are in the development range (2), outside section 3's table and its checks
 // (tools/check_keys.py); otherwise they are rows like KEYS', and everything that follows a row follows these
 export const W2_KEYS = [
+	// The Home clock (radioworks w2wfp.md 42; the DM-32UV and DM-36 images): hours from UTC in standard time, and the
+	// style extras, whose bits 4-5 are the daylight saving rule (bit 3 the clock in UTC). The radio sets both too
+	{ name: "utcOffset", key: 0x802B, type: "int", size: 1, min: -12, max: 14 },
+	{ name: "styleExtras", key: 0x802C, type: "enum", size: 1, min: 0, max: 63 },
 	{ name: "micSens", key: 0x802D, type: "enum", size: 1, min: 0, max: 2 },	// 0 medium, 1 low, 2 high
 	{ name: "micGain", key: 0x802E, type: "uint", size: 1, min: 0, max: 10 },	// 2 dB a step, 5 unity
 	{ name: "rxSens", key: 0x802F, type: "enum", size: 1, min: 0, max: 3 },	// normal, medium, low, local

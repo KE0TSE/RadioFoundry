@@ -2693,5 +2693,19 @@
  "editor.dstar.rpt2_help": "Hotspot gateway callsign, for example N0CALL G.",
  "editor.problem.dstar_ur_chars": "Use up to eight characters from A–Z, 0–9, slash and space.",
  "editor.problem.dstar_route_pair": "Fill in both RPT1 and RPT2, or leave both blank.",
- "editor.problem.dstar_rpt_format": "Enter a callsign followed by its module letter, for example N0CALL B."
+ "editor.problem.dstar_rpt_format": "Enter a callsign followed by its module letter, for example N0CALL B.",
+ "editor.clock.title": "Clock",
+ "editor.clock.help": "The clock on the DM-32UV and DM-36 Home screen (Modern and Tactical styles) is GPS time, which is UTC. Set your hours from UTC and daylight saving here, or on the radio in Settings > Display. Other radios don't have this clock.",
+ "editor.clock.utc": "Hours from UTC",
+ "editor.clock.utc_help": "In standard time: US Eastern −5, Central −6, Mountain −7, Pacific −8. Not set shows UTC.",
+ "editor.clock.dst": "Daylight saving",
+ "editor.clock.dst_off": "Off (standard time all year)",
+ "editor.clock.dst_us": "US / Canada",
+ "editor.clock.dst_eu": "Europe",
+ "editor.clock.dst_help": "The radio moves the clock an hour ahead and back on these dates, from the GPS date. Arizona and Hawaii: Off.",
+ "editor.clock.zulu": "Clock time",
+ "editor.clock.zulu_local": "Local",
+ "editor.clock.zulu_utc": "Zulu (UTC, shown with Z)",
+ "editor.clock.zulu_help": "Zulu shows UTC as 1432Z, whatever the hours from UTC.",
+ "editor.clock.computer": "Use this computer's time zone"
 }
