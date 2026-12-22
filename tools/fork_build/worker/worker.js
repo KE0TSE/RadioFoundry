@@ -6,6 +6,12 @@
 //   POST /v1/builds            {board, ref, features: [...], options: {...}} -> {id, status: "queued"}
 //   GET  /v1/builds/<id>       -> {id, status: queued|running|done|failed, position?, error?, manifest?, image?}
 //   GET  /v1/builds/<id>/manifest, /v1/builds/<id>/image   the release manifest and image, from the run's artifact
+//   POST /v1/count             {kind: install|update, board} -> 204: one finished flash, for the counter
+//   GET  /v1/counts            -> {day: {install, update}, total: {install, update}, boards: {<board>: {install, update}}, since}
+//
+// The counter (README "The install counter") is the one thing it keeps: in an optional Workers KV binding COUNTS, an
+// hourly tally (kept 8 days) and a running total, numbers only. No address, no id. Without COUNTS, /v1/count does
+// nothing and /v1/counts answers {enabled: false}.
 //
 // It keeps no state of its own. The build's id is the SHA-256 of what it builds (board, commit, switches, options), so
 // the same pick is one build: a second request finds the first's run (the workflow is named "custom-build <hash>",
@@ -211,6 +217,68 @@ async function postBuild(env, body, ip) {
 	return { id, status: "queued" };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// the install counter
+
+const KINDS = ["install", "update"];
+const BOARD_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const HOUR_TTL_S = 8 * 24 * 3600;
+const COUNTS_CACHE_S = 60;
+const hourKey = (ms) => `h:${new Date(ms).toISOString().slice(0, 13)}`;	// h:2026-12-22T04
+
+export function checkCount(body) {
+	if (!body || typeof body !== "object") throw new HttpError(400, "a JSON body");
+	if (!KINDS.includes(body.kind)) throw new HttpError(422, "kind: install or update");
+	if (typeof body.board !== "string" || !BOARD_ID.test(body.board)) throw new HttpError(422, "unknown board");
+	return { kind: body.kind, board: body.board };
+}
+
+const blank = () => ({ install: 0, update: 0 });
+
+async function readJson(kv, key) {
+	try {
+		return JSON.parse((await kv.get(key)) || "null");
+	} catch {
+		return null;
+	}
+}
+
+async function postCount(env, body, ip, now = Date.now()) {
+	const c = checkCount(body);
+	if (!env.COUNTS) return;
+	if (env.LIMITER) {
+		const { success } = await env.LIMITER.limit({ key: `count:${ip || "?"}` });
+		if (!success) throw new HttpError(429, "too many from this address");
+	}
+	// a read and a write: two flashes in the same moment can count once. Fine for a counter
+	const hk = hourKey(now);
+	const hour = (await readJson(env.COUNTS, hk)) || { ...blank(), boards: {} };
+	hour[c.kind] = (hour[c.kind] || 0) + 1;
+	hour.boards ||= {};
+	hour.boards[c.board] ||= blank();
+	hour.boards[c.board][c.kind]++;
+	const total = (await readJson(env.COUNTS, "total")) || { ...blank(), since: new Date(now).toISOString() };
+	total[c.kind] = (total[c.kind] || 0) + 1;
+	await env.COUNTS.put(hk, JSON.stringify(hour), { expirationTtl: HOUR_TTL_S });
+	await env.COUNTS.put("total", JSON.stringify(total));
+}
+
+export async function counts(env, now = Date.now()) {
+	if (!env.COUNTS) return { enabled: false };
+	const keys = Array.from({ length: 24 }, (_, i) => hourKey(now - i * 3600 * 1000));
+	const hours = await Promise.all(keys.map((k) => readJson(env.COUNTS, k)));
+	const day = blank(), boards = {};
+	for (const h of hours.filter(Boolean)) {
+		for (const k of KINDS) day[k] += h[k] || 0;
+		for (const [b, v] of Object.entries(h.boards || {})) {
+			boards[b] ||= blank();
+			for (const k of KINDS) boards[b][k] += v[k] || 0;
+		}
+	}
+	const total = (await readJson(env.COUNTS, "total")) || { ...blank(), since: null };
+	return { enabled: true, day, total: { install: total.install || 0, update: total.update || 0 }, boards, since: total.since };
+}
+
 async function getFile(env, id, which, ctx) {
 	const m = ID.exec(id);
 	if (!m) throw new HttpError(404, "no such build");
@@ -241,6 +309,16 @@ export async function handle(request, env, ctx) {
 	if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 	try {
 		if (path === "/v1" || path === "") return json({ service: "MM ComTech build service", boards: Object.keys(BOARDS) });
+		if (path === "/v1/count" && request.method === "POST") {
+			const body = await request.json().catch(() => null);
+			await postCount(env, body, request.headers.get("CF-Connecting-IP"));
+			return new Response(null, { status: 204 });
+		}
+		if (path === "/v1/counts" && request.method === "GET") {
+			const r = json(await counts(env));
+			r.headers.set("Cache-Control", `public, max-age=${COUNTS_CACHE_S}`);
+			return r;
+		}
 		if (!m) throw new HttpError(404, "not here");
 		if (request.method === "POST" && !m[1]) {
 			const body = await request.json().catch(() => null);

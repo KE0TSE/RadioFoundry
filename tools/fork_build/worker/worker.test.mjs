@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync, crc32 } from "node:zlib";
-import worker, { checkRequest, buildHash, unzip, release, HttpError } from "./worker.js";
+import worker, { checkRequest, buildHash, unzip, release, HttpError, checkCount, counts } from "./worker.js";
 
 function makeZip(files) {
 	const parts = [], dir = [];
@@ -138,4 +138,37 @@ test("busy, bad picks and runs that never start", async () => {
 	assert.equal(lost.status, "failed");
 	assert.equal((await call("GET", "/v1/builds/nonsense")).status, 404);
 	assert.equal(gh.dispatched.length, 2);
+});
+
+// a Workers KV namespace in memory
+function fakeKv() {
+	const m = new Map();
+	return { m, get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v, o) => { m.set(k, v); m.opts = o; } };
+}
+
+test("the install counter", async () => {
+	fakeGitHub();
+	const kv = fakeKv();
+	const env = { ...ENV, COUNTS: kv };
+	const send = (body) => worker.fetch(new Request("https://b.example/v1/count", { method: "POST",
+		headers: { Origin: "https://ke0tse.github.io", "Content-Type": "application/json" }, body: JSON.stringify(body) }), env, { waitUntil() {} });
+	for (const b of [{ kind: "install", board: "dm32" }, { kind: "install", board: "dm32" }, { kind: "update", board: "mduv380" }])
+		assert.equal((await send(b)).status, 204);
+	for (const bad of [{ kind: "erase", board: "dm32" }, { kind: "install", board: "DM32; x" }, { kind: "install" }])
+		assert.equal((await send(bad)).status, 422);
+	const r = await worker.fetch(new Request("https://b.example/v1/counts", { headers: { Origin: "https://ke0tse.github.io" } }), env, { waitUntil() {} });
+	assert.equal(r.headers.get("Access-Control-Allow-Origin"), "https://ke0tse.github.io");
+	assert.match(r.headers.get("Cache-Control"), /max-age=60/);
+	const c = await r.json();
+	assert.deepEqual([c.day, c.total], [{ install: 2, update: 1 }, { install: 2, update: 1 }]);
+	assert.deepEqual(c.boards, { dm32: { install: 2, update: 0 }, mduv380: { install: 0, update: 1 } });
+	// a day later the hours have gone by; the total stays
+	const later = await counts(env, Date.now() + 25 * 3600 * 1000);
+	assert.deepEqual([later.day, later.total], [{ install: 0, update: 0 }, { install: 2, update: 1 }]);
+	// nothing kept but numbers and the date it began
+	for (const v of kv.m.values()) assert.doesNotMatch(v, /\d+\.\d+\.\d+\.\d+|ke0tse/i);
+	// without the binding: nothing counted, nothing to show
+	assert.equal((await worker.fetch(new Request("https://b.example/v1/count", { method: "POST", body: '{"kind":"install","board":"dm32"}' }), ENV, {})).status, 204);
+	assert.deepEqual(await counts(ENV), { enabled: false });
+	assert.equal(checkCount({ kind: "update", board: "d578uv" }).board, "d578uv");
 });

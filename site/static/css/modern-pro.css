@@ -138,3 +138,10 @@ dialog::backdrop {background:#000813cf;backdrop-filter:blur(6px)}
 }
 .launch.install {background:#0566bf}
 .page-flash .panel .choice img {filter:drop-shadow(0 3px 6px #0008)}
+
+/* MM ComTech install counter (static/js/flasher/counter.js): the home console and the flasher's tasks */
+.counter-slot[hidden] {display:none}
+.flash-counter {display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.flash-counter > div {flex:1 1 120px;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:#07172d}
+.flash-counter strong {font:700 1.45rem var(--font-mono);color:var(--ok)}
+.flash-counter span {font-size:.82rem;color:#9fb6cf}

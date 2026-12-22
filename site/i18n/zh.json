@@ -2707,5 +2707,10 @@
  "editor.clock.zulu_local": "本地",
  "editor.clock.zulu_utc": "Zulu（UTC，带 Z）",
  "editor.clock.zulu_help": "Zulu 以 1432Z 的形式显示 UTC，与 UTC 时差无关。",
- "editor.clock.computer": "使用本电脑的时区"
+ "editor.clock.computer": "使用本电脑的时区",
+ "flash.counter.installs_24h": "安装（24 小时）",
+ "flash.counter.updates_24h": "更新（24 小时）",
+ "flash.counter.total": "累计刷写",
+ "flash.counter.title": "已刷入 MM ComTech 固件的电台",
+ "flash.log.counter": "首页上的 MM ComTech 计数器为每次完成的安装或更新加一：只记录类型和电台型号，不保存任何 ID 或地址。关闭报告也会停止计数。"
 }

@@ -9,6 +9,14 @@ const root = document.documentElement;
 
 initLanguageHint();
 
+// MM ComTech: the install counter on the home console (flasher/counter.js), loaded only where its slot is
+const counterSlot = document.getElementById("flash-counter");
+if (counterSlot) {
+	const labels = { "flash.counter.installs_24h": "installs", "flash.counter.updates_24h": "updates", "flash.counter.total": "total" };
+	import("./flasher/counter.js").then((m) => m.showCounter(counterSlot.dataset.root || "", counterSlot,
+		(k, v) => counterSlot.dataset[labels[k]] || v)).catch(() => {});
+}
+
 document.querySelector(".theme-toggle")?.addEventListener("click", () => {
 	const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 	root.dataset.theme = dark ? "light" : "dark";

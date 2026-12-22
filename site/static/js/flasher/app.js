@@ -34,6 +34,7 @@ import { readRadio, makeBundle, openBundle, bundleFolder, notBundle, bundleName,
 import { targets, planInternal, planStock, codeplugSectors, writeCodeplug, codeplugLayout } from "./restore.js";
 import { Selection, secondSelection } from "./select.js";
 import { loadForkBuilds, forkApi, forkBoard, selectionInputs, forkPlan } from "./forkbuilds.js";
+import { countFlash, flashKind, counterStrip, fetchCounts } from "./counter.js";
 import { codecPresent, decideCodec, DecisionError } from "./decide.js";
 import { tooBig } from "./buildfit.js";
 import { suggestPack, packCode, startCode, startLanguages, startLanguage, setStartLanguage } from "./langsuggest.js";
@@ -341,7 +342,7 @@ function flashStarted(what) {
 	const sent = fetch(new URL("flashes", API), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ id, tool: "web", tool_version: S.data.site.version || "", languages: browserLanguages(), ...stockLog(), ...(S.adapter ? { adapter: S.adapter } : {}), ...what }) }).catch(() => {});
 	S.lastFlashId = id;
-	return (S.lastStarted = { id, sent, marked: new Set() });
+	return (S.lastStarted = { id, sent, marked: new Set(), what });
 }
 
 // A milestone of the use: first_byte, last_byte (data on the radio) or verify (the check after, with its outcome). Each is
@@ -360,6 +361,8 @@ async function flashFinished(started, error = null) {
 	if (error) errorText(error);
 	else diag.note("flash finished");
 	if (!started) return;
+	// MM ComTech: a finished install or update counts on the console (counter.js); numbers only, reporting on
+	if (!error) countFlash(forkApi(S.data?.fork), flashKind(S.task, started.what), started.what?.radio);
 	await started.sent;
 	// the readout may have come after the start (the backup task), so the end carries it too
 	const body = { ...stockLog(), ...(error ? { result: "fail", reason: errorText(error).slice(0, 300) } : { result: "success" }),
@@ -908,11 +911,18 @@ function startView() {
 	if (support.length) support.push(notice(t("flash.kit.start"), "info"));
 	const choice = (task, icon) => h("button", { class: "choice console-task", type: "button", onclick: () => { S.task = task; S.step = 0; render(); } },
 		h("span", { class: "task-symbol", "aria-hidden": "true" }, icon), h("strong", {}, t(`flash.task.${task}`)), h("span", { class: "small muted" }, t(`flash.task.${task}.text`)));
+	// MM ComTech: the install counter under the tasks, filled once the build service answers (counter.js)
+	const counter = h("div", { class: "counter-slot", hidden: true, "aria-label": t("flash.counter.title") });
+	if (!S.sim) {
+		(S.counts ||= fetchCounts(forkApi(S.data?.fork))).then((c) => {
+			if (c) { counter.replaceChildren(counterStrip(c, (k, v) => tOr(k, v))); counter.hidden = false; }
+		});
+	}
 	return h("div", { class: "flasher" },
 		...support,
 		panel(t("flash.start.title"),
 			h("div", { class: "choice-grid" }, choice("update", "⟳"), choice("install", "⤓"), choice("backup", "⎘"), choice("restore", "↺"), choice("restart", "⏻"),
-				choice("help", "?"))),
+				choice("help", "?")), counter),
 		h("details", { class: "small" }, h("summary", {}, t("flash.start.privacy_title")), h("p", {}, t("flash.start.privacy"))),
 		h("p", { class: "small muted" }, S.sim ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); location.hash = ""; location.reload(); } }, t("flash.sim.leave"))
 			: simLinks()));

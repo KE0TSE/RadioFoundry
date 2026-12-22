@@ -82,3 +82,20 @@ Then run **Fork web site** as usual. The flasher's build step now shows the feat
 
 Tests: `node --test tools/fork_build/worker/worker.test.mjs`, `python3 -m pytest tools/fork_build`, and
 `site/tests/forkbuilds.test.mjs` with the site's tests.
+
+## The install counter
+
+The home page and the flasher's first screen show installs and updates in the last 24 hours and the total. Each
+finished install or update (not a backup, a restore or the practice mode, and nothing with `?reporting=0`) sends the
+service `POST /v1/count` with the kind and the radio model. The service keeps hourly tallies for 8 days and a running
+total in Workers KV: numbers only, no address or id. Anyone could send counts by hand, so read it as a rough number.
+
+One-time set-up, in the Cloudflare dashboard:
+
+1. **Storage & Databases** > **KV** > **Create a namespace**, name it `mmcomtech-counts`.
+2. The `mmcomtech-builds` Worker > **Settings** > **Bindings** > **Add** > **KV namespace**: variable name `COUNTS`,
+   namespace `mmcomtech-counts`, **Deploy**.
+3. **Edit code**: paste the new `worker.js` again, **Deploy**.
+
+Check it: `https://<the Worker>/v1/counts` answers `{"enabled":true,...}`. Until the binding is there it answers
+`{"enabled":false}` and the counter stays hidden. The free plan's 1,000 KV writes a day are about 500 flashes a day.

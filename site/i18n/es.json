@@ -2707,5 +2707,10 @@
  "editor.clock.zulu_local": "Local",
  "editor.clock.zulu_utc": "Zulu (UTC, con Z)",
  "editor.clock.zulu_help": "Zulu muestra UTC como 1432Z, sean cuales sean las horas desde UTC.",
- "editor.clock.computer": "Usar la zona horaria de este equipo"
+ "editor.clock.computer": "Usar la zona horaria de este equipo",
+ "flash.counter.installs_24h": "Instalaciones, 24 h",
+ "flash.counter.updates_24h": "Actualizaciones, 24 h",
+ "flash.counter.total": "Total de escrituras",
+ "flash.counter.title": "Radios programadas con el firmware MM ComTech",
+ "flash.log.counter": "El contador de MM ComTech de la página de inicio suma uno por cada instalación o actualización terminada: solo el tipo y el modelo de radio, sin guardar ningún ID ni dirección. Desactivar los informes también lo detiene."
 }
