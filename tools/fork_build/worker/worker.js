@@ -8,6 +8,14 @@
 //   GET  /v1/builds/<id>/manifest, /v1/builds/<id>/image   the release manifest and image, from the run's artifact
 //   POST /v1/count             {kind: install|update, board} -> 204: one finished flash, for the counter
 //   GET  /v1/counts            -> {day: {install, update}, total: {install, update}, boards: {<board>: {install, update}}, since}
+//   POST /v1/flashes           {id, ...} -> 204: the flash log (README "The flash log"): a flash begins
+//   POST /v1/flashes/<id>/events  {event, result?, reason?} -> 204: a step of it
+//   PATCH /v1/flashes/<id>     {result, reason?, trail, ...} -> 204: how it ended
+//   GET  /v1/flashes?key=<ADMIN_KEY>       the last flashes (a table in a browser, else JSON); &radio= &result= &days=
+//   GET  /v1/flashes/<id>?key=<ADMIN_KEY>  one flash, everything it sent
+//
+// The flash log needs a D1 binding FLASHES and, to read it, the secret ADMIN_KEY. Without FLASHES it takes the reports
+// and keeps nothing. It keeps what the flasher sends and no address; rows older than LOG_DAYS (180) go.
 //
 // The counter (README "The install counter") is the one thing it keeps: in an optional Workers KV binding COUNTS, an
 // hourly tally (kept 8 days) and a running total, numbers only. No address, no id. Without COUNTS, /v1/count does
@@ -279,6 +287,127 @@ export async function counts(env, now = Date.now()) {
 	return { enabled: true, day, total: { install: total.install || 0, update: total.update || 0 }, boards, since: total.since };
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// the flash log
+
+const LOG_DAYS = 180;
+const LOG_BODY_MAX = 64 * 1024;
+const LOG_LIST_MAX = 500;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SCHEMA = [
+	"CREATE TABLE IF NOT EXISTS flashes (id TEXT PRIMARY KEY, started TEXT NOT NULL, finished TEXT, task TEXT, radio TEXT, firmware TEXT," +
+		" result TEXT, reason TEXT, start TEXT, finish TEXT, events TEXT NOT NULL DEFAULT '[]')",
+	"CREATE INDEX IF NOT EXISTS flashes_started ON flashes (started)",
+];
+const str = (v, n = 120) => (typeof v === "string" ? v.slice(0, n) : v == null ? null : String(v).slice(0, n));
+
+async function logBody(request) {
+	const text = await request.text();
+	if (text.length > LOG_BODY_MAX) throw new HttpError(413, "too long");
+	try {
+		const o = JSON.parse(text);
+		if (o && typeof o === "object" && !Array.isArray(o)) return o;
+	} catch { /* below */ }
+	throw new HttpError(400, "a JSON object");
+}
+
+let schemaReady = null;
+async function db(env) {
+	if (!env.FLASHES) return null;
+	schemaReady ||= env.FLASHES.batch(SCHEMA.map((q) => env.FLASHES.prepare(q))).catch((e) => {
+		schemaReady = null;
+		throw e;
+	});
+	await schemaReady;
+	return env.FLASHES;
+}
+
+export async function logStart(env, body, ip, now = new Date()) {
+	if (!UUID.test(String(body.id || ""))) throw new HttpError(422, "id: a UUID");
+	const d = await db(env);
+	if (!d) return;
+	if (env.LIMITER) {
+		const { success } = await env.LIMITER.limit({ key: `log:${ip || "?"}` });
+		if (!success) throw new HttpError(429, "too many from this address");
+	}
+	const firmware = body.firmware ?? body.version ?? body.build ?? null;
+	await d.batch([
+		d.prepare("INSERT OR IGNORE INTO flashes (id, started, task, radio, firmware, start) VALUES (?, ?, ?, ?, ?, ?)")
+			.bind(body.id, now.toISOString(), str(body.task, 24), str(body.radio, 32), str(typeof firmware === "object" ? JSON.stringify(firmware) : firmware, 200), JSON.stringify(body)),
+		d.prepare("DELETE FROM flashes WHERE started < ?").bind(new Date(now.getTime() - LOG_DAYS * 86400e3).toISOString()),
+	]);
+}
+
+export async function logEvent(env, id, body, now = new Date()) {
+	if (!UUID.test(id)) throw new HttpError(404, "no such flash");
+	const d = await db(env);
+	if (!d) return;
+	const ev = { at: now.toISOString(), event: str(body.event, 40), ...(body.result ? { result: str(body.result, 12), reason: str(body.reason, 300) } : {}) };
+	await d.prepare("UPDATE flashes SET events = json_insert(events, '$[#]', json(?)) WHERE id = ? AND json_array_length(events) < 100")
+		.bind(JSON.stringify(ev), id).run();
+}
+
+export async function logFinish(env, id, body, now = new Date()) {
+	if (!UUID.test(id)) throw new HttpError(404, "no such flash");
+	const d = await db(env);
+	if (!d) return;
+	await d.prepare("UPDATE flashes SET finished = ?, result = ?, reason = ?, finish = ? WHERE id = ?")
+		.bind(now.toISOString(), str(body.result, 12), str(body.reason, 300), JSON.stringify(body), id).run();
+}
+
+function admin(env, url, request) {
+	const key = url.searchParams.get("key") || (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+	if (!env.ADMIN_KEY || key.length < 16 || key !== env.ADMIN_KEY) throw new HttpError(401, "the admin key, please");
+}
+
+export async function logList(env, url, now = new Date()) {
+	const d = await db(env);
+	if (!d) return { enabled: false, flashes: [] };
+	const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), LOG_DAYS);
+	const where = ["started >= ?"], args = [new Date(now.getTime() - days * 86400e3).toISOString()];
+	for (const f of ["radio", "result", "task"]) {
+		const v = url.searchParams.get(f);
+		if (v) {
+			where.push(`${f} = ?`);
+			args.push(v.slice(0, 32));
+		}
+	}
+	const { results } = await d.prepare(`SELECT id, started, finished, task, radio, firmware, result, reason FROM flashes WHERE ${where.join(" AND ")} ORDER BY started DESC LIMIT ${LOG_LIST_MAX}`)
+		.bind(...args).all();
+	return { enabled: true, days, flashes: results };
+}
+
+export async function logOne(env, id) {
+	const d = await db(env);
+	const row = d && UUID.test(id) ? await d.prepare("SELECT * FROM flashes WHERE id = ?").bind(id).first() : null;
+	if (!row) throw new HttpError(404, "no such flash");
+	for (const k of ["start", "finish", "events"]) row[k] = row[k] ? JSON.parse(row[k]) : null;
+	return row;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// The list for a person: a plain table, each flash linked to everything it sent
+export function logPage(list, key) {
+	const k = encodeURIComponent(key);
+	const tally = {};
+	for (const f of list.flashes) tally[f.result || "unfinished"] = (tally[f.result || "unfinished"] || 0) + 1;
+	const rows = list.flashes.map((f) => `<tr class="${esc(f.result || "open")}"><td>${esc(f.started.replace("T", " ").slice(0, 19))}</td>` +
+		`<td>${esc(f.task)}</td><td>${esc(f.radio)}</td><td>${esc(f.firmware)}</td><td>${esc(f.result || "unfinished")}</td>` +
+		`<td>${esc(f.reason)}</td><td><a href="flashes/${esc(f.id)}?key=${k}">details</a></td></tr>`).join("\n");
+	return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex"><title>MM ComTech flash log</title><style>
+body{font:14px system-ui,sans-serif;margin:1.5rem;background:#0b1626;color:#dce7f3}table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid #24364d;padding:.35rem .5rem;text-align:left;vertical-align:top}th{color:#9fb6cf}
+tr.fail td:nth-child(5){color:#ff8a7a}tr.success td:nth-child(5){color:#6fe3a1}a{color:#7cc4ff}form{margin:1rem 0}
+input,select{background:#13243a;color:inherit;border:1px solid #24364d;padding:.25rem}</style></head><body>
+<h1>Flash log</h1><p>The last ${list.days} days: ${list.flashes.length} flashes (${Object.entries(tally).map(([r, n]) => `${esc(r)} ${n}`).join(", ") || "none"}). UTC times.</p>
+<form method="get"><input type="hidden" name="key" value="${esc(key)}"><label>Days <input name="days" size="3" value="${list.days}"></label>
+<label>Radio <input name="radio" size="10"></label> <label>Result <select name="result"><option value="">any</option><option>success</option><option>fail</option></select></label>
+<button>Show</button></form><table><thead><tr><th>Started</th><th>Task</th><th>Radio</th><th>Firmware</th><th>Result</th><th>Why</th><th></th></tr></thead>
+<tbody>${rows}</tbody></table></body></html>`;
+}
+
 async function getFile(env, id, which, ctx) {
 	const m = ID.exec(id);
 	if (!m) throw new HttpError(404, "no such build");
@@ -296,7 +425,7 @@ function cors(env, request) {
 	const origin = request.headers.get("Origin") || "";
 	const allowed = String(env.ORIGINS || "*").split(",").map((s) => s.trim()).filter(Boolean);
 	const ok = allowed.includes("*") ? "*" : allowed.includes(origin) ? origin : allowed[0] || "";
-	return { "Access-Control-Allow-Origin": ok, "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+	return { "Access-Control-Allow-Origin": ok, "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
 		"Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", Vary: "Origin" };
 }
 
@@ -318,6 +447,21 @@ export async function handle(request, env, ctx) {
 			const r = json(await counts(env));
 			r.headers.set("Cache-Control", `public, max-age=${COUNTS_CACHE_S}`);
 			return r;
+		}
+		const fl = /^\/v1\/flashes(?:\/([^/]+))?(\/events)?$/.exec(path);
+		if (fl) {
+			const ip = request.headers.get("CF-Connecting-IP");
+			if (request.method === "POST" && !fl[1]) await logStart(env, await logBody(request), ip);
+			else if (request.method === "POST" && fl[1] && fl[2]) await logEvent(env, fl[1], await logBody(request));
+			else if (request.method === "PATCH" && fl[1] && !fl[2]) await logFinish(env, fl[1], await logBody(request));
+			else if (request.method === "GET" && !fl[2]) {
+				admin(env, url, request);
+				if (fl[1]) return json(await logOne(env, fl[1]));
+				const list = await logList(env, url);
+				if (!(request.headers.get("Accept") || "").includes("text/html")) return json(list);
+				return new Response(logPage(list, url.searchParams.get("key") || ""), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+			} else throw new HttpError(405, "not allowed");
+			return new Response(null, { status: 204 });
 		}
 		if (!m) throw new HttpError(404, "not here");
 		if (request.method === "POST" && !m[1]) {

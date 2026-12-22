@@ -99,3 +99,23 @@ One-time set-up, in the Cloudflare dashboard:
 
 Check it: `https://<the Worker>/v1/counts` answers `{"enabled":true,...}`. Until the binding is there it answers
 `{"enabled":false}` and the counter stays hidden. The free plan's 1,000 KV writes a day are about 500 flashes a day.
+
+## The flash log
+
+The flasher's flash report (its Privacy Notice says what it holds: the task, the radio, the firmware, the result, the
+page's steps) goes to this service, not to radiofoundry.org. It keeps them in a D1 database for 180 days, without the
+sender's address. `?reporting=0` on the flasher turns it off for that visitor.
+
+One-time set-up, in the Cloudflare dashboard:
+
+1. **Storage & Databases** > **D1 SQL Database** > **Create**, name it `mmcomtech-flashes`. The Worker makes its
+   table itself.
+2. The `mmcomtech-builds` Worker > **Settings** > **Bindings** > **Add** > **D1 database**: variable name `FLASHES`,
+   database `mmcomtech-flashes`, **Deploy**.
+3. Same page, **Variables and Secrets** > **Add** > type **Secret**, name `ADMIN_KEY`, a long random value (keep it
+   in your password manager), **Deploy**.
+4. **Edit code**: paste the new `worker.js` again, **Deploy**.
+
+Reading it: open `https://<the Worker>/v1/flashes?key=<ADMIN_KEY>` in a browser for a table of the last 7 days (add
+`&days=30`, `&radio=dm32`, `&result=fail`); **details** shows everything one flash sent, its steps and how it ended.
+Keep that address to yourself: the key is in it.

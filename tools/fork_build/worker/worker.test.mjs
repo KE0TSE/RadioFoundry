@@ -172,3 +172,58 @@ test("the install counter", async () => {
 	assert.deepEqual(await counts(ENV), { enabled: false });
 	assert.equal(checkCount({ kind: "update", board: "d578uv" }).board, "d578uv");
 });
+
+// D1 in memory, on node:sqlite (Node 22.5 and later; the test skips on an older Node)
+const SQLITE = await import("node:sqlite").catch(() => null);
+async function fakeD1() {
+	const { DatabaseSync } = SQLITE;
+	const db = new DatabaseSync(":memory:");
+	const stmt = (sql, args = []) => ({
+		bind: (...a) => stmt(sql, a),
+		run: async () => (db.prepare(sql).run(...args), { success: true }),
+		all: async () => ({ results: db.prepare(sql).all(...args).map((r) => ({ ...r })) }),
+		first: async () => { const r = db.prepare(sql).get(...args); return r ? { ...r } : null; },
+	});
+	return { db, prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())) };
+}
+
+test("the flash log", { skip: !SQLITE && "no node:sqlite" }, async () => {
+	fakeGitHub();
+	const d1 = await fakeD1();
+	const env = { ...ENV, FLASHES: d1, ADMIN_KEY: "k".repeat(24) };
+	const call = (method, path, body, headers = {}) => worker.fetch(new Request("https://b.example" + path, { method,
+		headers: { Origin: "https://ke0tse.github.io", "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.9", ...headers },
+		...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) }), env, { waitUntil() {} });
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+	assert.equal((await call("POST", "/v1/flashes", { id, tool: "web", task: "install", radio: "dm32", firmware: "ke0tse-20261222", languages: ["en-US"] })).status, 204);
+	assert.equal((await call("POST", `/v1/flashes/${id}/events`, { event: "write" })).status, 204);
+	assert.equal((await call("POST", `/v1/flashes/${id}/events`, { event: "verify", result: "success" })).status, 204);
+	const patch = await call("PATCH", `/v1/flashes/${id}`, { result: "fail", reason: "the radio stopped answering", trail: ["a", "b"] });
+	assert.equal(patch.status, 204);
+	assert.match(patch.headers.get("Access-Control-Allow-Methods"), /PATCH/);
+	// bad ids and bodies
+	assert.equal((await call("POST", "/v1/flashes", { id: "nope" })).status, 422);
+	assert.equal((await call("POST", "/v1/flashes", "[1]")).status, 400);
+	assert.equal((await call("POST", "/v1/flashes", JSON.stringify({ id, pad: "x".repeat(70000) }))).status, 413);
+	// reading it: the key or nothing
+	assert.equal((await call("GET", "/v1/flashes")).status, 401);
+	assert.equal((await call("GET", "/v1/flashes?key=wrong-key-wrong-key")).status, 401);
+	const list = await (await call("GET", `/v1/flashes?key=${env.ADMIN_KEY}`)).json();
+	assert.equal(list.flashes.length, 1);
+	assert.deepEqual([list.flashes[0].radio, list.flashes[0].task, list.flashes[0].result, list.flashes[0].firmware], ["dm32", "install", "fail", "ke0tse-20261222"]);
+	const one = await (await call("GET", `/v1/flashes/${id}`, undefined, { Authorization: `Bearer ${env.ADMIN_KEY}` })).json();
+	assert.deepEqual(one.events.map((e) => e.event), ["write", "verify"]);
+	assert.deepEqual(one.finish.trail, ["a", "b"]);
+	assert.doesNotMatch(JSON.stringify(one), /203\.0\.113\.9/);	// no address kept
+	const page = await call("GET", `/v1/flashes?key=${env.ADMIN_KEY}&result=fail`, undefined, { Accept: "text/html" });
+	const html = await page.text();
+	assert.match(html, /the radio stopped answering/);
+	assert.match(html, new RegExp(`flashes/${id}\\?key=`));
+	assert.equal((await (await call("GET", `/v1/flashes?key=${env.ADMIN_KEY}&result=success`)).json()).flashes.length, 0);
+	// old rows go when a new flash comes
+	d1.db.prepare("UPDATE flashes SET started = '2020-01-01T00:00:00.000Z'").run();
+	await call("POST", "/v1/flashes", { id: "1f8fad5b-d9cb-469f-a165-70867728950e", task: "update", radio: "mduv380" });
+	assert.deepEqual(d1.db.prepare("SELECT radio FROM flashes").all().map((r) => r.radio), ["mduv380"]);
+	// without the binding: taken, nothing kept, nothing to read
+	assert.equal((await worker.fetch(new Request("https://b.example/v1/flashes", { method: "POST", body: JSON.stringify({ id }) }), ENV, {})).status, 204);
+});

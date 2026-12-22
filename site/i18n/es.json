@@ -529,7 +529,7 @@
  "flash.log.is_off": "Los informes están desactivados",
  "flash.log.more": "Aviso de privacidad",
  "flash.log.sent": "Se envía: un ID aleatorio, la tarea, el modelo de radio, la versión y las funciones del firmware, el nombre, el tamaño y la suma de verificación del archivo de firmware original que elegiste y del firmware leído de tu radio, el chip del cable USB (sus ID de fabricante y de producto USB), el ajuste de idioma del navegador, los pasos y decisiones de la página, y el resultado o el error. Nunca los archivos de firmware, copias de seguridad ni datos de la radio.",
- "flash.log.kept": "Se guarda con tu dirección IP. Las solicitudes de compilación personalizada se guardan igual aunque los informes estén desactivados, para evitar abusos. Nunca se venden ni se comparten.",
+ "flash.log.kept": "Se guarda 180 días en el servicio de compilación de MM ComTech (un Cloudflare Worker de KE0TSE), sin su dirección IP. Nunca se vende ni se comparte.",
  "flash.log.choices": "Desactívalo con ?reporting=0, o con --no-reporting en rfoundry.",
  "flash.log.contact": "Para ver o eliminar tus datos, escribe a",
  "flash.log.reports": "Informar de un problema envía un informe solo cuando pulsas Enviar. Contiene lo que decidió la página, tus pasos y el error, más lo que decidas añadir: un mensaje, tu dirección de correo y los archivos que dejes marcados (el archivo de firmware original, una copia de seguridad, el firmware leído de tu radio). Una copia de seguridad contiene los canales, contactos y la calibración de la radio. Desactivar los informes no impide que envíes un informe tú mismo.",

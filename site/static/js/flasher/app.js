@@ -311,7 +311,10 @@ async function noAnswer(link, { written = null } = {}) {
 }
 
 // One id per use: the custom build requests and the write that follows share it; each write ends the use
-const useId = () => (FLASH_LOG && !S.sim ? (S.useId ||= crypto.randomUUID()) : undefined);
+// MM ComTech: the flash log goes to the fork's own build service (tools/fork_build/README.md "The flash log"), never to
+// radiofoundry.org's; with no service in fork-builds.json nothing is sent
+const logApi = () => forkApi(S.data?.fork);
+const useId = () => (FLASH_LOG && !S.sim && logApi() ? (S.useId ||= crypto.randomUUID()) : undefined);
 // The browser's language preferences, for the flash log only (the backend keeps at most 10 tags of 35 characters)
 const browserLanguages = () => (navigator.languages?.length ? [...navigator.languages].slice(0, 5) : (navigator.language ? [navigator.language] : []));
 
@@ -339,7 +342,7 @@ function flashStarted(what) {
 	const id = useId();
 	if (!id) return null;
 	S.useId = null;
-	const sent = fetch(new URL("flashes", API), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+	const sent = fetch(new URL("flashes", logApi()), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ id, tool: "web", tool_version: S.data.site.version || "", languages: browserLanguages(), ...stockLog(), ...(S.adapter ? { adapter: S.adapter } : {}), ...what }) }).catch(() => {});
 	S.lastFlashId = id;
 	return (S.lastStarted = { id, sent, marked: new Set(), what });
@@ -352,7 +355,7 @@ async function flashMark(started, event, outcome = null) {
 	started.marked.add(event);
 	diag.note("flash " + event, outcome);
 	await started.sent;
-	fetch(new URL(`flashes/${started.id}/events`, API), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+	fetch(new URL(`flashes/${started.id}/events`, logApi()), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ event, ...(outcome ? { result: outcome.ok ? "success" : "fail", reason: (outcome.reason || "").slice(0, 300) } : {}) }) }).catch(() => {});
 }
 
@@ -373,7 +376,7 @@ async function flashFinished(started, error = null) {
 		body.trail.splice(0, 20);
 		json = JSON.stringify(body);
 	}
-	fetch(new URL(`flashes/${started.id}`, API), { method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" },
+	fetch(new URL(`flashes/${started.id}`, logApi()), { method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" },
 		body: json }).catch(() => {});
 }
 

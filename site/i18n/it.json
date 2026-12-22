@@ -529,7 +529,7 @@
  "flash.log.is_off": "Segnalazioni disattivate",
  "flash.log.more": "Informativa sulla privacy",
  "flash.log.sent": "Inviati: un ID casuale, l'operazione, il modello di radio, la versione e le funzioni del firmware, il nome, la dimensione e il checksum del file firmware originale scelto e del firmware letto dalla radio, il chip del cavo USB (i suoi ID di fornitore e prodotto USB), l'impostazione della lingua del browser, i passaggi e le decisioni della pagina, e il risultato o l'errore. Mai i tuoi file firmware, backup o dati della radio.",
- "flash.log.kept": "Conservati con il tuo indirizzo IP. Le richieste di build personalizzate sono conservate allo stesso modo anche con le segnalazioni disattivate, per evitare abusi. Mai vendute né condivise.",
+ "flash.log.kept": "Conservato per 180 giorni sul servizio di build di MM ComTech (un Cloudflare Worker gestito da KE0TSE), senza il tuo indirizzo IP. Mai venduto né condiviso.",
  "flash.log.choices": "Disattiva con ?reporting=0, o --no-reporting in rfoundry.",
  "flash.log.contact": "Per vedere o eliminare i tuoi dati, scrivi a",
  "flash.log.reports": "Segnala un problema invia un rapporto solo quando premi Invia. Contiene ciò che la pagina ha deciso, i suoi passaggi e l'errore, più ciò che scegli di aggiungere: un messaggio, il tuo indirizzo email e i file che lasci selezionati (il file firmware originale, un backup, il firmware letto dalla radio). Un backup contiene i tuoi canali, contatti e la calibrazione della radio. Disattivare le segnalazioni non impedisce un rapporto che invii tu stesso.",
