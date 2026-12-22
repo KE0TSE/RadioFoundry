@@ -598,6 +598,52 @@ static void test_aes_reference(void)
 }
 #endif
 
+
+// What a channel read costs (KE0TSE's DM-32UV scan hang, Dec 2026: every tag lookup checked the whole settings area
+// again). A channel without a tag reads no part of the area once the tags are known; a tagged one reads its entry, not
+// the area's every byte; a write is seen at the next read, and a codeplug of more tags than the list holds still finds
+// each one
+static void test_read_cost(void)
+{
+	fresh();
+	tagged(10, "T Ops", CODEPLUG_TAG_TX, NULL, 0);
+	for (uint16_t n = 20; n < 40; n++) {
+		channel_t c = make("Plain", RADIO_MODE_DMR, false);
+		CHECK(codeplug_set_channel(n, &c));
+	}
+	(void)get(20);	// the first read after a write: the tags walked once
+	uint32_t r0 = sim_flash_reads();
+	for (uint16_t n = 20; n < 40; n++) {
+		CHECK(get(n).kind == CODEPLUG_KIND_NONE);
+	}
+	uint32_t plain = sim_flash_reads() - r0;
+	r0 = sim_flash_reads();
+	CHECK(get(10).kind == TEST_KIND);
+	uint32_t tag = sim_flash_reads() - r0;
+	// the channel records only (one read each), nothing of the area
+	CHECK(plain <= 20u * 2u);
+	if (plain > 40u) {
+		printf("  20 untagged channels: %u flash reads\n", (unsigned)plain);
+	}
+	CHECK(tag < 40u);
+	if (tag >= 40u) {
+		printf("  a tagged channel: %u flash reads\n", (unsigned)tag);
+	}
+	// a new tag is seen at once
+	tagged(25, "T Two", CODEPLUG_TAG_TX, NULL, 0);
+	CHECK(get(25).kind == TEST_KIND && get(24).kind == CODEPLUG_KIND_NONE);
+	CHECK(codeplug_tag_remove(25));
+	CHECK(get(25).kind == CODEPLUG_KIND_NONE && get(10).kind == TEST_KIND);
+	// more tags than the list keeps: every one still found
+	for (uint16_t n = 100; n < 140; n++) {
+		tagged(n, "T Many", CODEPLUG_TAG_TX, NULL, 0);
+	}
+	for (uint16_t n = 100; n < 140; n++) {
+		CHECK(get(n).kind == TEST_KIND);
+	}
+	CHECK(get(20).kind == CODEPLUG_KIND_NONE);
+}
+
 int main(void)
 {
 #if CONFIG_DMR_AES
@@ -613,6 +659,7 @@ int main(void)
 	test_full_area();
 	test_records();
 	test_systems();
+	test_read_cost();
 	sim_flash_free();
 	if (failures) {
 		printf("codeplugTagTest: %d failure(s)\n", failures);

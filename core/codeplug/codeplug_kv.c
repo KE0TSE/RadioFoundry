@@ -176,11 +176,66 @@ static __attribute__((noinline)) bool same_header(const codeplug_kv_cursor_t *c,
 	       hdr == c->hdr[i] && len == c->len[i] && crc == c->crc[i];
 }
 
+// The sectors as the last full check found them (check_at reads every byte of the data and every entry's header: about
+// 290 flash reads on a 2 KB area). A later walk that finds the same headers, with the same codeplug_kv_serial, takes
+// that check instead of making it again: a rewrite gives a new length or CRC in the header, and the writers bump the
+// serial. Without this every value read (each channel's tag, at every scan step) checked the whole area again, which
+// kept the DM-32UV's radio task busy for seconds scanning a zone of tagged channels (KE0TSE, Dec 2026). Under
+// storage_lock, as every walk
+static struct {
+	bool ok;
+	uint8_t serial, secs;		// codeplug_kv_serial() then; sectors checked: 1, or 2 with the continuation
+	uint8_t head[2][CODEPLUG_KV_HDR];
+	uint8_t hdr[2];
+	uint16_t len[2];
+	uint32_t crc[2];
+} kv_checked;
+
+static __attribute__((noinline)) bool checked_before(codeplug_kv_cursor_t *c)
+{
+	uint8_t h[CODEPLUG_KV_HDR];
+	uint32_t a;
+	if (!kv_checked.ok || kv_checked.serial != codeplug_kv_serial()) {
+		return false;
+	}
+	for (uint8_t i = 0; i < kv_checked.secs; i++) {
+		if (!sec_addr(i, &a) || !board.flash->read(a, h, sizeof(h)) || memcmp(h, kv_checked.head[i], sizeof(h)) != 0) {
+			return false;
+		}
+		c->hdr[i] = kv_checked.hdr[i];
+		c->len[i] = kv_checked.len[i];
+		c->crc[i] = kv_checked.crc[i];
+	}
+	if (kv_checked.secs == 1) {
+		c->hdr[1] = 0;	// no continuation
+	}
+	return true;
+}
+
+static __attribute__((noinline)) void remember_check(const codeplug_kv_cursor_t *c)
+{
+	uint32_t a;
+	kv_checked.ok = false;
+	kv_checked.secs = c->hdr[1] != 0 ? 2u : 1u;
+	for (uint8_t i = 0; i < kv_checked.secs; i++) {
+		if (!sec_addr(i, &a) || !board.flash->read(a, kv_checked.head[i], CODEPLUG_KV_HDR)) {
+			return;
+		}
+		kv_checked.hdr[i] = c->hdr[i];
+		kv_checked.len[i] = c->len[i];
+		kv_checked.crc[i] = c->crc[i];
+	}
+	kv_checked.serial = codeplug_kv_serial();
+	kv_checked.ok = true;
+}
+
 static bool walk_data(codeplug_kv_cursor_t *c, uint8_t sec, uint32_t *data)
 {
 	uint32_t a, crc, link = 0;
 	uint16_t len, hdr;
-	if (c->hdr[0] == 0) {
+	if (c->hdr[0] == 0 && checked_before(c)) {
+		// as checked before: the headers are as they were (below)
+	} else if (c->hdr[0] == 0) {
 		// check_at straight, not through check_flash: a frame less on the deepest stacks (the UI's home screen)
 		for (uint8_t i = 0; i < 2; i++) {
 			if (!sec_addr(i, &a) || (i == 1 && link != CODEPLUG_KV_CONT) ||
@@ -195,6 +250,7 @@ static bool walk_data(codeplug_kv_cursor_t *c, uint8_t sec, uint32_t *data)
 			c->len[i] = len;
 			c->hdr[i] = (uint8_t)(*data - a);
 		}
+		remember_check(c);
 	} else {
 		for (uint8_t i = 0; i <= sec; i++) {
 			if (!same_header(c, i)) {
