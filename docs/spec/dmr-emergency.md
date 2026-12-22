@@ -113,3 +113,31 @@ Debug link view section `dmr_ext` (`debuglink.md` 3.7): `em.state em.mode em.dst
   the hot mic, the user's own calls keep the option until canceled, PTT takes the hot mic over, a set target, an
   emergency call heard raises one alert and one tone, `UI_EV_EMERGENCY`, the UI's key.
 - HIL (opt-in RF): `tests/hil/test_dmr_emergency.py`, pass criteria in `tests/hil/README.md`.
+
+## Optional MM ComTech emergency controls
+
+All new build switches default off. Enabling EM_MENU requires DMR_EMERGENCY and UI_SETTINGS.
+Settings > Emergency includes the transmit switch, receive alert tone and a shortcut to key assignment
+when available. Removing the menu preserves the disabled state. A saved silent alarm blocks activation
+on a build without silent support. Re-enable that option to change the setting.
+
+- EM_MODE, EM_TARGET, EM_TRIES, EM_MIC and EM_FORMAT expose mode, destination, alarm attempts,
+  hot microphone duration and FID. Destination 0 follows the selected talk target. Review the destination
+  before activating. The original default is an alarm followed by 10 seconds of automatic microphone TX.
+  Choose 0 seconds to require PTT for voice. A request is not confirmation of delivery.
+- EM_SILENT sends an alarm without automatically keying the mic. The display remains visible.
+  The receive alert tone has its own switch. This is not a covert mode.
+- EM_GPS requires GPS. When enabled on the radio, one fresh GPS position may be sent to the emergency
+  target via DMR UDT after the radio is free. The request expires after 90 seconds. This shares your location.
+- EM_REVERT pins a stored, transmit-capable conventional DMR channel in the current zone for this session.
+  Select the action again to clear it. A changed or unavailable pin prevents activation. The selected channel
+  remains tuned after use.
+- EM_LONE arms a session timer of 1 to 60 minutes. Zero disables it. A key press resets it. Check in with OK
+  during the last 30 seconds. Missing the deadline requests one emergency using your configured mode,
+  which can transmit audio and location automatically. Power cycling clears both the timer and channel pin.
+- EM_TILE requires DUAL_WATCH. In Command Center, hold 0 or hold OK on Hold SOS to request or cancel
+  an emergency. A short 0 opens Quick.
+- EM_MANDOWN is unavailable pending a verified orientation sensor, calibration and hardware tests.
+
+These options have host simulation coverage only. Verify the build size, actual controls, receiver and routing
+with isolated test equipment before field use. No emergency service or network acknowledgement is implied.

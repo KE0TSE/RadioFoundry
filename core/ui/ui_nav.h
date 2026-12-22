@@ -63,7 +63,7 @@ typedef enum {
 #if CONFIG_SPECTRUM_SCOPE
 	SCR_SCOPE,			// KE0TSE Tools > Spectrum scope
 #endif
-	SCR_COMMAND, SCR_MM_IDS, SCR_DISCONNECT,
+	SCR_COMMAND, SCR_MM_IDS, SCR_DISCONNECT, SCR_EM_DST,
 	SCR_COUNT
 } ui_scr_t;
 
@@ -291,6 +291,7 @@ void ui_incoming_call_draw(void);
 bool ui_incoming_call_key(const input_event_t *ev);
 #endif
 void ui_emergency_draw(void);
+void ui_emergency_hold(void);
 bool ui_emergency_key(const input_event_t *ev);
 #if CONFIG_PAGER
 void ui_pager_draw(void);		// RadioWorks: the alert screen (ui_screens.c ui_draw_pager)

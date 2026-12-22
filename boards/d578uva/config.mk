@@ -66,3 +66,5 @@ BOARD_REQUIRED := FM
 # this radio's MCU doesn't have (BOARD_NO_PCM)
 CONFIG_W2_AUDIO ?= y
 CONFIG_APRS_MAP ?= y
+
+BOARD_NOT_WRITTEN += EM_MANDOWN # No verified orientation sensor driver

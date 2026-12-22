@@ -687,6 +687,11 @@ msgctxt "SET_TOAST_RX_PAST_BANDS"
 msgid "Receive only. Sensitivity not rated"
 msgstr "Solo recepción. Sensibilidad no especificada"
 
+#: core/ui/ui_app.c
+msgctxt "EM_DISABLED"
+msgid "Emergency TX off"
+msgstr "TX SOS no"
+
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "WHY_EMERGENCY_NOT_IN_BUILD"
 msgid "Emergency: not in this build"
@@ -698,9 +703,9 @@ msgid "Emergency needs a DMR channel and ID"
 msgstr "Emergencia requiere canal DMR e ID"
 
 #: core/ui/ui_app.c
-msgctxt "EMERG_TOAST_SENT"
-msgid "EMERGENCY sent: hold again to cancel"
-msgstr "EMERGENCIA enviada: mantener para cancelar"
+msgctxt "EM_REQUEST"
+msgid "Emergency requested"
+msgstr "Emergencia pedida"
 
 #: core/ui/ui_app.c
 msgctxt "EMERG_TOAST_CANCELED"
@@ -711,6 +716,11 @@ msgstr "Emergencia cancelada"
 msgctxt "HOME_WHY_CALL_BACK_DMR_ONLY"
 msgid "Call back: DMR only"
 msgstr "Rellamar: solo DMR"
+
+#: core/ui/ui_app.c
+msgctxt "EM_CHECK_OK"
+msgid "Checked in"
+msgstr "Confirmado"
 
 #: core/ui/ui_app.c
 msgctxt "LOCK_TOAST_PTT_OFF_HOLD_STAR"
@@ -771,6 +781,16 @@ msgstr "Batería "
 msgctxt "BATT_PART_CHARGE_SOON"
 msgid "%: charge soon"
 msgstr "%: cargar pronto"
+
+#: core/ui/ui_app.c
+msgctxt "EM_FAILED"
+msgid "Emergency failed"
+msgstr "Error de alarma"
+
+#: core/ui/ui_app.c
+msgctxt "EM_CHECK"
+msgid "Press OK or TX in 30s"
+msgstr "OK o TX en 30 s"
 
 #: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
@@ -4057,6 +4077,91 @@ msgctxt "SIG_VALUE_SPEAKER_AIR"
 msgid "Speaker + air"
 msgstr "Altavoz + aire"
 
+#: core/ui/ui_menus.c
+msgctxt "EM_ALARM"
+msgid "Alarm"
+msgstr "Alarma"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_BOTH"
+msgid "Alarm + call"
+msgstr "Alarma + llamada"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_CALL"
+msgid "Call"
+msgstr "Llamada"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_ENABLE"
+msgid "Emergency TX"
+msgstr "TX de emergencia"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_MODE"
+msgid "Alarm mode"
+msgstr "Modo de alarma"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_DEST"
+msgid "ID (0=channel)"
+msgstr "ID (0=canal)"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_PRIVATE"
+msgid "Private ID"
+msgstr "ID privado"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_TRIES"
+msgid "Alarm attempts"
+msgstr "Intentos"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_MIC"
+msgid "Hot mic"
+msgstr "Micrófono abierto"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_FID"
+msgid "Alarm format"
+msgstr "Formato alarma"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_EMERGENCY_TONE"
+msgid "Emergency tone"
+msgstr "Tono de emergencia"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_KEYS"
+msgid "Assign keys"
+msgstr "Asignar teclas"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_GPS"
+msgid "Send GPS fix"
+msgstr "Enviar posición"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_SILENT"
+msgid "Silent alarm only"
+msgstr "Alarma silenciosa"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_REVERT"
+msgid "Pin this channel"
+msgstr "Fijar este canal"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_LONE"
+msgid "Lone worker TX"
+msgstr "TX trabajador solo"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_TOO_BIG"
+msgid "ID too large"
+msgstr "ID demasiado alto"
+
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_VOLUME"
 msgid "Volume"
@@ -4101,11 +4206,6 @@ msgstr "Tono TX denegada"
 msgctxt "SET_LABEL_SCAN_STOP_TONE"
 msgid "Scan stop tone"
 msgstr "Tono parada escaneo"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_LABEL_EMERGENCY_TONE"
-msgid "Emergency tone"
-msgstr "Tono de emergencia"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_VOICE_PROMPTS"
@@ -4841,6 +4941,11 @@ msgstr "En vivo + 3 s"
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"
 msgid "Diagnostics: not in this build"
 msgstr "Diagnóstico: no disponible"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_NEED_CH"
+msgid "Use a stored DMR channel"
+msgstr "Use un canal DMR guardado"
 
 #: core/ui/ui_menus.c
 msgctxt "GPS_POSITION_SAVED"

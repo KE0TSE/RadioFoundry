@@ -3013,6 +3013,13 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	hwopt_val[0] = HWOPT_NONE;
 	hwopt_val[1] = 0;
 	ui_svc_setting_set(UI_SET_VOLUME, RADIO_VOLUME_DEFAULT);
+#if CONFIG_EM_MENU
+	ui_svc_setting_set(UI_SET_EM_ENABLE, 1);
+	ui_svc_setting_set(UI_SET_EM_MIC, 10);
+	ui_svc_setting_set(UI_SET_EM_TRIES, 3);
+	ui_svc_setting_set(UI_SET_EM_MODE, 1);
+	ui_svc_setting_set(UI_SET_EM_LONE, 0);
+#endif
 	ui_svc_setting_set(UI_SET_FM_BCL, RADIO_BCL_OFF);
 	ui_svc_setting_set(UI_SET_FM_ROGER, 0);
 	ui_svc_setting_set(UI_SET_DMR_BUSY_DENY, 1);

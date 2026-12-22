@@ -6832,7 +6832,7 @@ static const ui_scr_def_t tools_screen = {
 #if CONFIG_UI_SETTINGS
 
 typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
-enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_DISCONNECT, SA_DUAL_PRO, SA_DUAL_CARD, SA_HARDWARE, SA_FIXED_POS,
+enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_EM_DST, SA_EM_KEYS, SA_EM_PIN, SA_DISCONNECT, SA_DUAL_PRO, SA_DUAL_CARD, SA_HARDWARE, SA_FIXED_POS,
 	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE };	// signaling tone steps, by sig_event_t
 
 typedef struct {
@@ -7111,6 +7111,95 @@ static const tr_id_t n_sigout_local[] = { TRN(VALUE_DEFAULT, "Default"), TRN(VAL
 #define NUMBER(nm, syn_, sid, lo, hi, st, u) { nm, syn_, ST_NUMBER, sid, 0, { { lo, hi, st, u } } }
 #define LIST(nm, syn_, sid, v, nms) { nm, syn_, ST_LIST, sid, sizeof v / sizeof v[0], { .values = v, .names = nms } }
 #define ACTION(nm, syn_, a) { nm, syn_, ST_ACTION, a, 0, { { 0, 0, 0, NULL } } }
+
+#if CONFIG_EM_MENU
+#if CONFIG_EM_MODE
+static const int16_t em_modes[] = { 0, 1, 2 };
+static const tr_id_t em_names[] = { TRN(EM_ALARM, "Alarm"), TRN(EM_BOTH, "Alarm + call"), TRN(EM_CALL, "Call") };
+#endif
+#if CONFIG_EM_FORMAT
+static const int16_t em_formats[] = { 0, 1 };
+static const tr_id_t em_fids[] = { TRX(EM_MOTO, "Motorola"), TRX(EM_ETSI, "ETSI") };
+#endif
+static const set_item_t s_emergency[] = {
+	TOGGLE(TRN(EM_ENABLE, "Emergency TX"), "enable SOS", UI_SET_EM_ENABLE),
+#if CONFIG_EM_MODE
+	LIST(TRN(EM_MODE, "Alarm mode"), NULL, UI_SET_EM_MODE, em_modes, em_names),
+#endif
+#if CONFIG_EM_TARGET
+	ACTION(TRN(EM_DEST, "ID (0=channel)"), "destination TG", SA_EM_DST),
+	TOGGLE(TRN(EM_PRIVATE, "Private ID"), NULL, UI_SET_EM_PRIVATE),
+#endif
+#if CONFIG_EM_TRIES
+	NUMBER(TRN(EM_TRIES, "Alarm attempts"), NULL, UI_SET_EM_TRIES, 1, 10, 1, NULL),
+#endif
+#if CONFIG_EM_MIC
+	NUMBER(TRN(EM_MIC, "Hot mic"), "automatic TX", UI_SET_EM_MIC, 0, 60, 1, " s"),
+#endif
+#if CONFIG_EM_FORMAT
+	LIST(TRN(EM_FID, "Alarm format"), NULL, UI_SET_EM_FID, em_formats, em_fids),
+#endif
+	TOGGLE(TRN(SET_LABEL_EMERGENCY_TONE, "Emergency tone"), "receive alert", UI_SET_EMERGENCY_TONE),
+#if CONFIG_KEY_ASSIGN
+	ACTION(TRN(EM_KEYS, "Assign keys"), NULL, SA_EM_KEYS),
+#endif
+#if CONFIG_EM_GPS
+	TOGGLE(TRN(EM_GPS, "Send GPS fix"), "beacon", UI_SET_EM_GPS),
+#endif
+#if CONFIG_EM_SILENT
+	TOGGLE(TRN(EM_SILENT, "Silent alarm only"), NULL, UI_SET_EM_SILENT),
+#endif
+#if CONFIG_EM_REVERT
+	ACTION(TRN(EM_REVERT, "Pin this channel"), "revert", SA_EM_PIN),
+#endif
+#if CONFIG_EM_LONE
+	NUMBER(TRN(EM_LONE, "Lone worker TX"), "check in", UI_SET_EM_LONE, 0, 60, 1, " min"),
+#endif
+};
+#if CONFIG_EM_TARGET
+static uint32_t em_digits;
+static bool em_typed;
+static void em_enter(void)
+{
+	em_digits = ui_svc_setting_get(UI_SET_EM_DST);
+	em_typed = false;
+}
+static uint16_t em_count(void) { return 1; }
+static void em_item(uint16_t i, ui_item_t *it)
+{
+	(void)i;
+	sbuf_t b;
+	str_copy(it->label, sizeof it->label, "ID");
+	sb_init(&b, it->value, sizeof it->value);
+	sb_u32(&b, em_digits, 1);
+}
+static bool em_key(const input_event_t *e)
+{
+	if (e->gesture != GESTURE_PRESS) return false;
+	if (e->action >= ACT_DIGIT_0 && e->action <= ACT_DIGIT_9) {
+		uint32_t n = (em_typed ? em_digits * 10u : 0u) + e->action - ACT_DIGIT_0;
+		if (n > 16776415u) {
+			ui_toast(TR(EM_TOO_BIG, "ID too large"));
+			return true;
+		}
+		em_digits = n;
+		em_typed = true;
+	} else if (e->action == ACT_NAV_LEFT) {
+		em_digits /= 10;
+		em_typed = true;
+	} else if (e->action == ACT_SELECT) {
+		if (ui_svc_setting_set(UI_SET_EM_DST, em_digits)) ui_pop();
+		else ui_toast(TR(TOAST_SAVE_FAILED, "Couldn't save: try again"));
+	} else return false;
+	ui_dirty();
+	return true;
+}
+static const ui_scr_def_t em_screen = {
+	.name = "em-dest", .flags = SF_LIST | SF_FIELD, .prefix = TRN(EM_DEST, "ID (0=channel)"),
+	.enter = em_enter, .key = em_key, .count = em_count, .item = em_item,
+};
+#endif
+#endif
 
 static const set_item_t s_sound[] = {
 	NUMBER(TRN(TITLE_VOLUME, "Volume"), "speaker loudness", UI_SET_VOLUME, 0, RADIO_VOLUME_MAX, 1, NULL),
@@ -7431,6 +7520,9 @@ static const set_group_t groups[] = {
 	GROUP_T(TRN(SET_ROW_POWER_SAVING, "Power saving"), TRN(SET_TITLE_POWER_SAVING, "Power Saving"), s_power),
 	GROUP(TRN(SET_ROW_KEYS, "Keys"), s_keys), GROUP(TRN(WORD_KEY_LOCK, "Key lock"), s_lock),
 	GROUP_T(TRN(SET_ROW_MY_RADIO, "My radio"), TRN(SET_TITLE_MY_RADIO, "My Radio"), s_my_radio),
+#if CONFIG_EM_MENU
+	GROUP(TRN(TITLE_EMERGENCY, "Emergency"), s_emergency),
+#endif
 #if CONFIG_SIG_TONES
 	GROUP_T(TRN(SET_ROW_SIGNALING_TONES, "Signaling tones"), TRN(SET_TITLE_SIGNALING_TONES, "Signaling Tones"),
 		s_sigtones),
@@ -8014,6 +8106,13 @@ static void group_item(uint16_t i, ui_item_t *it)
 	bool edit = set_editing && i == ui_frame()->focus;
 	if (s->type != ST_ACTION)
 		set_value_text(s, edit ? set_value : ui_svc_setting_get(s->id), it->value, sizeof it->value);
+#if CONFIG_EM_MENU
+	else if (s->id == SA_EM_DST || s->id == SA_EM_PIN) {
+		sbuf_t b;
+		sb_init(&b, it->value, sizeof it->value);
+		sb_u32(&b, ui_svc_setting_get(s->id == SA_EM_DST ? UI_SET_EM_DST : UI_SET_EM_PIN), 1);
+	}
+#endif
 #if CONFIG_DUAL_WATCH
 	else if (s->id == SA_DISCONNECT) {
 		sbuf_t tg;
@@ -8121,6 +8220,18 @@ static void group_select(uint16_t i, bool hold)
 		case SA_DUAL_PRO:
 		case SA_DUAL_CARD:
 			ui_dual_display_toggle(s->id == SA_DUAL_CARD);
+			break;
+#endif
+#if CONFIG_EM_TARGET
+		case SA_EM_DST: ui_push(SCR_EM_DST, 0); break;
+#endif
+#if CONFIG_EM_MENU && CONFIG_KEY_ASSIGN
+		case SA_EM_KEYS: ui_push(SCR_GROUP, 7); break;
+#endif
+#if CONFIG_EM_REVERT
+		case SA_EM_PIN:
+			if (!ui_svc_setting_set(UI_SET_EM_PIN, !ui_svc_setting_get(UI_SET_EM_PIN)))
+				ui_toast(TR(EM_NEED_CH, "Use a stored DMR channel"));
 			break;
 #endif
 		case SA_LANGUAGE: ui_push(SCR_LANGUAGE, 0); break;
@@ -8749,6 +8860,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_PICKER] = &picker_screen, [SCR_INFO] = &info_screen, [SCR_CONFIRM] = &confirm_screen,
 #if CONFIG_DMR_TRUNK
 	[SCR_INCOMING_CALL] = &incoming_call_screen,
+#endif
+#if CONFIG_EM_TARGET
+	[SCR_EM_DST] = &em_screen,
 #endif
 	[SCR_DIAG] = &diag_screen, [SCR_EMERGENCY] = &emergency_screen, [SCR_SCAN] = &scan_screen,
 	[SCR_ROAM] = &roam_screen, [SCR_APRS] = &ui_aprs_screen, [SCR_APRS_HEARD] = &ui_aprs_heard_screen,

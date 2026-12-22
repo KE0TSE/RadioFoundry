@@ -689,6 +689,11 @@ msgctxt "SET_TOAST_RX_PAST_BANDS"
 msgid "Receive only. Sensitivity not rated"
 msgstr "仅接收。灵敏度未标定"
 
+#: core/ui/ui_app.c
+msgctxt "EM_DISABLED"
+msgid "Emergency TX off"
+msgstr "紧急发射关闭"
+
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "WHY_EMERGENCY_NOT_IN_BUILD"
 msgid "Emergency: not in this build"
@@ -700,9 +705,9 @@ msgid "Emergency needs a DMR channel and ID"
 msgstr "紧急需 DMR 信道和 ID"
 
 #: core/ui/ui_app.c
-msgctxt "EMERG_TOAST_SENT"
-msgid "EMERGENCY sent: hold again to cancel"
-msgstr "紧急已发：再长按取消"
+msgctxt "EM_REQUEST"
+msgid "Emergency requested"
+msgstr "已请求紧急呼叫"
 
 #: core/ui/ui_app.c
 msgctxt "EMERG_TOAST_CANCELED"
@@ -713,6 +718,11 @@ msgstr "紧急呼叫已取消"
 msgctxt "HOME_WHY_CALL_BACK_DMR_ONLY"
 msgid "Call back: DMR only"
 msgstr "回呼：仅 DMR"
+
+#: core/ui/ui_app.c
+msgctxt "EM_CHECK_OK"
+msgid "Checked in"
+msgstr "已确认"
 
 #: core/ui/ui_app.c
 msgctxt "LOCK_TOAST_PTT_OFF_HOLD_STAR"
@@ -773,6 +783,16 @@ msgstr "电池 "
 msgctxt "BATT_PART_CHARGE_SOON"
 msgid "%: charge soon"
 msgstr "%：请尽快充电"
+
+#: core/ui/ui_app.c
+msgctxt "EM_FAILED"
+msgid "Emergency failed"
+msgstr "报警失败"
+
+#: core/ui/ui_app.c
+msgctxt "EM_CHECK"
+msgid "Press OK or TX in 30s"
+msgstr "30秒内按OK或发射"
 
 #: core/ui/ui_app.c
 msgctxt "TRUNK_TOAST_BACK_ON"
@@ -4059,6 +4079,91 @@ msgctxt "SIG_VALUE_SPEAKER_AIR"
 msgid "Speaker + air"
 msgstr "扬声器+空中"
 
+#: core/ui/ui_menus.c
+msgctxt "EM_ALARM"
+msgid "Alarm"
+msgstr "报警"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_BOTH"
+msgid "Alarm + call"
+msgstr "报警和呼叫"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_CALL"
+msgid "Call"
+msgstr "呼叫"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_ENABLE"
+msgid "Emergency TX"
+msgstr "紧急发射"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_MODE"
+msgid "Alarm mode"
+msgstr "报警模式"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_DEST"
+msgid "ID (0=channel)"
+msgstr "ID (0=信道)"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_PRIVATE"
+msgid "Private ID"
+msgstr "单呼ID"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_TRIES"
+msgid "Alarm attempts"
+msgstr "报警次数"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_MIC"
+msgid "Hot mic"
+msgstr "自动麦克风"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_FID"
+msgid "Alarm format"
+msgstr "报警格式"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_EMERGENCY_TONE"
+msgid "Emergency tone"
+msgstr "紧急提示音"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_KEYS"
+msgid "Assign keys"
+msgstr "按键设置"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_GPS"
+msgid "Send GPS fix"
+msgstr "发送GPS位置"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_SILENT"
+msgid "Silent alarm only"
+msgstr "静默报警"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_REVERT"
+msgid "Pin this channel"
+msgstr "固定当前信道"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_LONE"
+msgid "Lone worker TX"
+msgstr "单人工作发射"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_TOO_BIG"
+msgid "ID too large"
+msgstr "ID过大"
+
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_VOLUME"
 msgid "Volume"
@@ -4103,11 +4208,6 @@ msgstr "发射拒绝音"
 msgctxt "SET_LABEL_SCAN_STOP_TONE"
 msgid "Scan stop tone"
 msgstr "扫描停止音"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_LABEL_EMERGENCY_TONE"
-msgid "Emergency tone"
-msgstr "紧急提示音"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_VOICE_PROMPTS"
@@ -4843,6 +4943,11 @@ msgstr "当前 + 3 秒"
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"
 msgid "Diagnostics: not in this build"
 msgstr "诊断：本版本无"
+
+#: core/ui/ui_menus.c
+msgctxt "EM_NEED_CH"
+msgid "Use a stored DMR channel"
+msgstr "请使用已保存的DMR信道"
 
 #: core/ui/ui_menus.c
 msgctxt "GPS_POSITION_SAVED"

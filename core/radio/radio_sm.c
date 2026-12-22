@@ -3642,12 +3642,68 @@ static void data_save_settings(uint32_t now_ms)
 static uint32_t em_saved_serial;
 static void ptt_down(radio_sm_t *sm, uint32_t now_ms);
 
+#if CONFIG_EM_GPS
+#include "dmr/dmrLrrp.h"
+#include "position/position.h"
+static bool em_pending_fix;
+static uint32_t em_fix_deadline, em_fix_target;
+static bool em_fix_private;
+static uint16_t em_fix_channel;
+static uint32_t em_fix_freq;
+
+static void emergency_location(radio_sm_t *sm, uint32_t now_ms, bool started)
+{
+	if (started) {
+		dmr_emergency_settings_t cfg;
+		dmr_emergency_get_settings_now(&cfg);
+		em_pending_fix = cfg.beacon && !sm->view.scan;
+		em_fix_deadline = now_ms + 90000u;
+		em_fix_channel = sm->view.channel_number;
+		em_fix_freq = sm->view.ch.tx_hz;
+		dmr_emergency_target(&em_fix_target, &em_fix_private);
+	}
+	if (!em_pending_fix)
+		return;
+	uint32_t id;
+	bool priv;
+	dmr_emergency_target(&id, &priv);
+	if (!dmr_emergency_in_progress() || (int32_t)(now_ms - em_fix_deadline) >= 0 ||
+	    id != em_fix_target || priv != em_fix_private || sm->view.scan ||
+	    sm->view.channel_number != em_fix_channel || sm->view.ch.tx_hz != em_fix_freq) {
+		em_pending_fix = false;
+		return;
+	}
+	if (dmr_emergency_state() != DMR_EMERGENCY_ACTIVE || sm->ptt || sm->view.state != RS_IDLE ||
+	    !data_can_send(sm) || dmrDataServiceIsBusy())
+		return;
+	position_fix_t fix;
+	uint32_t err;
+	if (position_report(&fix, &err, now_ms) != POSITION_SRC_GPS)
+		return;
+	lrrpPosition_t loc;
+	lrrpPositionFromE7(fix.lat, fix.lon, 0xFFFF, 0xFFFF, fix.utc_hms, fix.date, &loc);
+	dmrBurst_t bursts[DMR_DATA_SMS_PREAMBLES + 2];
+	int n = dmrDataBuildUDTLocation(!priv, id, sm->view.dmr.own_id, &loc.location, DMR_DATA_SMS_PREAMBLES,
+					bursts, DMR_DATA_SMS_PREAMBLES + 2);
+	if (n > 0 && dmrDataServiceSendBursts(bursts, n))
+		em_pending_fix = false;
+}
+#endif
+
 static void emergency_init(const settings_t *st)
 {
+#if CONFIG_EM_GPS
+	em_pending_fix = false;
+#endif
 	dmr_emergency_settings_t es;
 	dmr_emergency_settings_default(&es);
 	if (st->em_stored == 1) {
 		es.mode = st->em_mode;
+		es.disabled = (st->em_flags & SETTINGS_EM_DISABLED) != 0;
+		es.silent = (st->em_flags & SETTINGS_EM_SILENT) != 0;
+#if CONFIG_EM_MENU
+		es.beacon = (st->em_flags & SETTINGS_EM_BEACON) != 0;
+#endif
 		es.dst = st->em_dst;
 		es.dst_private = (st->em_flags & SETTINGS_EM_DST_PRIVATE) != 0;
 		es.etsi_fid = (st->em_flags & SETTINGS_EM_ETSI_FID) != 0;
@@ -3668,6 +3724,7 @@ static void emergency_save(uint32_t now_ms)
 	dmr_emergency_settings_t es;
 	dmr_emergency_get_settings_now(&es);
 	settings_t *st = settings_begin();
+	uint8_t options = st->em_flags & (SETTINGS_EM_DISABLED | SETTINGS_EM_SILENT | SETTINGS_EM_BEACON);
 	st->em_mode = es.mode;
 	st->em_dst = es.dst;
 	st->em_flags = (uint8_t)((es.dst_private ? SETTINGS_EM_DST_PRIVATE : 0) | (es.etsi_fid ? SETTINGS_EM_ETSI_FID : 0) |
@@ -3675,6 +3732,11 @@ static void emergency_save(uint32_t now_ms)
 	st->em_alarm_tries = es.alarm_tries;
 	st->em_hot_mic_s = es.hot_mic_s;
 	st->em_stored = 1;
+#if CONFIG_EM_MENU
+	options = (es.disabled ? SETTINGS_EM_DISABLED : 0) | (es.silent ? SETTINGS_EM_SILENT : 0) |
+		  (es.beacon ? SETTINGS_EM_BEACON : 0);
+#endif
+	st->em_flags |= options;
 	settings_end(now_ms);
 }
 
@@ -3684,6 +3746,28 @@ static uint32_t t3_base_talk_id(bool *group);
 
 static void emergency_tick(radio_sm_t *sm, uint32_t now_ms)
 {
+#if CONFIG_EM_GPS
+	bool was_active = dmr_emergency_in_progress();
+#endif
+#if CONFIG_EM_REVERT
+	bool ready = true;
+	dmr_emergency_settings_t pin = { 0 };
+	if (dmr_emergency_pending()) {
+		dmr_emergency_get_settings(&pin);
+		if (pin.number) {
+			channel_t ch;
+			ready = !sm->ptt && !sm->hotspot && !sm->view.scan && sm->view.state == RS_IDLE &&
+				!dmrDataServiceIsBusy() && sm->have_channels && pin.zone == sm->view.zone_index &&
+				pin.slot < sm->zone.count && sm->zone.channels[pin.slot] == pin.number &&
+				channel_read(pin.number, &ch) && ch.mode == RADIO_MODE_DMR && !ch.rx_only &&
+				!codeplug_kind_trunked(ch.kind);
+			if (ready) {
+				set_channel(sm, pin.slot, &ch);
+				tune(sm, now_ms);
+			}
+		}
+	}
+#endif
 	dmr_emergency_channel_t c = {
 		.can_transmit = data_can_send(sm),
 		.talk_id = sm->manual ? sm->manual_id : sm->talk_id,
@@ -3697,7 +3781,16 @@ static void emergency_tick(radio_sm_t *sm, uint32_t now_ms)
 		c.can_transmit = t3m.state == T3_CAMPED || t3_ms_can_talk(&t3m);	// the hot mic lasts into the granted call
 	}
 #endif
+#if CONFIG_EM_REVERT
+	c.verified_pin = pin.number;
+	c.verified_zone = pin.zone;
+	c.verified_slot = pin.slot;
+	c.can_transmit = c.can_transmit && ready;
+#endif
 	dmr_emergency_tick(now_ms, &c);
+#if CONFIG_EM_GPS
+	emergency_location(sm, now_ms, !was_active && dmr_emergency_in_progress());
+#endif
 	if (sm->dmr_running && dmr_emergency_config_serial() != sm->em_cfg_serial) {
 		dmr_configure(sm);	// the emergency option and target on or off; takes effect at the next call
 	}

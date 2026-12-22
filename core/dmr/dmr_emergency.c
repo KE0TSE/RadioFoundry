@@ -143,9 +143,18 @@ static void stop(void)
 }
 
 // After the alarm (or straight away for a call): the hot mic, or just the emergency mode for the user's own PTT
+static bool silent_alarm(void)
+{
+#if CONFIG_EM_SILENT
+	return set.silent;
+#else
+	return false;
+#endif
+}
+
 static void begin_call(uint32_t now_ms)
 {
-	if (set.mode == DMR_EMERGENCY_MODE_ALARM) {
+	if (set.mode == DMR_EMERGENCY_MODE_ALARM || (CONFIG_EM_SILENT && silent_alarm())) {
 		set_state(DMR_EMERGENCY_ACTIVE);
 		return;
 	}
@@ -165,7 +174,14 @@ static void start(uint32_t now_ms, const dmr_emergency_channel_t *ch)
 	stats.started++;
 	uint32_t id = set.dst != 0 ? set.dst : ch->talk_id;
 	bool priv = set.dst != 0 ? set.dst_private : ch->talk_private;
-	if (!ch->can_transmit || id == 0) {
+	bool allowed = ch->can_transmit;
+#if CONFIG_EM_REVERT
+	// A pin or a start can arrive after the radio task checked for a pending request.
+	if (set.number != ch->verified_pin || (set.number &&
+	    (set.zone != ch->verified_zone || set.slot != ch->verified_slot)))
+		allowed = false;
+#endif
+	if (!allowed || id == 0) {
 		stats.failed++;
 		set_state(DMR_EMERGENCY_FAILED);
 		return;
@@ -175,7 +191,7 @@ static void start(uint32_t now_ms, const dmr_emergency_channel_t *ch)
 		target_private = priv;
 		cfg_serial++;
 	}
-	if (set.mode != DMR_EMERGENCY_MODE_CALL) {
+	if (set.mode != DMR_EMERGENCY_MODE_CALL || silent_alarm()) {
 		if (!dmrDataServiceEmergencyAlarm(id, !priv, set.etsi_fid ? DMR_FID_ETSI : DMR_FID_MOTOROLA, set.alarm_tries)) {
 			stats.failed++;
 			set_state(DMR_EMERGENCY_FAILED);
@@ -199,6 +215,11 @@ void dmr_emergency_tick(uint32_t now_ms, const dmr_emergency_channel_t *ch)
 	do_dismiss = mbox.dismiss;
 	do_set = mbox.settings;
 	ns = mbox.set;
+	if (do_set) {
+		clamp(&ns);
+		set = ns;
+		set_serial++;
+	}
 	mbox.start = mbox.cancel = mbox.dismiss = mbox.settings = false;
 	if (do_dismiss && alert.active) {
 		alert.active = false;
@@ -206,14 +227,13 @@ void dmr_emergency_tick(uint32_t now_ms, const dmr_emergency_channel_t *ch)
 		serial++;
 	}
 	unlock();
-
-	if (do_set) {
-		clamp(&ns);
-		set = ns;
-		set_serial++;
-	}
 	if (do_cancel) {
 		stop();
+	}
+	if (set.disabled || (set.silent && !CONFIG_EM_SILENT)) {
+		do_start = false;
+		if (dmr_emergency_in_progress())
+			stop();
 	}
 	if (do_start && !dmr_emergency_in_progress()) {
 		start(now_ms, ch);
@@ -304,11 +324,24 @@ uint32_t dmr_emergency_settings_serial(void)
 
 // --- Any task ---
 
+#if CONFIG_EM_REVERT
+bool dmr_emergency_pending(void)
+{
+	lock();
+	bool pending = mbox.start && !mbox.cancel && !dmr_emergency_in_progress() &&
+		       !(mbox.settings ? mbox.set.disabled : set.disabled);
+	unlock();
+	return pending;
+}
+#endif
+
 bool dmr_emergency_start(void)
 {
 	bool ok;
 	lock();
 	ok = !mbox.start && !dmr_emergency_in_progress();
+	const dmr_emergency_settings_t *cfg = mbox.settings ? &mbox.set : &set;
+	ok = ok && !cfg->disabled && (!cfg->silent || CONFIG_EM_SILENT);
 	if (ok) {
 		mbox.start = true;
 		mbox.cancel = false;

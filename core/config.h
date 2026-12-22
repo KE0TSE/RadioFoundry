@@ -41,6 +41,42 @@
 #ifndef CONFIG_DMR_SIGNALING
 #define CONFIG_DMR_SIGNALING		1
 #endif
+#ifndef CONFIG_EM_MENU
+#define CONFIG_EM_MENU 0
+#endif
+#ifndef CONFIG_EM_MODE
+#define CONFIG_EM_MODE 0
+#endif
+#ifndef CONFIG_EM_TARGET
+#define CONFIG_EM_TARGET 0
+#endif
+#ifndef CONFIG_EM_TRIES
+#define CONFIG_EM_TRIES 0
+#endif
+#ifndef CONFIG_EM_MIC
+#define CONFIG_EM_MIC 0
+#endif
+#ifndef CONFIG_EM_FORMAT
+#define CONFIG_EM_FORMAT 0
+#endif
+#ifndef CONFIG_EM_GPS
+#define CONFIG_EM_GPS 0
+#endif
+#ifndef CONFIG_EM_SILENT
+#define CONFIG_EM_SILENT 0
+#endif
+#ifndef CONFIG_EM_LONE
+#define CONFIG_EM_LONE 0
+#endif
+#ifndef CONFIG_EM_REVERT
+#define CONFIG_EM_REVERT 0
+#endif
+#ifndef CONFIG_EM_TILE
+#define CONFIG_EM_TILE 0
+#endif
+#ifndef CONFIG_EM_MANDOWN
+#define CONFIG_EM_MANDOWN 0
+#endif
 #ifndef CONFIG_DMR_EMERGENCY
 #define CONFIG_DMR_EMERGENCY		CONFIG_DMR
 #endif

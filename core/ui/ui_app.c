@@ -2130,8 +2130,16 @@ static uint32_t roams_seen;	// radio_view_t.roam.roams last tick (a change: "Mov
 static bool roams_known;
 #endif
 
+#if CONFIG_EM_LONE
+static uint32_t em_deadline;
+static uint8_t em_minutes;
+static bool em_warned;
+#endif
 void ui_app_init(void)
 {
+#if CONFIG_EM_LONE
+	em_minutes = 0;
+#endif
 #if CONFIG_RSSI_GRAPH
 	ui_rssi_reset();
 #endif
@@ -2300,13 +2308,19 @@ static bool emergency_key(const input_event_t *ev)
 {
 	if (ev->action != ACT_EMERGENCY || ev->gesture != GESTURE_LONG)
 		return false;
+#if CONFIG_EM_MENU
+	if (!ui_svc_emergency_active() && !ui_svc_setting_get(UI_SET_EM_ENABLE)) {
+		ui_toast(TR(EM_DISABLED, "Emergency TX off"));
+		return true;
+	}
+#endif
 	bool on = ui_svc_emergency_active();	// the radio core's state: a cancel over the debug link counts too
 	if (!(ui_svc_features() & UI_FEAT_EMERGENCY)) {
 		ui_toast(TR(WHY_EMERGENCY_NOT_IN_BUILD, "Emergency: not in this build"));
 	} else if (!ui_svc_emergency(!on)) {
 		ui_toast(TR(EMERG_WHY_NEEDS_DMR_AND_ID, "Emergency needs a DMR channel and ID"));
 	} else {
-		ui_toast(!on ? TR(EMERG_TOAST_SENT, "EMERGENCY sent: hold again to cancel") :
+		ui_toast(!on ? TR(EM_REQUEST, "Emergency requested") :
 			TR(EMERG_TOAST_CANCELED, "Emergency canceled"));
 	}
 	return true;
@@ -2337,8 +2351,25 @@ static void call_back_key(void)
 	ui_toast(TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"));
 }
 
+#if CONFIG_EM_TILE
+void ui_emergency_hold(void)
+{
+	input_event_t e = { .action = ACT_EMERGENCY, .gesture = GESTURE_LONG };
+	emergency_key(&e);
+}
+#endif
 void ui_app_key(const input_event_t *ev)
 {
+#if CONFIG_EM_LONE
+	if (em_minutes && (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)) {
+		em_deadline = now + (uint32_t)em_minutes * 60000u;
+		if (em_warned) {
+			em_warned = false;
+			ui_toast(TR(EM_CHECK_OK, "Checked in"));
+			if (ev->action == ACT_SELECT) return;
+		}
+	}
+#endif
 #if CONFIG_DUAL_WATCH
 	if (ui_st.dual.on && ui_st.dual.card && ev->gesture == GESTURE_PRESS) {
 		ui_st.dual.dismissed = true;
@@ -2397,6 +2428,11 @@ void ui_app_key(const input_event_t *ev)
 	// A/B in dual watch retunes both receivers: its beep goes after the switch (the radio task takes requests in
 	// order), as a retune inside a beep can let the receiver's noise through the speaker
 	bool ab = CONFIG_DUAL_WATCH && ev->action == ACT_AB && ev->gesture == GESTURE_PRESS && !ui_st.locked;
+#if CONFIG_EM_SILENT
+	if ((ev->action == ACT_EMERGENCY || (CONFIG_EM_TILE && stack[sp].scr == SCR_COMMAND &&
+	     ev->action == ACT_DIGIT_0)) && ui_svc_setting_get(UI_SET_EM_SILENT))
+		ab = true;
+#endif
 	if ((ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) && !ab)
 		ui_svc_beep(UI_BEEP_KEY);
 	if (emergency_key(ev))
@@ -2785,6 +2821,31 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 	ui_app_set_view(v);
 	now = now_ms;
 	ui_st.now_ms = now_ms;
+#if CONFIG_EM_LONE
+	uint8_t mins = (uint8_t)ui_svc_setting_get(UI_SET_EM_LONE);
+	if (mins != em_minutes) {
+		em_minutes = mins;
+		em_deadline = now_ms + (uint32_t)mins * 60000u;
+		em_warned = false;
+	}
+	if (mins && ui_svc_emergency_active()) {
+		em_deadline = now_ms + (uint32_t)mins * 60000u;
+		em_warned = false;
+	} else if (mins) {
+		int32_t left = (int32_t)(em_deadline - now_ms);
+		if (left <= 0) {
+			if (ui_svc_setting_set(UI_SET_EM_LONE, 0)) {
+				em_minutes = 0;
+				if (!ui_svc_emergency(true)) ui_toast(TR(EM_FAILED, "Emergency failed"));
+			}
+		} else if (left <= 30000 && !em_warned) {
+			em_warned = true;
+			wake_req = true;
+			ui_toast(TR(EM_CHECK, "Press OK or TX in 30s"));
+			ui_svc_beep(UI_BEEP_KEY);
+		}
+	}
+#endif
 #if CONFIG_RSSI_GRAPH
 	if (ui_app_rssi_graph_open())
 		ui_rssi_tick(v, now_ms);

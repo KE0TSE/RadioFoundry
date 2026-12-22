@@ -74,7 +74,7 @@ static void pro_dial(int x, int y, int radius, int percent, color_t accent)
 
 void ui_draw_command(const radio_view_t *v, const ui_state_t *s, unsigned focus, unsigned mask, const char *grid)
 {
-	static const char *const names[] = {"Radio", "Scan", "Scope", "Satellite", "Logbook", "Recent", "Buddies", "GPS", "TG", "Quick"};
+	static const char *const names[] = {"Radio", "Scan", "Scope", "Satellite", "Logbook", "Recent", "Buddies", "GPS", "TG", CONFIG_EM_TILE ? "Hold SOS" : "Quick"};
 	int w = gfx_width(), h = gfx_height();
 	bool mono = gfx_bpp() == 1, big = h >= 240 && w >= 200;
 	color_t bg = mono ? 0 : PRO_BG, ink = mono ? 1 : PRO_TEXT, accent = mono ? 1 : PRO_BLUE;

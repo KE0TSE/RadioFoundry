@@ -136,6 +136,13 @@ static void command_draw(void)
 }
 static bool command_key(const input_event_t *e)
 {
+#if CONFIG_EM_TILE
+	if (e->gesture == GESTURE_LONG && (e->action == ACT_DIGIT_0 ||
+	    (e->action == ACT_SELECT && ui_frame()->focus == 9))) {
+		ui_emergency_hold();
+		return true;
+	}
+#endif
 	ui_frame_t *f = ui_frame();
 	if (e->gesture == GESTURE_LONG && e->action == ACT_DIGIT_9) {
 		ui_push(SCR_DISCONNECT, 0);

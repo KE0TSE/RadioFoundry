@@ -4561,6 +4561,56 @@ static void test_dmr_aprs_position(void)
 }
 #endif
 
+#if CONFIG_EM_MENU
+static void test_emergency_settings(void)
+{
+	dmr_start(true);
+	run(30);
+	int tx = hw.tx_calls;
+	CHECK(ui_svc_setting_set(UI_SET_EM_ENABLE, 0));
+	CHECK(!dmr_emergency_start());
+	run(30);
+	settings_t st;
+	settings_read(&st);
+	CHECK(st.em_flags & SETTINGS_EM_DISABLED);
+	CHECK(hw.tx_calls == tx && ui_svc_setting_set(UI_SET_EM_ENABLE, 1));
+#if CONFIG_EM_TARGET
+	CHECK(!ui_svc_setting_set(UI_SET_EM_DST, 16776416));
+	CHECK(ui_svc_setting_set(UI_SET_EM_DST, 123));
+	CHECK(ui_svc_setting_set(UI_SET_EM_PRIVATE, 1));
+#endif
+#if CONFIG_EM_MIC
+	CHECK(!ui_svc_setting_set(UI_SET_EM_MIC, 61));
+	CHECK(ui_svc_setting_set(UI_SET_EM_MIC, 0));
+#endif
+#if CONFIG_EM_LONE
+	CHECK(!ui_svc_setting_set(UI_SET_EM_LONE, 61));
+	CHECK(ui_svc_setting_set(UI_SET_EM_LONE, 1));
+#endif
+#if CONFIG_EM_SILENT
+	CHECK(ui_svc_setting_set(UI_SET_EM_SILENT, 1));
+#endif
+	run(30);
+	settings_read(&st);
+	CHECK(!(st.em_flags & SETTINGS_EM_DISABLED));
+#if CONFIG_EM_TARGET
+	CHECK(st.em_dst == 123 && (st.em_flags & SETTINGS_EM_DST_PRIVATE));
+#endif
+#if CONFIG_EM_SILENT
+	CHECK(st.em_flags & SETTINGS_EM_SILENT);
+#endif
+#if CONFIG_EM_REVERT
+	dmr_emergency_settings_t es;
+	dmr_emergency_get_settings(&es);
+	es.number = 999;
+	dmr_emergency_set_settings(&es);
+	CHECK(dmr_emergency_start());
+	run(50);
+	CHECK(dmr_emergency_state() == DMR_EMERGENCY_FAILED && hw.tx_calls == tx);
+#endif
+}
+#endif
+
 static void test_dmr_emergency(void)
 {
 	dmr_lc_t l;
@@ -15159,6 +15209,9 @@ int main(void)
 #endif
 #if CONFIG_SFR
 	test_sfr_cwid();
+#endif
+#if CONFIG_EM_MENU
+	test_emergency_settings();
 #endif
 	test_dmr_emergency();
 #if CONFIG_APRS && CONFIG_DMR

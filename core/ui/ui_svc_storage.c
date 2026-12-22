@@ -386,6 +386,30 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		return SETTINGS_FIELD(low_batt_pct);
 	case UI_SET_AUTO_OFF_MIN:
 		return SETTINGS_FIELD(auto_off_min);
+#if CONFIG_EM_MENU
+	case UI_SET_EM_ENABLE ... UI_SET_EM_PIN: {
+		dmr_emergency_settings_t es;
+		dmr_emergency_get_settings(&es);
+		switch (id) {
+		case UI_SET_EM_ENABLE: return !es.disabled && (!es.silent || CONFIG_EM_SILENT);
+		case UI_SET_EM_MODE: return es.mode;
+		case UI_SET_EM_DST: return es.dst;
+		case UI_SET_EM_PRIVATE: return es.dst_private;
+		case UI_SET_EM_TRIES: return es.alarm_tries;
+		case UI_SET_EM_MIC: return es.hot_mic_s;
+		case UI_SET_EM_FID: return es.etsi_fid;
+		case UI_SET_EM_SILENT: return es.silent;
+		case UI_SET_EM_GPS: return es.beacon;
+#if CONFIG_EM_REVERT
+		case UI_SET_EM_PIN: return es.number;
+#endif
+#if CONFIG_EM_LONE
+		case UI_SET_EM_LONE: return es.lone_min;
+#endif
+		default: return 0;
+		}
+	}
+#endif
 	case UI_SET_EMERGENCY_TONE: {
 		dmr_emergency_settings_t es;
 		dmr_emergency_get_settings(&es);
@@ -826,6 +850,68 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_BATTERY_TONE:
 	case UI_SET_TX_DENY_TONE:
 		return tone_post(tone_row_key(id), value != 0);
+#if CONFIG_EM_MENU
+	case UI_SET_EM_ENABLE ... UI_SET_EM_PIN: {
+		dmr_emergency_settings_t es;
+		dmr_emergency_get_settings(&es);
+		if (value < 0 || ui_svc_emergency_active())
+			return false;
+		switch (id) {
+		case UI_SET_EM_ENABLE:
+			if (value && es.silent && !CONFIG_EM_SILENT) return false;
+			es.disabled = !value;
+#if CONFIG_EM_LONE
+			if (!value) es.lone_min = 0;
+#endif
+			break;
+		case UI_SET_EM_MODE:
+			if (!CONFIG_EM_MODE || value > 2) return false;
+			es.mode = value;
+			break;
+		case UI_SET_EM_DST:
+			if (!CONFIG_EM_TARGET || value > 16776415) return false;
+			es.dst = value;
+			break;
+		case UI_SET_EM_PRIVATE: es.dst_private = value != 0; break;
+		case UI_SET_EM_TRIES:
+			if (value < 1 || value > 10) return false;
+			es.alarm_tries = value;
+			break;
+		case UI_SET_EM_MIC:
+			if (value > 60) return false;
+			es.hot_mic_s = value;
+			break;
+		case UI_SET_EM_FID: es.etsi_fid = value != 0; break;
+		case UI_SET_EM_SILENT: es.silent = value != 0; break;
+		case UI_SET_EM_GPS: es.beacon = value != 0; break;
+#if CONFIG_EM_LONE
+		case UI_SET_EM_LONE:
+			if (value > 60 || (value && es.disabled)) return false;
+			es.lone_min = value;
+			break;
+#endif
+#if CONFIG_EM_REVERT
+		case UI_SET_EM_PIN:
+			if (!value) {
+				es.number = 0;
+				break;
+			}
+			radio_get_view(&ui_svc_view);
+			if (ui_svc_view.vfo || ui_svc_view.scan || ui_svc_view.ch.rx_only ||
+			    !ui_svc_view.channel_number || ui_svc_view.ch.mode != RADIO_MODE_DMR ||
+			    codeplug_kind_trunked(ui_svc_view.ch.kind))
+				return false;
+			es.zone = ui_svc_view.zone_index;
+			es.slot = ui_svc_view.zone_pos;
+			es.number = ui_svc_view.channel_number;
+			break;
+#endif
+		default: return false;
+		}
+		dmr_emergency_set_settings(&es);
+		return true;
+	}
+#endif
 	case UI_SET_EMERGENCY_TONE: {
 		dmr_emergency_settings_t es;
 		dmr_emergency_get_settings(&es);

@@ -86,3 +86,5 @@ BOARD_NOT_WRITTEN += SPECTRUM_SCOPE	# a synthesizer-only retune for each point (
 CONFIG_SATELLITE_TLE ?= n
 CONFIG_DMR_TRUNK ?= n
 CONFIG_ZONE_SHARE ?= n
+
+BOARD_NOT_WRITTEN += EM_MANDOWN # No verified orientation sensor driver

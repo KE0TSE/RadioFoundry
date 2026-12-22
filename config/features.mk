@@ -370,9 +370,34 @@ CONFIG_GPS_SKY ?= $(CONFIG_GPS)
 CONFIG_SATELLITE_TLE ?= $(if $(filter y,$(CONFIG_DEBUGLINK)),y,n)
 
 
+# Add emergency controls to Settings. Configure before use.
+CONFIG_EM_MENU ?= n
+# Choose alarm, alarm with call, or call only.
+CONFIG_EM_MODE ?= n
+# Select a talkgroup or private radio ID. Zero follows the channel.
+CONFIG_EM_TARGET ?= n
+# Set one to ten transmissions of the alarm.
+CONFIG_EM_TRIES ?= n
+# Set 0 to require PTT or 1 to 60 seconds of automatic microphone transmission. Existing emergency defaults include 10 seconds.
+CONFIG_EM_MIC ?= n
+# Choose Motorola or experimental ETSI identification.
+CONFIG_EM_FORMAT ?= n
+# Opt in on the radio to send a fresh GPS fix once by DMR UDT after the alarm or call.
+CONFIG_EM_GPS ?= n
+# Opt in to send only the alarm without the local activation beep or automatic microphone.
+CONFIG_EM_SILENT ?= n
+# Arm a timed check-in for this session. A missed check-in can transmit automatically.
+CONFIG_EM_LONE ?= n
+# Pin a conventional DMR channel in the current zone for this session.
+CONFIG_EM_REVERT ?= n
+# Hold 0 in Command Center to activate or cancel. Press 0 for Quick.
+CONFIG_EM_TILE ?= n
+# Requires a verified orientation sensor and calibration. Unavailable on current MM ComTech targets.
+CONFIG_EM_MANDOWN ?= n
+
 FEATURES := USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR TASK_STACKS \
 	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK DEBUGLINK_DMRIP DEBUG_MEM CPS_OPENFW CPS_FAST VFO DIAG BENCH_DIAG FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH CJK_GLYPHS LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS SCAN DUAL_WATCH BEEP SIG_TONES FM_TX_TONES DTMF \
-	RX_EXT VOX REF_TRIM SPEAKER_SELECT VIBRATE BT_PTT GPS STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT P25 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER YSF AIR_RX_ADAPT DSTAR PAGER W2_AUDIO APRS_MAP
+	RX_EXT VOX REF_TRIM SPEAKER_SELECT VIBRATE BT_PTT GPS STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT P25 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER YSF AIR_RX_ADAPT DSTAR PAGER W2_AUDIO APRS_MAP EM_MENU EM_MODE EM_TARGET EM_TRIES EM_MIC EM_FORMAT EM_GPS EM_SILENT EM_LONE EM_REVERT EM_TILE EM_MANDOWN
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
@@ -419,6 +444,22 @@ FEATURES += SPECTRUM_SCOPE
 
 # Dependencies
 feature_on = $(filter y,$(CONFIG_$(1)))
+$(if $(and $(call feature_on,EM_MENU),$(if $(call feature_on,DMR_EMERGENCY),,x)),$(error CONFIG_EM_MENU=y needs CONFIG_DMR_EMERGENCY=y))
+$(if $(and $(call feature_on,EM_MENU),$(if $(call feature_on,UI_SETTINGS),,x)),$(error CONFIG_EM_MENU=y needs CONFIG_UI_SETTINGS=y))
+$(if $(and $(call feature_on,EM_MODE),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_MODE=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_TARGET),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_TARGET=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_TRIES),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_TRIES=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_MIC),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_MIC=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_FORMAT),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_FORMAT=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_GPS),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_GPS=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_GPS),$(if $(call feature_on,GPS),,x)),$(error CONFIG_EM_GPS=y needs CONFIG_GPS=y))
+$(if $(and $(call feature_on,EM_SILENT),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_SILENT=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_LONE),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_LONE=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_REVERT),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_REVERT=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_TILE),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_TILE=y needs CONFIG_EM_MENU=y))
+$(if $(and $(call feature_on,EM_TILE),$(if $(call feature_on,DUAL_WATCH),,x)),$(error CONFIG_EM_TILE=y needs CONFIG_DUAL_WATCH=y))
+$(if $(and $(call feature_on,EM_MANDOWN),$(if $(call feature_on,EM_MENU),,x)),$(error CONFIG_EM_MANDOWN=y needs CONFIG_EM_MENU=y))
+$(if $(call feature_on,EM_MANDOWN),$(error No verified orientation sensor on this target))
 ifneq ($(call feature_on,SUBTONE),)
   ifeq ($(call feature_on,FM),)
     $(error CONFIG_SUBTONE=y needs CONFIG_FM=y)

@@ -54,12 +54,22 @@ typedef enum {
 // The settings (kept in the settings store by the radio core: settings_t em_*)
 typedef struct {
 	uint8_t mode;		// dmr_emergency_mode_t
+	bool disabled, silent; // persisted protections even if the options are omitted later
 	uint32_t dst;		// the emergency target; 0 = the channel's talk target
 	bool dst_private;	// dst is a radio (individual alarm, private call), else a talkgroup
 	uint8_t alarm_tries;	// 1..DMR_EMERGENCY_TRIES_MAX
 	uint8_t hot_mic_s;	// 0 = no hot mic (the user keys the emergency call), up to DMR_EMERGENCY_HOT_MIC_MAX_S
 	bool etsi_fid;		// the alarm with FID 0x00, else Motorola's 0x10 (docs/spec/dmr-emergency.md 2)
 	bool rx_tone;		// sound the emergency tone for an alert heard
+#if CONFIG_EM_MENU
+	bool beacon;
+#endif
+#if CONFIG_EM_LONE
+	uint8_t lone_min;
+#endif
+#if CONFIG_EM_REVERT
+	uint16_t zone, slot, number; // session pin, zero channel number means current
+#endif
 } dmr_emergency_settings_t;
 
 // The newest alert heard (the banner)
@@ -90,6 +100,9 @@ typedef struct {
 	bool can_transmit;	// a DMR channel we may transmit on now (as the data service's canTransmit)
 	uint32_t talk_id;	// the channel's talk target, for a dst of 0
 	bool talk_private;
+#if CONFIG_EM_REVERT
+	uint16_t verified_pin, verified_zone, verified_slot;
+#endif
 } dmr_emergency_channel_t;
 
 // The defaults: alarm then a call with 10 s hot mic, to the channel's talk target, Motorola FID, the tone on
@@ -127,6 +140,9 @@ uint32_t dmr_emergency_settings_serial(void);
 // --- Any task ---
 
 // The emergency key: start (false when one is running already); cancel ends it, whatever the state
+#if CONFIG_EM_REVERT
+bool dmr_emergency_pending(void);
+#endif
 bool dmr_emergency_start(void);
 void dmr_emergency_cancel(void);
 // The user has seen the alert(s): the banner goes
