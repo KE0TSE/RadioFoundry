@@ -29,6 +29,7 @@ EXTRA = {
     "DSTAR_TX_GMSK": ("D-STAR GMSK transmit", "Radio and voice"),
     "PAGER": ("Two-tone and QCII paging", "Radio and voice"),
     "MDC": ("MDC-1200", "Radio and voice"),
+    "NOAA_ALERT": ("NOAA weather alerts", "Radio and voice"),
     "VOICE_PROMPTS": ("Voice prompts", "User interface"),
     "W2_AUDIO": ("Speaker EQ styles", "Radio and voice"),
     "W2_STYLES": ("Tactical and Future display styles", "User interface"),
