@@ -82,11 +82,13 @@ jobs:
         if: steps.route.outputs.toolchain == 'arm'
         working-directory: fw
         run: tools/checkout-submodules.sh
-      - name: Arm toolchain
+      # The firmware's own installer, from its checkout: the toolchain action reads platform/*/platform.toml from the
+      # job's top folder, where this workflow has only site/ and fw/ ("no platform/*/platform.toml has [toolchain]
+      # id = arm"). The same pinned, checksummed compiler as fork-pages.yml's
+      - name: Arm toolchain (the firmware's pinned compiler)
         if: steps.route.outputs.toolchain == 'arm'
-        uses: ./site/.github/actions/toolchain
-        with:
-          toolchain: arm
+        working-directory: fw
+        run: tools/install-arm-toolchain.sh
       - name: C-SKY toolchain (the published image, else the cached compiler)
         if: steps.route.outputs.toolchain == 'csky'
         id: csky
