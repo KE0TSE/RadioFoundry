@@ -2430,7 +2430,8 @@ void ui_app_key(const input_event_t *ev)
 	bool ab = CONFIG_DUAL_WATCH && ev->action == ACT_AB && ev->gesture == GESTURE_PRESS && !ui_st.locked;
 #if CONFIG_EM_SILENT
 	if ((ev->action == ACT_EMERGENCY || (CONFIG_EM_TILE && stack[sp].scr == SCR_COMMAND &&
-	     ev->action == ACT_DIGIT_0)) && ui_svc_setting_get(UI_SET_EM_SILENT))
+	     (ev->action == ACT_DIGIT_0 || (ev->action == ACT_SELECT && stack[sp].focus == 9)))) &&
+	    ui_svc_setting_get(UI_SET_EM_SILENT))
 		ab = true;
 #endif
 	if ((ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) && !ab)
