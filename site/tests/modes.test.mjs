@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { CodeplugImage } from "../static/js/codeplug/image.js";
 import { decodeArea, getValue, setValue, putArea, KV_ADDR, KV_SIZE } from "../static/js/codeplug/kv.js";
 import { decode, encode, empty, newChannel, newContact, remove, validate, numberAll } from "../static/js/codeplug/model.js";
-import { MODE_KEY, decodeTag, encodeTag, newSystem, setKind, syncModes, decodeSystemRecord, identityKey, countSecrets, withoutSecrets } from "../static/js/codeplug/channelmodes.js";
+import { MODE_KEY, W2WFP, CP_MODEL, numberingFor, decodeTag, encodeTag, newSystem, setKind, syncModes, decodeSystemRecord, identityKey, countSecrets, withoutSecrets } from "../static/js/codeplug/channelmodes.js";
 import { KINDS, SYSTEM_TYPES, offeredKinds, offeredTypes, kindName } from "../static/js/codeplug/modes.js";
 import { nameCheck } from "../static/js/codeplug/modebytes.js";
 import { decodeConv, encodeConv, decodeUnit, decodeTsys, p25System, NAC_ANY } from "../static/js/codeplug/mode_p25.js";
@@ -597,6 +597,66 @@ test("AES keys are traffic keys: round-trip by system and ID, stripped exports r
 	assert.equal(stripped.channels[0].kind, 5);
 	assert.equal(stripped.channels[0].params.id, 0);
 	assert.ok(stripped.systems.every((s) => s.trafficKeys.length === 0));
+});
+
+test("radioworks numbering: the DM-32UV and DM-36 get AES as kind and type 6, and a misnumbered AES is repaired", () => {
+	assert.equal(numberingFor("dm32"), W2WFP);
+	assert.equal(numberingFor("dm36"), W2WFP);
+	assert.equal(numberingFor("mduv380"), null);
+	const make = () => {
+		const m = empty(), c = newChannel({ name: "Secure" });
+		m.channels.push(c);
+		m.systems.push(newSystem(m, 5, "Keys"));
+		numberAll(m);
+		m.systems[0].trafficKeys = [{ id: 1, key: "ab".repeat(32) }];
+		setKind(m, c, 5);
+		c.params.id = 1;
+		return m;
+	};
+	const tagOf = (img) => decodeTag(getValue(area(img), MODE_KEY.tag));
+	const sysOf = (img) => decodeSystemRecord(getValue(area(img), MODE_KEY.system));
+
+	// this editor's own numbers: 5
+	const rf = encode(make());
+	assert.equal(tagOf(rf).kind, 5);
+	assert.equal(sysOf(rf).type, 5);
+
+	// for a radioworks radio: 6 on the wire, 5 (AES) in the model, the key kept
+	const m = make();
+	m.numbering = W2WFP;
+	const w2 = encode(m);
+	assert.equal(tagOf(w2).kind, 6);
+	assert.equal(sysOf(w2).type, 6);
+	assert.equal(hexOf(getValue(area(w2), MODE_KEY.traffic)), "0025010000" + "AB".repeat(32));
+	for (const back of [decode(w2), decode(w2, { numbering: W2WFP })]) {
+		assert.equal(back.numbering, W2WFP, "a file with a 6 says radioworks");
+		assert.equal(back.channels[0].kind, 5);
+		assert.equal(back.systems[0].type, 5);
+		assert.equal(back.systems[0].trafficKeys[0].id, 1);
+		assert.equal(back.channels[0].params.id, 1);
+	}
+
+	// an older editor wrote 5 to a DM-32UV (Capacity Plus there): read from the radio it is AES, and written back it is 6
+	const old = decode(rf, { numbering: W2WFP });
+	assert.equal(old.systems[0].type, 5);
+	assert.equal(old.channels[0].kind, 5);
+	assert.equal(old.systems[0].trafficKeys.length, 1);
+	const fixed = encode(old);
+	assert.equal(tagOf(fixed).kind, 6);
+	assert.equal(sysOf(fixed).type, 6);
+	assert.equal(getValue(area(fixed), MODE_KEY.traffic)[1], 0x25);
+
+	// a radioworks Capacity Plus system (a version 1 block) stays as found
+	const cp = CodeplugImage.blank();
+	const rec = new Uint8Array(28 + 4);
+	rec.set([5, 0, 1, 0]);
+	rec.set([1, 0, 0, 0], 28);
+	putArea(cp.bytes, setValue([], MODE_KEY.system, rec));
+	const cpm = decode(cp);
+	assert.equal(cpm.numbering, W2WFP);
+	assert.equal(cpm.systems[0].type, CP_MODEL);
+	cpm.general = { ...cpm.general };
+	assert.equal(hexOf(getValue(area(encode(cpm)), MODE_KEY.system)), hexOf(rec));
 });
 
 test("AES: Generate fills a key from the CSPRNG", () => {

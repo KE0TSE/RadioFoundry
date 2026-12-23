@@ -30,6 +30,46 @@ const TAG_HDR = 5, TAG_FB = 4, SYS_HDR = 28, ENTRY_HDR = 4;
 const inFamily = (key, base, count) => key >= base && key < base + count;
 const find = (list, n) => list.find((x) => x.number === n) || n;
 
+// --- Numbering ---
+
+// The kind and type numbers the radio's firmware uses (m.numbering). This editor's own (null, RadioFoundry's): AES is 5.
+// "w2wfp", the radioworks images for the DM-32UV and DM-36: AES is 6 and 5 is Capacity Plus, which this editor has
+// no module for. The model always holds this editor's numbers; a radioworks Capacity Plus kind or type is CP_MODEL
+// there, so it stays unknown and is kept byte for byte
+export const W2WFP = "w2wfp";
+export const CP_MODEL = 0xF5;
+const AES = 5, AES_W2 = 6, CP_W2 = 5;
+// The radios whose firmware this site installs numbers modes as radioworks does (radios.json ids)
+const W2WFP_RADIOS = new Set(["dm32", "dm36"]);
+export const numberingFor = (radioId) => (W2WFP_RADIOS.has(radioId) ? W2WFP : null);
+export function wireId(id, numbering) {
+	if (numbering !== W2WFP) return id;
+	return id === AES ? AES_W2 : id === CP_MODEL ? CP_W2 : id;
+}
+function modelId(id, numbering) {
+	if (numbering !== W2WFP) return id;
+	return id === AES_W2 ? AES : id === CP_W2 ? CP_MODEL : id;
+}
+// A radioworks system record of type 5 that is an AES system an older editor wrote with this editor's number: its block
+// is an AES one (the network, 1 octet), never a Capacity Plus one (a version 1 and at least 4 octets)
+const misnumberedAes = (h, numbering) => numbering === W2WFP && h?.type === CP_W2 && h.block.length < 4;
+// A system record's type in the model's numbers
+function recordType(h, numbering) {
+	if (!h) return null;
+	return misnumberedAes(h, numbering) ? AES : modelId(h.type, numbering);
+}
+// The numbering an image's settings area shows: radioworks' when it holds a kind or a type 6 (AES there; this editor's
+// numbers have no 6) or a Capacity Plus system record. Null when nothing tells
+export function detectNumbering(entries) {
+	for (const { key, value } of entries) {
+		const sys = inFamily(key, MODE_KEY.system, MODE_LIMITS.systems);
+		if ((sys || inFamily(key, MODE_KEY.tag, MODE_LIMITS.tags)) && value?.[0] === AES_W2) return W2WFP;
+		const h = sys ? decodeSystemRecord(value) : null;
+		if (h?.type === CP_W2 && h.block.length >= 4 && h.block[0] === 1) return W2WFP;
+	}
+	return null;
+}
+
 // --- Bytes ---
 
 // A tag (2.1): {kind, system, check, flags, fbChan, fbCheck, params}; null when the value is no tag
@@ -106,16 +146,19 @@ const entryFields = (e) => {
 export function decodeModes(m, b) {
 	const area = decodeArea(b);
 	const entries = area.state === "valid" ? dedupe(area.entries) : [];
+	if (m.numbering === undefined) m.numbering = detectNumbering(entries);
+	const num = m.numbering;
 	m.systems = [];
 	m.orphanEntries = [];
 	m.modeSettings = {};
 	for (let n = 0; n < MODE_LIMITS.systems; n++) {
 		const raw = getValue(entries, MODE_KEY.system + n), h = decodeSystemRecord(raw);
 		if (!h) continue;
-		const mod = typeRow(h.type)?.module;
+		const type = recordType(h, num);
+		const mod = typeRow(type)?.module;
 		const sec = getValue(entries, MODE_KEY.secret + n);
 		m.systems.push({
-			number: n + 1, type: h.type, name: h.name, sharing: h.sharing, ownId: h.ownId,
+			number: n + 1, type, name: h.name, sharing: h.sharing, ownId: h.ownId,
 			tx: (h.flags & SYS.tx) !== 0, needsKey: (h.flags & SYS.needsKey) !== 0, flagsRaw: h.flags,
 			fallback: null, fbChan: h.fbChan, fbCheck: h.fbCheck,
 			fields: mod ? mod.decode(h.block) : null, entries: [], trafficKeys: [],
@@ -139,9 +182,12 @@ export function decodeModes(m, b) {
 		c.kind = 0;
 		const raw = getValue(entries, MODE_KEY.tag + c.number - 1), t = decodeTag(raw);
 		if (!tagLive(t, c)) continue;
-		const mod = kindRow(t.kind)?.module;
+		const system = t.system === 0xFF ? null : find(m.systems, t.system + 1);
+		// a Capacity Plus number on a misnumbered AES system's channel: AES (misnumberedAes)
+		const kind = num === W2WFP && t.kind === CP_W2 && system?.type === AES ? AES : modelId(t.kind, num);
+		const mod = kindRow(kind)?.module;
 		Object.assign(c, {
-			kind: t.kind, system: t.system === 0xFF ? null : find(m.systems, t.system + 1), tagTx: (t.flags & TAG.tx) !== 0,
+			kind, system, tagTx: (t.flags & TAG.tx) !== 0,
 			baseOwn: (t.flags & TAG.baseOwn) !== 0, fallback: null, params: mod ? mod.decode(t.params) : null, tagRaw: raw,
 		});
 		for (const [k, bit] of Object.entries(mod?.flags ?? {})) c[k] = (t.flags & bit) !== 0;
@@ -158,7 +204,7 @@ export function decodeModes(m, b) {
 	}
 	for (const k of KINDS) {
 		const set = k.module.settings;
-		if (set) m.modeSettings[k.id] = set.decode(getValue(entries, MODE_KEY.setting + k.id));
+		if (set) m.modeSettings[k.id] = set.decode(getValue(entries, MODE_KEY.setting + wireId(k.id, num)));
 	}
 }
 
@@ -235,15 +281,15 @@ function fallbackOut(ref, wasChan, wasCheck) {
 // is written and what is shown
 export const systemTx = (s) => !!s.tx && !typeRow(s.type)?.module.noTx?.(s.fields);
 
-function encodeSystem(s, prev) {
+function encodeSystem(s, prev, num) {
 	const was = decodeSystemRecord(prev);
 	const row = typeRow(s.type);
 	if (!row) return prev ?? s.raw;	// a type this editor doesn't know: as found
 	const mod = row.module;
-	const old = was && was.type === s.type ? was.block : null;
+	const old = was && recordType(was, num) === s.type ? was.block : null;
 	const block = old && sameValue(mod.decode(old), s.fields) ? old : mod.encode(s.fields, old);
 	const v = new Uint8Array(SYS_HDR + block.length);
-	v[0] = s.type;
+	v[0] = wireId(s.type, num);
 	v[1] = ((was ? was.flags : 0) & ~(SYS.tx | SYS.needsKey)) | (systemTx(s) ? SYS.tx : 0) | (s.needsKey ? SYS.needsKey : 0);
 	v[2] = s.sharing & 0xFF;
 	v[3] = mod.idLen;
@@ -296,6 +342,7 @@ export function modeEntries(m, entries, baseNames = () => new Map(), sizing = fa
 		if (getValue(out, key)) out = deleteValue(out, key);
 	};
 	const systems = (m.systems ?? []).filter((s) => s.number >= 1 && s.number <= MODE_LIMITS.systems);
+	const num = m.numbering ?? null;
 
 	for (let n = 0; n < MODE_LIMITS.systems; n++) {
 		const key = MODE_KEY.system + n, prev = getValue(out, key);
@@ -306,11 +353,11 @@ export function modeEntries(m, entries, baseNames = () => new Map(), sizing = fa
 			if (was) {
 				del(key);
 				del(MODE_KEY.secret + n);
-				for (const k of typeRow(was.type)?.module.ownedKeys(n) ?? []) del(k);
+				for (const k of typeRow(recordType(was, num))?.module.ownedKeys(n) ?? []) del(k);
 			}
 			continue;
 		}
-		set(key, encodeSystem(s, prev));
+		set(key, encodeSystem(s, prev, num));
 		const skey = MODE_KEY.secret + n, sp = getValue(out, skey);
 		const sec = typeRow(s.type)?.module.secret;
 		if (s.secret == null) del(skey);
@@ -332,7 +379,7 @@ export function modeEntries(m, entries, baseNames = () => new Map(), sizing = fa
 	for (const e of entries) {
 		if (!inFamily(e.key, MODE_KEY.traffic, MODE_LIMITS.traffic)) continue;
 		const owner = decodeSystemRecord(getValue(entries, MODE_KEY.system + e.value[0]));
-		const codec = typeRow(owner?.type)?.module.traffic;
+		const codec = typeRow(recordType(owner, num))?.module.traffic;
 		if (!codec) continue;
 		const s = systems.find((x) => x.number === e.value[0] + 1);
 		if (!s?.raw || (codec.decode(e.value) && !s.trafficKeys?.some((k) => k.slot === e.key))) del(e.key);
@@ -372,8 +419,11 @@ export function modeEntries(m, entries, baseNames = () => new Map(), sizing = fa
 	}
 	for (const [key, c] of tagged) {
 		const prev = getValue(out, key), here = decodeTag(prev), read = decodeTag(c.tagRaw);
-		// the tag the channel came with: the one at its number, else the one it had where it was read
-		const src = here && here.kind === c.kind ? here : read && read.kind === c.kind ? read : null;
+		// the tag the channel came with: the one at its number, else the one it had where it was read. A misnumbered AES
+		// tag (misnumberedAes) counts as its own
+		const wire = wireId(c.kind, num);
+		const same = (t) => t && (t.kind === wire || (num === W2WFP && c.kind === AES && t.kind === CP_W2));
+		const src = same(here) ? here : same(read) ? read : null;
 		const mod = kindRow(c.kind)?.module;
 		let params = src ? src.params : new Uint8Array(0);
 		if (mod && !(src && sameValue(mod.decode(src.params), c.params))) params = mod.encode(c.params, src?.params ?? null);
@@ -382,14 +432,14 @@ export function modeEntries(m, entries, baseNames = () => new Map(), sizing = fa
 		const fb = fallbackOut(c.fallback, src?.fbChan, src?.fbCheck);
 		if (fb.chan) flags |= TAG.fallback;
 		const sys = c.system == null ? 0xFF : (typeof c.system === "number" ? c.system : c.system.number) - 1;
-		set(key, encodeTag({ kind: c.kind, system: sys & 0xFF, check: nameCheck(c.name), flags, fbChan: fb.chan, fbCheck: fb.check, params }));
+		set(key, encodeTag({ kind: wire, system: sys & 0xFF, check: nameCheck(c.name), flags, fbChan: fb.chan, fbCheck: fb.check, params }));
 	}
 
 	// The kinds' radio-wide records: written when a field changed; none when the module says so
 	for (const k of KINDS) {
 		const st = k.module.settings, s = m.modeSettings?.[k.id];
 		if (!st || !s) continue;
-		const key = MODE_KEY.setting + k.id, prev = getValue(out, key);
+		const key = MODE_KEY.setting + wireId(k.id, num), prev = getValue(out, key);
 		if (sameValue(st.decode(prev), s)) continue;
 		const v = st.encode(s, prev);
 		if (v) set(key, v);

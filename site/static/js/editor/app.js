@@ -22,7 +22,7 @@ import { Grid } from "./grid.js";
 import { History } from "./undo.js";
 import { bulkColumns, columns, channelForm, formDialog, membersDialog, refLabel, parseAreaKey } from "./views.js";
 import { systemsTab, systemsShown, modeSettingsPart } from "./modesview.js";
-import { syncModes, countSecrets, withoutSecrets } from "../codeplug/channelmodes.js";
+import { syncModes, countSecrets, withoutSecrets, numberingFor } from "../codeplug/channelmodes.js";
 import { openFile, saveBytes, tftpBytes, datedName, FileError, imageFrom, saveDraft, loadDraft, clearDraft, saveRadioImage, loadRadioImage } from "./files.js";
 import { extensions } from "./extensions.js";
 import "./parts.js";
@@ -1054,7 +1054,7 @@ async function readRadio() {
 				// the model without the database (its header erased): a write leaves the radio's as it is
 				img.bytes.fill(0xFF, IDDB_HEADER[0], IDDB_HEADER[1]);
 			}
-			load(decode(img), `${c.radio.id}-codeplug`, { fromRadio: true });
+			load(decode(img, { numbering: numberingFor(c.radio.id) }), `${c.radio.id}-codeplug`, { fromRadio: true });
 			S.iddbSkipped = db && !readDb ? { count: db.count, bytes: dbBytes, seconds } : null;
 			if (S.iddbSkipped) refresh();
 			say(t("editor.read_done", { radio: c.radio.name, channels: S.model.channels.length, contacts: S.model.contacts.length }), "ok");
@@ -1133,6 +1133,8 @@ async function planWrite() {
 		stage = "prepare radio";
 		if (!await ensureStorage(c)) return;
 		stage = "encode codeplug";
+		// the mode numbers this radio's firmware reads (AES is 6 on the DM-32UV and DM-36)
+		S.model.numbering = numberingFor(c.radio.id);
 		const file = encode(S.model);
 		stage = "check radio";
 		await onLine(c);

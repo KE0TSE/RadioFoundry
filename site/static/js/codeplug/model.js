@@ -21,9 +21,12 @@ import { decodeModes, encodeModes, syncModes, removeModes, validateModes, MODE_L
 
 const REFS = ["contact", "rxList", "aprs"];
 
-export function decode(image) {
+// numbering: the mode numbers of the radio the image came from (channelmodes.js numberingFor); undefined: as the image
+// shows
+export function decode(image, { numbering } = {}) {
 	const b = image.bytes;
 	const m = {
+		numbering,
 		general: decodeGeneral(b),
 		channels: [], vfo: [], zones: [], contacts: [], rxLists: [], dtmfContacts: [], aprs: [], systems: [],
 		iddb: readHeader(b),
