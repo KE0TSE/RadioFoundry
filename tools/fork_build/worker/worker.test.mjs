@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync, crc32 } from "node:zlib";
-import worker, { checkRequest, buildHash, unzip, release, HttpError, checkCount, counts } from "./worker.js";
+import worker, { checkRequest, buildHash, unzip, release, HttpError, checkCount, counts, checkRr, rrEnvelope } from "./worker.js";
 
 function makeZip(files) {
 	const parts = [], dir = [];
@@ -226,4 +226,44 @@ test("the flash log", { skip: !SQLITE && "no node:sqlite" }, async () => {
 	assert.deepEqual(d1.db.prepare("SELECT radio FROM flashes").all().map((r) => r.radio), ["mduv380"]);
 	// without the binding: taken, nothing kept, nothing to read
 	assert.equal((await worker.fetch(new Request("https://b.example/v1/flashes", { method: "POST", body: JSON.stringify({ id }) }), ENV, {})).status, 204);
+});
+
+test("RadioReference: only the editor's calls, the key added, the member's login passed through", async () => {
+	assert.throws(() => checkRr({ op: "fccGetCallsign", params: {}, username: "a", password: "b" }), HttpError);
+	assert.throws(() => checkRr({ op: "getTrsSites", params: { sid: -1 }, username: "a", password: "b" }), HttpError);
+	assert.throws(() => checkRr({ op: "getTrsSites", params: { sid: 1 }, username: "", password: "b" }), HttpError);
+	assert.throws(() => checkRr({ op: "getTrsSites", params: { sid: 1 }, username: "a\nb", password: "b" }), HttpError);
+	const call = checkRr({ op: "getTrsTalkgroups", params: { sid: 7417 }, username: "ke0tse", password: "p<&>" });
+	assert.deepEqual(call.params, [["sid", 7417], ["tgCid", 0], ["tgTag", 0], ["tgDec", 0]]);
+	const env = rrEnvelope(call, "KEY");
+	assert.match(env, /<ns1:getTrsTalkgroups><sid>7417<\/sid><tgCid>0<\/tgCid><tgTag>0<\/tgTag><tgDec>0<\/tgDec><authInfo>/);
+	assert.match(env, /<password>p&lt;&amp;&gt;<\/password><appKey>KEY<\/appKey><version>latest<\/version>/);
+
+	const sent = [];
+	let answer = '<?xml version="1.0"?><SOAP-ENV:Envelope><SOAP-ENV:Body><ns1:getTrsSitesResponse><return></return></ns1:getTrsSitesResponse></SOAP-ENV:Body></SOAP-ENV:Envelope>';
+	let status = 200;
+	globalThis.fetch = async (url, init) => {
+		sent.push([String(url), init.body, init.headers.SOAPAction]);
+		return new Response(answer, { status });
+	};
+	const post = (body, env = { ...ENV, RR_APP_KEY: "KEY" }) => worker.fetch(new Request("https://w.example/v1/rr", { method: "POST",
+		headers: { "Content-Type": "application/json", Origin: "https://ke0tse.github.io" }, body: JSON.stringify(body) }), env, {});
+	const ask = { op: "getTrsSites", params: { sid: 7417 }, username: "ke0tse", password: "pw" };
+	assert.equal((await post(ask, ENV)).status, 503, "no key: not set up");
+	assert.equal(sent.length, 0);
+	let r = await post(ask);
+	assert.equal(r.status, 200);
+	assert.equal(r.headers.get("Content-Type"), "text/xml; charset=utf-8");
+	assert.equal(r.headers.get("Access-Control-Allow-Origin"), "https://ke0tse.github.io");
+	assert.match(await r.text(), /getTrsSitesResponse/);
+	assert.equal(sent[0][0], "https://api.radioreference.com/soap2/index.php?v=latest");
+	assert.equal(sent[0][2], "http://api.radioreference.com/soap2#getTrsSites");
+	assert.match(sent[0][1], /<appKey>KEY<\/appKey>/);
+	// RadioReference's fault: its words, 502
+	answer = '<SOAP-ENV:Envelope><SOAP-ENV:Body><SOAP-ENV:Fault><faultcode>AUTH</faultcode><faultstring>Invalid Username or Password.</faultstring></SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>';
+	status = 500;
+	r = await post(ask);
+	assert.equal(r.status, 502);
+	assert.deepEqual(await r.json(), { detail: "Invalid Username or Password.", fault: "AUTH" });
+	assert.equal((await post({ ...ask, op: "getUserFeedBroadcasts" })).status, 422);
 });

@@ -133,13 +133,23 @@ Keep a codeplug file for them.
 
 #### From RadioReference
 
-A P25 trunked or DMR Tier III system can come from [RadioReference.com](https://www.radioreference.com). On the
-system's page, under **Downloads**, save **Download CSV File of All Talkgroups** and, for the sites and control
-channels, **Download CSV File of All Sites and Frequencies** (both need a RadioReference Premium subscription). Then
-**Systems > From RadioReference**, or open the talkgroups file with **Open File**:
+A P25 trunked or DMR Tier III system can come from [RadioReference.com](https://www.radioreference.com), with a
+RadioReference Premium subscription. Open **Systems > From RadioReference**:
 
-- pick the two files, the system type (P25 Trunking or DMR Tier III Trunking), a name and, for P25, the WACN and
-  System ID from the system's page (empty: any);
+- **Download from RadioReference**: enter your RadioReference user name (not your email) and password, then a ZIP
+  code and **Find systems** (the county's systems, then the state's), pick one and **Load system**. Or type the
+  system's ID, the number at the end of its RadioReference address (`radioreference.com/db/sid/7417`). The editor
+  fills in the talkgroups, the sites, the type, the name and the P25 IDs. Your login goes to RadioReference through
+  the MM ComTech build service, which adds the site's key and keeps nothing; the password stays in the page only
+  until you close it, and **Remember my user name** keeps the user name in this browser.
+- **Or from CSV files**: on the system's page, under **Downloads**, save **Download CSV File of All Talkgroups** and,
+  for the sites and control channels, **Download CSV File of All Sites and Frequencies**, and pick them (or open the
+  talkgroups file with **Open File**). The files are read on your computer.
+
+Then:
+
+- check the system type (P25 Trunking or DMR Tier III Trunking), the name and, for P25, the WACN and System ID
+  (empty: any);
 - tick the talkgroup categories and the sites you want. A big statewide system may not fit: pick the sites near you;
 - choose one channel per category (it listens to the category's talkgroups, 32 to an RX group list) or one channel
   per talkgroup.
@@ -148,7 +158,7 @@ channels, **Download CSV File of All Sites and Frequencies** (both need a RadioR
 already has is used again), the RX group lists, the channels and a zone named after the system, in one change that
 **Undo** reverses. Encrypted and analog talkgroups stay out, as do P25 IDs above 65535; the report lists them. P25
 phase 2 (TDMA) talkgroups come in: radios built with P25 phase 2 receive hear them. The system is **listen only**: the radio never transmits on it. Capacity Plus, Connect Plus,
-NXDN and other trunking types aren't imported. The files are read on your computer; nothing goes to RadioReference.
+NXDN and other trunking types aren't imported.
 
 ### P25 and NXDN
 

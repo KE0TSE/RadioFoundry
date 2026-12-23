@@ -119,3 +119,23 @@ One-time set-up, in the Cloudflare dashboard:
 Reading it: open `https://<the Worker>/v1/flashes?key=<ADMIN_KEY>` in a browser for a table of the last 7 days (add
 `&days=30`, `&radio=dm32`, `&result=fail`); **details** shows everything one flash sent, its steps and how it ended.
 Keep that address to yourself: the key is in it.
+
+## RadioReference
+
+The codeplug editor's **From RadioReference** downloads a trunked system straight from the RadioReference.com Web
+Service (`site/static/js/codeplug/rrapi.js`): a ZIP code lists the county's and the state's systems, or a system ID
+loads one. Each visitor signs in with their own RadioReference user name and password (a Premium subscription, as
+RadioReference requires). The editor sends them, with the call, to `POST /v1/rr` here; the Worker adds the site's
+application key and passes the call to RadioReference. The login is never kept or logged here, and the editor keeps
+the password only in the open page. The Worker answers only the read-only calls the editor makes (`RR_OPS` in
+`worker.js`), rate limited by `LIMITER` when there is one.
+
+One-time set-up, in the Cloudflare dashboard:
+
+1. The `mmcomtech-builds` Worker > **Settings** > **Variables and Secrets** > **Add** > type **Secret**, name
+   `RR_APP_KEY`, the application key RadioReference gave you, **Deploy**. Never put the key in the repository or
+   the site.
+2. **Edit code**: paste the new `worker.js` again, **Deploy**.
+
+Check it: in the editor, Systems > **From RadioReference**, enter your login and a ZIP code, **Find systems**. Until
+the secret is there the editor says downloading isn't set up and the CSV files still work.

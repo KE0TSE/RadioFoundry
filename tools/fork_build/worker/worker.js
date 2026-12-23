@@ -13,6 +13,13 @@
 //   PATCH /v1/flashes/<id>     {result, reason?, trail, ...} -> 204: how it ended
 //   GET  /v1/flashes?key=<ADMIN_KEY>       the last flashes (a table in a browser, else JSON); &radio= &result= &days=
 //   GET  /v1/flashes/<id>?key=<ADMIN_KEY>  one flash, everything it sent
+//   POST /v1/rr                {op, params, username, password} -> the RadioReference answer (text/xml), or
+//                              {detail, fault} 502 with RadioReference's own fault
+//
+// RadioReference (README "RadioReference"): the codeplug editor's download from the RadioReference.com Web Service. The
+// Worker adds the application key (the secret RR_APP_KEY) to the member's own user name and password, which pass
+// through to RadioReference and are never kept or logged, and answers only the read-only calls the editor makes
+// (RR_OPS). Without RR_APP_KEY it answers 503.
 //
 // The flash log needs a D1 binding FLASHES and, to read it, the secret ADMIN_KEY. Without FLASHES it takes the reports
 // and keeps nothing. It keeps what the flasher sends and no address; rows older than LOG_DAYS (180) go.
@@ -41,6 +48,78 @@ const SHA = /^[0-9a-f]{40}$/;
 const ID = /^([0-9a-f]{24})-([0-9a-z]{1,12})$/;
 const START_GRACE_MS = 5 * 60 * 1000;	// a dispatched run that isn't listed by then didn't start
 const QUEUED = new Set(["queued", "waiting", "requested", "pending"]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// RadioReference
+
+const RR_URL = "https://api.radioreference.com/soap2/index.php?v=latest";
+const RR_NS = "http://api.radioreference.com/soap2";
+// The calls the editor makes and their parameters, in the WSDL's order (every one an int)
+export const RR_OPS = {
+	getUserData: [],
+	getZipcodeInfo: ["zipcode"],
+	getStateInfo: ["stid"],
+	getCountyInfo: ["ctid"],
+	getTrsDetails: ["sid"],
+	getTrsSites: ["sid"],
+	getTrsTalkgroupCats: ["sid"],
+	getTrsTalkgroups: ["sid", "tgCid", "tgTag", "tgDec"],
+	getTrsType: ["id"],
+};
+const RR_TEXT = /^[^\u0000-\u001f\u007f]{1,128}$/;
+const xmlEsc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]);
+
+// The checked call: {op, params (ints, in order), username, password}
+export function checkRr(body) {
+	if (!body || typeof body !== "object") throw new HttpError(400, "a JSON body");
+	const names = Object.hasOwn(RR_OPS, body.op) ? RR_OPS[body.op] : null;
+	if (!names) throw new HttpError(422, "not a call the editor makes");
+	const params = names.map((n) => {
+		const v = body.params?.[n] ?? 0;
+		if (!Number.isInteger(v) || v < 0 || v > 0x7FFFFFFF) throw new HttpError(422, `bad ${n}`);
+		return [n, v];
+	});
+	const { username, password } = body;
+	if (typeof username !== "string" || !RR_TEXT.test(username) || typeof password !== "string" || !RR_TEXT.test(password))
+		throw new HttpError(422, "your RadioReference user name and password");
+	return { op: body.op, params, username, password };
+}
+
+export function rrEnvelope(call, appKey) {
+	const args = call.params.map(([n, v]) => `<${n}>${v}</${n}>`).join("");
+	const auth = `<authInfo><username>${xmlEsc(call.username)}</username><password>${xmlEsc(call.password)}</password>` +
+		`<appKey>${xmlEsc(appKey)}</appKey><version>latest</version><style>rpc</style></authInfo>`;
+	return `<?xml version="1.0" encoding="UTF-8"?><SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" ` +
+		`xmlns:ns1="${RR_NS}"><SOAP-ENV:Body><ns1:${call.op}>${args}${auth}</ns1:${call.op}></SOAP-ENV:Body></SOAP-ENV:Envelope>`;
+}
+
+const tagText = (xml, tag) => {
+	const m = new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`).exec(xml);
+	return m ? m[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim() : "";
+};
+
+async function postRr(env, body, ip) {
+	if (!env.RR_APP_KEY) throw new HttpError(503, "RadioReference isn't set up on this build service");
+	const call = checkRr(body);
+	if (env.LIMITER) {
+		const { success } = await env.LIMITER.limit({ key: `rr:${ip || "?"}` });
+		if (!success) throw new HttpError(429, "too many RadioReference requests: wait a minute");
+	}
+	let r;
+	try {
+		r = await fetch(RR_URL, { method: "POST", body: rrEnvelope(call, env.RR_APP_KEY),
+			headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: `${RR_NS}#${call.op}` } });
+	} catch {
+		throw new HttpError(502, "RadioReference didn't answer");
+	}
+	const xml = await r.text();
+	if (xml.includes("Fault>")) {
+		const fault = tagText(xml, "faultcode") || "FAULT";
+		return json({ detail: tagText(xml, "faultstring").slice(0, 300) || "RadioReference refused", fault: fault.slice(0, 40) }, 502);
+	}
+	if (!r.ok || !xml.includes(`${call.op}Response`)) throw new HttpError(502, "RadioReference gave no answer");
+	return new Response(xml, { headers: { "Content-Type": "text/xml; charset=utf-8", "Cache-Control": "no-store" } });
+}
 
 export class HttpError extends Error {
 	constructor(status, detail) {
@@ -442,6 +521,10 @@ export async function handle(request, env, ctx) {
 			const body = await request.json().catch(() => null);
 			await postCount(env, body, request.headers.get("CF-Connecting-IP"));
 			return new Response(null, { status: 204 });
+		}
+		if (path === "/v1/rr" && request.method === "POST") {
+			const body = await request.json().catch(() => null);
+			return await postRr(env, body, request.headers.get("CF-Connecting-IP"));
 		}
 		if (path === "/v1/counts" && request.method === "GET") {
 			const r = json(await counts(env));
