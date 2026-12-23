@@ -77,14 +77,15 @@ const int = (v) => {
 
 // --- The service ---
 
-// The build service's RadioReference call: the return, plain. creds {username, password}. Faults are RrErrors: code
+// The build service's RadioReference call (base: fork-builds.json's api, which ends in /v1/): the return, plain.
+// creds {username, password}. Faults are RrErrors: code
 // "rr_login" (a wrong login or no Premium subscription), "rr_fault" (another; params.detail RadioReference's words),
 // "rr_service" (no service, or it isn't set up), "rr_network"
 export async function rrCall(base, op, params, creds, fetchImpl = globalThis.fetch) {
 	if (!base) throw new RrError("rr_service");
 	let r;
 	try {
-		r = await fetchImpl(`${base}v1/rr`, { method: "POST", headers: { "Content-Type": "application/json" },
+		r = await fetchImpl(`${base}rr`, { method: "POST", headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ op, params, username: creds.username, password: creds.password }) });
 	} catch {
 		throw new RrError("rr_network");

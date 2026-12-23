@@ -41,7 +41,7 @@ function fakeService(answers = ANSWERS) {
 	return { f, calls };
 }
 const CREDS = { username: "ke0tse", password: "pw" };
-const BASE = "https://svc.example/";
+const BASE = "https://svc.example/v1/";
 
 test("the XML reader: arrays, objects, entities, prefixes, empty arrays", () => {
 	const r = plain(parseXml('<a:x><y>1 &amp; 2</y><z t="SOAP-ENC:Array" SOAP-ENC:arrayType="q[0]"/><w><item><v>a</v></item><item><v>b</v></item></w></a:x>').children[0]);
