@@ -5315,6 +5315,39 @@ static void test_dual_data_answer(void)
 }
 #endif
 
+#if CONFIG_DUAL_WATCH && CONFIG_DMR_SMS
+// KE0TSE: the selected channel is DMR, the other one FM. With the receiver on the FM one just then, a text is still
+// allowed (the UI checks the view's data_deny: it said "needs a DMR channel") and goes out on the selected channel
+static void test_dual_data_from_other(void)
+{
+	dmr_start(true);
+	const ui_dual_ref_t fm = { true, 0, 0 }, dmr = { false, 0, 3 };
+	const ui_dual_ref_t refs[2] = { fm, dmr };
+	CHECK(ui_svc_dual(refs, 1) && sm.view.scan == SCAN_DUAL && sm.dual_sel == 1);
+	bool on_fm = false;
+	for (int i = 0; i < 600 && !on_fm; i++) {
+		run(RADIO_POLL_MS);
+		on_fm = sm.dual_at == 0 && sm.view.ch.mode != RADIO_MODE_DMR;
+	}
+	CHECK(on_fm);
+	CHECK(sm.view.data_deny == TXDENY_NONE && sm.view.packet_deny == TXDENY_NONE);
+	CHECK(sms_send(9991234, false, "test", true, DMR_SMS_FORMAT_DEFAULT));
+	bool sent_on_dmr = false;
+	for (int i = 0; i < 400 && !sent_on_dmr; i++) {
+		run(RADIO_POLL_MS);
+		sent_on_dmr = sms_send_state() == DMR_REQ_SENDING && sm.dual_at == 1 && sm.view.ch.mode == RADIO_MODE_DMR;
+	}
+	CHECK(sent_on_dmr);
+	for (int i = 0; i < 3000 && sms_send_state() <= DMR_REQ_SENDING; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sms_send_state() == DMR_REQ_FAILED);	// nobody answers here
+	CHECK(ui_svc_dual(NULL, 0));
+	ui_svc_poll();
+	ui_svc_poll();
+	n_ev = 0;
+}
+#endif
+
 // The board GPS for everything that reports a position (#466): the Position screen, LRRP's answer and DMR GPS Info
 // read the position service, and the stored position settings apply. radioCoreTest builds it without APRS,
 // radioCoreTestAprs with
@@ -15188,6 +15221,7 @@ int main(void)
 	test_dual_two_vfos();
 #if CONFIG_DUAL_WATCH && CONFIG_DMR_SMS
 	test_dual_data_answer();
+	test_dual_data_from_other();
 #endif
 #endif
 	test_ui_settings();

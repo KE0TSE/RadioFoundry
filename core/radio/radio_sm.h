@@ -429,6 +429,8 @@ typedef struct {
 	radio_dual_ref_t dual[2];	// SCAN_DUAL: the two channels
 	uint8_t dual_sel;		// ... the selected one (PTT)
 	uint8_t dual_at;		// ... the one the receiver is on
+	uint8_t dual_sel_deny;		// KE0TSE: ... why data can't go on the selected one, as found the last time it was here
+	uint32_t dual_sel_own;		// ... and its DMR ID then
 	// Zone scan, an FM stop about to hold on a signal that may be digital (scan_mixed): the FM stop, while the scan
 	// checks the digital channel of its frequency, and whether that check heard its mode's signal; then the FM stop
 	// the check heard none on, which holds when the scan goes back to it. SCAN_NO_POS: none

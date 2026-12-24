@@ -15,7 +15,9 @@ or the VFO: dual watch is two frequencies, not the two timeslots of one DMR freq
   Home: select it, then Up / Down, digits, Find, Zones or the VFO key; or **#** **2** / **3**.
 - One of them is **selected**. PTT transmits on it, and the dual watch keeps going after the transmission. A text
   message, radio check or call alert sent from it holds the watch on the selected channel until its answer has come
-  (or its last try is over), since the answer follows within a fraction of a second. Up / Down,
+  (or its last try is over), since the answer follows within a fraction of a second. Data sent while the
+  receiver is on the other channel waits for it to come back to the selected one, and goes out there; the selected
+  channel decides whether it can be sent (a text from a DMR channel works with an FM or P25 channel on the other side). Up / Down,
   the knob, digits, Quick settings, the talk target and the menus act on it, as they act on the one channel of the
   normal Home, even while the receiver is on the other channel. A quick setting changed on the selected channel keeps
   the watch on.

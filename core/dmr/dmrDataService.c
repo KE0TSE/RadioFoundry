@@ -279,6 +279,11 @@ bool dmrDataServiceIsBusy(void)
 	return txPending || txRunning;
 }
 
+bool dmrDataServicePendingIsOwn(void)
+{
+	return txPending && !txRunning && !txIsReply;
+}
+
 static bool queueTx(int count, uint8_t kind)
 {
 	if (count <= 0)

@@ -3531,8 +3531,17 @@ static bool data_tx_start(const dmrBurst_t *bursts, int count, void *ctx)
 	return data_send(sm, bursts, count);
 }
 
+#if CONFIG_DUAL_WATCH
+static bool dual_away(const radio_sm_t *sm);
+#endif
+
 static bool data_channel_clear(uint32_t now_ms, void *ctx)
 {
+#if CONFIG_DUAL_WATCH
+	if (dual_away(ctx) && dmrDataServicePendingIsOwn()) {
+		return false;	// KE0TSE: ours goes on the selected channel: it waits until the receiver is back there
+	}
+#endif
 #if CONFIG_DMR_TRUNK
 	// A trunked system gives the slot: random access on the TSCC, a grant on the payload channel
 	const radio_sm_t *sm = ctx;
@@ -3809,15 +3818,54 @@ static void data_init(radio_sm_t *sm)
 #endif
 }
 
+#if CONFIG_DUAL_WATCH
+static bool dual_running(const radio_sm_t *sm);
+static bool dual_here(const radio_sm_t *sm, uint8_t i);
+
+// KE0TSE: dual watch with the receiver on the other channel just now. Our data (a text, a radio check, a call alert)
+// goes on the selected channel, as PTT does: the service may take it (data_tick), it waits for a clear channel
+// (data_channel_clear) while the receiver is taken back there (the scan service), and the UI is told why the selected
+// channel can't send, not the other's (it refused a text on a DMR channel whenever the receiver happened to be on
+// the other, an FM or P25 one). A reply still goes at once on the channel its packet came on
+static bool dual_away(const radio_sm_t *sm)
+{
+	return dual_running(sm) && !dual_here(sm, sm->dual_sel);
+}
+
+// Data of ours (not a reply) waiting to go out
+static bool own_data_waiting(void)
+{
+	uint8_t kind;
+	uint32_t dst;
+	return dmrDataServicePendingIsOwn() || sms_send_state() == DMR_REQ_QUEUED ||
+	       dmr_signal_state(&kind, &dst) == DMR_REQ_QUEUED;
+}
+#endif
+
 static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 {
 	const channel_t *ch = &sm->view.ch;
 	uint8_t deny = data_deny(sm);
+	uint8_t shown = deny;	// the view's: the selected channel's in dual watch
+	bool can = deny == TXDENY_NONE;
+	uint32_t own = sm->view.dmr.own_id;
+#if CONFIG_DUAL_WATCH
+	if (!dual_away(sm)) {
+		sm->dual_sel_deny = deny;
+		sm->dual_sel_own = own;
+	} else {
+		shown = sm->dual_sel_deny;
+		can = can || shown == TXDENY_NONE;
+		if (deny != TXDENY_NONE) {
+			own = sm->dual_sel_own;	// an FM or P25 channel just now: the selected channel's ID
+		}
+	}
+#endif
 	dmrDataChannel_t c = {
-		.ownId = sm->view.dmr.own_id,
+		.ownId = own,
 		.talkGroup = sm->talk_private ? 0 : sm->talk_id,
 		.rmo = sm->view.dmr.rmo,
-		.canTransmit = deny == TXDENY_NONE,
+		.canTransmit = can,
 	};
 	uint32_t h = 2166136261u;	// FNV-1a of what a registration is for
 	uint32_t vals[] = { ch->rx_hz, ch->tx_hz, sm->view.dmr.ts, sm->view.dmr.cc };
@@ -3844,10 +3892,10 @@ static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_DMR_AES
 	radio_aes_data_config(ch, &c.privacy);	// an AES channel: its rule, not the basic privacy key's
 #endif
-	uint8_t packet = deny != TXDENY_NONE ? deny :
+	uint8_t packet = shown != TXDENY_NONE ? shown :
 		c.privacy.mode == DMR_DATA_PRIVACY_BLOCK ? TXDENY_DATA_ENCRYPTED : TXDENY_NONE;
-	if (deny != sm->view.data_deny || packet != sm->view.packet_deny) {
-		sm->view.data_deny = deny;
+	if (shown != sm->view.data_deny || packet != sm->view.packet_deny) {
+		sm->view.data_deny = shown;
 		sm->view.packet_deny = packet;
 		changed(sm);	// the UI reads these before a send: a stale copy refuses one that would go, or the reverse
 	}
@@ -5719,6 +5767,9 @@ static void dual_start(radio_sm_t *sm, const radio_dual_ref_t ref[2], uint8_t se
 		}
 	}
 #endif
+	if (sm->dual_sel != sel || !dual_same(&sm->dual[sel], &ref[sel])) {
+		sm->dual_sel_deny = TXDENY_BUSY;	// KE0TSE: not known until the receiver has been on it (data_tick)
+	}
 	sm->dual[0] = ref[0];
 	sm->dual[1] = ref[1];
 	sm->dual_sel = sel;
@@ -6004,7 +6055,8 @@ static bool dual_wait_service(radio_sm_t *sm, const radio_status_t *st, uint32_t
 static bool data_exchange(const radio_sm_t *sm)
 {
 #if CONFIG_DMR_DATA_CORE
-	return sm->dmr_running && (dmrDataServiceIsBusy() || dmrDataServiceIpBusy() || sms_send_state() == DMR_REQ_SENDING);
+	return (sm->dmr_running && (dmrDataServiceIsBusy() || dmrDataServiceIpBusy() || sms_send_state() == DMR_REQ_SENDING)) ||
+	       sms_send_state() == DMR_REQ_QUEUED || dmrDataServicePendingIsOwn();
 #else
 	(void)sm;
 	return false;
@@ -11719,6 +11771,12 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	}
 #endif
 #if CONFIG_SCAN
+#if CONFIG_DUAL_WATCH && CONFIG_DMR_DATA_CORE
+	if (dual_away(sm) && !sm->ptt && sm->view.state != RS_TX && own_data_waiting() &&
+	    sm->dual_sel_deny == TXDENY_NONE) {
+		dual_talk(sm, now_ms);	// KE0TSE: our data waits: back on the selected channel to send it (data_tick)
+	}
+#endif
 	if (scan_on(&sm->scan) && !sm->ptt && sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED && !sm->hotspot &&
 	    !data_exchange(sm)) {
 		uint32_t steps = sm->scan.steps;
