@@ -600,12 +600,22 @@ void ui_open_actions(const ui_target_t *t)
 	ui_push(SCR_ACTIONS, 0);
 }
 
+#if CONFIG_DMR
+// KE0TSE: a network's own announcements (BrandMeister's and TGIF's unlink and talkgroup messages come from 4000, or
+// the disconnect group set here) are nobody to call back: Caller skips them for the last station heard
+static bool caller_announcer(uint32_t src)
+{
+	return src == 4000u || src == ui_disconnect_tg();
+}
+#endif
+
 // The station Home's CONTEXT acts on: the current caller, else the last one heard
 static bool caller_target(ui_target_t *t)
 {
 #if CONFIG_DMR
 	const radio_dmr_view_t *d = &view->dmr;
-	if (view->state == RS_RX && d->active && d->state != RDMR_IDLE && d->call.src != 0) {
+	if (view->state == RS_RX && d->active && d->state != RDMR_IDLE && d->call.src != 0 &&
+	    !caller_announcer(d->call.src)) {
 		memset(t, 0, sizeof *t);
 		t->id = d->call.src;
 		t->heard_tg = d->call.group ? d->call.dst : 0;
@@ -615,7 +625,11 @@ static bool caller_target(ui_target_t *t)
 	}
 #endif
 	for (uint8_t i = 0; i < recent_n; i++) {
-		if (!recent[i].out && !ui_recent_ysf(&recent[i])) {
+		if (!recent[i].out && !ui_recent_ysf(&recent[i])
+#if CONFIG_DMR
+		    && !caller_announcer(recent[i].src)
+#endif
+		    ) {
 			ui_recent_target(&recent[i], t);
 			return true;
 		}

@@ -466,6 +466,8 @@ static const flow_t flows[] = {
 	{ "zone import result names trunked channels", "zoneoffer:9991234 ctx", "1", "shows=trunked", 1, false },
 #endif
 	{ "8 radio check last caller", CALLER, "ctx 4", "checks=1", 2, false },
+	// KE0TSE: a network's announcement from 4000 isn't the caller: Private call goes to the station heard before it
+	{ "8 caller skips a network announcement", CALLER "call:4000,1,p wait:11000 ", "ctx 2 ptt", "txid=9991234", 3, false },
 	{ "8 radio check by name", "", "5 6 3 ctx 4", "checks=1", 5, false },
 	// A channel that can't send data says why instead of sending; an encrypted one holds back text only
 	{ "8 radio check refused says why", "datadeny:aes_key " CALLER, "ctx 4", "checks=0 toast=AES_key_or_TX_disabled",
