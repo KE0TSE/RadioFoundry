@@ -5269,6 +5269,52 @@ static void test_dual_two_vfos(void)
 }
 #endif
 
+#if CONFIG_DUAL_WATCH && CONFIG_DMR_SMS
+// KE0TSE: our text's answer comes about 200 ms after it, with no preambles. Dual watch stays on the channel the text
+// went out on until the data service is done with it (the answer, or its last try), then watches again: before, it
+// was often on the other channel when the answer came, and the sender retried until "No answer"
+static void test_dual_data_answer(void)
+{
+	dmr_start(true);
+	const ui_dual_ref_t a = { false, 0, 3 }, b = { true, 0, 0 };
+	const ui_dual_ref_t refs[2] = { a, b };
+	CHECK(ui_svc_dual(refs, 0) && sm.view.scan == SCAN_DUAL);
+	// The watch hops to B on its own
+	bool to_b = false;
+	for (int i = 0; i < 400 && !to_b; i++) {
+		run(RADIO_POLL_MS);
+		to_b = sm.dual_at == 1;
+	}
+	CHECK(to_b);
+	// Sent while the receiver is back on A (the selected channel), as the user's text would go
+	for (int i = 0; i < 400 && sm.dual_at != 0; i++)
+		run(RADIO_POLL_MS);
+	CHECK(sm.dual_at == 0 && sms_send(9991234, false, "test", true, DMR_SMS_FORMAT_DEFAULT));
+	// From the text going out until its tries are over: on A, never a look at B
+	bool busy_seen = false, left = false;
+	for (int i = 0; i < 3000 && (sms_send_state() <= DMR_REQ_SENDING || !busy_seen); i++) {
+		run(RADIO_POLL_MS);
+		if (sms_send_state() == DMR_REQ_SENDING) {
+			busy_seen = true;
+			if (sm.view.state != RS_TX && sm.dual_at != 0)
+				left = true;
+		}
+	}
+	CHECK(busy_seen && !left && sms_send_state() == DMR_REQ_FAILED);
+	// Then the watch goes on
+	bool again = false;
+	for (int i = 0; i < 1000 && !again; i++) {
+		run(RADIO_POLL_MS);
+		again = sm.dual_at == 1;
+	}
+	CHECK(again && sm.view.scan == SCAN_DUAL);
+	CHECK(ui_svc_dual(NULL, 0));
+	ui_svc_poll();		// the text's failure event: not left for the next test
+	ui_svc_poll();
+	n_ev = 0;
+}
+#endif
+
 // The board GPS for everything that reports a position (#466): the Position screen, LRRP's answer and DMR GPS Info
 // read the position service, and the stored position settings apply. radioCoreTest builds it without APRS,
 // radioCoreTestAprs with
@@ -15140,6 +15186,9 @@ int main(void)
 #if CONFIG_DUAL_WATCH
 	test_ui_dual();
 	test_dual_two_vfos();
+#if CONFIG_DUAL_WATCH && CONFIG_DMR_SMS
+	test_dual_data_answer();
+#endif
 #endif
 	test_ui_settings();
 	test_soft_volume();

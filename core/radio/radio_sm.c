@@ -5997,6 +5997,20 @@ static bool dual_wait_service(radio_sm_t *sm, const radio_status_t *st, uint32_t
 }
 #endif
 
+// KE0TSE: our DMR data is going out or waiting for its answer (a confirmed text's ACK comes about 200 ms after it,
+// with no preambles): a scan or dual watch stays on the channel until it is over, as it does while we transmit, so
+// the answer is heard. Without it the receiver was often on the other channel when the ACK came, and the sender
+// retried until "No answer"
+static bool data_exchange(const radio_sm_t *sm)
+{
+#if CONFIG_DMR_DATA_CORE
+	return sm->dmr_running && (dmrDataServiceIsBusy() || dmrDataServiceIpBusy() || sms_send_state() == DMR_REQ_SENDING);
+#else
+	(void)sm;
+	return false;
+#endif
+}
+
 // Every poll while scanning: pause on the monitor, what the receiver hears, move on
 static void scan_service(radio_sm_t *sm, const radio_status_t *st, uint32_t now_ms)
 {
@@ -11705,7 +11719,8 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	}
 #endif
 #if CONFIG_SCAN
-	if (scan_on(&sm->scan) && !sm->ptt && sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED && !sm->hotspot) {
+	if (scan_on(&sm->scan) && !sm->ptt && sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED && !sm->hotspot &&
+	    !data_exchange(sm)) {
 		uint32_t steps = sm->scan.steps;
 		scan_service(sm, &st, now_ms);
 		if (sm->scan.steps != steps) {
@@ -11715,7 +11730,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	}
 #if CONFIG_DUAL_WATCH
 	else if (dual_running(sm) && !sm->hotspot) {
-		scan_talked(&sm->scan, now_ms);	// transmitting: the wait after it starts when it ends
+		scan_talked(&sm->scan, now_ms);	// transmitting (or our data's answer due): the wait starts when it ends
 	}
 #endif
 #endif
