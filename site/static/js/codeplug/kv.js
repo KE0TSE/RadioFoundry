@@ -51,6 +51,9 @@ export const W2_KEYS = [
 	// Identity's callsign (radioworks w2wfp.md 50, KE0TSE's fork): what APRS and the repeater CW ID send. Text, A-Z 0-9
 	// and /, 1 to 10, upper case. Absent: the radio takes its radio name when that is a callsign
 	{ name: "callsign", key: 0x8058, type: "str", size: 10, min: 1, max: 10, re: /^[A-Z0-9/]+$/ },
+	// KE0TSE's Text data rate (dmr-data.md 12.10, both forks): the block rate of confirmed IP packets, texts among them.
+	// 0 rate 3/4 (MOTOTRBO's), 1 rate 1/2 (through a network's hotspot). Absent: the radio's own (Settings > Connections)
+	{ name: "textRate", key: 0x805B, type: "enum", size: 1, min: 0, max: 1 },
 ];
 // The voice EQ styles in eqRx and eqTx's order (the firmware's VOICE_EQ_STYLES)
 export const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];

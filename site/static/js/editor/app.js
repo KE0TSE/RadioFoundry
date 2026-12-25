@@ -523,6 +523,9 @@ function radioTab() {
 			field("privateHang", t("editor.general.private_hang"), 3, t("editor.general.hang_help"), num(0, 255)),
 			field("arsServer", t("editor.general.ars_server"), 8, t("editor.general.ars_server_help"), areaKey("arsServer")),
 			field("ipGateway", t("editor.general.ip_gateway"), 8, t("editor.general.ip_gateway_help"), areaKey("ipGateway")),
+			// KE0TSE: Text data rate (kv.js W2_KEYS "textRate", key 0x805B; the radio's Settings > Connections)
+			areaSel("textRate", t("editor.general.text_rate"), [[0, t("editor.general.text_rate_34")],
+				[1, t("editor.general.text_rate_12")]], t("editor.general.text_rate_help")),
 			onOff("callEndTone", t("editor.general.call_end_tone")),
 			onOff("totWarnTone", t("editor.general.tot_warn_tone")),
 			onOff("batteryTone", t("editor.general.battery_tone")),

@@ -230,6 +230,7 @@ test("general settings: the RadioWorks audio and paging keys", () => {
 		pagerGap: [0x8048, 2, 2000], pagerDelay: [0x8049, 2, 2000], pagerSidetone: [0x804A, 1, 1],
 		utcOffset: [0x802B, 1, 14, -12], styleExtras: [0x802C, 1, 63],	// the Home clock (radioworks w2wfp.md 42)
 		callsign: [0x8058, 10, 10, 1],	// Identity's callsign, text (radioworks w2wfp.md 50)
+		textRate: [0x805B, 1, 1],	// KE0TSE's Text data rate (dmr-data.md 12.10): 0 rate 3/4, 1 rate 1/2
 	};
 	assert.deepEqual(W2_KEYS.map((r) => r.name).sort(), Object.keys(want).sort());
 	for (const r of W2_KEYS) {
@@ -258,6 +259,13 @@ test("general settings: the RadioWorks audio and paging keys", () => {
 	const bc = decode(encode(mc)).general;
 	assert.equal(bc.utcOffset, -5);
 	assert.equal(bc.styleExtras, 16);
+	// KE0TSE's Text data rate: 1/2 is one byte, 1; 3/4 is 0, a key too; back as written
+	for (const v of [1, 0]) {
+		const mr = empty();
+		mr.general = { ...mr.general, textRate: v };
+		assert.deepEqual([...getValue(decodeArea(encode(mr).bytes).entries, 0x805B)], [v]);
+		assert.equal(decode(encode(mr)).general.textRate, v);
+	}
 	assert.equal(getValue(d.entries, 0x802E), null, "a Not set key is not written");
 	const back = decode(img).general;
 	assert.deepEqual([back.micSens, back.micGainP25, back.eqRx, back.pagerGap, back.pagerSidetone, back.micGain, back.arsServer],
