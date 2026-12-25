@@ -2305,7 +2305,9 @@ static bool isForUs(const dmrDataPacket_t *packet)
 {
 	if (packet->src == channel.ownId)
 	{
-		return false;// our own transmission, repeated back
+		// Our own transmission, repeated back. One sent to our own ID individually is for us all the same: a network
+		// delivering a text it stored, sent from a channel that had our ID, retries it for ever unless we take it
+		return !packet->group && (packet->dst == channel.ownId);
 	}
 
 	if (!packet->group)

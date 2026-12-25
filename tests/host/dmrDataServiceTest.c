@@ -1512,6 +1512,18 @@ static void testTmsConfirmed(void)
 	respond(RADIO_A, DMR_SAP_UDPIP_COMPRESSION, DMR_RESPONSE_ACK((h->payload[9] >> 4) & 7), NULL);
 	CHECK(!dmrDataServiceIpBusy());
 	ipSettings(DMR_UDPC_AUTO, DMR_IPC_RULES, 0, 0, 0);
+
+	// A text from our own ID to our own ID (a network delivering one it stored, sent while a channel had our ID):
+	// taken and acknowledged, or the network retries it for ever and holds the slot
+	reset();
+	uint32_t responses = stats.responsesSent;
+	receiveConfirmedTMS(OUR_ID, "to myself", 27, 1);
+	runMainTask(2000 + SEND_MS);
+	dmrDataMessage_t m;
+	CHECK(sms_inbox_get(0, &m) && (strcmp(m.text, "to myself") == 0) && (m.src == OUR_ID));
+	CHECK((stats.responsesSent > responses) && (sentCount >= 1));
+	runMainTask(DMR_IPC_TRIES_DEFAULT * (DMR_IPC_RESPONSE_MS + 500));// our TMS ACK to ourselves: no answer, given up
+	CHECK(!dmrDataServiceIpBusy());
 }
 #endif
 
