@@ -13,7 +13,15 @@ ORIGINS = "https://ke0tse.github.io"
 # builds waiting or running at once; more are told the service is busy
 MAX_ACTIVE = "8"
 
+# RepeaterBook search (README "RepeaterBook"): set in the dashboard, so a deploy from here doesn't change them.
+# RB_ENABLED "1" turns it on, anything else off at once (the kill switch); RB_TURNSTILE_SITEKEY, the public site key.
+# RB_APP_TOKEN, RB_USER_AGENT and TURNSTILE_SECRET are secrets: npx wrangler secret put RB_APP_TOKEN
+
 # GITHUB_TOKEN is a secret, never written here: npx wrangler secret put GITHUB_TOKEN
+
+# RepeaterBook's daily clean-up of what is past its time
+[triggers]
+crons = ["17 4 * * *"]
 
 # At most 3 new builds a minute from one address
 # (delete these lines if wrangler doesn't know rate limiting on your account: the busy limit above still holds)

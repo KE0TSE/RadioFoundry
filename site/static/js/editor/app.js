@@ -213,9 +213,13 @@ function renderView(p) {
 		} });
 	const actions = h("div", { class: "ed-actions" });
 	const update = () => actions.replaceChildren(...tableActions(tab, g));
-	S.grid = { table: tab, g, update };
 	update();
-	view.replaceChildren(tab === "aprs" ? callsignField() : "", h("div", { class: "ed-bar" }, actions, filter), g.el);
+	const notes = h("div", { class: "ed-table-notes" }, ...extensions.tableNotes(tab, api()));
+	S.grid = { table: tab, g, update: () => {
+		update();
+		notes.replaceChildren(...extensions.tableNotes(tab, api()));
+	} };
+	view.replaceChildren(tab === "aprs" ? callsignField() : "", notes, h("div", { class: "ed-bar" }, actions, filter), g.el);
 }
 
 // KE0TSE: the APRS tab's Identity callsign (kv.js "callsign", key 0x8058): what APRS and the repeater CW ID send.
@@ -1349,6 +1353,8 @@ function api() {
 		get tab() { return S.tab; },
 		show,
 		get radio() { return S.conn?.radio || null; },
+		// the connected radio's firmware features (its probe); null without a radio
+		get features() { return features(); },
 		// whether the connected radio reads a format C ID database; null without a radio
 		get compact() { return S.conn ? S.conn.transport.compact : null; },
 		upgradeIddb,

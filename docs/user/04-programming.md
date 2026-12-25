@@ -104,6 +104,37 @@ either: the radio keeps its own unless the software writes them in RadioFoundry'
 The page keeps the working codeplug in the browser, so closing or reloading the page doesn't lose edits. **New** starts
 over.
 
+### Repeaters from RepeaterBook
+
+Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com/).
+
+On the Channels tab, **Repeaters from RepeaterBook** finds amateur repeaters and turns the ones you pick into channels:
+
+1. Choose **Near a place** and type a ZIP code, a city (add the state, as in `Colorado Springs, CO`) or coordinates
+   (`38.83, -104.82`), or press **Use my location**. Pick how far: 10, 25 (the default) or 50 miles. Or choose **In a
+   county**, then the state and the county's name.
+2. If you like, narrow it to one band (2 m, 1.25 m, 70 cm, 33 cm or 23 cm) or one mode (FM, DMR, P25 or NXDN).
+3. Wait for the security check under the form to finish, then press **Search**.
+4. The list shows up to 100 repeaters, closest first, without the ones listed as off the air. Each callsign and
+   frequency links to that repeater's own page on RepeaterBook.com. Tick the ones you want, or **Select all**, then
+   **Add to codeplug**.
+
+Each repeater becomes one channel for each mode it runs and your radio has: FM with its tones, DMR with its color code,
+P25 with its NAC, NXDN with its RAN, and its input frequency for transmit. The channels go into a new zone named
+RepeaterBook (RepeaterBook 2 and so on after it, 80 channels to a zone). A DMR channel has no talkgroup yet, so pick one
+for each before you transmit. Anything that couldn't be added (outside your radio's bands, or a mode its firmware
+doesn't run) is listed afterward. **Undo** takes it all out again. Then write the codeplug to the radio as usual.
+
+A few limits keep the search fair to RepeaterBook: one search every 6 seconds, 10 a minute and 50 a day, and the same
+search again within 10 minutes is refused (use the results you have). The search goes through the MM ComTech build
+service, which holds the site's RepeaterBook key. The results stay only in the open page, never saved, and go away when
+you press **Clear results**, search again, reload or close the page. The channels you add are yours, in your codeplug.
+Radio screens have no room for a credit, so the editor shows "Data courtesy of RepeaterBook.com" on the Channels and
+Zones tabs while a RepeaterBook zone is in the codeplug.
+
+To browse repeaters, read their notes and hours, or send RepeaterBook an update, use
+[RepeaterBook.com](https://www.repeaterbook.com/) itself.
+
 ### Digital modes and systems
 
 Besides FM and DMR, a channel can be of another digital mode, such as a trunked system. The channel form's **Mode**

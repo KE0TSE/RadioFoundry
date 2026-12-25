@@ -807,6 +807,17 @@ abbr.gl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; bo
 .ed-rr-ids p { flex-basis: 100%; margin: 0; }
 .ed-rr-list { max-height: 14rem; overflow: auto; border: 1px solid var(--border, #345); border-radius: 6px; padding: var(--space-2); }
 .ed-rr-row { display: block; padding: 2px 0; }
+/* Repeaters from RepeaterBook (editor/rbpart.js): the results scroll under their count and credit, which stay in view */
+.ed-rb-results { max-height: 24rem; overflow: auto; border: 1px solid var(--border, #345); border-radius: 6px; }
+.ed-rb-results:empty { display: none; }
+.ed-rb-head { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: var(--space-2); border-bottom: 1px solid var(--border, #345); }
+.ed-rb-head p { margin: 0; }
+.ed-rb-list { padding: var(--space-2); }
+.ed-rb-row { padding: 3px 0; }
+.ed-rb-credit { margin: 0 0 var(--space-2); }
+.ed-rb-check { min-height: 1.5rem; margin: var(--space-2) 0; }
+.ed-rb-zone .ed-rb-credit { margin: 0; }
+.ed-rb-form label > select, .ed-rb-form label > input[type=text] { margin-left: var(--space-1, 4px); }
 .ed-rr-file { font-size: .85rem; opacity: .8; }
 
 /* KE0TSE: the APRS tab's Identity callsign (static/js/editor/app.js callsignField) */

@@ -13,6 +13,8 @@ export function register(part) {
 export const extensions = {
 	saveItems: (api) => parts.flatMap((p) => p.saveItems?.(api) || []),
 	tableActions: (tab, api) => parts.flatMap((p) => p.tableActions?.(tab, api) || []),
+	// notes above a table (MM ComTech: the RepeaterBook credit on the Channels and Zones tabs)
+	tableNotes: (tab, api) => parts.flatMap((p) => p.tableNotes?.(tab, api) || []),
 	// the Systems tab's own buttons (MM ComTech: From RadioReference)
 	systemsActions: (api) => parts.flatMap((p) => p.systemsActions?.(api) || []),
 	async openText(file, name, api) {
