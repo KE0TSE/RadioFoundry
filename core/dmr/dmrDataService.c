@@ -37,6 +37,14 @@
 // rate 1/2 unconfirmed. It refused rate 1/2 confirmed and dropped rate 3/4 unconfirmed (docs/spec/dmr-data.md 12.9)
 #define IP_CONFIRMED_RATE		DMR_TYPE_RATE_3_4
 #define IP_UNCONFIRMED_RATE		DMR_TYPE_RATE_1_2
+// Every whole packet heard, into the debug link's log ("dpk"): who it came from, who it was for and whether we took it.
+// Host tests that don't link dlog build with DMR_DATA_TRACE=0
+#ifndef DMR_DATA_TRACE
+#define DMR_DATA_TRACE			CONFIG_DLOG
+#endif
+#if DMR_DATA_TRACE
+#include "debuglink/dlog.h"
+#endif
 // Motorola ARS (gotchas 7.1-7.4): registration 5-15 s after power on (spread by radio ID, so that radios switched on
 // together don't collide), and again once the channel, our ID or the server has been unchanged for ARS_SETTLE_MS. A
 // registration the server doesn't acknowledge is retried ARS_RETRIES times, ARS_RETRY_FIRST_MS apart and doubling
@@ -2401,6 +2409,13 @@ static void handlePacket(const dmrDataPacket_t *packet)
 	bool confirmed = (packet->dpf == DMR_DPF_CONFIRMED) && !packet->group;
 
 	stats.rxPackets++;
+#if DMR_DATA_TRACE
+	// dpk <src>><dst>[g] own <our ID> dpf <format> sap <SAP> ns <N(S)> r<response requested> <us|own|not>
+	dlog("dpk %u>%u%s own %u dpf %u sap %u ns %u r%u %s", (unsigned)packet->src, (unsigned)packet->dst,
+			packet->group ? "g" : "", (unsigned)channel.ownId, (unsigned)packet->dpf, (unsigned)packet->sap,
+			(unsigned)(packet->sendSeq & 0x07), (unsigned)packet->responseRequested,
+			forUs ? "us" : (packet->src == channel.ownId ? "own" : "not"));
+#endif
 	// Confirmed data to us must be acknowledged, whatever it carries, or the sender keeps retrying
 	pendingReply_t reply = {
 			.queuedAt = now,
