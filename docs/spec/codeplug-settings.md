@@ -128,6 +128,7 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x8041 | Mic gain NXDN | uint | NXDN's (as 0x803F) | none | `CONFIG_NXDN` |
 | 0x8042 | Mic gain P25 | uint | P25's (as 0x803F) | none | `CONFIG_P25` |
 | 0x8039 | Auto timeslot | string | RadioWorks key: two bits per channel (channel n at bits 2(n-1)): 0 as programmed, 1 Auto, 2 Auto on TS1, 3 Auto on TS2; the radio writes 2 or 3 when a call shows the slot (RadioWorks Auto timeslot) | none: every channel as programmed | the RadioWorks key |
+| 0x805B | Text data rate | enum | KE0TSE: the block rate of confirmed IP packets, texts among them: 0 rate 3/4 (MOTOTRBO), 1 rate 1/2 (through a network's hotspot) ([dmr-data.md](dmr-data.md) 12.10); absent = the radio's own | CPS Radio tab, the radio's Settings > Connections | rate 3/4 |
 | 0x0B00 | Pagers | record list | 0x0B00 + i: pager i's two-tone / QCII kind, cap code, tones and lengths, contiguous ([paging.md](paging.md) 3.1) | CPS Paging tab | paging in the build (`CONFIG_PAGER`) |
 | 0x1000 | Targets | record list | 0x1000-0x17FF: call targets the contact record can't hold ([channel-modes.md](channel-modes.md) 5.2) | none | a kind that uses them built |
 | 0x1800 | Target lists | record list | 0x1800-0x18FF: receive lists of targets ([channel-modes.md](channel-modes.md) 5.3) | none | a kind that uses them built |

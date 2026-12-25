@@ -831,6 +831,21 @@ portable (confirmed: also its TMS ACK back). Each failing case was sent at least
   ACK a second time 2.5 s later on most sends (9 of 10): it missed our link ACK to the first. With both, one of the
   two got a single TMS ACK on 8 sends of 8, and a third radio listening decoded our link ACK every time.
 
+### 12.10 Text data rate (KE0TSE)
+
+Settings > Connections > Text data rate picks the rate of our confirmed IP packets, our texts among them
+(`dmrDataSettings_t.ipRate`): **3/4 Motorola** (the default, 12.9) or **1/2 network**. It is kept in the codeplug's
+settings area as key 0x805B ([codeplug-settings.md](codeplug-settings.md); 0 rate 3/4, 1 rate 1/2, absent = the
+radio's own) and in the settings store (`ds_ip_cnf` bit 7, `SETTINGS_DS_IP_RATE_12`), so the CPS and the radio set
+the same thing. Unconfirmed packets stay at rate 1/2. A board that can't send rate 3/4 (`noRate34`, the DM-32UV)
+sends rate 1/2 whatever it says. The debug link's bench rate (12.5) stays until the setting next changes.
+
+Why: through BrandMeister and an MMDVM hotspot (TYT MD-UV390 on a UHF hotspot to a DM-32UV on a VHF one,
+December 2026) the network acknowledges the sender's confirmed packet itself and passes the blocks on unchanged,
+and asks the sender for nothing again: a block the receiver can't decode loses the whole text. Rate 3/4 lost a block
+on most texts; rate 1/2 was taken on every try. A MOTOTRBO radio on simplex refuses rate 1/2 confirmed (12.9), hence
+a setting and not a new default.
+
 ## 13. Privacy
 
 The channel's privacy key (`CONFIG_DMR_PRIVACY`, [dmr-voice.md](dmr-voice.md) 5) covers packet data too. Each scheme

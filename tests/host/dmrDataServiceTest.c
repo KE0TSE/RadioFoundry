@@ -2694,6 +2694,26 @@ static void testNoRate34(void)
 	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
 	dmrDataServiceInit(&fakeEnv);
 	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_3_4);
+
+	// KE0TSE: Text data rate (dmr-data.md 12.10): rate 1/2 when set, 3/4 again when cleared; a board without rate 3/4
+	// sends 1/2 either way; a bench override stays until the setting changes, and Init follows the setting
+	dmrDataSettings_t set;
+	dmrDataServiceGetSettings(&set);
+	set.ipRate = DMR_IP_RATE_12;
+	dmrDataServiceSetSettings(&set);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
+	dmrDataServiceSetIpConfirmedRate(DMR_TYPE_RATE_1);
+	dmrDataServiceSetSettings(&set);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1);
+	dmrDataServiceInit(&fakeEnv);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
+	set.ipRate = DMR_IP_RATE_34;
+	dmrDataServiceSetSettings(&set);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_3_4);
+	e.noRate34 = true;
+	dmrDataServiceInit(&e);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
+	dmrDataServiceInit(&fakeEnv);
 }
 
 #if CONFIG_DMR_TMS && CONFIG_DMR_PRIVACY

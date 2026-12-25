@@ -58,6 +58,9 @@
 #define CODEPLUG_KEY_W2_MIC_GAIN_NXDN	0x8041u	// uint: NXDN's
 #define CODEPLUG_KEY_W2_MIC_GAIN_P25	0x8042u	// uint: P25's
 #define CODEPLUG_KEY_W2_TS_AUTO	0x8039u	// bytes: W2WFP channel n's timeslot in bits 2(n-1)..+1: 0 as programmed, 1 Auto, 2 Auto on TS1, 3 Auto on TS2
+// KE0TSE: Text data rate (Settings > Connections, dmr-data.md 12.10): the block rate of confirmed IP packets, our
+// texts among them, enum: 0 rate 3/4 (MOTOTRBO's), 1 rate 1/2 (through a network's hotspot); absent = the radio's own
+#define CODEPLUG_KEY_KE_TEXT_RATE	0x805Bu
 #define CODEPLUG_KEY_SIG_IDLE	0x0009u		// record: ... of a reception's end
 
 // Key families (record lists): record n is base + n (docs/spec/channel-modes.md 3). Every range is reserved whole,

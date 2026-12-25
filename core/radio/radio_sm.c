@@ -3617,6 +3617,7 @@ static void data_save_settings(uint32_t now_ms)
 	    cur.smsFormat == data_saved.smsFormat && cur.radioCheckEtsi == data_saved.radioCheckEtsi &&
 	    cur.udpCompress == data_saved.udpCompress && cur.ipConfirmed == data_saved.ipConfirmed &&
 	    cur.ipConfirmedTries == data_saved.ipConfirmedTries && cur.ipGatewayId == data_saved.ipGatewayId &&
+	    cur.ipRate == data_saved.ipRate &&
 	    memcmp(cur.ipConfirmedRule, data_saved.ipConfirmedRule, sizeof(cur.ipConfirmedRule)) == 0) {
 		return;
 	}
@@ -3635,6 +3636,7 @@ static void data_save_settings(uint32_t now_ms)
 				 (cur.udpCompress == DMR_UDPC_OFF ? SETTINGS_DS_UDPC_OFF : 0) |
 				 (cur.udpCompress == DMR_UDPC_ALL ? SETTINGS_DS_UDPC_ALL : 0));
 	st->ds_ip_cnf = (uint8_t)((cur.ipConfirmedTries & 0x0F) | SETTINGS_DS_CHECK_SET |
+				  (cur.ipRate == DMR_IP_RATE_12 ? SETTINGS_DS_IP_RATE_12 : 0u) |
 				  ((cur.ipConfirmed == DMR_IPC_OFF ? SETTINGS_DS_IPC_OFF :
 				    cur.ipConfirmed == DMR_IPC_ALL ? SETTINGS_DS_IPC_ALL : 0u) << SETTINGS_DS_IPC_SHIFT));
 	memcpy(st->ds_ip_rule, cur.ipConfirmedRule, sizeof(st->ds_ip_rule));
@@ -3798,6 +3800,7 @@ static void data_init(radio_sm_t *sm)
 		set.ipConfirmedTries = (st->ds_ip_cnf & 0x0F) ? (st->ds_ip_cnf & 0x0F) : DMR_IPC_TRIES_DEFAULT;
 		memcpy(set.ipConfirmedRule, st->ds_ip_rule, sizeof(set.ipConfirmedRule));
 		set.ipGatewayId = st->ds_ip_gateway & 0xFFFFFFu;	// 0 in a record from before it (off)
+		set.ipRate = (st->ds_ip_cnf & SETTINGS_DS_IP_RATE_12) ? DMR_IP_RATE_12 : DMR_IP_RATE_34;
 	}
 	// The settings store's copy as saved, then the keys over it: a key it doesn't hold yet (a factory reset leaves the
 	// codeplug, a power cut before the copy was saved) differs from data_saved, so the first tick saves the copy

@@ -548,6 +548,9 @@ typedef enum {
 	UI_SET_DISCONNECT_TG,
 	UI_SET_BUDDY, UI_SET_PIN = UI_SET_BUDDY + 4, UI_SET_MM_LAST = UI_SET_PIN + 3,
 	UI_SET_FM_BCL, UI_SET_FM_ROGER,
+	// KE0TSE: Settings > Connections > Text data rate, DMR_IP_RATE_34 / DMR_IP_RATE_12 (CODEPLUG_KEY_KE_TEXT_RATE,
+	// dmr-data.md 12.10)
+	UI_SET_TEXT_RATE,
 	UI_SET_COUNT
 } ui_setting_t;
 

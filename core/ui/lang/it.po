@@ -4018,6 +4018,16 @@ msgid "ETSI short"
 msgstr "ETSI breve"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_TEXT_RATE_34"
+msgid "3/4 Motorola"
+msgstr "3/4 Motorola"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_TEXT_RATE_12"
+msgid "1/2 network"
+msgstr "1/2 rete"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
 msgid "By DMR ID"
 msgstr "Per ID DMR"
@@ -4531,6 +4541,11 @@ msgstr "PC risponde dati"
 msgctxt "SET_LABEL_USB_ADDRESS"
 msgid "USB address"
 msgstr "Indirizzo USB"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_TEXT_RATE"
+msgid "Text data rate"
+msgstr "Velocità testi"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_DATA_SERVICES"

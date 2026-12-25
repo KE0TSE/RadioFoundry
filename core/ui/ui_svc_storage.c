@@ -155,7 +155,8 @@ static bool sig_post(uint8_t id, int32_t value);	// a job: the record's write is
 // The menu row of a setting kept as a key of the settings area (radio_keys.h), else 0
 static uint16_t data_row_key(uint8_t id)
 {
-	return id == UI_SET_ARS_SERVER ? CODEPLUG_KEY_ARS_SERVER : id == UI_SET_IP_GATEWAY ? CODEPLUG_KEY_IP_GATEWAY : 0;
+	return id == UI_SET_ARS_SERVER ? CODEPLUG_KEY_ARS_SERVER : id == UI_SET_IP_GATEWAY ? CODEPLUG_KEY_IP_GATEWAY :
+		id == UI_SET_TEXT_RATE ? CODEPLUG_KEY_KE_TEXT_RATE : 0;
 }
 static bool data_id_post(uint16_t key, uint32_t id);	// a job too: the key's write is the housekeeping task's
 #endif
@@ -418,7 +419,8 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_ALERT_ANSWER:
 	case UI_SET_POS_REPLY:
 	case UI_SET_ARS_SERVER:
-	case UI_SET_IP_GATEWAY: {
+	case UI_SET_IP_GATEWAY:
+	case UI_SET_TEXT_RATE: {
 		dmrDataSettings_t ds;
 		dmr_data_get_settings(&ds);
 		if (data_row_key(id) != 0) {
@@ -815,6 +817,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	}
 	case UI_SET_ARS_SERVER:
 	case UI_SET_IP_GATEWAY:
+	case UI_SET_TEXT_RATE:	// KE0TSE: a key of the settings area as the two above (data_id_job)
 		return data_id_post(data_row_key(id), (uint32_t)value);
 #endif
 #if CONFIG_SIG_TONES

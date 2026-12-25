@@ -2859,6 +2859,12 @@ void dmrDataServiceRxBurst(const dmrBurst_t *burst, uint32_t nowMs)
 
 // --- The rest of the host's API ---
 
+// KE0TSE: the rate of our confirmed IP packets as the settings give it (Text data rate)
+static uint8_t ipRateOf(void)
+{
+	return (env.noRate34 || (settings.ipRate == DMR_IP_RATE_12)) ? DMR_TYPE_RATE_1_2 : IP_CONFIRMED_RATE;
+}
+
 void dmrDataServiceInit(const dmrDataEnv_t *e)
 {
 	memset(&env, 0, sizeof(env));
@@ -2866,7 +2872,7 @@ void dmrDataServiceInit(const dmrDataEnv_t *e)
 	{
 		env = *e;
 	}
-	ipConfirmedRate = env.noRate34 ? DMR_TYPE_RATE_1_2 : IP_CONFIRMED_RATE;
+	ipConfirmedRate = ipRateOf();
 	txEnded = false;
 	txEndStamp = false;
 	dmrDataRxReset();
@@ -2874,8 +2880,14 @@ void dmrDataServiceInit(const dmrDataEnv_t *e)
 
 void dmrDataServiceSetSettings(const dmrDataSettings_t *s)
 {
+	bool rate = s->ipRate != settings.ipRate;
+
 	settings = *s;
 	dmrDataSetUdpCompression(settings.udpCompress);
+	if (rate)
+	{
+		ipConfirmedRate = ipRateOf();	// only on a change: the debug link's bench override stays until then
+	}
 }
 
 void dmrDataServiceGetSettings(dmrDataSettings_t *s)

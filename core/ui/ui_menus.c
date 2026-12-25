@@ -7070,6 +7070,12 @@ static const tr_id_t n_msgfmt[] = {
 #endif
 };
 #endif
+#if CONFIG_DMR_DATA_CORE
+// KE0TSE: Text data rate (dmr-data.md 12.10), DMR_IP_RATE_34 / DMR_IP_RATE_12
+static const int16_t v_textrate[] = { 0, 1 };
+static const tr_id_t n_textrate[] = { TRN(SET_VALUE_TEXT_RATE_34, "3/4 Motorola"),
+	TRN(SET_VALUE_TEXT_RATE_12, "1/2 network") };
+#endif
 #if CONFIG_DMR_CONTROL_STATION
 static const int16_t v_netlink[] = { 0, 1 };
 static const tr_id_t n_netlink[] = { TRN(SET_VALUE_USB_ADDR_BY_DMR_ID, "By DMR ID"),
@@ -7327,6 +7333,11 @@ static const set_item_t s_connections[] = {
 #endif
 #if CONFIG_BT_PTT
 	TOGGLE(TRX(WORD_BLUETOOTH, "Bluetooth"), "PTT hand mic key fob", UI_SET_BLUETOOTH),
+#endif
+#if CONFIG_DMR_DATA_CORE
+	// KE0TSE (dmr-data.md 12.10): just above Data services, the last row, which flows reach with one Up
+	LIST(TRN(SET_LABEL_TEXT_RATE, "Text data rate"), "SMS message confirmed data rate hotspot BrandMeister Motorola",
+		UI_SET_TEXT_RATE, v_textrate, n_textrate),
 #endif
 #if DATA_IDS	// last, so the rows above keep their places
 	ACTION(TRN(SET_ROW_DATA_SERVICES, "Data services"), "ARS registration presence server IP gateway off-net",

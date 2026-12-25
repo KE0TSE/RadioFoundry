@@ -4020,6 +4020,16 @@ msgid "ETSI short"
 msgstr "ETSI 简码"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_TEXT_RATE_34"
+msgid "3/4 Motorola"
+msgstr "3/4 Motorola"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_TEXT_RATE_12"
+msgid "1/2 network"
+msgstr "1/2 网络"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
 msgid "By DMR ID"
 msgstr "按 DMR ID"
@@ -4533,6 +4543,11 @@ msgstr "PC 应答数据"
 msgctxt "SET_LABEL_USB_ADDRESS"
 msgid "USB address"
 msgstr "USB 地址"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_TEXT_RATE"
+msgid "Text data rate"
+msgstr "消息速率"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_DATA_SERVICES"

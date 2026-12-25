@@ -1110,6 +1110,9 @@ static const flow_t flows[] = {
 	{ "S ARS server: BACK with none typed leaves it", "ok 7 6 up ok 3 1 ok", "3 back back", "set87=31 screen=data-services",
 	  3, false },
 	{ "S ARS server: past the last ID is refused", "ok 7 6 up ok", "1 6 7 7 6 4 1 6", "toast=IDs_go_up", 8, false },
+	// KE0TSE: Text data rate, just above Data services (dmr-data.md 12.10): 3/4 Motorola, then 1/2 network
+	{ "S text data rate row", "", "ok 7 6 up up", "focus=Text_data_rate", 5, false },
+	{ "S text data rate OK keeps the row", "ok 7 6 up up", "ok ok", "focus=Text_data_rate screen=group", 2, false },
 	// My radio's names (the codeplug's radio name and boot lines): OK types the row's text, OK saves it
 	{ "S radio name opens text entry", "ok 7 0 ok", "down ok", "screen=text", 2, false },
 	{ "S radio name typed and saved", "ok 7 0 ok down ok", "2 ok", "screen=dmr-id toast=Saved writes=1 shows=Q0TESTA", 2, true },
