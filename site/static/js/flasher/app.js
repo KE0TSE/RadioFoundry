@@ -805,8 +805,11 @@ async function getKey(board) {
 // The steps that never talk to the radio: everything else may have a transfer running
 const NO_TRANSFER = new Set(["radio", "build", "bundle", "symptom", "recover", "done"]);
 const transferStep = () => !!S.task && !NO_TRANSFER.has(stepsFor()[S.step]);
+const transferring = () => (barsRunning() || !!S.writing) && transferStep();
+// MM ComTech Prep shows this page in a frame and holds its own menu while this says a transfer is running
+window.flasherBusy = transferring;
 const trail = stepHistory(window, {
-	busy: () => (barsRunning() || !!S.writing) && transferStep(),
+	busy: transferring,
 	show: (place) => {
 		if (!place) return reset();
 		const [task, step] = place.split("/");
