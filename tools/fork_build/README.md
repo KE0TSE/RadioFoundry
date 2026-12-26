@@ -195,3 +195,19 @@ editor, Channels > **Repeaters from RepeaterBook**, your ZIP code, **Search**.
 - **If the token may have leaked or the search was misused**: set `RB_ENABLED` to `0`, revoke and replace the token with
   RepeaterBook, put the new one in `RB_APP_TOKEN`, check the summary, fix what allowed it, and email RepeaterBook within
   24 hours of finding it: what happened, when, how much data may be affected and what you did.
+
+## Reports from Locals
+
+[MM ComTech Prep](https://ke0tse.github.io/mmcomtech-prep/)'s local reports go through `/v1/reports` here. The source is
+`service/reports.js` in [KE0TSE/mmcomtech-prep](https://github.com/KE0TSE/mmcomtech-prep): change it there, then copy it
+into the "Reports from Locals" section of `worker.js`, or the two drift apart.
+
+It uses what is already set up above: the `FLASHES` database (it makes its own tables), `TURNSTILE_SECRET`,
+`RB_TURNSTILE_SITEKEY` and `ADMIN_KEY` (16 characters or more). Paste the new `worker.js` and **Deploy**; the site shows
+its Local reports tab once the service answers.
+
+Check it: `https://<the Worker>/v1/reports/config` answers `"enabled": true`.
+
+- **Off**: set `REPORTS_ENABLED` to `0` and **Deploy**. The tab goes away.
+- **Approve first**: set `REPORTS_APPROVE` to `1`. New reports wait for you, except those from trusted reporters.
+- **Trusted reporters, hiding, deleting and blocking**: on the site, Local reports > **Site owner**, with `ADMIN_KEY`.
