@@ -225,6 +225,45 @@ test("429: everything pauses for Retry-After or 5 minutes, doubling within the h
 	now2.t += 3001e3;
 	const r2 = await (await postRb(env2, req({ lat: 31 }, undefined, "1.1.1.2"), { fetch: rb2.fetch, now: now2 })).json();
 	assert.equal(r2.retryS, 3600);
+	// a Retry-After over an hour is kept whole, in seconds or as a date
+	for (const after of ["7200", (t) => new Date(t + 7200e3).toUTCString()]) {
+		const e = env0(), c = clock();
+		const rb3 = fakeRb(() => ({ status: 429, body: {}, headers: { "Retry-After": typeof after === "string" ? after : after(c.t) } }));
+		const go3 = async (ip, lat) => (await postRb(e, req({ lat }, undefined, ip), { fetch: rb3.fetch, now: c })).json();
+		assert.equal((await go3("1.1.1.3", 32)).retryS, 7200);
+		c.t += 3700e3;
+		assert.equal((await go3("1.1.1.4", 33)).code, "busy");
+		assert.equal(rb3.calls.length, 1);
+	}
+});
+
+test("more than 100 repeaters: none shown, a smaller search asked for", { skip }, async () => {
+	const rows = (n) => Array.from({ length: n }, (_, i) => row({ "Rptr ID": String(i) }));
+	let n = 101;
+	const rb = fakeRb(() => ({ status: 200, body: { results: rows(n) } })), env = env0(), now = clock();
+	const go = async (lat) => (await postRb(env, req({ lat }, undefined, `10.4.0.${lat}`), { fetch: rb.fetch, now })).json();
+	const r = await go(30);
+	assert.equal(r.code, "too_wide");
+	assert.equal(r.results, undefined);
+	n = 100;
+	assert.equal((await go(31)).count, 100);
+});
+
+test("the 7-day allowance of listings: stops short of 5,000, back as days pass", { skip }, async () => {
+	const rows = Array.from({ length: 100 }, (_, i) => row({ "Rptr ID": String(i) }));
+	const rb = fakeRb(() => ({ status: 200, body: { results: rows } })), env = env0(), now = clock();
+	const go = async (i) => (await postRb(env, req({ lat: 20 + i }, undefined, `10.5.0.${i}`), { fetch: rb.fetch, now })).json();
+	const fits = (RB.weekListings - RB.weekMargin) / 100;
+	for (let i = 0; i < fits; i++) {
+		now.t += 7000;
+		assert.equal((await go(i)).count, 100);
+	}
+	now.t += 7000;
+	assert.equal((await go(50)).code, "week");
+	assert.equal(rb.calls.length, fits);
+	assert.deepEqual((await rbSummary(env, now.t)).week, { listings: RB.weekListings - RB.weekMargin, allowance: 5000 });
+	now.t += 7 * 86400e3;
+	assert.equal((await go(51)).count, 100);
 });
 
 test("auth or User-Agent errors turn the search off until enabled again; 5xx waits 30 s, the search may repeat", { skip }, async () => {
@@ -245,7 +284,9 @@ test("auth or User-Agent errors turn the search off until enabled again; 5xx wai
 	// a redirect is a stop
 	const rb3 = fakeRb(() => ({ status: 302, text: "", headers: { Location: "http://www.repeaterbook.com/" } }));
 	const env3 = env0();
-	assert.equal((await (await postRb(env3, req({}), { fetch: rb3.fetch, now })).json()).code, "error");
+	assert.equal((await (await postRb(env3, req({}), { fetch: rb3.fetch, now })).json()).code, "off");
+	now.t += 3600e3;
+	assert.equal((await (await postRb(env3, req({ lat: 39 }), { fetch: rb3.fetch, now })).json()).code, "off");
 	assert.equal(rb3.calls.length, 1);
 	// too wide for the agreement
 	const rb4 = fakeRb(() => ({ status: 422, body: { code: "response_outside_agreement" } }));

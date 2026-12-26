@@ -157,6 +157,9 @@ export const RB = {
 	svcSlots: 3, slotWaitMs: 10000, slotLeaseMs: 30000, fetchMs: 15000,
 	dupMs: 10 * 60e3, pauseMs: 5 * 60e3, pauseMaxMs: 60 * 60e3, retry5xxMs: 30e3,
 	blockMs: 24 * 3600e3, sweepCells: 8, sweepMs: 3600e3, refuseMax: 10, refuseMs: 10 * 60e3, logDays: 7,
+	// RepeaterBook allows 5,000 unique listings in any 7 days. No listing is kept, so repeats can't be told apart: every
+	// listing received counts, and the search stops short by what three searches at once could still bring
+	weekListings: 5000, weekMargin: 300,
 };
 // The fields used, as RepeaterBook names them, and what the browser gets them as. Every other field is dropped here
 const RB_FIELDS = {
@@ -259,7 +262,7 @@ const miles = (a, b, c, d) => {
 	return 3958.8 * 2 * Math.asin(Math.sqrt(x));
 };
 // RepeaterBook's answer as the browser gets it: the whitelisted fields only, off-air and GMRS left out, the band
-// filter, closest first, the first 100
+// filter, closest first. An answer of more than 100 never gets here (rbFetch asks for a smaller search)
 export function rbResults(answer, q) {
 	const list = Array.isArray(answer?.results) ? answer.results : [];
 	const out = [];
@@ -297,6 +300,8 @@ const dayStart = (now) => now - (now % 86400e3);
 const getState = async (d, k) => (await d.prepare("SELECT v FROM rb_state WHERE k = ?").bind(k).first())?.v ?? null;
 const setState = (d, k, v) => d.prepare("INSERT INTO rb_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v == null ? null : String(v)).run();
 const flag = (d, kind, now) => d.prepare("INSERT INTO rb_flags (at, kind) VALUES (?, ?)").bind(now, kind).run();
+// The listings received in the last 7 days, from the counts in the log
+const weekCount = async (d, now) => (await d.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM rb_log WHERE at >= ?").bind(now - RB.logDays * 86400e3).first())?.n ?? 0;
 const rbLog = (d, now, q, count, status, code) => d.prepare("INSERT INTO rb_log (at, kind, radius, count, status, code) VALUES (?, ?, ?, ?, ?, ?)")
 	.bind(now, q?.type ?? null, q?.radius ?? null, count, status, code ?? null).run();
 
@@ -359,6 +364,12 @@ export async function rbSearch(env, q, keys, opts = {}) {
 			.bind(fp, now + RB.dupMs, now).run();
 		if (!changes(dup)) throw await refuse(d, uid, now, new RbRefusal(409, "duplicate", "the same search again: use the results on screen"));
 		const fpBack = () => d.prepare("DELETE FROM rb_fps WHERE fp = ?").bind(fp).run();
+		// the 7-day allowance of listings
+		if ((await weekCount(d, now)) >= RB.weekListings - RB.weekMargin) {
+			await fpBack();
+			await flag(d, "week", now);
+			throw new RbRefusal(503, "week", "this week's RepeaterBook allowance is used up: try again in a day or two");
+		}
 		// the user's and the service's limits, checked and counted in one statement
 		const day = dayStart(now);
 		const counted = await d.prepare(
@@ -447,10 +458,11 @@ async function rbFetch(env, d, q, uid, fetchImpl, clock) {
 	if (status === 429 || code === "rate_limited") {
 		// pause everything: Retry-After, else 5 minutes; each 429 within the hour doubles the pause, to 1 hour
 		const last = Number(await getState(d, "last429")) || 0, lastPause = Number(await getState(d, "pause_ms")) || 0;
-		const ra = Number(r.headers.get("Retry-After"));
-		let ms = Number.isFinite(ra) && ra > 0 ? ra * 1000 : RB.pauseMs;
-		if (last && now - last < 3600e3) ms = Math.max(ms, lastPause * 2);
-		ms = Math.min(ms, RB.pauseMaxMs);
+		const after = r.headers.get("Retry-After") || "";	// seconds, or an HTTP date
+		const ra = /^\s*\d+\s*$/.test(after) ? Number(after) * 1000 : Date.parse(after) - now;
+		let ms = ra > 0 ? ra : RB.pauseMs;
+		// the doubling stops at an hour; a longer Retry-After is kept whole
+		if (last && now - last < lastPause + 3600e3) ms = Math.max(ms, Math.min(lastPause * 2, RB.pauseMaxMs));
 		await setState(d, "pause_until", now + ms);
 		await setState(d, "pause_ms", ms);
 		await setState(d, "last429", now);
@@ -466,9 +478,11 @@ async function rbFetch(env, d, q, uid, fetchImpl, clock) {
 		throw new RbRefusal(503, "off", "RepeaterBook search is off for now");
 	}
 	if (status >= 300 && status < 400) {
+		// not followed, and a stop: off until the owner has looked, as for an auth error
+		await setState(d, "off", "redirect");
 		await flag(d, "redirect", now);
 		await rbLog(d, now, q, 0, status, "redirect");
-		throw new RbRefusal(502, "error", "RepeaterBook gave no answer");
+		throw new RbRefusal(503, "off", "RepeaterBook search is off for now");
 	}
 	if (status === 422 || code === "response_outside_agreement") {
 		await flag(d, "outside", now);
@@ -484,8 +498,14 @@ async function rbFetch(env, d, q, uid, fetchImpl, clock) {
 		await d.prepare("INSERT INTO rb_retry (uid, until) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET until = excluded.until").bind(uid, now + RB.retry5xxMs).run();
 		throw new RbRefusal(502, "error", "RepeaterBook had a problem: try again in 30 seconds", { retryS: 30 });
 	}
+	// more than 100: none are shown, the user is asked for a smaller search (the approval)
+	const received = Array.isArray(body.results) ? body.results.length : 0;
+	if (received > RB.results) {
+		await rbLog(d, now, q, received, 200, "too_many");
+		throw new RbRefusal(422, "too_wide", "more than 100 repeaters: try a smaller radius or one mode");
+	}
 	const results = rbResults(body, q);
-	await rbLog(d, now, q, results.length, 200, null);
+	await rbLog(d, now, q, received, 200, null);
 	return { count: results.length, results, credit: RB.credit };
 }
 
@@ -503,7 +523,7 @@ export async function rbSummary(env, now = Date.now()) {
 	const pause = Number(await getState(d, "pause_until")) || 0;
 	return {
 		enabled: env.RB_ENABLED === "1", off: await getState(d, "off"), pausedUntil: pause > now ? new Date(pause).toISOString() : null,
-		today: { searches: today, cap: RB.svcDay }, blockedUsers: blocked, refusalsLast10Min: refused[0]?.n ?? 0, days: log, flags,
+		today: { searches: today, cap: RB.svcDay }, week: { listings: await weekCount(d, now), allowance: RB.weekListings }, blockedUsers: blocked, refusalsLast10Min: refused[0]?.n ?? 0, days: log, flags,
 	};
 }
 

@@ -111,11 +111,12 @@ Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com/).
 On the Channels tab, **Repeaters from RepeaterBook** finds amateur repeaters and turns the ones you pick into channels:
 
 1. Choose **Near a place** and type a ZIP code, a city (add the state, as in `Colorado Springs, CO`) or coordinates
-   (`38.83, -104.82`), or press **Use my location**. Pick how far: 10, 25 (the default) or 50 miles. Or choose **In a
+   (`38.83, -104.82`), or press **Use my location**. Pick how far: 5, 10, 25 (the default) or 50 miles. Or choose **In a
    county**, then the state and the county's name.
 2. If you like, narrow it to one band (2 m, 1.25 m, 70 cm, 33 cm or 23 cm) or one mode (FM, DMR, P25 or NXDN).
 3. Wait for the security check under the form to finish, then press **Search**.
-4. The list shows up to 100 repeaters, closest first, without the ones listed as off the air. Each callsign and
+4. The list shows up to 100 repeaters, closest first, without the ones listed as off the air. If there are more than
+   100, it asks you for a smaller radius or one mode instead. Each callsign and
    frequency links to that repeater's own page on RepeaterBook.com. Tick the ones you want, or **Select all**, then
    **Add to codeplug**.
 
@@ -126,7 +127,8 @@ for each before you transmit. Anything that couldn't be added (outside your radi
 doesn't run) is listed afterward. **Undo** takes it all out again. Then write the codeplug to the radio as usual.
 
 A few limits keep the search fair to RepeaterBook: one search every 6 seconds, 10 a minute and 50 a day, and the same
-search again within 10 minutes is refused (use the results you have). The search goes through the MM ComTech build
+search again within 10 minutes is refused (use the results you have). RepeaterBook also allows this site a set number
+of repeaters a week; when that's used up, the search says to try again in a day or two. The search goes through the MM ComTech build
 service, which holds the site's RepeaterBook key. The results stay only in the open page, never saved, and go away when
 you press **Clear results**, search again, reload or close the page. The channels you add are yours, in your codeplug.
 Radio screens have no room for a credit, so the editor shows "Data courtesy of RepeaterBook.com" on the Channels and

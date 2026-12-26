@@ -319,7 +319,7 @@ export function rbDialog(api) {
 			place.value = `${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}`;
 		}, () => say("place_device"), { maximumAge: 600000, timeout: 15000 });
 	}, { quiet: true });
-	const radius = h("select", { "aria-label": t("editor.rb.radius") }, ...[10, 25, 50].map((n) => h("option", { value: String(n), selected: n === 25 }, t("editor.rb.miles", { n }))));
+	const radius = h("select", { "aria-label": t("editor.rb.radius") }, ...[5, 10, 25, 50].map((n) => h("option", { value: String(n), selected: n === 25 }, t("editor.rb.miles", { n }))));
 	const state = h("select", { "aria-label": t("editor.rb.state") }, ...RB_STATES.map(([id, name]) => h("option", { value: id, selected: id === "08" }, name)));
 	const county = h("input", { type: "text", maxlength: "40", placeholder: "El Paso" });
 	const band = h("select", { "aria-label": t("editor.rb.band") }, h("option", { value: "" }, t("editor.rb.any_band")),

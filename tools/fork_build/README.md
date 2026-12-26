@@ -149,11 +149,12 @@ centralized model: one token, on this Worker only). Every limit is enforced here
 | What | Limit |
 |---|---|
 | Search | `export.php` only, amateur repeaters only (never GMRS); near a place, 25 miles by default and 50 at most, or one county; no paging, wildcards or state-wide searches; band and mode filters |
-| Answer | at most 100 repeaters, closest first, off-air left out, only the fields the editor uses |
+| Answer | at most 100 repeaters (more: none shown, the user is asked for a smaller search), closest first, off-air left out, only the fields the editor uses |
 | Per user (a keyed hash of the address, plus Turnstile) | 1 search per 6 seconds, 10 a minute, 50 a day, 1 at a time; the same search refused for 10 minutes |
 | Whole service | 30 searches a minute, 500 a day, 3 at RepeaterBook at once (others wait up to 10 seconds, then busy) |
-| 429 from RepeaterBook | every search paused for Retry-After, or 5 minutes, doubling for each 429 within the hour, to 1 hour; never retried |
-| Auth or User-Agent error | the search turns itself off until you fix the cause and turn it back on (below) |
+| 429 from RepeaterBook | every search paused for Retry-After, or 5 minutes, doubling for each 429 within the hour, to 1 hour; a longer Retry-After is kept whole; never retried |
+| Any 7 days | RepeaterBook allows 5,000 unique listings. No listing is kept, so every one received counts, repeats too, and the search stops at 4,700 |
+| Auth or User-Agent error, or a redirect | the search turns itself off until you fix the cause and turn it back on (below) |
 | 5xx or no answer | not retried; that user may search again after 30 seconds |
 | A sweep (8 places from one user in an hour) or 10 refusals in 10 minutes | that user is stopped for 24 hours |
 | Kept | in the D1 database (`RB_DB`, else the flash log's `FLASHES`): counts, the hash of the address, a hash of each search for 10 minutes, and request metadata (time, kind, radius, count, status) for 7 days. Never a location, an address or a repeater |
@@ -165,7 +166,8 @@ One-time set-up, in the Cloudflare dashboard:
 2. **Turnstile** > **Add widget**: name `MM ComTech RepeaterBook`, hostname `ke0tse.github.io`, mode **Managed**,
    **Create**. It shows a site key and a secret key.
 3. The flash log's D1 database (`FLASHES`, [above](#the-flash-log)) must be bound: the search keeps its limits there.
-4. The `mmcomtech-builds` Worker > **Settings** > **Variables and Secrets** > **Add**:
+4. RepeaterBook: sign in and accept the export agreement linked in the approval email. Nothing works before that.
+5. The `mmcomtech-builds` Worker > **Settings** > **Variables and Secrets** > **Add**:
 
    | Type | Name | Value |
    |---|---|---|
@@ -176,8 +178,8 @@ One-time set-up, in the Cloudflare dashboard:
    | Text | `RB_ENABLED` | `1` |
 
    **Deploy**. Never put the token in the repository, the site or a chat.
-5. **Edit code**: paste the new `worker.js` again, **Deploy**.
-6. **Settings** > **Trigger events** > **Add** > **Cron Triggers**: `17 4 * * *` (UTC), **Add**. It clears what is past
+6. **Edit code**: paste the new `worker.js` again, **Deploy**.
+7. **Settings** > **Trigger events** > **Add** > **Cron Triggers**: `17 4 * * *` (UTC), **Add**. It clears what is past
    its time even on a day without searches.
 
 Check it: `https://mmcomtech-builds.call-sign-ke0tse.workers.dev/v1/rb/config` answers `"enabled": true`. Then in the
@@ -185,7 +187,8 @@ editor, Channels > **Repeaters from RepeaterBook**, your ZIP code, **Search**.
 
 - **Kill switch**: set `RB_ENABLED` to `0` and **Deploy**. Every search stops at once; the site needs no change.
 - **Daily totals**: `/v1/rb/summary?key=<ADMIN_KEY>` in a browser: searches, results and refusals by day, the flags
-  (limit, sweep, refused, origin, turnstile, outside, cap, near_cap, svc_minute, 429, auth, redirect), blocked users,
+  (limit, sweep, refused, origin, turnstile, outside, cap, near_cap, week, svc_minute, 429, auth, redirect), blocked
+  users, the week's listings,
   and whether the search is off or paused. Look at it daily; watch for flags and sudden jumps.
 - **Back on after an auth or User-Agent error**, once the cause is fixed (PowerShell):
   `Invoke-RestMethod -Method Post -Uri "https://mmcomtech-builds.call-sign-ke0tse.workers.dev/v1/rb/enable" -Headers @{ Authorization = "Bearer <ADMIN_KEY>" }`
