@@ -378,7 +378,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 
 | Feature | Switch | Bytes DM-1701 | Bytes MD-380 | Notes |
 |---|---|---:|---:|---|
-| MM Mesh (beta) | `MM_MESH` | — | — | Three-radio amateur simplex beta. Requires DMR text messages. ID 990002 relays automatically. See Docs for MM Mesh setup. |
+| MM Mesh (beta) | `MM_MESH` | — | — | Amateur simplex group text. Settings > Mesh selects client, relay or both. Default Hub/Spoke automatically relays on ID 990002. Requires DMR text messages. |
 | Text messages (ETSI IP text by default) | `DMR_SMS` | 3,076 | 2,892 | Includes the TMS format. Individual ETSI IP texts go confirmed ("Delivered to") |
 | TMS text format | `DMR_TMS` | 1,080 | 1,264 | Optional format next to ETSI IP text |
 | ARS registration | `DMR_ARS` | 1,300 | 1,576 |  |

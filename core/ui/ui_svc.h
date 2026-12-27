@@ -553,6 +553,9 @@ typedef enum {
 	UI_SET_TEXT_RATE,
 	// KE0TSE: Settings > Display > Tactical theme, UI_FIELD_* (docs/spec/ui.md 8.1; settings_t.field_theme)
 	UI_SET_FIELD_THEME,
+#if CONFIG_MM_MESH
+	UI_SET_MESH_ROLE,
+#endif
 	UI_SET_COUNT
 } ui_setting_t;
 

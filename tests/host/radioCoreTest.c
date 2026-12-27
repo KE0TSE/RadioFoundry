@@ -6484,6 +6484,16 @@ static void test_ui_settings(void)
 #endif
 	CHECK(ui_svc_setting_get(UI_SET_DMR_BUSY_DENY) == 1);
 	uint8_t saved_cp_flags = SETTINGS_FIELD(cp_flags);
+#if CONFIG_MM_MESH
+	CHECK(!ui_svc_setting_set(UI_SET_MESH_ROLE, -1));
+	CHECK(!ui_svc_setting_set(UI_SET_MESH_ROLE, 4));
+	for (int role = 3; role >= 0; --role) {
+		CHECK(ui_svc_setting_set(UI_SET_MESH_ROLE, role));
+		CHECK(ui_svc_setting_get(UI_SET_MESH_ROLE) == role);
+		CHECK((SETTINGS_FIELD(cp_flags) & ~SETTINGS_MESH_MASK) == (saved_cp_flags & ~SETTINGS_MESH_MASK));
+	}
+	CHECK(ui_svc_setting_set(UI_SET_MESH_ROLE, SETTINGS_MESH_ROLE(saved_cp_flags)));
+#endif
 	CHECK(ui_svc_setting_set(UI_SET_DMR_BUSY_DENY, 0) && ui_svc_setting_get(UI_SET_DMR_BUSY_DENY) == 0);
 	CHECK(SETTINGS_FIELD(cp_flags) == (saved_cp_flags | SETTINGS_CP_DMR_BUSY_OVERRIDE));
 	CHECK(ui_svc_setting_set(UI_SET_DMR_BUSY_DENY, 1) && ui_svc_setting_get(UI_SET_DMR_BUSY_DENY) == 1);

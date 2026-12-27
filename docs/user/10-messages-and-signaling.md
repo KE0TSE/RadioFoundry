@@ -52,7 +52,16 @@ The radio keeps DMR and APRS messages in memory. They are lost when the radio tu
 
 Choose **MM Mesh (beta)** under **DMR data** in the custom build. Keep DMR and text messages enabled.
 See the [MM Mesh setup guide](https://github.com/KE0TSE/RadioFoundry/blob/main/docs/user/mm-mesh.md) for channel IDs, receipts and troubleshooting.
-This beta is for one licensed US operator testing three radios with the same callsign.
+In **Settings > Mesh > Role**, press **OK** to cycle through the saved choices.
+**Client only** sends and reads group texts. **Relay only** forwards without participating.
+**Client + relay** does both. Give each radio a unique channel DMR ID from 990001 to 990032.
+These roles share group messages directly and through one relay hop. They do not send group receipts.
+Wait for forwarding to finish before sending another message. Switch to Client only to stop relaying.
+
+**Hub/Spoke** is the default for existing installations. It uses a different format.
+Do not mix it with the three new roles. The following steps describe Hub/Spoke only.
+
+This beta is for one licensed US operator supervising the radios under the same callsign.
 Use isolated simplex only. These local IDs are for the test only. Keep them off networks and repeaters.
 
 1. Set the Mesh channel DMR ID to 990001 on the first endpoint, 990002 on the automatic relay and 990003 on the second endpoint.

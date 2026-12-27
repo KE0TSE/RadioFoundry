@@ -7354,6 +7354,16 @@ static const tr_id_t n_bcl[] = {
 	TRN(VALUE_OFF, "Off"), TRN(SET_VALUE_BCL_CARRIER, "Carrier"), TRN(SET_VALUE_BCL_WRONG, "Wrong tone")
 };
 #endif
+#if CONFIG_MM_MESH
+static const int16_t v_mesh_role[] = { 0, 1, 2, 3 };
+static const tr_id_t n_mesh_role[] = {
+	TRN(MESH_HUB_SPOKE, "Hub/Spoke"), TRN(MESH_CLIENT, "Client only"),
+	TRN(MESH_RELAY, "Relay only"), TRN(MESH_BOTH, "Client + relay")
+};
+static const set_item_t s_mesh[] = {
+	LIST(TRN(MESH_ROLE, "Role"), "mesh forward relay client", UI_SET_MESH_ROLE, v_mesh_role, n_mesh_role),
+};
+#endif
 static const set_item_t s_talk[] = {
 	NUMBER(TRN(SET_LABEL_REPLY_WINDOW, "Reply window"), NULL, UI_SET_REPLY_S, 0, 30, 1, " s"),
 	LIST(TRN(SET_LABEL_TX_TIMEOUT, "TX timeout"), "TOT", UI_SET_TOT_S, v_tot, n_tot),
@@ -7591,6 +7601,9 @@ static const set_group_t groups[] = {
 		s_sigtones),
 #endif
 	GROUP(TRN(SET_ROW_ADVANCED, "Advanced"), s_advanced),
+#if CONFIG_MM_MESH
+	GROUP(TRN(SET_ROW_MESH, "Mesh"), s_mesh),
+#endif
 };
 #define GROUPS	(sizeof groups / sizeof groups[0])
 

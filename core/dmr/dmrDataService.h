@@ -68,6 +68,7 @@ typedef struct
 #define MM_GROUP 990099u
 	uint32_t meshHz;
 	char meshCall[10];
+	uint8_t meshRole; // 0 fixed MM1, MM2 bit 0 client, bit 1 relay
 #endif
 } dmrDataChannel_t;
 

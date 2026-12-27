@@ -288,6 +288,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		return (SETTINGS_FIELD(cp_flags) & SETTINGS_CP_RX_EXT) != 0;
 #endif
 #if CONFIG_DMR
+#if CONFIG_MM_MESH
+	case UI_SET_MESH_ROLE:
+		return SETTINGS_MESH_ROLE(SETTINGS_FIELD(cp_flags));
+#endif
 	case UI_SET_DMR_BUSY_DENY:
 		return (SETTINGS_FIELD(cp_flags) & SETTINGS_CP_DMR_BUSY_OVERRIDE) == 0;
 #endif
@@ -759,6 +763,15 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 #endif
 #if CONFIG_DMR
+#if CONFIG_MM_MESH
+	case UI_SET_MESH_ROLE:
+		if (value < 0 || value > 3)
+			return false;
+		st = settings_begin();
+		st->cp_flags = (uint8_t)((st->cp_flags & ~SETTINGS_MESH_MASK) | ((unsigned)value << SETTINGS_MESH_SHIFT));
+		settings_end(hal_millis());
+		return true;
+#endif
 	case UI_SET_DMR_BUSY_DENY:
 		st = settings_begin();
 		if (value)

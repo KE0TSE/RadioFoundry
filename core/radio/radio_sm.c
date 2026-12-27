@@ -3895,6 +3895,7 @@ static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 	}
 	c.channelKey = h;
 #if CONFIG_MM_MESH
+	c.meshRole = SETTINGS_MESH_ROLE(SETTINGS_FIELD(cp_flags));
 	// A dedicated simplex memory. Re-read every tick, including while a burst list waits.
 	if (!sm->ptt &&
 #if CONFIG_SCAN

@@ -2972,6 +2972,88 @@ static void testMeshQuiet(void)
 	reset();
 }
 
+static unsigned selectRole(uint32_t id, uint8_t role)
+{
+	reset();
+	meshSelect(id, NULL);
+	ch.meshRole = role;
+	runMainTask(100);
+	return stats.smsReceived;
+}
+
+static void testMeshRoles(void)
+{
+	// A combined B originates a real group frame. A client receives, but never forwards.
+	unsigned before;
+	selectRole(MM_B, MM_CLIENT | MM_RELAY);
+	CHECK(sms_send(MM_GROUP, true, "from B", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(1500);
+	CHECK(sentCount == 1 && !mesh.awaiting && !strncmp(sent[0].text, "MM2B0D", 6));
+	dmrBurst_t direct[DMR_DATA_MAX_BURSTS], via[DMR_DATA_MAX_BURSTS];
+	int count = lastTxCount;
+	memcpy(direct, lastTx, sizeof(direct));
+	before = selectRole(MM_C, MM_CLIENT);
+	rxBursts(direct, count);
+	runMainTask(5000);
+	CHECK(!sentCount && stats.smsReceived == before + 1);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, "from B"));
+	// A now relays and reads the message. Echoes, repeated originals and other relays cannot loop.
+	before = selectRole(MM_A, MM_CLIENT | MM_RELAY);
+	rxBursts(direct, count);
+	runMainTask(1800);
+	CHECK(stats.smsReceived == before + 1 && sentCount == 1 && !strncmp(sent[0].text, "MM2B1D", 6));
+	int hops = lastTxCount;
+	memcpy(via, lastTx, sizeof(via));
+	rxBursts(direct, count);
+	rxBursts(via, hops);
+	runMainTask(5000);
+	CHECK(stats.smsReceived == before + 1 && sentCount == 1);
+	CHECK(sms_send(MM_GROUP, true, "from A", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(1500);
+	CHECK(sentCount == 2 && !mesh.awaiting);
+	before = selectRole(MM_LAST, MM_CLIENT | MM_RELAY);
+	rxBursts(via, hops);
+	rxBursts(direct, count);
+	runMainTask(5000);
+	CHECK(stats.smsReceived == before + 1 && !sentCount);
+	before = selectRole(MM_B, MM_CLIENT);
+	rxBursts(via, hops);
+	CHECK(stats.smsReceived == before);
+	before = selectRole(MM_C, MM_RELAY);
+	CHECK(sms_send(MM_GROUP, true, "blocked", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(200);
+	CHECK(!sentCount && sms_send_state() == DMR_REQ_FAILED);
+	rxBursts(direct, count);
+	runMainTask(2100);
+	CHECK(sentCount == 1 && stats.smsReceived == before);
+	selectRole(MM_C, MM_CLIENT | MM_RELAY);
+	rxBursts(direct, count);
+	CHECK(mesh.pending[0]);
+	ch.meshRole = MM_CLIENT;
+	runMainTask(5000);
+	CHECK(!sentCount && !mesh.pending[0]);
+	before = selectRole(MM_C, MM_RELAY);
+	rxBursts(direct, count);
+	rxBursts(via, hops);
+	runMainTask(5000);
+	CHECK(!sentCount && stats.smsReceived == before);
+	before = selectRole(MM_C, MM_CLIENT | MM_RELAY);
+	meshInject(MM_A, "MM2B0D00000001 K0ABC spoof");
+	meshInject(MM_A, "MM2A2D00000002 K0ABC two");
+	meshInject(MM_A, "MM2A0D00000003 K0XYZ other");
+	meshInject(MM_A, "MM1A0D00000004 K0ABC legacy");
+	runMainTask(5000);
+	CHECK(!sentCount && stats.smsReceived == before);
+	for (uint32_t id = MM_A; id <= MM_LAST; ++id) {
+		selectRole(id, MM_CLIENT);
+		CHECK(sms_send(MM_GROUP, true, "test", false, DMR_SMS_FORMAT_DEFAULT));
+		runMainTask(1500);
+		CHECK(sentCount == 1 && sent[0].text[3] == meshNodes[id - MM_A]);
+	}
+	selectRole(MM_LAST + 1, MM_CLIENT);
+	CHECK(!meshReady());
+}
+
 static void testMeshGuards(void)
 {
 	meshSelect(MM_B, NULL);
@@ -3077,6 +3159,7 @@ int main(void)
 #if CONFIG_MM_MESH
 	testMeshRoute(MM_A, MM_C, "test");
 	testMeshRoute(MM_C, MM_A, "123456789012345678901234567890123456789012345678901234567890");
+	testMeshRoles();
 	testMeshGuards();
 	testMeshQuiet();
 #endif
