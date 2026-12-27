@@ -473,6 +473,8 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		if (st == RS_IDLE) {
 			pbg = ui_col.bg;
 			pfg = ui_field->accent;
+		} else {
+			pfg = ui_col.bg;	// on the state's color
 		}
 	}
 #endif
