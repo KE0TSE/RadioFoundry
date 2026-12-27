@@ -1948,9 +1948,44 @@ msgid "Contacts: not in this build"
 msgstr "Contacts indispo."
 
 #: core/ui/ui_menus.c
+msgctxt "MSG_ROW_MANUAL_DIAL"
+msgid "Manual dial"
+msgstr "Saisie manuelle"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_CURRENT_GROUP"
+msgid "Current group"
+msgstr "Groupe actuel"
+
+#: core/ui/ui_menus.c
+msgctxt "TOAST_ID_MAX_PRIVATE"
+msgid "IDs go up to 16776415"
+msgstr "Max ID 16776415"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_TOAST_NO_GROUP"
+msgid "Select a talkgroup first"
+msgstr "Choisissez un groupe"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_NEW_DMR"
+msgid "New DMR message"
+msgstr "Nouveau message DMR"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_HINT_DIAL"
+msgid "0-9 ID  OK next  Back"
+msgstr "0-9 ID  OK suite  Retour"
+
+#: core/ui/ui_menus.c
 msgctxt "MSG_ROW_NEW_APRS"
 msgid "New APRS message"
 msgstr "Nouveau message APRS"
+
+#: core/ui/ui_menus.c
+msgctxt "SHARE_TOAST_GO_TO_DMR_CHANNEL"
+msgid "Go to a DMR channel to send"
+msgstr "Aller sur canal DMR"
 
 #: core/ui/ui_menus.c
 msgctxt "MSG_HINT_LIST"
@@ -2121,11 +2156,6 @@ msgstr "Sauvegarde zone..."
 msgctxt "SHARE_ROW_PRIVATE_ID"
 msgid "Private ID "
 msgstr "ID privé "
-
-#: core/ui/ui_menus.c
-msgctxt "SHARE_TOAST_GO_TO_DMR_CHANNEL"
-msgid "Go to a DMR channel to send"
-msgstr "Aller sur canal DMR"
 
 #: core/ui/ui_menus.c
 msgctxt "TOAST_CANT_SEND_NOW"
@@ -2586,11 +2616,6 @@ msgstr "Sauvé comme canal "
 msgctxt "CHAN_TOAST_SAVED"
 msgid "Saved channel "
 msgstr "Canal enregistré "
-
-#: core/ui/ui_menus.c
-msgctxt "TOAST_ID_MAX_PRIVATE"
-msgid "IDs go up to 16776415"
-msgstr "Max ID 16776415"
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_TOAST_DCS_DIGITS"

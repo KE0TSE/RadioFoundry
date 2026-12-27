@@ -1397,6 +1397,16 @@ static const flow_t flows[] = {
 #undef MAP
 #endif
 	{ "A new APRS message appears independently of DMR format", "", "ok 2", "shows=New_APRS_message", 2, false },
+#if CONFIG_DMR_SMS
+	{ "DMR compose without caller", "ok 2", "down ok", "screen=dmr-to shows=Manual_dial shows=Current_group", 2, false },
+	{ "DMR private ID, correct last digit", "ok 2 down ok ok 1 2 4 back 3", "ok ok",
+	  "sent=1 txid=123 txpriv=1 text=OK", 2, false },
+	{ "DMR zero ID stays in dial", "ok 2 down ok 0", "ok", "screen=dmr-to sent=0", 1, false },
+	{ "DMR current group before a call", "ok 2 down ok", "down ok ok", "sent=1 txid=3100 txpriv=0 text=OK", 3, false },
+	{ "DMR manually selected group", "tt down ok ok 2 down ok", "down ok ok",
+	  "sent=1 txid=91 txpriv=0 text=OK", 3, false },
+	{ "DMR without APRS callsign", "aprs:nocall ok 2", "ok", "screen=dmr-to", 1, false },
+#endif
 	{ "A new APRS message opens its composer", "ok 2", "ok", "screen=compose shows=To_callsign", 1, false },
 	{ "A new APRS message needs our callsign", "aprs:nocall ok 2", "", "hides=New_APRS_message", 0, false },
 	{ "A received APRS message opens in Messages", "aprs:message ok 2", "ok", "screen=message shows=Hello_APRS", 1, false },

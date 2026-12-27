@@ -4179,11 +4179,17 @@ static void test_dmr_voice_features(void)
 	burst_lc(lc, 2, true);
 	run(100);
 	CHECK(d->reply_active && d->target_private && d->target_id == 9995555);	// the reply window
+#if CONFIG_DMR_SMS
+	CHECK(d->sms_group == 201);
+#endif
 	req(RREQ_REPLY_CANCEL, 0);
 	run(20);
 	req(RREQ_DMR_CALL_BACK, 0);	// still possible after the window: from the last call heard
 	run(20);
 	CHECK(d->target_manual && d->target_private && d->target_id == 9995555);
+#if CONFIG_DMR_SMS
+	CHECK(d->sms_group == 0);
+#endif
 	// A group call heard last: call back goes to its talkgroup, named from all the contacts
 	hear_call(true, 3100, 9997777, 2, 1, true);
 	req(RREQ_DMR_TARGET_CLEAR, 0);
@@ -4193,6 +4199,9 @@ static void test_dmr_voice_features(void)
 	req(RREQ_DMR_CALL_BACK, 0);
 	run(20);
 	CHECK(d->target_manual && !d->target_private && d->target_id == 3100 && strcmp(d->target_name, "TG USA") == 0);
+#if CONFIG_DMR_SMS
+	CHECK(d->sms_group == 3100);
+#endif
 	req(RREQ_DMR_TARGET_CLEAR, 0);
 
 	// Codeplug hang times become the reply windows (group 3 s, private 6 s)

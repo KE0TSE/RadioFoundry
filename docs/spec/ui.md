@@ -154,6 +154,7 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Home | `home` | start, long BACK from anywhere |
 | Quick settings | `quick` | QUICK (`*`), or long SELECT on a radio without a QUICK key |
 | Hub | `hub` | SELECT on Home: 1 Contacts, 2 Messages, 3 Recent, 4 Zones, 5 Channels, 6 Tools, 7 Settings (0 Last caller on a radio without CONTEXT) |
+| New DMR message | `dmr-to` | Messages > New DMR message with DMR SMS enabled. Manual dial accepts a private ID. Current group uses the selected talkgroup and ignores temporary voice replies. Both open Compose. |
 | Find | `find` | a digit on Home |
 | Actions | `actions` | CONTEXT (`#`) on a person, a talkgroup, the last caller, a message |
 | Recent | `recent` | Hub 3 |

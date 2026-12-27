@@ -1950,9 +1950,44 @@ msgid "Contacts: not in this build"
 msgstr "联系人：本版本无"
 
 #: core/ui/ui_menus.c
+msgctxt "MSG_ROW_MANUAL_DIAL"
+msgid "Manual dial"
+msgstr "输入个人 ID"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_CURRENT_GROUP"
+msgid "Current group"
+msgstr "当前通话组"
+
+#: core/ui/ui_menus.c
+msgctxt "TOAST_ID_MAX_PRIVATE"
+msgid "IDs go up to 16776415"
+msgstr "ID 最大 16776415"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_TOAST_NO_GROUP"
+msgid "Select a talkgroup first"
+msgstr "请先选择通话组"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_NEW_DMR"
+msgid "New DMR message"
+msgstr "新 DMR 消息"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_HINT_DIAL"
+msgid "0-9 ID  OK next  Back"
+msgstr "0-9 输入 ID  OK 下一步  返回"
+
+#: core/ui/ui_menus.c
 msgctxt "MSG_ROW_NEW_APRS"
 msgid "New APRS message"
 msgstr "新 APRS 消息"
+
+#: core/ui/ui_menus.c
+msgctxt "SHARE_TOAST_GO_TO_DMR_CHANNEL"
+msgid "Go to a DMR channel to send"
+msgstr "请到 DMR 信道发送"
 
 #: core/ui/ui_menus.c
 msgctxt "MSG_HINT_LIST"
@@ -2123,11 +2158,6 @@ msgstr "正在保存区域：请重试"
 msgctxt "SHARE_ROW_PRIVATE_ID"
 msgid "Private ID "
 msgstr "个呼 ID "
-
-#: core/ui/ui_menus.c
-msgctxt "SHARE_TOAST_GO_TO_DMR_CHANNEL"
-msgid "Go to a DMR channel to send"
-msgstr "请到 DMR 信道发送"
 
 #: core/ui/ui_menus.c
 msgctxt "TOAST_CANT_SEND_NOW"
@@ -2588,11 +2618,6 @@ msgstr "已存为信道 "
 msgctxt "CHAN_TOAST_SAVED"
 msgid "Saved channel "
 msgstr "已保存信道 "
-
-#: core/ui/ui_menus.c
-msgctxt "TOAST_ID_MAX_PRIVATE"
-msgid "IDs go up to 16776415"
-msgstr "ID 最大 16776415"
 
 #: core/ui/ui_menus.c
 msgctxt "CHAN_TOAST_DCS_DIGITS"

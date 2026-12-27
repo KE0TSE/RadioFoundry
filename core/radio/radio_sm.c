@@ -2380,6 +2380,15 @@ static void dmr_configure(radio_sm_t *sm)
 	sm->view.dmr.target_manual = sm->manual;
 	// The target with its flags in one update (dmr_publish copies the stack's own at the next tick): a reader never
 	// sees the new manual / one-shot flag beside the old target
+#if CONFIG_DMR_SMS
+	// The reply window and one-shot PTT focus must never redirect a group message.
+	sm->view.dmr.sms_group = sm->manual ? (sm->manual_private ? 0 : sm->manual_id) :
+		(sm->talk_private ? 0 : sm->talk_id);
+#if CONFIG_DMR_TRUNK
+	if (sm->t3_on)
+		sm->view.dmr.sms_group = cfg.talk_target.private_call ? 0 : cfg.talk_target.id;
+#endif
+#endif
 	sm->view.dmr.target_id = cfg.talk_target.id;
 	sm->view.dmr.target_private = cfg.talk_target.private_call;
 	find_name(sm, cfg.talk_target.id, !cfg.talk_target.private_call, sm->view.dmr.target_name);

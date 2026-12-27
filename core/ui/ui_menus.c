@@ -781,9 +781,107 @@ static bool aprs_new_available(void)
 #endif
 }
 
+#if CONFIG_DMR_SMS
+// Compose directly, without changing the voice target or relying on a recent call.
+static uint32_t msg_private_id;
+static bool msg_typing;
+
+static void msg_to_enter(void)
+{
+	msg_private_id = 0;
+	msg_typing = false;
+}
+
+static uint16_t msg_to_count(void) { return 2; }
+
+static uint32_t msg_current_group(void)
+{
+	const radio_view_t *v = ui_view();
+	return v->ch.mode == RADIO_MODE_DMR && v->dmr.sms_group < 0xffffffu ? v->dmr.sms_group : 0;
+}
+
+static void msg_to_item(uint16_t i, ui_item_t *it)
+{
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	if (i == 0) {
+		str_copy(it->label, sizeof it->label, TR(MSG_ROW_MANUAL_DIAL, "Manual dial"));
+		if (msg_private_id)
+			sb_u32(&b, msg_private_id, 1);
+		if (msg_typing) {
+			sb_chr(&b, '_');
+			it->flags |= UI_ITEM_EDIT;
+		}
+	} else {
+		uint32_t group = msg_current_group();
+		str_copy(it->label, sizeof it->label, TR(MSG_ROW_CURRENT_GROUP, "Current group"));
+		if (group)
+			sb_u32(&b, group, 1);
+		else
+			it->flags |= UI_ITEM_DIM;
+	}
+}
+
+static bool msg_to_key(const input_event_t *ev)
+{
+	if (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)
+		msg_to_enter();
+	if (ui_frame()->focus != 0)
+		return false;
+	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9 &&
+	    (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)) {
+		uint32_t id = msg_private_id * 10u + (uint32_t)(ev->action - ACT_DIGIT_0);
+		if (id > CODEPLUG_DMR_ID_MAX) {
+			ui_toast(TR(TOAST_ID_MAX_PRIVATE, "IDs go up to 16776415"));
+			return true;
+		}
+		msg_typing = true;
+		msg_private_id = id;
+		ui_dirty();
+		return true;
+	}
+	if (msg_typing && ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS) {
+		if (msg_private_id)
+			msg_private_id /= 10u;
+		else
+			msg_typing = false;
+		ui_dirty();
+		return true;
+	}
+	return false;
+}
+
+static void msg_to_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	static char reason[40];
+	uint32_t id = i ? msg_current_group() : msg_private_id;
+	if (!i && !id) {
+		msg_typing = true;
+		ui_dirty();
+		return;
+	}
+	if (!id) {
+		ui_toast(TR(MSG_TOAST_NO_GROUP, "Select a talkgroup first"));
+		return;
+	}
+	if (!data_ready(true, reason, sizeof reason))
+		return;
+	ui_target = (ui_target_t){ .id = id, .group = i != 0 };
+	ui_push(SCR_COMPOSE, 0);
+}
+
+static const ui_scr_def_t msg_to_screen = {
+	.name = "dmr-to", .flags = SF_LIST | SF_FIELD, .prefix = TRN(MSG_ROW_NEW_DMR, "New DMR message"),
+	.hint = TRN(MSG_HINT_DIAL, "0-9 ID  OK next  Back"),
+	.enter = msg_to_enter, .key = msg_to_key, .count = msg_to_count, .item = msg_to_item, .select = msg_to_select,
+};
+#endif
+
 static uint16_t msgs_count(void)
 {
-	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + (aprs_new_available() ? 1u : 0u);
+	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + (aprs_new_available() ? 1u : 0u) +
+		(CONFIG_DMR_SMS && (feats() & UI_FEAT_SMS) ? 1u : 0u);
 }
 
 // Both inboxes are newest first. Merge their small RAM lists by age for the shared Messages screen.
@@ -819,6 +917,12 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 {
 	uint16_t dmr_count = ui_svc_msg_count();
 	uint16_t aprs_count = ui_svc_aprs_msg_count();
+#if CONFIG_DMR_SMS
+	if ((feats() & UI_FEAT_SMS) && i == dmr_count + aprs_count + aprs_new_available()) {
+		str_copy(it->label, sizeof it->label, TR(MSG_ROW_NEW_DMR, "New DMR message"));
+		return;
+	}
+#endif
 	if (aprs_new_available() && i == dmr_count + aprs_count) {
 		str_copy(it->label, sizeof it->label, TR(MSG_ROW_NEW_APRS, "New APRS message"));
 		return;
@@ -864,6 +968,15 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 static void msgs_select(uint16_t i, bool hold)
 {
 	(void)hold;
+#if CONFIG_DMR_SMS
+	if ((feats() & UI_FEAT_SMS) && i == ui_svc_msg_count() + ui_svc_aprs_msg_count() + aprs_new_available()) {
+		if (ui_view()->ch.mode != RADIO_MODE_DMR)
+			ui_toast(TR(SHARE_TOAST_GO_TO_DMR_CHANNEL, "Go to a DMR channel to send"));
+		else
+			ui_push(SCR_DMR_TO, 0);
+		return;
+	}
+#endif
 	if (aprs_new_available() && i == ui_svc_msg_count() + ui_svc_aprs_msg_count())
 		ui_aprs_compose("");
 	else {
@@ -8775,6 +8888,9 @@ static const ui_scr_def_t cpf_screen = {
 const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_HOME] = &home_screen, [SCR_QUICK] = &quick_screen, [SCR_HUB] = &hub_screen,
 	[SCR_FIND] = &ui_find_screen, [SCR_ACTIONS] = &actions_screen, [SCR_CONTACTS] = &contacts_screen,
+#if CONFIG_DMR_SMS
+	[SCR_DMR_TO] = &msg_to_screen,
+#endif
 	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
 	[SCR_MESSAGE_READ] = &message_read_screen,
 	[SCR_RECENT] = &recent_screen, [SCR_ZONES] = &channels_screen, [SCR_ZONE] = &zone_screen,

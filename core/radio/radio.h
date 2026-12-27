@@ -209,6 +209,9 @@ typedef struct {
 	bool rmo;		// through a repeater
 	bool repeater_up;
 	// Where PTT goes now (the reply target during the reply window)
+#if CONFIG_DMR_SMS
+	uint32_t sms_group;	// selected group, unaffected by temporary voice replies
+#endif
 	uint32_t target_id;
 	bool target_private;
 	char target_name[CODEPLUG_NAME_LEN + 1];

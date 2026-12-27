@@ -64,6 +64,9 @@ typedef enum {
 	SCR_SCOPE,			// KE0TSE Tools > Spectrum scope
 #endif
 	SCR_COMMAND, SCR_MM_IDS, SCR_DISCONNECT,
+#if CONFIG_DMR_SMS
+	SCR_DMR_TO,
+#endif
 	SCR_COUNT
 } ui_scr_t;
 

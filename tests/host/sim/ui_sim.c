@@ -1436,6 +1436,9 @@ static void default_target(void)
 		view.dmr.target_private = c.type == CONTACT_PRIVATE;
 		strcpy(view.dmr.target_name, c.name);
 	}
+#if CONFIG_DMR_SMS
+	view.dmr.sms_group = view.dmr.target_private ? 0 : view.dmr.target_id;
+#endif
 }
 
 #if CONFIG_DMR_TRUNK
@@ -2459,7 +2462,7 @@ bool ui_svc_msg_delete(uint16_t id)
 }
 bool ui_svc_msg_send(uint32_t dst, bool group, const char *text)
 {
-	(void)group;
+	sim_rec.tx_private = !group;
 	sim_rec.messages_sent++;
 	strncpy(sim_rec.last_text, text, sizeof sim_rec.last_text - 1);
 	sim_rec.tx_id = dst;

@@ -71,6 +71,13 @@ A group message and its receipt are readable by anyone monitoring the channel. U
 
 ## Sending a message
 
+On a DMR channel, open **Messages > New DMR message**. Choose **Manual dial** to enter a private radio ID,
+or **Current group** to message the selected talkgroup. You don't need a saved contact or a previous call.
+Check the destination in the title, then pick a preset or choose **Write...**. Manual dial leaves your voice
+destination unchanged. For MM Mesh choose **Current group** with 990099 selected.
+
+You can also start from a caller or contact.
+
 1. Open the actions for the person or talkgroup. Press **#** on Home for the last caller, or **#** on a contact.
 2. Press **3** (Message).
 3. Pick a preset ("OK", "On my way", "Call me" or "Can't talk now"), or choose **Write...** to type your own text.
