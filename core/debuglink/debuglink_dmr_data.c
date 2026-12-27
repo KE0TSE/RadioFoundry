@@ -124,6 +124,10 @@ void debuglink_view_dmr_data(uint8_t part, dl_text_t *t)
 	// Data privacy (dmr-data.md 13): packets decrypted, encrypted ones dropped, lists sent encrypted, lists held back
 	dl_text(t, "data.privacy_rx=%u\ndata.privacy_rx_dropped=%u\ndata.privacy_tx=%u\ndata.privacy_blocked=%u\n",
 		(unsigned)s.rxPrivacy, (unsigned)s.rxPrivacyDropped, (unsigned)s.txPrivacy, (unsigned)s.txPrivacyBlocked);
+#if CONFIG_MM_MESH
+	dl_text(t, "data.mesh_restarts=%u\ndata.mesh_from_relay=%u\ndata.mesh_delivered=%u\n",
+		(unsigned)s.meshRestarts, (unsigned)s.meshFromRelay, (unsigned)s.meshDelivered);
+#endif
 	return;
 counters:
 	dl_text(t, "data.rx_bursts=%u\ndata.rx_csbk=%u\ndata.rx_headers=%u\ndata.rx_blocks=%u\n", (unsigned)s.rxBursts,

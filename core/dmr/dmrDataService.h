@@ -236,6 +236,9 @@ typedef struct
 	uint32_t rxSacksSent;					// selective ACKs asking for bad or lost blocks
 	uint32_t rxNacksSent;					// NACKs (every block good, the CRC-32 not)
 	uint32_t rxConfirmedDuplicates;			// a packet again with the N(S) we last ACKed: ACKed, not passed on
+#if CONFIG_MM_MESH
+	uint32_t meshRestarts, meshFromRelay, meshDelivered;
+#endif
 } dmrDataStats_t;
 
 // --- The host's calls (the radio task) ---

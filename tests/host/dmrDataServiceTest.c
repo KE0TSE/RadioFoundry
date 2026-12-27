@@ -2883,7 +2883,9 @@ static void testMeshRoute(uint32_t a, uint32_t c, const char *body)
 	CHECK(sentCount == 1);
 	meshState_t relay = mesh;
 	meshSelect(c, NULL);
+	unsigned candidates = stats.meshFromRelay, delivered = stats.meshDelivered;
 	rxBursts(forwarded, forwardedCount);
+	CHECK(stats.meshFromRelay == candidates + 1 && stats.meshDelivered == delivered + 1);
 	runMainTask(1600);
 	CHECK(sentCount == 1 && sent[0].text[5] == 'R' && stats.smsReceived == before + 1);
 	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, body));
@@ -2930,7 +2932,18 @@ static void testMeshQuiet(void)
 	CHECK(!dmrDataServiceMeshReacquire(true));
 	runMainTask(10);
 	CHECK(dmrDataServiceMeshReacquire(true));
+	// Through 30 minutes from the start of quiet, including the reported 15-minute failure.
+	unsigned initial = stats.meshRestarts;
+	for (unsigned sec = 31; sec <= 1800; ++sec)
+	{
+		runMainTask(1000);
+		CHECK(dmrDataServiceMeshReacquire(true) == ((sec - 30) % 120 == 0));
+		if (sec == 900)
+			CHECK(stats.meshRestarts == initial + 7);
+	}
+	CHECK(stats.meshRestarts == initial + 14);
 	runMainTask(300000);
+	CHECK(dmrDataServiceMeshReacquire(true));
 	CHECK(!dmrDataServiceMeshReacquire(true));
 	CHECK(!dmrDataServiceMeshReacquire(false));
 	CHECK(!dmrDataServiceMeshReacquire(true));

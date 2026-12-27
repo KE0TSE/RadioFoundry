@@ -39,7 +39,7 @@ static bool meshReady(void)
 		((f >= 144110000u && f <= 147990000u) || (f >= 430010000u && f <= 449990000u));
 }
 
-// Called after the service tick. One extra acquisition attempt per long quiet period.
+// Called after the service tick. Reacquire after 30 s, then at most once every two quiet minutes.
 // Keep modem operations in the radio task and never restart during a pending delivery.
 bool dmrDataServiceMeshReacquire(bool quiet)
 {
@@ -58,9 +58,11 @@ bool dmrDataServiceMeshReacquire(bool quiet)
 		mesh.quietKey = channel.channelKey;
 		mesh.quietId = channel.ownId;
 	}
-	if (mesh.quietRestarted || now - mesh.quietSince < 30000u)
+	if (now - mesh.quietSince < (mesh.quietRestarted ? 120000u : 30000u))
 		return false;
 	mesh.quietRestarted = true;
+	mesh.quietSince = now; // never replay missed intervals after a delayed tick
+	stats.meshRestarts++;
 	return true;
 }
 
@@ -150,6 +152,8 @@ static void inboxStore(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint
 
 static void meshReceive(uint32_t src, const char *s)
 {
+	if (src == MM_B)
+		stats.meshFromRelay++;
 	if (!meshReady())
 		return;
 	size_t n = strlen(channel.meshCall), len = strlen(s);
@@ -197,6 +201,7 @@ static void meshReceive(uint32_t src, const char *s)
 		mesh.pending[4] = '1';
 	else
 	{
+		stats.meshDelivered++;
 		inboxStore(origin, MM_GROUP, true, 0, DMR_SMS_FORMAT_ETSI, body);
 		mesh.pending[4] = '0';
 		mesh.pending[5] = 'R';

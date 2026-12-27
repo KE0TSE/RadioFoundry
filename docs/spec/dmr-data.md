@@ -964,7 +964,10 @@ contending for the normal channel-clear gate, with a two-second minimum between 
 A channel key, ID or callsign change, scan, PTT, privacy, repeater or trunked mode cancels queued traffic.
 The US frequency bounds are 144.110 to 147.990 MHz and 430.010 to 449.990 MHz inclusive, equal RX and TX.
 The operator selects an authorized data channel within those bounds. Bench and on-air validation remain pending.
-On this branch a mesh endpoint requests one extra receiver timing restart after 30 seconds of quiet.
-The relay is excluded. A pending receipt, data traffic or an active call prevents the restart. It sends no
-traffic and does not repeat while idle. This is an experimental recovery for missed first packets after idle.
+On this branch a mesh endpoint requests a receiver timing restart after 30 seconds of quiet, then every
+120 seconds while quiet. Activity starts a fresh quiet period. The relay is excluded. A pending receipt,
+data traffic or an active call prevents the restart. This experimental recovery sends no traffic.
+In the dmr_data debug view, data.mesh_restarts counts restart requests, data.mesh_from_relay counts
+decoded mesh candidates from B before envelope validation (including receipts), and data.mesh_delivered
+counts messages placed in an endpoint inbox, excluding receipts. Compare before and after a single send.
 Run `make -C tests/host mmMeshTest && tests/host/mmMeshTest` to exercise both routes with the real short-data and IP text codecs.
