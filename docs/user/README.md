@@ -33,7 +33,7 @@ The chapters below name the command line tools as alternatives.
 9. [DMR](09-dmr.md): talk targets, replying, Recent, contacts, timeslot and color code, privacy, roaming, trunked systems
 10. [Important D-STAR Programming Information](09b-dstar.md): your callsign in every transmission, hotspot and
     repeater channels
-10. [Messages, call alert and radio check](10-messages-and-signaling.md)
+10. [Messages, call alert and radio check](10-messages-and-signaling.md) · [MM Mesh setup](mm-mesh.md)
 11. [Emergency](11-emergency.md)
 12. [Scan and dual watch](12-scan.md)
 13. [APRS](13-aprs.md): positions on FM and over DMR, beacons, KISS and iGate with a computer

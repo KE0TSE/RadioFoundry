@@ -7,6 +7,8 @@ builds with an AFSK transmit path. The [Radio reference](23-radios.md) says whic
 None of them needs the codec. DMR sending needs a DMR channel you may transmit on and your DMR ID; APRS sending
 needs a valid callsign in **Settings > My radio**, an amateur APRS frequency and a board with AFSK transmit.
 
+For the three-radio simplex relay, see [MM Mesh (beta) setup](mm-mesh.md).
+
 ## Receiving a message
 
 When a message arrives, the radio shows a banner with the sender and the first words for 8 s. Press **#** while the
