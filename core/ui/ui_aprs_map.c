@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 Joseph Bay (KE0TSE) (the MM ComTech changes)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The APRS map (CONFIG_APRS_MAP, docs/spec/aprs-map.md): the stations heard drawn where they are around our position, a
 // radar with north up. On opening it asks how: 1 tracking (the radio listens on the APRS frequency until the map closes,
 // aprs-map.md 4) or 2 my position (the radio stays where it is). Then 3 / SK1 zoom in, 1 / SK2 zoom out, 2 4 6 8 and the

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 KE0TSE
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // Tools > Spectrum scope (docs/spec/radio-features.md 2.3): the receiver's level across the frequencies around the
 // channel, one column a bin, swept by the radio core while the receiver is idle (radio/scope.h). Everything is
 // adjustable from the keys:

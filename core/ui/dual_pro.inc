@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // Modern Pro dual watch. Included by ui_screens.c inside CONFIG_DUAL_WATCH.
 // Use a small fixed palette on the indexed display. Draw the background muted
 // during a call instead of allocating a second frame buffer for the overlay.

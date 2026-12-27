@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 KE0TSE
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The spectrum scope (Tools > Spectrum scope, docs/spec/radio-features.md 2.3): the receiver's level across a band of
 // frequencies around a center, swept one point at a time by the radio core while the receiver is idle. No hardware
 // here: the radio core (radio_sm.c) tunes the board to each point (hal_radio_t.scope_tune), reads its level a dwell

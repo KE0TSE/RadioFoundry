@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joseph Bay (KE0TSE)
+# Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 """The Mountain Man ComTech start screen mark: peaks with snowcaps, a lattice tower in a rising sun, in four solid
 colors on transparent, for tools/boot_image.py --flat. Needs cairocffi and Pillow.
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The tactical themes' Home (docs/spec/ui.md 8.1). Included by ui_screens.c, after the standard Home's rows
 
 // The signal ladder down the panel's right side: ten steps, lit of them on

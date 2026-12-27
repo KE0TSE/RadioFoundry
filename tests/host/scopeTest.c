@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 KE0TSE
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The spectrum scope's sweep (core/radio/scope.c, docs/spec/radio-features.md 2.4): the bins' frequencies, the limits on
 // what the UI asks for, a sweep's levels, a new band at the next sweep, and the batch a poll sweeps
 #include <stdio.h>

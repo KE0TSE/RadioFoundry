@@ -5700,6 +5700,9 @@ static uint16_t about_max;	// the largest first line (from the last draw)
 // the labels, and 35 for a translation's longer ones). A fixed size cut the last lines off where the lists are long.
 // The support info: the source and image lines and six hardware lines of a label and up to 30 characters
 // (a board with more loses the last license lines, not the support info)
+#define ABOUT_MM_COMTECH "MM ComTech: (c) 2026 KE0TSE\ngithub.com/KE0TSE\n"
+// MM ComTech's two lines take 46 bytes of what the lines above and the support lines leave unused (a radio
+// with 96 KB of RAM has no more)
 #define ABOUT_TEXT_MAX (296u + RFOUNDRY_ABOUT_LIST_BYTES + (CONFIG_FONT_AA ? 32u : 0u) + (CONFIG_LANG_ZH ? 48u : 0u) + \
 	(CONFIG_SUPPORT_INFO ? 352u : 0u))
 
@@ -5797,6 +5800,8 @@ static const char *about_text(void)
 #endif
 	sb_str(&b, TR(ABOUT_BODY_LICENSE, "License: "));
 	sb_str(&b, "MIT, (c) 2026 The RadioFoundry Authors\n");
+	// MM ComTech's own notice (NOTICE.md), also what names the original in a copied image. Keep it in a copy
+	sb_str(&b, ABOUT_MM_COMTECH);
 	// The authors (the copyright line above) are everyone who has contributed: too many to list here, so the page
 	// names the maintainers (AUTHORS) and says where the contributors are listed. One maintainer per line, in AUTHORS
 	// order: a comma-joined list wraps mid-name on every display

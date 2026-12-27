@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The tactical themes (docs/spec/ui.md 8.1): eight sets of colors, four of them with camouflage, drawn as cut-corner
 // panels. Included by ui_screens.c. The idea is from Capsule+ by W5ADH; the drawing, the layouts and the colors here
 // are our own. The same colors as the DM-32UV's (KE0TSE/radioworks), with panels for a 160x128 display

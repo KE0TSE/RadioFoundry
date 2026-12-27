@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joseph Bay (KE0TSE)
+# Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 """Turn a picture into the start screen's image (core/ui/ui_screens.c draw_boot_image): a C header for one board.
 
     tools/boot_image.py PICTURE --size 160x84 [--crop X0,Y0,X1,Y1] [--circle] [--colors 12] \\
