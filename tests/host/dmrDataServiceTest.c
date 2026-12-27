@@ -2921,6 +2921,42 @@ static void testMeshRoute(uint32_t a, uint32_t c, const char *body)
 	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, "ordinary SMS"));
 }
 
+static void testMeshQuiet(void)
+{
+	reset();
+	meshSelect(MM_C, NULL);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(29990);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(10);
+	CHECK(dmrDataServiceMeshReacquire(true));
+	runMainTask(300000);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	CHECK(!dmrDataServiceMeshReacquire(false));
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(30000);
+	CHECK(dmrDataServiceMeshReacquire(true));
+	meshSelect(MM_B, NULL);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(35000);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	meshSelect(MM_A, NULL);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(30000);
+	mesh.awaiting = true;
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	mesh.awaiting = false;
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(30000);
+	ch.channelKey++;
+	runMainTask(10);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	ch.meshHz = 0;
+	runMainTask(30000);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	reset();
+}
+
 static void testMeshGuards(void)
 {
 	meshSelect(MM_B, NULL);
@@ -3027,6 +3063,7 @@ int main(void)
 	testMeshRoute(MM_A, MM_C, "test");
 	testMeshRoute(MM_C, MM_A, "123456789012345678901234567890123456789012345678901234567890");
 	testMeshGuards();
+	testMeshQuiet();
 #endif
 	printf(failures ? "# FAILED (%d failures)\n" : "# PASSED (%d failures)\n", failures);
 	return failures ? 1 : 0;

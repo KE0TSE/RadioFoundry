@@ -270,6 +270,10 @@ void dmrDataServiceRxBurst(const dmrBurst_t *burst, uint32_t nowMs);
 // The list given to txStart is over: err 0 = sent whole, else the dmr_tx_error_t
 void dmrDataServiceTxDone(uint8_t err);
 bool dmrDataServiceIsBusy(void);
+#if CONFIG_MM_MESH
+// Radio task only, once after each service tick. True requests a receive-only timing restart.
+bool dmrDataServiceMeshReacquire(bool quiet);
+#endif
 // KE0TSE: a list is waiting to go out and it isn't a reply (a reply goes on the channel its packet came on)
 bool dmrDataServicePendingIsOwn(void);
 // Power off: true while the ARS deregistration is still going out, call again until it's false (gotcha 7.4)

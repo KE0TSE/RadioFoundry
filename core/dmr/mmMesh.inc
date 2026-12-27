@@ -22,6 +22,8 @@ typedef struct
 	meshBinding_t tx, receipt;
 	char pending[MM_FRAME];
 	uint32_t lastAuto;
+	uint32_t quietSince, quietKey, quietId;
+	bool quietTracking, quietRestarted;
 	bool limited, awaiting;
 	char expected[15];
 	struct { char tag[15]; uint32_t at; } seen[8];
@@ -35,6 +37,31 @@ static bool meshReady(void)
 	return canTransmit() && !channel.trunked && !channel.rmo && channel.privacy.mode == DMR_DATA_PRIVACY_CLEAR &&
 		channel.ownId >= MM_A && channel.ownId <= MM_C && channel.talkGroup == MM_GROUP && channel.meshCall[0] &&
 		((f >= 144110000u && f <= 147990000u) || (f >= 430010000u && f <= 449990000u));
+}
+
+// Called after the service tick. One extra acquisition attempt per long quiet period.
+// Keep modem operations in the radio task and never restart during a pending delivery.
+bool dmrDataServiceMeshReacquire(bool quiet)
+{
+	if (!quiet || !meshReady() || channel.ownId == MM_B || mesh.awaiting || mesh.pending[0] ||
+		dmrDataServiceIsBusy() || dmrDataServiceIpBusy() || sms.state == DMR_REQ_QUEUED ||
+		sms.state == DMR_REQ_SENDING)
+	{
+		mesh.quietTracking = false;
+		return false;
+	}
+	if (!mesh.quietTracking || channel.channelKey != mesh.quietKey || channel.ownId != mesh.quietId)
+	{
+		mesh.quietTracking = true;
+		mesh.quietRestarted = false;
+		mesh.quietSince = now;
+		mesh.quietKey = channel.channelKey;
+		mesh.quietId = channel.ownId;
+	}
+	if (mesh.quietRestarted || now - mesh.quietSince < 30000u)
+		return false;
+	mesh.quietRestarted = true;
+	return true;
 }
 
 static void meshBind(meshBinding_t *b)

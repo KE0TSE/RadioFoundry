@@ -3946,6 +3946,18 @@ static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 	dmrDataServiceSetPassthrough(hostlink_net_passthrough_active());
 #endif
 	dmrDataServiceTick(now_ms, &c);
+#if CONFIG_MM_MESH
+	// As on a frequency change, discard stale slot timing without retuning or keying.
+	bool mesh_quiet = c.meshHz && can && sm->dmr_running && !sm->dmr_keyed && !sm->hotspot &&
+		!sm->sfr_rpt && !sm->power_off_req && sm->view.state == RS_IDLE &&
+#if CONFIG_DUAL_WATCH
+		!dual_running(sm) &&
+#endif
+		board.dmr && board.dmr->rx_restart && !board.dmr->is_transmitting() &&
+		dmr_call_view()->state == DMR_CALL_STATE_IDLE && dmr_call_channel_clear(now_ms);
+	if (dmrDataServiceMeshReacquire(mesh_quiet))
+		board.dmr->rx_restart();
+#endif
 #if CONFIG_DMR_IP_GATEWAY
 	hostlink_net_air_tick(sm->view.dmr.own_id, now_ms);
 #endif
