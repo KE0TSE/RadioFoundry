@@ -832,3 +832,21 @@ The idea of a tactical look with camouflage comes from Capsule+ by W5ADH (https:
 its code, layouts or colors are used. Code: `core/ui/field_themes.inc`, `core/ui/field_home.inc`.
 
 Tests: `fieldThemeTest`, `uiFlowTest` (the "FT" flows), `radioCoreTest` (the setting).
+
+### 8.2 KE0TSE: the caller card on one channel
+
+Settings > Display > Caller card (Live + 3s, the default; Live only; Off) is one setting for dual watch and for a single
+channel or the VFO. With dual watch off, Home gives way to the same card:
+
+- **Receiving**: the caller (the directory's callsign, name and city on DMR and on P25 with a 7-digit ID; else the
+  contact, talker alias or ID), the ID, the talk group, the slot and color code or the channel, ENC when the call is
+  encrypted, the signal and the time. YSF adds how far and which way, D-STAR its message. An FM signal opens it after
+  400 ms, so a burst of noise doesn't.
+- **Transmitting**: the channel, whom we talk to, the frequency, the power and the time; WAITING until a DMR channel or
+  repeater is ours.
+- LAST CALL for three seconds after a call, with Live + 3s. A key puts the card away until the next caller.
+- It keeps clear of what must be read: a DMR alarm, a call that can't be played, a refused transmission, data and APRS,
+  a banner or toast, typed digits, large text, the monitor, the air band and broadcast FM.
+- In a theme other than Dark it takes that theme's colors.
+
+Code: `single_tick` (`core/ui/ui_dual.c`), `pro_single` (`core/ui/dual_pro.inc`). Tests: `uiFlowTest`, the "SC" flows.

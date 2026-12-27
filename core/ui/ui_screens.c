@@ -2897,6 +2897,9 @@ static void draw_home_large(const radio_view_t *v, const ui_state_t *s)
 #include "field_home.inc"
 #endif
 
+#if CONFIG_DUAL_WATCH
+static bool pro_single(const radio_view_t *v, const ui_state_t *s);	// dual_pro.inc
+#endif
 void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
 {
 #if CONFIG_DUAL_WATCH
@@ -2904,6 +2907,8 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
 		ui_draw_home_dual(v, s);
 		return;
 	}
+	if (pro_single(v, s))
+		return;
 #endif
 #if CONFIG_DMR
 	ui_st_dmr_off = s->dmr_off;

@@ -174,7 +174,7 @@ static const flow_t flows[] = {
 	// NXDN the same way: the power, the RAN sent and the rate in the chips, the group PTT calls on the talk line
 	{ "NXDN channel shows its mode", "dlmode:nxdn", "", "mode=nxdn screen=home shows=NXDN shows=RAN_1_9600 shows=TG_1 hides=No_tone hides=SQ5", 0, false },
 	{ "NXDN home: scrambled call on a stored channel",
-	  "chkind:3,nxdn,COUNTY_NXDN dlpos:3 dlmode:nxdn", "nxdnrx:1234,7,p",
+	  "nocard chkind:3,nxdn,COUNTY_NXDN dlpos:3 dlmode:nxdn", "nxdnrx:1234,7,p",
 	  "screen=home shows=COUNTY_NXDN shows=ENC shows=ID_1234 shows=TG_7 hides=Encrypted:_not_played", 0, false },
 	{ "NXDN home: scrambled call without a matching key", "dlmode:nxdn", "nxdnrx:1234,7,e",
 	  "screen=home shows=Encrypted:_not_played hides=ID_1234", 0, false },
@@ -187,11 +187,11 @@ static const flow_t flows[] = {
 	// its caller by callsign
 	{ "YSF channel shows its mode", "dlmode:ysf", "", "mode=ysf screen=home shows=YSF shows=TX_DG_00_DN shows=RX_DG_00 hides=K7Q2Z hides=No_tone hides=SQ5", 0, false },
 	{ "YSF home: a call", "dlmode:ysf", "ysfrx:N1ABC,12", "screen=home shows=DN:_N1ABC hides=DG-ID_12", 0, false },
-	{ "YSF home: a call with a position", "dlmode:ysf", "ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=N1ABC shows=12.3_km", 0, false },
+	{ "YSF home: a call with a position", "nocard dlmode:ysf", "ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=N1ABC shows=12.3_km", 0, false },
 	{ "YSF home: after a call with a position", "dlmode:ysf", "ysfrx:N1ABC,12 ysfgps:12300,45 ysfend", "screen=home shows=N1ABC hides=DG-ID", 0, false },
 	{ "YSF home: another DG-ID's position isn't shown", "dlmode:ysf", "ysfrx:N1ABC,12,o ysfgps:12300,45", "screen=home hides=12.3_km", 0, false },
 	{ "YSF home: sends DN with the position", "dlmode:ysf", "ysftxgps:on", "screen=home shows=DN+GPS", 0, false },
-	{ "YSF home: DN+GPS stays during a call", "dlmode:ysf", "ysftxgps:on ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=DN+GPS shows=12.3_km", 0, false },
+	{ "YSF home: DN+GPS stays during a call", "nocard dlmode:ysf", "ysftxgps:on ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=DN+GPS shows=12.3_km", 0, false },
 	{ "YSF home: the setting on, no position", "dlmode:ysf", "ysftxgps:nofix", "screen=home hides=DN+GPS", 0, false },
 	{ "YSF VFO home: sends DN with the position", "ok 4 up ok dlmode:ysf", "ysftxgps:on", "screen=home shows=DN+GPS", 0, false },
 	{ "YSF home: a VW call", "dlmode:ysf", "ysfrx:N1ABC,12,w", "screen=home shows=VW:_N1ABC", 0, false },
@@ -270,8 +270,8 @@ static const flow_t flows[] = {
 #if CONFIG_P25
 	// P25 on Home: what PTT calls on the talk line, the NAC in the chips, the caller while a call comes in
 	{ "P25 home: talk group and NAC", "dlmode:p25", "", "screen=home shows=TG_1 shows=NAC_293", 0, false },
-	{ "P25 home: the caller", "dlmode:p25", "p25rx:3101234,7", "screen=home shows=ID_3101234 shows=TG_7", 0, false },
-	{ "P25 home: a unit call", "dlmode:p25", "p25rx:3101234,3105555,u", "shows=Private_to_3105555", 0, false },
+	{ "P25 home: the caller", "nocard dlmode:p25", "p25rx:3101234,7", "screen=home shows=ID_3101234 shows=TG_7", 0, false },
+	{ "P25 home: a unit call", "nocard dlmode:p25", "p25rx:3101234,3105555,u", "shows=Private_to_3105555", 0, false },
 	{ "P25 home: encrypted", "dlmode:p25", "p25rx:3101234,7,e", "shows=Encrypted:_not_played hides=ID_3101234", 0,
 	  false },
 	{ "P25 home: another talk group", "dlmode:p25", "p25rx:3101234,7,o", "shows=Other_TG:_not_played", 0, false },
@@ -523,12 +523,32 @@ static const flow_t flows[] = {
 	{ "11 dual watch: the last B after power off", "quick 7 ctx 3 5 ok back back reboot", "quick 7", "dual=1 sel=A bpos=5",
 	  2, false },
 #if CONFIG_UI_COLOR
+	// KE0TSE: the caller card of one channel (docs/spec/ui.md 8.2)
+	{ "SC a DMR call", "theme:dark", "rx:9991236,91,g wait:900", "dual=0 screen=home shows=RECEIVING shows=9991236 shows=91_World", 0, false },
+	{ "SC in the light theme too", "theme:light", "rx:9991236,91,g wait:900", "shows=RECEIVING shows=9991236", 0, false },
+	{ "SC our transmission", "theme:dark", "pttdown wait:2000", "shows=TRANSMITTING shows=COUNTY_DMR shows=3100_USA", 1, false },
+	{ "SC the last call stays three seconds", "theme:dark rx:9991236,91,g wait:900", "rxend wait:1500", "shows=LAST_CALL shows=9991236", 0, false },
+	{ "SC then Home again", "theme:dark rx:9991236,91,g wait:900", "rxend wait:4500", "screen=home hides=RECEIVING shows=COUNTY_DMR hides=Talkgroup", 0, false },
+	{ "SC an FM signal", "theme:dark down", "fmrx wait:900", "shows=RECEIVING shows=FM_signal shows=Valley_rpt", 0, false },
+	{ "SC a short burst of noise doesn't open it", "theme:dark down", "fmrx", "hides=FM_signal", 0, false },
+#if CONFIG_P25
+	{ "SC a P25 call", "theme:dark dlmode:p25", "p25rx:3101234,7 wait:500", "shows=RECEIVING shows=3101234 shows=TG_7", 0, false },
+#endif
+#if CONFIG_P25
+	{ "SC a P25 call between two others", "theme:dark dlmode:p25", "p25rx:1234,5678,u wait:500", "shows=RECEIVING shows=1234 hides=to_you", 0, false },
+#endif
+#if CONFIG_YSF
+	{ "SC a YSF call: how far", "theme:dark dlmode:ysf", "ysfrx:N1ABC,12 ysfgps:12300,45 wait:500", "shows=RECEIVING shows=N1ABC", 0, false },
+#endif
+	{ "SC a key puts it away", "theme:dark rx:9991236,91,g wait:900", "back", "screen=home hides=RECEIVING", 1, false },
+	{ "SC Caller card off", "theme:dark nocard", "rx:9991236,91,g wait:900", "hides=RECEIVING shows=9991236", 0, false },
+	{ "SC dual watch after a call, and off again", "theme:dark rx:9991236,91,g wait:900 rxend", "quick 7 wait:500 quick 7 wait:500", "dual=0 screen=home hides=Talkgroup", 4, false },
 #if CONFIG_FIELD_THEMES
 	// KE0TSE: the tactical themes (docs/spec/ui.md 8.1)
 	{ "FT Home at rest", "theme:dark field:5", "", "screen=home shows=COUNTY_DMR shows=TG_3100 shows=No_calls_heard_yet", 0, false },
 	{ "FT Home: the last call", "theme:light field:7", "call:9991236,91,g wait:9000", "screen=home shows=9991236 shows=TG_91", 0, false },
-	{ "FT a DMR call", "theme:dark field:1", "rx:9991236,91,g wait:900", "shows=9991236 shows=TG_91 shows=PTT_replies", 0, false },
-	{ "FT transmitting", "theme:dark field:6", "pttdown wait:2000", "shows=TALKING shows=TG_3100", 1, false },
+	{ "FT a DMR call", "nocard theme:dark field:1", "rx:9991236,91,g wait:900", "shows=9991236 shows=TG_91 shows=PTT_replies", 0, false },
+	{ "FT transmitting", "nocard theme:dark field:6", "pttdown wait:2000", "shows=TALKING shows=TG_3100", 1, false },
 	{ "FT off again", "theme:dark field:2 field:0", "", "screen=home shows=TG_3100", 0, false },
 	{ "FT Modern Pro keeps its panes", "theme:dark field:8", "quick 7", "dual=1 shows=COUNTY_DMR", 2, false },
 	{ "FT the Command Center", "theme:dark field:3 quick 7", "ctx 8", "screen=command shows=COMMAND_CENTER", 2, false },
@@ -1442,7 +1462,7 @@ static const flow_t flows[] = {
 	// DMR data without PTT (#148): Home stays, the activity line says SENDING, a call's screen is for voice
 	{ "T DMR data on the air: Home says SENDING", "", "datatx", "screen=home shows=SENDING hides=TALKING", 0, false },
 	{ "T DMR data done: Home goes back", "datatx", "dataend", "screen=home hides=SENDING", 0, false },
-	{ "T DMR voice: still TALKING", "", "pttdown", "shows=TALKING hides=SENDING", 1, false },
+	{ "T DMR voice: still TALKING", "nocard ", "pttdown", "shows=TALKING hides=SENDING", 1, false },
 	{ "T after the transmission a digit opens Find again", "down pttdown pttup", "5", "screen=find", 1, false },
 	{ "T a transmission without PTT (beacon) leaves the digits alone", "down autotx", "5", "screen=find", 1, false },
 	{ "T a refused transmission (RX only) leaves the digits alone", "ok 4 down ok up up up up up up up up pttdown", "5", "zone=1 pos=9 screen=find", 1, false },
@@ -1619,7 +1639,7 @@ static const flow_t flows_mono[] = {
 	  "dual=1 sel=B bzone=2 bpos=1 azone=0 apos=3", 1, false },
 	// The talk line on the smallest display (#336): an icon, not "PTT->" or "Reply->", so the label keeps its room
 	{ "2 the talk line: an arrow, no PTT word", "", "", "screen=home shows=TG_3100_USA hides=PTT", 0, false },
-	{ "4 reply window: a long label is cut, not dropped", "call:3101234,201,g", "", "shows=TG_201_Main_O hides=Reply", 0, false },
+	{ "4 reply window: a long label is cut, not dropped", "nocard call:3101234,201,g", "", "shows=TG_201_Main_O hides=Reply", 0, false },
 	// The side key's TG name / number (Settings > Display > Talkgroup name first): the name leads. The choice is saved,
 	// so the next flow starts with it and turns it back off
 	{ "4 a side key puts the TG name first", "call:3101234,201,g", "labelkey",
@@ -1986,6 +2006,9 @@ static const flow_t trunked_dual_flows[] = {
 
 static void run_flow(const flow_t *f, const sim_geom_t *g, sim_map_t map, const char *mapname)
 {
+	// The caller card needs about 158x119 inside the insets
+	if (strncmp(f->name, "SC ", 3) == 0 && strcmp(g->name, "160x120i5") == 0)
+		return;
 	char err[300];
 	char exp[300];
 	sim_reset(g, map);
@@ -2171,7 +2194,8 @@ static void crawl(const sim_geom_t *g, sim_map_t map, const char *mapname)
 			if (sim_view()->state != RS_TX && sim_view()->state != RS_TX_DENIED) {
 				printf("FAIL crawl [%s] %s: PTT didn't transmit\n", mapname, s0.screen);
 				fails++;
-			} else if (!s1.strip_drawn && strcmp(s1.screen, "diag") != 0) {
+			} else if (!s1.strip_drawn && strcmp(s1.screen, "diag") != 0 &&
+				   !(gfx_bpp() == 1 && strcmp(s1.screen, "home") == 0)) {	// a monochrome one: the card says TRANSMITTING
 				printf("FAIL crawl [%s] %s: no TX pill while transmitting (P2)\n", mapname, s0.screen);
 				fails++;
 			}
@@ -2279,7 +2303,7 @@ static void call_screen_checks(void)
 	for (int g = 0; g < sim_geom_count; g++) {
 		for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
 			sim_reset(&sim_geoms[g], SIM_MAP_K);
-			snprintf(buf, sizeof buf, "%s", cases[i].script);
+			snprintf(buf, sizeof buf, "nocard %s", cases[i].script);	// Home's own call screen
 			bool ok = sim_run(buf, err, sizeof err);
 			char *o = buf;	// "a=b c=d" -> "expect:a=b expect:c=d"
 			for (const char *p = cases[i].expect; ok && *p && o < buf + sizeof buf - 16;) {

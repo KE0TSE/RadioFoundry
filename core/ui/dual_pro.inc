@@ -3,10 +3,12 @@
 // Use a small fixed palette on the indexed display. Draw the background muted
 // during a call instead of allocating a second frame buffer for the overlay.
 // A tactical theme (ui.md 8.1) lends its own colors
+// The card of one channel (docs/spec/ui.md 8.2) comes over every theme, so there it takes the theme's colors
+static bool pro_themed;
 #if CONFIG_FIELD_THEMES
-#define PRO_COL(role, normal) (ui_field != NULL ? ui_field->role : normal)
+#define PRO_COL(role, normal, themed) (ui_field != NULL ? ui_field->role : pro_themed ? ui_col.themed : normal)
 #else
-#define PRO_COL(role, normal) normal
+#define PRO_COL(role, normal, themed) (pro_themed ? ui_col.themed : normal)
 #endif
 // Its colors take most of the 16 entries: text without soft edges, which would come out blotched
 #if CONFIG_FIELD_THEMES
@@ -16,15 +18,15 @@
 #define PRO_6X12 (&font_aa_6x12)
 #define PRO_8X16 (&font_aa_8x16)
 #endif
-#define PRO_BG PRO_COL(bg, RGB565(2, 9, 22))
-#define PRO_PANEL PRO_COL(panel, RGB565(7, 23, 45))
-#define PRO_BAR PRO_COL(bar, RGB565(15, 40, 71))
-#define PRO_LINE PRO_COL(line, RGB565(56, 83, 117))
-#define PRO_BLUE PRO_COL(accent, RGB565(16, 155, 255))
-#define PRO_TEXT PRO_COL(ink, RGB565(248, 252, 255))
-#define PRO_SOFT PRO_COL(soft, RGB565(164, 186, 208))
-#define PRO_RX PRO_COL(rx, RGB565(66, 245, 161))
-#define PRO_TX PRO_COL(tx, RGB565(255, 106, 111))
+#define PRO_BG PRO_COL(bg, RGB565(2, 9, 22), bg)
+#define PRO_PANEL PRO_COL(panel, RGB565(7, 23, 45), bg)
+#define PRO_BAR PRO_COL(bar, RGB565(15, 40, 71), hint_bg)
+#define PRO_LINE PRO_COL(line, RGB565(56, 83, 117), line)
+#define PRO_BLUE PRO_COL(accent, RGB565(16, 155, 255), priv)
+#define PRO_TEXT PRO_COL(ink, RGB565(248, 252, 255), fg)
+#define PRO_SOFT PRO_COL(soft, RGB565(164, 186, 208), dim)
+#define PRO_RX PRO_COL(rx, RGB565(66, 245, 161), rx)
+#define PRO_TX PRO_COL(tx, RGB565(255, 106, 111), tx)
 
 static void pro_box(int x, int y, int w, int h, int r, color_t edge, color_t inside)
 {
@@ -337,16 +339,28 @@ static int pro_volume_height(const ui_state_t *s)
 	return 0;
 }
 
+// The channel or the repeater isn't ours yet: nothing said now goes out
+#if CONFIG_DMR
+#define PRO_TX_WAITS(v) ((v)->ch.mode == RADIO_MODE_DMR && (v)->dmr.active && (v)->dmr.state == RDMR_TX_WAIT)
+#else
+#define PRO_TX_WAITS(v) false
+#endif
+
 static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_state_t *s, bool tx)
 {
 	const ui_dual_t *d = &s->dual;
-	unsigned pane = tx ? d->sel : d->source_pane;
+	unsigned pane = !d->on ? 0 : tx ? d->sel : d->source_pane;	// off: the one channel, in pane 0 (docs/spec/ui.md 8.2)
 	const ui_dual_pane_t *p = &d->pane[pane];
 	int w = gfx_width(), h = gfx_height();
 	bool big = h >= 280, mono = gfx_bpp() == 1;
 	int pad = big ? 12 : mono ? 1 : 5, x = pad + (big ? 11 : 4), width = w - 2 * x;
 	int height = big ? 218 : mono ? 62 : 106, y = (h - height) / 2;
 	int bars = pro_volume_height(s);
+	if (!d->on && !mono) {		// one channel: under the status strip
+		y = ui_layout.strip_h + (h - ui_layout.strip_h - height) / 2;
+		if (big)
+			y -= (h - ui_layout.hint_y) / 2;
+	}
 	if (bars > y && bars + height <= h)
 		y = bars;
 	color_t accent = mono ? 1 : tx ? PRO_TX : d->live ? PRO_RX : PRO_BLUE;
@@ -356,8 +370,8 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, accent);
 	const font_t *f = big ? PRO_8X16 : &font_5x8;
 	pro_text(big ? ui_layout.medium : f, x, y + 2, width - (big ? 55 : 32), head,
-		 tx ? "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
-	pro_text(f, w - x - 5 * f->w, y + 2, 5 * f->w, head, pane ? "VFO B" : "VFO A", 1, paper);
+		 tx ? PRO_TX_WAITS(v) ? "WAITING" : "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
+	pro_text(f, w - x - 5 * f->w, y + 2, 5 * f->w, head, !d->on ? dual_mode_word(p) : pane ? "VFO B" : "VFO A", 1, paper);
 	y += head + 3;
 	char name[48], value[48];
 	bool more;
@@ -397,13 +411,13 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	sb_init(&b, value, sizeof value);
 	if (!tx && d->src) {
 		sb_u32(&b, d->src, 1);
-		pro_pair(x, y, width, row, "DMR ID", value, ink);
+		pro_pair(x, y, width, row, p->mode == RADIO_MODE_DMR ? "DMR ID" : "Radio ID", value, ink);
 	} else {
 		pro_freq(value, sizeof value, "", tx ? p->tx_hz : p->rx_hz);
 		pro_pair(x, y, width, row, tx ? "TX MHz" : "RX MHz", value, ink);
 	}
 	y += row;
-	if (!tx && d->dst) {
+	if ((!tx || !d->on) && d->dst) {
 		sb_init(&b, value, sizeof value);
 		sb_u32(&b, d->dst, 1);
 		if (p->target[0] && !strncmp(p->target, "TG ", 3)) {
@@ -417,7 +431,7 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	}
 	y += row;
 	if (!mono) {
-		pro_pair(x, y, width, row, p->mode == RADIO_MODE_DMR ? "Slot / Color" : "Channel", p->detail, ink);
+		pro_pair(x, y, width, row, p->mode == RADIO_MODE_DMR ? "Slot / Color" : "Channel", p->detail[0] ? p->detail : p->name, ink);
 		y += row;
 	}
 	if (!tx && d->signal < 0 && d->signal != INT16_MIN) {
@@ -492,5 +506,42 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 		ui_draw_bottom(s, dual_hint(v, s));
 	if (banner)
 		ui_draw_banner(s);
+	return true;
+}
+
+// One channel (dual watch off): the call heard or our own transmission on the same card (docs/spec/ui.md 8.2). False: Home as it is.
+// Typed digits, a toast, a banner, large text and a refused transmission keep their own screens
+static bool pro_single(const radio_view_t *v, const ui_state_t *s)
+{
+	const ui_dual_t *d = &s->dual;
+	bool tx = v->state == RS_TX;
+	if (d->hold == 2 || !(tx || (d->card && !d->dismissed)) || s->entry || s->large_text || s->toast != NULL ||
+	    s->banner.kind != UI_BANNER_NONE || v->state == RS_TX_DENIED || v->aprs_tx || v->hotspot || sending_data(v))
+		return false;
+	int w = gfx_width(), h = gfx_height();
+	bool mono = gfx_bpp() == 1, big = h >= 280 && w >= 220;
+	if (mono ? w < 128 || h < 64 : !big && (h < 119 || w < 158))
+		return false;
+	pro_themed = !mono && ui_theme != UI_THEME_DARK;
+	gfx_clear(mono ? 0 : PRO_BG);
+	if (!mono) {
+#if CONFIG_FIELD_THEMES
+		if (ui_field != NULL)
+			ui_field_backdrop(ui_layout.strip_h);
+#endif
+		ui_draw_top(v, s, NULL, NULL);
+	}
+	if (big) {	// room for the zone over the card and the hint row under it
+		const font_t *f = ui_layout.small;
+		int y = ui_layout.strip_h, room = (ui_layout.hint_y - y - 218) / 2;
+		pro_box(12, y + (room - f->h) / 2 - 2, w - 24, f->h + 4, 2, PRO_LINE, PRO_BAR);
+		pro_text(f, 20, y, w - 40, room, v->vfo ? "VFO" : v->zone_name, 0, PRO_TEXT);
+		if (tx)
+			ui_draw_bottom(s, TR(CALL_HINT_RELEASE_PTT, "Release PTT to stop"));
+		else if (v->ch.mode == RADIO_MODE_DMR)
+			ui_draw_bottom(s, TR(HINT_PTT_REPLIES, "PTT replies"));
+	}
+	pro_card(v, s, tx);
+	pro_themed = false;
 	return true;
 }

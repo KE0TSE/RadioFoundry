@@ -4186,6 +4186,11 @@ static bool run_token(char *t, char *err, size_t len)
 		return true;
 	}
 #if CONFIG_DUAL_WATCH
+	if (strcmp(t, "nocard") == 0) {		// KE0TSE: Caller card: Off, for Home's own call screens
+		ui_dual_display_toggle(true);
+		ui_dual_display_toggle(true);
+		return true;
+	}
 	if (strcmp(t, "dualclassic") == 0) {
 		if (!(ui_svc_setting_get(UI_SET_DUAL_B) & UI_DUAL_CLASSIC))
 			ui_dual_display_toggle(false);

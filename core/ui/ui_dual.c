@@ -930,6 +930,7 @@ static const char *signal_word(const ui_dual_pane_t *p, bool dmr)
 // Cache each receiver separately. The directory is in flash, so read it only at call start or a change of ID.
 // The optional remainder of an ID record may contain a surname or location.
 static char directory_extra[2][36];
+static bool single_reset;	// dual watch ran since the last look at the one channel's card (single_tick)
 static const char *dual_identity(unsigned pane, bool starting, const ui_dual_rx_t *x)
 {
 	static uint32_t id[2];
@@ -1215,6 +1216,271 @@ bool ui_dual_vfo_key(void)
 	return true;
 }
 
+// ======================= One channel: the caller card without dual watch (KE0TSE, docs/spec/ui.md 8.2) =======================
+
+#define FM_SETTLE_MS	400u	// an FM signal this long opens the card: not a burst of noise
+
+// What the one channel hears, for the card. more: what else is known of the caller. False: no call it plays
+static bool single_heard(const radio_view_t *v, ui_dual_rx_t *x, const char **name, const char **more)
+{
+	*name = *more = "";
+	if (v->state != RS_RX || v->hotspot || v->monitor || v->am || v->bcast || v->aprs_listen)
+		return false;
+	switch (shown_mode(&v->ch)) {
+#if CONFIG_DMR
+	case RADIO_MODE_DMR: {
+		const radio_dmr_view_t *d = &v->dmr;
+		// An alarm and a call that can't be heard keep Home's own screen, which says so
+		if (!d->active || d->state != RDMR_RX || d->call.emergency || !d->codec)
+			return false;
+		x->dmr = true;
+		x->src = d->call.src;
+		x->dst = d->call.dst;
+		x->group = d->call.group;
+		*name = d->call.src_name[0] ? d->call.src_name : d->alias;
+		return true;
+	}
+#endif
+#if CONFIG_P25
+	case RADIO_MODE_P25:
+		if (!(v->p25.flags & RADIO_P25_RX) || !(v->p25.flags & RADIO_P25_PLAYED))
+			return false;
+		x->src = v->p25.src;
+		x->dst = v->p25.dst;
+		x->group = !(v->p25.flags & RADIO_P25_UNIT);
+		// Amateur P25 uses the 7-digit DMR IDs, which the directory knows; a system's shorter unit IDs mean others
+		x->dmr = x->src >= 1000000u;
+		return true;
+#endif
+#if CONFIG_NXDN
+	case RADIO_MODE_NXDN:
+		if (!(v->nxdn.flags & RADIO_NXDN_RX) || !(v->nxdn.flags & RADIO_NXDN_PLAYED))
+			return false;
+		x->src = v->nxdn.src;
+		x->dst = v->nxdn.dst;
+		x->group = !(v->nxdn.flags & RADIO_NXDN_UNIT);
+		return true;
+#endif
+#if CONFIG_YSF
+	case RADIO_MODE_YSF:
+		if (!(v->ysf.flags & RADIO_YSF_RX) || !(v->ysf.flags & RADIO_YSF_PLAYED))
+			return false;
+		x->ysf = v->ysf.src[0] != 0;
+		x->ysf_sub = radio_ysf_sub(&v->ysf);
+		str_copy(x->src_name, sizeof x->src_name, v->ysf.src);
+		x->gps_range = v->ysf.gps_range;
+		x->gps_dist_m = v->ysf.gps_dist_m;
+		x->gps_bearing = v->ysf.gps_bearing;
+		return true;
+#endif
+#if CONFIG_DSTAR
+	case RADIO_MODE_DSTAR:
+		if (!(v->dstar.flags & RADIO_DSTAR_RX))
+			return false;
+		*name = v->dstar.my;
+		*more = v->dstar.message;
+		return true;
+#endif
+	case RADIO_MODE_FM:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// Pane 0 as the channel on view, for the card alone: dual watch's own A and B stay as they were
+static void single_fill(ui_dual_t *d, const radio_view_t *v)
+{
+	ui_dual_pane_t *p = &d->pane[0];
+	ui_dual_ref_t keep = ref[0];
+	ref_here(v, &ref[0]);
+	memset(&snap[0], 0, sizeof snap[0]);
+	snap_take(0, v);
+	pane_fill(0);
+	ref[0] = keep;
+	snap[0].valid = false;
+	refill[0] = false;
+	if (p->vfo)
+		strcpy(p->name, "VFO");
+}
+
+// Whether what is heard is encrypted (played with the key)
+static bool single_enc(const radio_view_t *v)
+{
+#if CONFIG_DMR
+	if (shown_mode(&v->ch) == RADIO_MODE_DMR)
+		return v->dmr.call.encrypted;
+#endif
+#if CONFIG_P25
+	if (shown_mode(&v->ch) == RADIO_MODE_P25)
+		return (v->p25.flags & RADIO_P25_ENC) != 0;
+#endif
+#if CONFIG_NXDN
+	if (shown_mode(&v->ch) == RADIO_MODE_NXDN)
+		return (v->nxdn.flags & RADIO_NXDN_ENC) != 0;
+#endif
+	return false;
+}
+
+static void single_target(ui_dual_pane_t *p, uint32_t id, bool group, const char *name)
+{
+	ui_target_t t;
+	memset(&t, 0, sizeof t);
+	t.id = id;
+	t.group = group;
+	str_copy(t.name, sizeof t.name, name);
+	ui_sb_target(p->target, sizeof p->target, &t);
+}
+
+// Every UI tick while dual watch is off: the card's call. True: redraw
+static ui_dual_rx_t rx_now[2];	// what each pane hears now. static: not on the UI task's stack
+
+static __attribute__((noinline)) bool single_tick(ui_dual_t *d, const radio_view_t *v, uint32_t now)
+{
+	ui_dual_rx_t *x = &rx_now[0];
+	static uint32_t since;		// when what is heard began, 0: nothing is
+	static bool sent;		// the pane is filled for the transmission running
+	static bool enc;		// the call shown is encrypted
+	ui_dual_pane_t *p = &d->pane[0];
+	const char *name, *more;
+	if (single_reset) {		// the watch just stopped: its card goes with it
+		single_reset = false;
+		d->card = d->live = d->dismissed = false;
+		since = 0;
+		sent = false;
+	}
+	if (d->hold == 2) {		// Caller card: Off
+		d->card = d->live = false;
+		return false;
+	}
+	if (v->state == RS_TX) {
+		d->card = d->live = false;
+		since = 0;
+		if (sent)
+			return false;
+		sent = true;
+		single_fill(d, v);
+		d->dst = 0;
+		name = "";
+#if CONFIG_DMR
+		if (p->mode == RADIO_MODE_DMR) {	// a reply's or a picked one too
+			d->dst = v->dmr.target_id;
+			d->group = !v->dmr.target_private;
+			name = v->dmr.target_name;
+		}
+#endif
+#if CONFIG_P25
+		if (p->mode == RADIO_MODE_P25) {
+			d->dst = v->p25.talk;
+			d->group = !(v->p25.flags & RADIO_P25_TALK_UNIT);
+		}
+#endif
+#if CONFIG_NXDN
+		if (p->mode == RADIO_MODE_NXDN) {
+			d->dst = v->nxdn.talk;
+			d->group = !(v->nxdn.flags & RADIO_NXDN_TALK_UNIT);
+		}
+#endif
+		if (d->dst != 0)
+			single_target(p, d->dst, d->group, name);
+		return true;
+	}
+	sent = false;
+	memset(x, 0, sizeof *x);
+	if (!single_heard(v, x, &name, &more)) {
+		since = 0;
+		if (d->live)
+			d->last_ms = now;
+		bool was = d->live;
+		d->live = false;
+		if (d->card && (d->hold == 1 || now - d->last_ms >= 3000u)) {
+			d->card = false;
+			return true;
+		}
+		return was;
+	}
+	if (since == 0)
+		since = now ? now : 1u;
+	bool fm = shown_mode(&v->ch) == RADIO_MODE_FM;
+	if (fm && !d->live && now - since < FM_SETTLE_MS)
+		return false;
+	bool redraw = false, enc_now = single_enc(v);
+	if (!d->live || d->src != x->src || d->dst != x->dst || enc != enc_now) {
+		if (!d->live)
+			d->began = since;
+		if (!d->live || d->src != x->src)
+			d->dismissed = false;
+		single_fill(d, v);
+		if (x->dst != 0)
+			single_target(p, x->dst, x->group, p->mode == RADIO_MODE_DMR ? v->dmr.call.dst_name : "");
+		enc = enc_now;
+		if (enc) {
+			size_t n = strlen(p->detail);
+			str_copy(p->detail + n, sizeof p->detail - n, n ? " ENC" : "ENC");
+		}
+		d->source_pane = 0;
+		d->src = x->src;
+		d->dst = x->dst;
+		d->group = x->group;
+		d->buddy = ui_buddy(x->src);
+		d->live = d->card = true;
+		d->extra[0] = 0;
+		redraw = true;
+	}
+	// A private call between two others isn't "to you": the ID alone
+	bool other = !x->group;
+#if CONFIG_DMR
+	if (p->mode == RADIO_MODE_DMR && v->dmr.call.to_us)
+		other = false;
+#endif
+	if (other && x->src != 0 && !*name) {
+		sbuf_t b;
+		sb_init(&b, x->src_name, sizeof x->src_name);
+		sb_u32(&b, x->src, 1);
+		name = x->src_name;
+	}
+	// The name can come later in the call (a talker alias, a callsign)
+	if (!x->ysf && name != x->src_name)
+		str_copy(x->src_name, sizeof x->src_name, name);
+#if CONFIG_YSF
+	if (x->ysf)
+		caller_ysf(caller_buf, sizeof caller_buf, x);
+	else
+#endif
+	if (x->src == 0 && x->src_name[0])
+		str_copy(caller_buf, sizeof caller_buf, x->src_name);
+	else
+		caller_text(caller_buf, sizeof caller_buf, p, x->src != 0, x->src, dual_identity(0, redraw, x), x->dst,
+			    x->group);
+	if (x->dmr && directory_extra[0][0])
+		more = directory_extra[0];
+#if CONFIG_YSF
+	char range[24];
+	if (x->gps_range) {	// how far and which way
+		sbuf_t b;
+		sb_init(&b, range, sizeof range);
+		sb_range(&b, x->gps_dist_m, x->gps_bearing);
+		more = range;
+	}
+#endif
+	if (strcmp(caller_buf, p->caller) != 0 || strncmp(more, d->extra, sizeof d->extra - 1u) != 0) {
+		strcpy(p->caller, caller_buf);
+		str_copy(d->extra, sizeof d->extra, more);
+		redraw = true;
+	}
+	uint32_t elapsed = (now - d->began) / 1000u;
+	int16_t rssi = v->rssi_dbm;
+#if CONFIG_DMR
+	if (p->mode == RADIO_MODE_DMR && v->dmr.rssi_dbm != 0)
+		rssi = v->dmr.rssi_dbm;
+#endif
+	if (elapsed != d->seconds || rssi / 3 != d->signal / 3)
+		redraw = true;
+	d->seconds = elapsed;
+	d->signal = rssi;
+	return redraw;
+}
+
 // Every UI tick: which panes hear a call (both at once on a radio with two receivers), the last calls and their
 // panes, the watch going on after a transmission. True: redraw
 // Not inlined: its frame would add to ui_task's, which is on the UI's deepest drawing path (stack-check.md)
@@ -1233,7 +1499,8 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 	follow_zones(d);
 #endif
 	if (!d->on)
-		return resume_poll(d, v) || adopt_poll(d, v);
+		return resume_poll(d, v) || adopt_poll(d, v) || single_tick(d, v, now);
+	single_reset = true;
 	if (v->hotspot)
 		return false;	// the host has the radio; the watch comes back after
 	if (stop_asked && v->scan != 3 /* SCAN_DUAL */) {
@@ -1270,11 +1537,11 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 	}
 
 	// What each pane hears now: its own receiver's report, or the one receiver's on the pane it is tuned to
-	static ui_dual_rx_t r[2];	// static: not on the UI task's stack
-	memset(r, 0, sizeof r);
+	ui_dual_rx_t *r = rx_now;
+	memset(r, 0, sizeof rx_now);
 	bool own = d->both && ui_svc_dual_rx(v, 0, &r[0]) && ui_svc_dual_rx(v, 1, &r[1]);
 	if (!own) {
-		memset(r, 0, sizeof r);
+		memset(r, 0, sizeof rx_now);
 		uint8_t t = v->state == RS_RX ? tuned_pane(v) : UI_DUAL_NONE;
 		if (t != UI_DUAL_NONE) {
 			ui_dual_rx_t *x = &r[t];

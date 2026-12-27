@@ -11,7 +11,7 @@
 //   EXTI2 (pin 2, RF TX, priority 5)     key the PA for our burst (the board's RF switch)
 //   With a chip whose voice is read at the ticks (HR_C5000), EXTI0 runs at priority 4 and only reads the voice port,
 //   ahead of a system interrupt in progress; the rest of the tick runs from a pended vector at priority 5 (ts_split)
-//   "dmr" task (priority 5, 512 words)   drains the engine's events and calls the stack's callback; every 10 ms the
+//   "dmr" task (priority 5, 528 words)   drains the engine's events and calls the stack's callback; every 10 ms the
 //                                        watchdog (timing stall, PA left on) and a system line left low
 // Priority 5 is no more urgent than the syscall level (4), so the ISRs may notify the task. Task-level calls into the engine
 // raise BASEPRI to the syscall level for the duration of their register work, which keeps the three ISRs out (they
@@ -34,7 +34,7 @@
 #endif
 
 #define DMR_TASK_PRIORITY	(configMAX_PRIORITIES - 2)
-#define DMR_TASK_STACK		512	// words: the stack's callback runs on it
+#define DMR_TASK_STACK		528	// words (32 bytes over the deepest path and the margin): the stack's callback runs on it
 #define DMR_POLL_MS		10
 // The three lines on pins 0-2 of the board's port: EXTI0-2
 #define INT_TS		GPIO_PIN_0
