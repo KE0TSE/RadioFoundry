@@ -523,6 +523,16 @@ static const flow_t flows[] = {
 	{ "11 dual watch: the last B after power off", "quick 7 ctx 3 5 ok back back reboot", "quick 7", "dual=1 sel=A bpos=5",
 	  2, false },
 #if CONFIG_UI_COLOR
+#if CONFIG_FIELD_THEMES
+	// KE0TSE: the tactical themes (docs/spec/ui.md 8.1)
+	{ "FT Home at rest", "theme:dark field:5", "", "screen=home shows=COUNTY_DMR shows=TG_3100 shows=No_calls_heard_yet", 0, false },
+	{ "FT Home: the last call", "theme:light field:7", "call:9991236,91,g wait:9000", "screen=home shows=9991236 shows=TG_91", 0, false },
+	{ "FT a DMR call", "theme:dark field:1", "rx:9991236,91,g wait:900", "shows=9991236 shows=TG_91 shows=PTT_replies", 0, false },
+	{ "FT transmitting", "theme:dark field:6", "pttdown wait:2000", "shows=TALKING shows=TG_3100", 1, false },
+	{ "FT off again", "theme:dark field:2 field:0", "", "screen=home shows=TG_3100", 0, false },
+	{ "FT Modern Pro keeps its panes", "theme:dark field:8", "quick 7", "dual=1 shows=COUNTY_DMR", 2, false },
+	{ "FT the Command Center", "theme:dark field:3 quick 7", "ctx 8", "screen=command shows=COMMAND_CENTER", 2, false },
+#endif
 	// Modern Pro puts the mode and frequency in separate fields. B can still show FM.
 	{ "Command Center opens", "theme:dark quick 7", "ctx 8", "screen=command shows=COMMAND_CENTER", 2, false },
 	{ "Command Center edits TG", "theme:dark quick 7 ctx 8", "long:9 4 0 0 ok", "screen=command shows=TG_400", 5, false },

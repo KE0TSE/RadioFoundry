@@ -2182,6 +2182,9 @@ void ui_app_init(void)
 					  UI_SET_ALIAS_SHOW, UI_SET_PTT_LOCKED, UI_SET_HEAR_ALL_DEFAULT, UI_SET_MESSAGE_TONE,
 					  UI_SET_UPDOWN_HOME, UI_SET_LABEL_FIRST, UI_SET_LOW_BATTERY, UI_SET_AUTO_OFF_MIN, UI_SET_THEME, UI_SET_ACCENT,
 					  UI_SET_STRIP, UI_SET_VIBRATE, UI_SET_VOLUME, UI_SET_LANGUAGE,
+#if CONFIG_FIELD_THEMES
+					  UI_SET_FIELD_THEME,
+#endif
 					  UI_SET_KNOB_WHEN_LOCKED,
 #if CONFIG_DUAL_WATCH
 					  UI_SET_DUAL_TALK_BACK,
@@ -2285,6 +2288,11 @@ void ui_apply_setting(uint8_t id, int32_t v)
 	case UI_SET_THEME:
 		ui_theme_set((uint8_t)v);
 		break;
+#if CONFIG_FIELD_THEMES
+	case UI_SET_FIELD_THEME:
+		ui_field_set((uint8_t)v);
+		break;
+#endif
 	case UI_SET_ACCENT:
 		ui_accent_set((uint8_t)v);
 		break;

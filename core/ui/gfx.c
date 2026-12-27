@@ -20,6 +20,9 @@ static color_t margin, margin_sent;
 static int clip_x0, clip_y0, clip_x1, clip_y1;	// panel coordinates, x1, y1 exclusive
 // The viewport (the board's safe area): every drawing call takes coordinates relative to it
 static int ox, oy, vw, vh;
+#if CONFIG_FIELD_THEMES
+static int view_l, view_r;	// what gfx_view took off the sides
+#endif
 static uint32_t row_hash[GFX_MAX_ROWS];
 static bool all_dirty;
 static volatile uint32_t frames_begun, frames_done;
@@ -171,6 +174,9 @@ bool gfx_init(const hal_display_t *disp)
 		display = NULL;
 		return false;
 	}
+#if CONFIG_FIELD_THEMES
+	view_l = view_r = 0;
+#endif
 	margin = margin_sent = 0;	// the frame buffer starts as zeros, the palette's entry 0 black
 	insets_dirty = true;
 	gfx_clip_off();
@@ -181,6 +187,26 @@ bool gfx_init(const hal_display_t *disp)
 	all_dirty = true;
 	return true;
 }
+
+#if CONFIG_FIELD_THEMES
+void gfx_view(int left, int right)
+{
+	ox += left - view_l;
+	vw -= left - view_l + right - view_r;
+	view_l = left;
+	view_r = right;
+	gfx_clip_off();
+}
+
+static const color_t *keep_cols;
+static uint8_t keep_n;
+
+void gfx_keep(const color_t *c, uint8_t n)
+{
+	keep_cols = c;
+	keep_n = n;
+}
+#endif
 
 int gfx_width(void) { return vw; }
 int gfx_height(void) { return vh; }
@@ -264,8 +290,13 @@ static void edge_pixel(int x, int y, color_t fg, unsigned a)
 #ifdef GFX_FIT_TRACE
 static void trace(gfx_trace_kind_t kind, int x, int y, int w, int h, const char *s)
 {
-	const int clip[4] = { clip_x0 - ox, clip_y0 - oy, clip_x1 - ox, clip_y1 - oy };
-	gfx_draw_trace(kind, x, y, w, h, clip, s);
+#if CONFIG_FIELD_THEMES
+	const int vl = view_l;	// traced in the whole safe area's coordinates
+#else
+	const int vl = 0;
+#endif
+	const int clip[4] = { clip_x0 - ox + vl, clip_y0 - oy, clip_x1 - ox + vl, clip_y1 - oy };
+	gfx_draw_trace(kind, x + vl, y, w, h, clip, s);
 }
 #endif
 
@@ -312,6 +343,10 @@ void gfx_clear(color_t c)
 	if (bpp == 4) {		// nothing drawn before is left: the palette starts over with c
 		pal_reset(c);
 		memset(fb_words, 0, (size_t)stride * (size_t)height);
+#if CONFIG_FIELD_THEMES
+		for (uint8_t i = 0; i < keep_n; i++)
+			(void)pal_index(keep_cols[i]);
+#endif
 		return;
 	}
 #endif

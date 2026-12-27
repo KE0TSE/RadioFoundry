@@ -4190,6 +4190,46 @@ msgid "Idle steps"
 msgstr "空闲步骤"
 
 #: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_NIGHT_VISION"
+msgid "NVG green"
+msgstr "暗光"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_RED_LIGHT"
+msgid "Red light"
+msgstr "红光"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_OLIVE"
+msgid "Olive"
+msgstr "深林"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_COYOTE"
+msgid "Coyote"
+msgstr "深沙"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_WOODLAND"
+msgid "Woodland"
+msgstr "林地"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_DESERT"
+msgid "Desert"
+msgstr "沙地"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_ARCTIC"
+msgid "Arctic"
+msgstr "北地"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_BLACKOUT"
+msgid "Blackout"
+msgstr "黑色"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_BRIGHTNESS"
 msgid "Brightness"
 msgstr "亮度"
@@ -4233,6 +4273,11 @@ msgstr "Modern Pro"
 msgctxt "SET_DUAL_CARD"
 msgid "Caller card"
 msgstr "来电显示"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FIELD_THEME"
+msgid "Tactical theme"
+msgstr "外色主题"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"

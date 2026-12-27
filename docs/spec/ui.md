@@ -809,3 +809,26 @@ HIL: `tests/hil/test_ui.py` (`tests/hil/README.md`) replays the main sequences o
   PTT then talks to it once, and the radio follows it for a reply window (the reply time setting, else the
   codeplug's hang time) before going back to the channel's talk target. A channel change, the call ending outside
   the window, Reply cancel or a new manual target end it.
+
+### 8.1 KE0TSE: the tactical themes
+
+Settings > Display > Tactical theme (`UI_SET_FIELD_THEME`, `UI_FIELD_*`, stored in `settings_t.field_theme`): Off (the
+default), NVG green, Red light, Olive, Coyote, and four with camouflage, Woodland, Desert, Arctic and Blackout. Build
+switch `CONFIG_FIELD_THEMES` (on for the MD-UV380 family). Color displays of 150x119 or more inside the insets.
+
+- **Over everything.** While one is on it gives every screen its colors, over the theme, the highlight color and the
+  filled status bar, which come back when it is off.
+- **Home (one channel).** The zone on a band; the channel, the talk target and the chips in a cut-corner panel whose line
+  has the state's color, beside a ladder of the signal (while transmitting, of the time left before the time out); what is
+  happening or the last call in a second panel. The rows are the standard Home's own, drawn inside the panels
+  (`gfx_view`), so every state reads as it does there. Large text and a wide language keep their Home, in the colors.
+- **A DMR call** has its lines in one panel. **Dual watch** (Modern Pro) draws its panes and cards as the theme's panels.
+- **16 colors.** A theme's colors get their palette entries at every clear (`gfx_keep`), before the text's soft edges can
+  take them; Modern Pro draws without soft edges then. The camouflage is computed from a block's place: no image.
+- **Reading.** On the panels and their camouflage the main text has at least 7:1, the other text colors 4.5:1 (warnings
+  3.5:1): `fieldThemeTest`.
+
+The idea of a tactical look with camouflage comes from Capsule+ by W5ADH (https://github.com/w5adh/CAPSULE-PLUS); none of
+its code, layouts or colors are used. Code: `core/ui/field_themes.inc`, `core/ui/field_home.inc`.
+
+Tests: `fieldThemeTest`, `uiFlowTest` (the "FT" flows), `radioCoreTest` (the setting).

@@ -4188,6 +4188,46 @@ msgid "Idle steps"
 msgstr "Étapes de repos"
 
 #: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_NIGHT_VISION"
+msgid "NVG green"
+msgstr "Vert nuit"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_RED_LIGHT"
+msgid "Red light"
+msgstr "Lumière rouge"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_OLIVE"
+msgid "Olive"
+msgstr "Olive"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_COYOTE"
+msgid "Coyote"
+msgstr "Coyote"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_WOODLAND"
+msgid "Woodland"
+msgstr "Forêt"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_DESERT"
+msgid "Desert"
+msgstr "Désert"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_ARCTIC"
+msgid "Arctic"
+msgstr "Arctique"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_BLACKOUT"
+msgid "Blackout"
+msgstr "Noir"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_BRIGHTNESS"
 msgid "Brightness"
 msgstr "Luminosité"
@@ -4231,6 +4271,11 @@ msgstr "Modern Pro"
 msgctxt "SET_DUAL_CARD"
 msgid "Caller card"
 msgstr "Fiche d'appel"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FIELD_THEME"
+msgid "Tactical theme"
+msgstr "Thème tactique"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"

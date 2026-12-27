@@ -983,9 +983,14 @@ ABOUT_H := out/gen/rfoundry_about.h
 $(shell python3 $(ROOT)/tools/gen_about.py $(ROOT)/AUTHORS $(ROOT)/platform/stm32f4/THIRD_PARTY $(ABOUT_H) >/dev/null)
 UIFLAGS := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wshadow -g $(COVFLAGS) $(SANFLAGS) -I$(CORE) -I$(ROOT)/hal -I. -Iout/gen \
            '-DGFX_FB_BYTES=(320u*320u*2u)' -DGFX_MAX_ROWS=320 -DCONFIG_FONT_XL=1 -DFONT_BOTH -DGFX_INDEXED=1 -DGFX_FIT_TRACE
-UIDEPS  := $(UIAPP) $(ABOUT_H) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/dual_pro.inc $(CORE)/ui/fonts/*.inc sim/ui_sim.h)
+UIDEPS  := $(UIAPP) $(ABOUT_H) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/dual_pro.inc $(CORE)/ui/field_themes.inc $(CORE)/ui/field_home.inc $(CORE)/ui/fonts/*.inc sim/ui_sim.h)
 TESTS   += uiFlowTest uiFlowTestNoColor uiSim
 TESTS   += uiFlowTestSatellite
+
+# KE0TSE: the tactical themes' contrast (docs/spec/ui.md 8.1). Only the color table runs: what the file draws with isn't linked
+TESTS   += fieldThemeTest
+fieldThemeTest: fieldThemeTest.c $(CORE)/ui/field_themes.inc $(wildcard $(CORE)/ui/*.h)
+	$(CC) $(UIFLAGS) -DCONFIG_FIELD_THEMES=1 -o $@ fieldThemeTest.c -lm -Wl,--unresolved-symbols=ignore-all
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz
@@ -1006,7 +1011,7 @@ uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
-uiFlowTest uiSim: UIFLAGS += -DCONFIG_RSSI_GRAPH=1 -DCONFIG_SPECTRUM_SCOPE=1
+uiFlowTest uiSim: UIFLAGS += -DCONFIG_FIELD_THEMES=1 -DCONFIG_RSSI_GRAPH=1 -DCONFIG_SPECTRUM_SCOPE=1
 
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
 uiSim: uiSim.c $(UIDEPS) $(CJK)
@@ -1046,13 +1051,14 @@ ui-sheets: uiSim
 	UI_GALLERY_COLORS="$(UI_GALLERY_COLORS)" ./uiSim --sheets out/sheets $(GEOM)
 
 run: run-ui
-run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiSim beepReel
+run-ui: fieldThemeTest gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiSim beepReel
 	./gfxTest
 	./gfxTestZh
 	./gfxFbEdgeTest
 	./i18nTest
 	./i18nTestNoLang
 	./i18nTestDefault
+	./fieldThemeTest
 	./uiFlowTest
 	./uiFlowTestNoColor
 	./uiFlowTestSatellite

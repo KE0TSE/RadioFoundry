@@ -217,6 +217,23 @@ typedef struct {
 extern ui_colors_t ui_col;
 // Color theme on color displays (Settings > Display), the values of settings_t.theme. Night is shades of pure red
 // on black, for eyes adapted to the dark: it has no highlight color of its own choosing
+// The tactical themes (KE0TSE, docs/spec/ui.md 8.1; Settings > Display, UI_SET_FIELD_THEME): stored, so never
+// reordered. Off: the theme as set
+enum { UI_FIELD_OFF, UI_FIELD_NIGHT_VISION, UI_FIELD_RED_LIGHT, UI_FIELD_OLIVE, UI_FIELD_COYOTE, UI_FIELD_WOODLAND,
+       UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT, UI_FIELD_COUNT };
+#if CONFIG_FIELD_THEMES
+typedef struct {
+	color_t bg, panel, bar, line, accent, ink, soft, rx, tx, warn;
+	color_t camo1, camo2, panel1, panel2;	// the camouflage's two other colors, on the screen and in a panel; a theme
+						// without one draws its grid in camo1
+	bool camo;
+} ui_field_t;
+extern const ui_field_t *ui_field;	// the theme in use, NULL for none (or a small or monochrome display)
+void ui_field_set(uint8_t theme);
+void ui_field_panel(int x, int y, int w, int h, int cut, color_t edge, bool active);
+#else
+#define ui_field	((const void *)0)
+#endif
 enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_COUNT };
 // After ui_layout_init; a value out of range is the dark theme
 void ui_theme_set(uint8_t theme);

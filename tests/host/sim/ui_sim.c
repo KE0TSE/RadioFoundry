@@ -3047,6 +3047,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_THEME, 0);
 	ui_svc_setting_set(UI_SET_ACCENT, 0);
 	ui_svc_setting_set(UI_SET_STRIP, 1);
+	ui_svc_setting_set(UI_SET_FIELD_THEME, 0);
 	ui_svc_setting_set(UI_SET_ALIAS_SHOW, 1);
 	ui_svc_setting_set(UI_SET_MESSAGE_TONE, 1);
 	ui_svc_setting_set(UI_SET_MSG_FORMAT, 255);
@@ -4205,6 +4206,14 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+#if CONFIG_FIELD_THEMES
+	if (strcmp(t, "field") == 0 && arg != NULL) {	// KE0TSE: the tactical theme by its number (UI_FIELD_*), 0 off
+		(void)ui_svc_setting_set(UI_SET_FIELD_THEME, atoi(arg));
+		ui_apply_setting(UI_SET_FIELD_THEME, atoi(arg));
+		advance(200);
+		return true;
+	}
+#endif
 	if (strcmp(t, "battery") == 0 && arg != NULL) {
 		battery = (uint8_t)atoi(arg);
 		advance(1100);

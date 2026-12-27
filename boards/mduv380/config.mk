@@ -57,6 +57,8 @@ CONFIG_DSTAR ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_P25),n)
 # flash it held (about 14 KB with 13 KB free before). CONFIG_DSTAR=n CONFIG_PAGER=y builds it back
 CONFIG_PAGER ?= $(if $(filter y,$(CONFIG_DSTAR)),n,y)
 
+# KE0TSE's build: the tactical themes (docs/spec/ui.md 8.1)
+CONFIG_FIELD_THEMES ?= y
 # KE0TSE's build: the spectrum scope and the RSSI graph in Tools
 CONFIG_SPECTRUM_SCOPE ?= y
 CONFIG_RSSI_GRAPH ?= y

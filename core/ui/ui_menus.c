@@ -7167,6 +7167,16 @@ static const set_item_t s_sigtones[] = {
 	ACTION(TRN(SIG_ROW_IDLE_STEPS, "Idle steps"), "signaling chain frequency length pitch channel free", SA_SIG_IDLE),
 };
 #endif
+#if CONFIG_FIELD_THEMES
+// KE0TSE: the tactical themes (ui.md 8.1)
+static const int16_t v_field[] = { UI_FIELD_OFF, UI_FIELD_NIGHT_VISION, UI_FIELD_RED_LIGHT, UI_FIELD_OLIVE, UI_FIELD_COYOTE,
+	UI_FIELD_WOODLAND, UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT };
+static const tr_id_t n_field[] = { TRN(VALUE_OFF, "Off"), TRN(FIELD_VALUE_NIGHT_VISION, "NVG green"),
+	TRN(FIELD_VALUE_RED_LIGHT, "Red light"), TRN(FIELD_VALUE_OLIVE, "Olive"), TRN(FIELD_VALUE_COYOTE, "Coyote"),
+	TRN(FIELD_VALUE_WOODLAND, "Woodland"), TRN(FIELD_VALUE_DESERT, "Desert"), TRN(FIELD_VALUE_ARCTIC, "Arctic"),
+	TRN(FIELD_VALUE_BLACKOUT, "Blackout") };
+#endif
+
 static const set_item_t s_display[] = {
 	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
 	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
@@ -7187,6 +7197,10 @@ static const set_item_t s_display[] = {
 	ACTION(TRN(SET_DUAL_PRO, "Modern Pro"), "dual watch home style classic", SA_DUAL_PRO),
 #endif
 	ACTION(TRN(SET_DUAL_CARD, "Caller card"), "dual watch popup overlay live", SA_DUAL_CARD),
+#endif
+#if CONFIG_FIELD_THEMES
+	LIST(TRN(SET_LABEL_FIELD_THEME, "Tactical theme"), "look color camo military night vision olive desert woodland",
+	     UI_SET_FIELD_THEME, v_field, n_field),
 #endif
 	// Last, so the rows above keep their places; its search words are "language" in other languages, for a user who
 	// can't read the English

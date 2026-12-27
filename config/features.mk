@@ -409,6 +409,10 @@ ifeq ($(HW_SECOND_SOC),y)
 BOARD_UNSUPPORTED += BATTERY_SAVE	# the radio this is part of powers its receiver up and down
 endif
 
+# KE0TSE: the tactical themes in Settings > Display, cut-corner panels and camouflage (docs/spec/ui.md 8.1). Color displays
+# of 158x127 or more
+CONFIG_FIELD_THEMES ?= n
+FEATURES += FIELD_THEMES
 # Tools > RSSI graph: a time history for the tuned receive frequency.
 CONFIG_RSSI_GRAPH ?= n
 FEATURES += RSSI_GRAPH

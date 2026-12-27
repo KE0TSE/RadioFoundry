@@ -88,10 +88,21 @@ static void accent_apply(void)
 #define NIGHT_R2	RGB565(112, 0, 0)
 #define NIGHT_R1	RGB565(56, 0, 0)
 
+#if CONFIG_FIELD_THEMES
+static uint8_t theme_set;	// the theme as set, while a tactical theme covers it
+#include "field_themes.inc"
+#endif
+
 void ui_theme_set(uint8_t theme)
 {
 	if (!CONFIG_UI_COLOR || theme >= UI_THEME_COUNT)
 		theme = UI_THEME_DARK;	// without color settings: the dark theme only
+#if CONFIG_FIELD_THEMES
+	theme_set = theme;
+	if (ui_field != NULL)
+		theme = UI_THEME_DARK;	// a tactical theme has colors of its own; Dark's layouts
+	gfx_keep(NULL, 0);
+#endif
 	ui_theme = theme;
 	if (gfx_bpp() == 1)
 		return;		// ink on paper whatever the theme
@@ -151,23 +162,33 @@ void ui_theme_set(uint8_t theme)
 	}
 	ui_col.idle_fg = ui_col.pill_fg;
 	accent_apply();
+#if CONFIG_FIELD_THEMES
+	if (ui_field != NULL) {
+		ui_field_colors(&ui_col);
+		gfx_keep(&ui_field->bg, ui_field->camo ? 14 : 11);
+	}
+#endif
 }
 
 uint8_t ui_theme_get(void)
 {
+#if CONFIG_FIELD_THEMES
+	return theme_set;
+#else
 	return ui_theme;
+#endif
 }
 
 void ui_accent_set(uint8_t accent)
 {
 	ui_accent = accent;
-	ui_theme_set(ui_theme);
+	ui_theme_set(ui_theme_get());
 }
 
 void ui_strip_set(bool filled)
 {
 	ui_strip_fill = filled;
-	ui_theme_set(ui_theme);
+	ui_theme_set(ui_theme_get());
 }
 
 void ui_layout_init(void)
@@ -181,7 +202,7 @@ void ui_layout_init(void)
 		ui_col.hint_bg = 0;
 	}
 
-	ui_theme_set(ui_theme);
+	ui_theme_set(ui_theme_get());
 
 	// Display classes (P10): about 128 px wide, about 160 px wide, 240 px and wider. A narrow portrait panel (120x160)
 	// keeps the narrow class's small font, so lists and labels keep their 24 characters a line, and has the rows for
@@ -443,6 +464,18 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 		pbg = sfg;
 		pfg = sbg;
 	}
+#if CONFIG_FIELD_THEMES
+	if (ui_field != NULL) {		// a tactical theme's strip: its bar, whatever Filled status bar says
+		filled = false;
+		sbg = ui_field->bar;
+		sfg = ui_col.fg;
+		swarn = ui_col.warn;
+		if (st == RS_IDLE) {
+			pbg = ui_col.bg;
+			pfg = ui_field->accent;
+		}
+	}
+#endif
 	gfx_fill(0, 0, w, L->strip_h, sbg);
 	int x = 0;
 	if (!merged || st != RS_IDLE) {
@@ -753,6 +786,10 @@ void ui_draw_hint(const char *text, bool toast)
 	color_t fg = toast ? ui_col.bg : ui_col.dim;
 	if (gfx_bpp() == 1 && !toast)
 		fg = ui_col.fg;
+#if CONFIG_FIELD_THEMES
+	if (ui_field != NULL && !toast)
+		fg = ui_field->accent;	// on the theme's bar
+#endif
 	if (toast) {
 		char first[64], second[64];	// second holds the raw alternate until the key names are in first
 		const char *line = first;	// the alternate with the key names: first, or second when there were none
@@ -1141,7 +1178,7 @@ static void draw_talk_dmr(const radio_view_t *v, bool label_first);
 static void draw_chips_dmr(const radio_view_t *v, const ui_state_t *s);
 #endif
 
-static void draw_place(const radio_view_t *v, const ui_state_t *s)
+static void draw_zone(const radio_view_t *v)
 {
 	const ui_layout_t *L = &ui_layout;
 	int w = gfx_width();
@@ -1187,6 +1224,14 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		gfx_text_fit(L->small, left, w - rw - L->small->w, fit, sizeof fit);
 		gfx_text(L->small, 0, L->zone_y, fit, v->vfo ? ui_col.warn : ui_col.fg);
 	}
+}
+
+static void draw_channel(const radio_view_t *v, const ui_state_t *s)
+{
+	const ui_layout_t *L = &ui_layout;
+	int w = gfx_width();
+	char buf[40], fit[40];
+	sbuf_t b;
 
 	int y = L->channel_y;
 	int base = y + L->large->ascent;
@@ -2257,7 +2302,6 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 {
 	const ui_layout_t *L = &ui_layout;
 	const radio_dmr_view_t *d = &v->dmr;
-	int w = gfx_width();
 	char buf[48], title[40];
 	sbuf_t b;
 
@@ -2277,6 +2321,15 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 	}
 	gfx_clear(ui_col.bg);
 	int y = ui_draw_top(v, s, NULL, title) + 1;
+#if CONFIG_FIELD_THEMES
+	if (ui_field != NULL) {		// the same lines in a panel (gfx_view), to the hint row
+		ui_field_backdrop(y - 1);
+		ui_field_panel(0, y, gfx_width(), L->hint_y - y - 1, 7, v->state == RS_TX ? ui_field->tx : ui_field->rx, true);
+		gfx_view(7, 7);
+		y += 3;
+	}
+#endif
+	int w = gfx_width();
 
 	if (v->state == RS_TX) {
 		const char *word = TR(STATE_TALKING, "TALKING");
@@ -2321,6 +2374,9 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 			sb_mmss(&b, v->tot_s);
 		}
 		call_line(L->small, y, buf, ui_col.fg);
+#if CONFIG_FIELD_THEMES
+		gfx_view(0, 0);
+#endif
 		ui_draw_hint(d->state == RDMR_TX_ENDING ? TR(CALL_HINT_FINISHING, "Finishing the call") :
 			TR(CALL_HINT_RELEASE_PTT, "Release PTT to stop"), false);
 		return;
@@ -2396,6 +2452,9 @@ static void draw_dmr_call(const radio_view_t *v, const ui_state_t *s)
 		gfx_text(L->small, w - tw, y, buf, ui_col.fg);
 		draw_meter(0, y + L->small->h / 4, w - tw - L->small->w, L->small->h / 2, dbm);
 	}
+#if CONFIG_FIELD_THEMES
+	gfx_view(0, 0);
+#endif
 	ui_draw_hint(d->state == RDMR_RX_OTHER ? TR(CALL_HINT_MON_DMON, "MON: digital monitor") :
 		TR(HINT_PTT_REPLIES, "PTT replies"), false);
 }
@@ -2832,6 +2891,10 @@ static void draw_home_large(const radio_view_t *v, const ui_state_t *s)
 	gfx_text(f, 0, y, fit, v->state == RS_TX ? ui_col.tx : v->state == RS_RX ? ui_col.rx : ui_col.fg);
 }
 
+#if CONFIG_FIELD_THEMES
+#include "field_home.inc"
+#endif
+
 void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
 {
 #if CONFIG_DUAL_WATCH
@@ -2854,8 +2917,13 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
 	ui_draw_top(v, s, NULL, NULL);
 	if (s->large_text) {
 		draw_home_large(v, s);
+#if CONFIG_FIELD_THEMES
+	} else if (field_home(v, s)) {
+		;	// a tactical theme drew it
+#endif
 	} else {
-		draw_place(v, s);
+		draw_zone(v);
+		draw_channel(v, s);
 		draw_talk(v, s->label_first);
 		draw_chips(v, s);
 		if (ui_layout.sep_y >= 0)

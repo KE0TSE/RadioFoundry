@@ -19,6 +19,7 @@
 #include <string.h>
 #include "board.h"
 #include "ui_svc.h"
+#include "ui_screens.h"	// UI_FIELD_*
 #include "i18n.h"
 #include "radio/radio.h"
 #include "settings/settings.h"
@@ -375,6 +376,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		return (SETTINGS_FIELD(ui_flags) & SETTINGS_UI_NO_VIBRATE) == 0;
 	case UI_SET_THEME:
 		return settings_theme_of(SETTINGS_FIELD(theme));
+	case UI_SET_FIELD_THEME: {	// KE0TSE (docs/spec/ui.md 8.1)
+		uint8_t v = SETTINGS_FIELD(field_theme);
+		return v < UI_FIELD_COUNT ? v : UI_FIELD_OFF;
+	}
 	case UI_SET_ACCENT:
 		return SETTINGS_FIELD(accent) & SETTINGS_ACCENT_COLOR;
 	case UI_SET_STRIP:
@@ -580,6 +585,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_BLUETOOTH:
 		st = settings_begin();
 		st->bt_off = value == 0;
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_FIELD_THEME:	// KE0TSE (docs/spec/ui.md 8.1)
+		st = settings_begin();
+		st->field_theme = (uint8_t)clamp16(value, 0, UI_FIELD_COUNT - 1);
 		settings_end(hal_millis());
 		return true;
 	case UI_SET_THEME:

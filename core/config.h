@@ -436,6 +436,12 @@
 #ifndef CONFIG_GPS_SKY
 #define CONFIG_GPS_SKY			CONFIG_GPS
 #endif
+#ifndef CONFIG_FIELD_THEMES
+#define CONFIG_FIELD_THEMES	0	// KE0TSE: the tactical themes (docs/spec/ui.md 8.1)
+#endif
+#if CONFIG_FIELD_THEMES && !CONFIG_UI_COLOR
+#error "CONFIG_FIELD_THEMES needs CONFIG_UI_COLOR"
+#endif
 #ifndef CONFIG_RSSI_GRAPH
 #define CONFIG_RSSI_GRAPH		0
 #endif

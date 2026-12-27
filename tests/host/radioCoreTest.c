@@ -6462,6 +6462,10 @@ static void test_ui_settings(void)
 #if CONFIG_DMR
 #if CONFIG_DUAL_WATCH
 	CHECK(ui_disconnect_tg() == 4000);
+	CHECK(ui_svc_setting_get(UI_SET_FIELD_THEME) == 0);
+	CHECK(ui_svc_setting_set(UI_SET_FIELD_THEME, 8) && ui_svc_setting_get(UI_SET_FIELD_THEME) == 8);
+	CHECK(ui_svc_setting_set(UI_SET_FIELD_THEME, 99) && ui_svc_setting_get(UI_SET_FIELD_THEME) == 8);
+	CHECK(ui_svc_setting_set(UI_SET_FIELD_THEME, 0));
 	CHECK(ui_svc_setting_set(UI_SET_DISCONNECT_TG, 400) && ui_disconnect_tg() == 400);
 	CHECK(!ui_svc_setting_set(UI_SET_DISCONNECT_TG, 0) && !ui_svc_setting_set(UI_SET_DISCONNECT_TG, 16777215));
 	CHECK(ui_disconnect_tg() == 400 && ui_svc_setting_set(UI_SET_DISCONNECT_TG, 4000));

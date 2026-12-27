@@ -2,18 +2,38 @@
 // Modern Pro dual watch. Included by ui_screens.c inside CONFIG_DUAL_WATCH.
 // Use a small fixed palette on the indexed display. Draw the background muted
 // during a call instead of allocating a second frame buffer for the overlay.
-#define PRO_BG RGB565(2, 9, 22)
-#define PRO_PANEL RGB565(7, 23, 45)
-#define PRO_BAR RGB565(15, 40, 71)
-#define PRO_LINE RGB565(56, 83, 117)
-#define PRO_BLUE RGB565(16, 155, 255)
-#define PRO_TEXT RGB565(248, 252, 255)
-#define PRO_SOFT RGB565(164, 186, 208)
-#define PRO_RX RGB565(66, 245, 161)
-#define PRO_TX RGB565(255, 106, 111)
+// A tactical theme (ui.md 8.1) lends its own colors
+#if CONFIG_FIELD_THEMES
+#define PRO_COL(role, normal) (ui_field != NULL ? ui_field->role : normal)
+#else
+#define PRO_COL(role, normal) normal
+#endif
+// Its colors take most of the 16 entries: text without soft edges, which would come out blotched
+#if CONFIG_FIELD_THEMES
+#define PRO_6X12 (ui_field != NULL ? &font_6x12 : &font_aa_6x12)
+#define PRO_8X16 (ui_field != NULL ? &font_8x16 : &font_aa_8x16)
+#else
+#define PRO_6X12 (&font_aa_6x12)
+#define PRO_8X16 (&font_aa_8x16)
+#endif
+#define PRO_BG PRO_COL(bg, RGB565(2, 9, 22))
+#define PRO_PANEL PRO_COL(panel, RGB565(7, 23, 45))
+#define PRO_BAR PRO_COL(bar, RGB565(15, 40, 71))
+#define PRO_LINE PRO_COL(line, RGB565(56, 83, 117))
+#define PRO_BLUE PRO_COL(accent, RGB565(16, 155, 255))
+#define PRO_TEXT PRO_COL(ink, RGB565(248, 252, 255))
+#define PRO_SOFT PRO_COL(soft, RGB565(164, 186, 208))
+#define PRO_RX PRO_COL(rx, RGB565(66, 245, 161))
+#define PRO_TX PRO_COL(tx, RGB565(255, 106, 111))
 
 static void pro_box(int x, int y, int w, int h, int r, color_t edge, color_t inside)
 {
+#if CONFIG_FIELD_THEMES
+	if (ui_field != NULL && inside == ui_field->panel) {
+		ui_field_panel(x, y, w, h, h >= 60 ? 9 : 5, edge, h >= 60 && edge != ui_field->line);
+		return;
+	}
+#endif
 	for (int i = 0; i < h; i++) {
 		int n = i < h - 1 - i ? i : h - 1 - i;
 		int inset = n < r ? r - n : 0;
@@ -29,7 +49,7 @@ static void pro_text(const font_t *f, int x, int y, int w, int h, const char *s,
 {
 	if (w <= 0 || !s || !*s)
 		return;
-	const font_t *sizes[] = { ui_layout.medium, ui_layout.small, ui_layout.tiny, &font_aa_6x12, &font_5x8 };
+	const font_t *sizes[] = { ui_layout.medium, ui_layout.small, ui_layout.tiny, PRO_6X12, &font_5x8 };
 	for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0] && gfx_text_width(f, s) > w; i++)
 		if (sizes[i]->h <= h && sizes[i]->w < f->w)
 			f = sizes[i];
@@ -78,12 +98,16 @@ void ui_draw_command(const radio_view_t *v, const ui_state_t *s, unsigned focus,
 	int w = gfx_width(), h = gfx_height();
 	bool mono = gfx_bpp() == 1, big = h >= 240 && w >= 200;
 	color_t bg = mono ? 0 : PRO_BG, ink = mono ? 1 : PRO_TEXT, accent = mono ? 1 : PRO_BLUE;
-	const font_t *f = big ? &font_aa_8x16 : &font_5x8;
+	const font_t *f = big ? PRO_8X16 : &font_5x8;
 	int gap = big ? 5 : 1, head = big ? 28 : 10, strip = big ? 55 : h >= 104 ? 24 : 0;
 	int top = head + strip, row = (h - top) / 5, col = w / 2;
 	char buf[32];
 	sbuf_t b;
 	gfx_clear(bg);
+#if CONFIG_FIELD_THEMES
+	if (ui_field != NULL)
+		ui_field_backdrop(head);
+#endif
 	gfx_fill(0, 0, w, head, mono ? ink : PRO_BAR);
 	pro_text(f, gap, 0, w - gap * 2, head, "COMMAND CENTER", 0, mono ? bg : ink);
 	if (strip) {
@@ -128,7 +152,7 @@ void ui_draw_command(const radio_view_t *v, const ui_state_t *s, unsigned focus,
 static void pro_strip(const radio_view_t *v, const ui_state_t *s, int h)
 {
 	int w = gfx_width();
-	const font_t *f = h >= 18 ? &font_aa_8x16 : &font_5x8;
+	const font_t *f = h >= 18 ? PRO_8X16 : &font_5x8;
 	if (s->locked || s->unread || s->no_battery || s->battery_pct <= 15 || v->state == RS_TX) {
 		ui_draw_top(v, s, NULL, NULL);
 		return;
@@ -183,7 +207,7 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 	const font_t *f = big ? ui_layout.small : &font_5x8;
 	int row = big ? 20 : 8;
 	int title = big ? row : h >= 36 ? 12 : row;
-	const font_t *label = !big && title == 12 ? &font_aa_6x12 : f;
+	const font_t *label = !big && title == 12 ? PRO_6X12 : f;
 	color_t ink = dim ? PRO_LINE : PRO_TEXT, blue = dim ? PRO_LINE : PRO_BLUE;
 	color_t accent = dim ? PRO_LINE : tx ? PRO_TX : p->rx ? PRO_RX : sel ? PRO_BLUE : PRO_LINE;
 	pro_box(margin, y, w - 2 * margin, h, big ? 6 : 3, accent, PRO_PANEL);
@@ -203,7 +227,7 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 		sb_init(&meter, db, sizeof db);
 		if (signal) sb_i32(&meter, signal);
 		else sb_str(&meter, state[0] ? state : "--");
-		pro_text(&font_aa_6x12, cx - 18, cy - 7, 36, 14, db, 0, ink);
+		pro_text(PRO_6X12, cx - 18, cy - 7, 36, 14, db, 0, ink);
 		pro_text(f, x + tag + 5, top, 50, row, dual_mode_word(p), -1, blue);
 		pro_text(f, x + tag + 55, top, end - x - tag - 110, row, ui_power_name(p->power, p->tx_hz), 1, ink);
 		pro_text(ui_layout.large, x, top + row, end - x - 54, h - 66, buf, -1, ink);
@@ -225,7 +249,7 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 		pro_text(label, end - 22, top, 22, title, state, 1, ink);
 	}
 	int freq_h = big ? row : h >= 38 ? 12 : row;
-	const font_t *freq = !big && freq_h == 12 ? &font_aa_6x12 : f;
+	const font_t *freq = !big && freq_h == 12 ? PRO_6X12 : f;
 	int fy = big ? y + h - 42 : top + title + (h - 4 - title - freq_h - row) / 2;
 	int half = (end - x) / 2;
 	pro_freq(buf, sizeof buf, "RX ", p->rx_hz);
@@ -258,7 +282,7 @@ static void pro_history(const ui_state_t *s, int y, int bottom, bool dim)
 {
 	int w = gfx_width(), left = 6;
 	bool big = bottom - y >= 70;
-	const font_t *f = big ? &font_aa_8x16 : &font_5x8;
+	const font_t *f = big ? PRO_8X16 : &font_5x8;
 	color_t ink = dim ? PRO_LINE : PRO_TEXT;
 	if (big) {
 		gfx_fill(left, y, w - 2 * left, 18, PRO_BAR);
@@ -269,6 +293,10 @@ static void pro_history(const ui_state_t *s, int y, int bottom, bool dim)
 	int row = (bottom - y) / 3;
 	if (row < 8)
 		return;
+#if CONFIG_FIELD_THEMES
+	if (!d->calls && ui_field != NULL)
+		gfx_fill(left, y, w - left * 2, row, PRO_PANEL);	// over the camouflage
+#endif
 	if (!d->calls)
 		pro_text(f, left, y, w - left * 2, row, TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"), 0, PRO_SOFT);
 	for (int i = 0; i < d->calls && i < 3; i++, y += row) {
@@ -295,7 +323,7 @@ static void pro_history(const ui_state_t *s, int y, int bottom, bool dim)
 
 static void pro_pair(int x, int y, int width, int h, const char *label, const char *value, color_t fg)
 {
-	const font_t *f = h >= 16 ? &font_aa_8x16 : &font_5x8;
+	const font_t *f = h >= 16 ? PRO_8X16 : &font_5x8;
 	int offset = gfx_text_width(f, label) + f->w;
 	pro_text(f, x, y, offset, h, label, -1, fg);
 	pro_text(f, x + offset, y, width - offset, h, value, 1, fg);
@@ -326,7 +354,7 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, accent, mono ? 0 : PRO_PANEL);
 	int head = big ? 25 : mono ? 9 : 13;
 	gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, accent);
-	const font_t *f = big ? &font_aa_8x16 : &font_5x8;
+	const font_t *f = big ? PRO_8X16 : &font_5x8;
 	pro_text(big ? ui_layout.medium : f, x, y + 2, width - (big ? 55 : 32), head,
 		 tx ? "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
 	pro_text(f, w - x - 5 * f->w, y + 2, 5 * f->w, head, pane ? "VFO B" : "VFO A", 1, paper);
@@ -351,10 +379,10 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 		sb_u32(&t, left, 1);
 		pro_text(&font_5x8, x + width - 34, y, 26, title, text, 0, ink);
 	}
-	pro_text(big ? ui_layout.large : mono ? f : &font_aa_8x16, x, y, width - (timer ? 43 : 0), title, name, 0, ink);
+	pro_text(big ? ui_layout.large : mono ? f : PRO_8X16, x, y, width - (timer ? 43 : 0), title, name, 0, ink);
 	y += title;
 	int sub = big ? 24 : mono ? 8 : 12;
-	pro_text(big ? ui_layout.medium : mono ? f : &font_aa_6x12, x, y, width, sub,
+	pro_text(big ? ui_layout.medium : mono ? f : PRO_6X12, x, y, width, sub,
 		 first && *first ? first : tx ? p->target : p->name, 0, accent);
 	y += sub;
 	if (!mono) {
@@ -435,6 +463,10 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 		return true;
 	}
 	gfx_clear(PRO_BG);
+#if CONFIG_FIELD_THEMES
+	if (ui_field != NULL)
+		ui_field_backdrop(0);
+#endif
 	int top = big ? 23 : 13, gap = big ? 5 : 2;
 	// The panes keep the full height whatever shows at the bottom: the key lock, talk back, a toast and a banner draw
 	// over the last heard list. Reserving room for them shrank the panes below their minimum, so Home went back to
