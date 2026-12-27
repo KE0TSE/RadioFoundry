@@ -106,6 +106,10 @@ ipGatewayTestAir440: $(IPGW) $(CORE)/dmr/ipGateway.h
 SVC     := dmrDataServiceTest.c $(DATA) $(FRAME) $(CORE)/dmr/dmrLrrp.c $(CORE)/dmr/dmr_emergency.c $(CORE)/dmr/call/dmr_lc.c \
            $(CORE)/position/nmea.c
 
+TESTS += mmMeshTest
+mmMeshTest: $(SVC) $(CORE)/dmr/dmrDataService.c $(CORE)/dmr/mmMesh.inc $(CORE)/dmr/dmrDataService.h $(CORE)/dmr/dmr_data_api.h $(CRC16)
+	$(CC) $(CFLAGS) -DCONFIG_MM_MESH=1 -o $@ $(SVC) -lm $(CRC16)
+
 dmrDataServiceTest: $(SVC) $(CORE)/dmr/dmrDataService.c $(CORE)/dmr/dmrDataService.h $(CORE)/dmr/dmr_data_api.h
 	$(CC) $(CFLAGS) -o $@ $(SVC) -lm $(CRC16)
 

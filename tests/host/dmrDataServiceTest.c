@@ -2836,6 +2836,127 @@ static void testPrivacy(void)
 }
 #endif
 
+#if CONFIG_MM_MESH
+static void meshInject(uint32_t src, const char *text)
+{
+	dmrBurst_t bursts[DMR_DATA_MAX_BURSTS];
+	int n = dmrDataBuildEtsiText(true, MM_GROUP, src, text, false, 2, bursts, DMR_DATA_MAX_BURSTS);
+	CHECK(n > 0);
+	rxBursts(bursts, n);
+}
+
+static void meshSelect(uint32_t id, const meshState_t *state)
+{
+	mesh = state ? *state : (meshState_t){0};
+	ch = (dmrDataChannel_t){ .ownId = id, .talkGroup = MM_GROUP, .canTransmit = true,
+		.channelKey = 17, .meshHz = 440000000, .meshCall = "K0ABC" };
+	runMainTask(100);
+	sentCount = 0;
+}
+
+static void testMeshRoute(uint32_t a, uint32_t c)
+{
+	reset();
+	meshSelect(a, NULL);
+	CHECK(sms_send(MM_GROUP, true, "test", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(1500);
+	CHECK(sentCount == 1 && sent[0].kind == 'D' && sent[0].group && sent[0].dst == MM_GROUP && mesh.awaiting);
+	meshState_t source = mesh;
+	char first[64], forwarded[64], ack[64], reply[64];
+	strcpy(first, sent[0].text);
+	unsigned before = stats.smsReceived;
+	meshSelect(c, NULL);
+	meshInject(a, first);
+	runMainTask(800);
+	CHECK(!sentCount && stats.smsReceived == before);
+	meshSelect(MM_B, NULL);
+	meshInject(a, first);
+	runMainTask(1000);
+	CHECK(sentCount == 1 && sent[0].text[4] == '1');
+	strcpy(forwarded, sent[0].text);
+	meshInject(a, first);
+	runMainTask(2500);
+	meshInject(a, first);
+	runMainTask(900);
+	CHECK(sentCount == 1);
+	meshState_t relay = mesh;
+	meshSelect(c, NULL);
+	meshInject(MM_B, forwarded);
+	runMainTask(1100);
+	CHECK(sentCount == 1 && sent[0].text[5] == 'R' && stats.smsReceived == before + 1);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text,"test"));
+	strcpy(ack, sent[0].text);
+	meshSelect(MM_B, &relay);
+	meshInject(c, ack);
+	runMainTask(1200);
+	CHECK(sentCount == 1 && sent[0].text[4] == '1');
+	strcpy(reply, sent[0].text);
+	meshSelect(a, &source);
+	meshInject(c, ack);
+	CHECK(mesh.awaiting);
+	char bad[64];
+	strcpy(bad, reply);
+	bad[6] = bad[6] == '0' ? '1' : '0';
+	meshInject(MM_B, bad);
+	CHECK(mesh.awaiting);
+	meshInject(MM_B, reply);
+	meshInject(MM_B, reply);
+	CHECK(!mesh.awaiting && stats.smsReceived == before + 2);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text,"MM delivered via B"));
+	CHECK(sentCount == 0);
+}
+
+static void testMeshGuards(void)
+{
+	meshSelect(MM_B, NULL);
+	const char *msg = "MM1A0D01234567 K0ABC test";
+	meshInject(MM_C, msg);
+	meshInject(MM_A, "MM1A1D01234567 K0ABC test");
+	meshInject(MM_A, "MM1A0D01234567 K0XYZ test");
+	meshInject(MM_A, "MM1A0D0123456! K0ABC test");
+	meshInject(MM_A, "MM1");
+	runMainTask(1000);
+	CHECK(!sentCount && !mesh.pending[0]);
+	channelClear = false;
+	meshInject(MM_A, msg);
+	runMainTask(600);
+	CHECK(txPending);
+	ch.channelKey++;
+	runMainTask(50);
+	channelClear = true;
+	runMainTask(500);
+	CHECK(!txPending && !sentCount);
+	meshSelect(MM_A, NULL);
+	ch.meshHz = 462000000;
+	runMainTask(10);
+	CHECK(!meshReady());
+	ch.meshHz = 146000000;
+	runMainTask(10);
+	CHECK(meshReady());
+	channel.rmo = true;
+	CHECK(!meshReady());
+	channel.rmo = false;
+	channel.trunked = true;
+	CHECK(!meshReady());
+	channel.trunked = false;
+	channel.privacy.mode = DMR_DATA_PRIVACY_ENCRYPT;
+	CHECK(!meshReady());
+	channel.privacy.mode = DMR_DATA_PRIVACY_CLEAR;
+	channel.canTransmit = false;
+	CHECK(!meshReady());
+	runMainTask(10);
+	CHECK(!meshCompose(sms.text, "1234567890123456789012345678901234567890123456789012345678901"));
+	channelClear = false;
+	CHECK(sms_send(MM_GROUP, true, "blocked", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(50);
+	ch.meshHz = 0;
+	runMainTask(50);
+	channelClear = true;
+	runMainTask(1000);
+	CHECK(!sentCount && !txPending && sms.state == DMR_REQ_FAILED);
+}
+#endif
+
 int main(void)
 {
 	testNoRate34();
@@ -2887,6 +3008,11 @@ int main(void)
 	testTmsOff();
 #endif
 
+#if CONFIG_MM_MESH
+	testMeshRoute(MM_A, MM_C);
+	testMeshRoute(MM_C, MM_A);
+	testMeshGuards();
+#endif
 	printf(failures ? "# FAILED (%d failures)\n" : "# PASSED (%d failures)\n", failures);
 	return failures ? 1 : 0;
 }

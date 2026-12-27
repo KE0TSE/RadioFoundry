@@ -85,8 +85,13 @@ bool ui_svc_msg_send(uint32_t dst, bool group, const char *text)
 
 bool ui_svc_msg_reply(uint16_t id, const char *text)
 {
-	return sms_inbox_find(id, &inbox_message, false) >= 0 &&
-	       sms_send(inbox_message.src, false, text, true, (dmr_sms_format_t)inbox_message.format);
+	if (sms_inbox_find(id, &inbox_message, false) < 0)
+		return false;
+#if CONFIG_MM_MESH
+	if (inbox_message.group && inbox_message.dst == MM_GROUP)
+		return sms_send(MM_GROUP, true, text, false, DMR_SMS_FORMAT_ETSI);
+#endif
+	return sms_send(inbox_message.src, false, text, true, (dmr_sms_format_t)inbox_message.format);
 }
 
 static uint32_t check_sent_ms;

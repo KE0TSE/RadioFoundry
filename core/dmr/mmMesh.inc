@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 KE0TSE
+// One operator, three radios on one simplex channel. Owned by the data task.
+// Keep the envelope in ETSI defined short data so the existing SMS UI and RF guards apply.
+_Static_assert(sizeof(sms.text) >= 88, "MM Mesh envelope must fit the SMS buffer");
+#define MM_A 990001u
+#define MM_B 990002u
+#define MM_C 990003u
+#define MM_MAX 60
+#define MM_FRAME 88
+#define MM_ACK_TIME 30000u
+
+typedef struct
+{
+	uint32_t key, id, at;
+	char call[10];
+} meshBinding_t;
+
+typedef struct
+{
+	meshBinding_t tx, receipt;
+	char pending[MM_FRAME];
+	uint32_t lastAuto;
+	bool limited, awaiting;
+	char expected[15];
+	struct { char tag[15]; uint32_t at; } seen[8];
+	unsigned next;
+} meshState_t;
+static meshState_t mesh;
+
+static bool meshReady(void)
+{
+	uint32_t f = channel.meshHz;
+	return canTransmit() && !channel.trunked && !channel.rmo && channel.privacy.mode == DMR_DATA_PRIVACY_CLEAR &&
+		channel.ownId >= MM_A && channel.ownId <= MM_C && channel.talkGroup == MM_GROUP && channel.meshCall[0] &&
+		((f >= 144110000u && f <= 147990000u) || (f >= 430010000u && f <= 449990000u));
+}
+
+static void meshBind(meshBinding_t *b)
+{
+	b->key = channel.channelKey;
+	b->id = channel.ownId;
+	b->at = now;
+	memcpy(b->call, channel.meshCall, sizeof(b->call));
+}
+
+static bool meshSame(const meshBinding_t *b, uint32_t age)
+{
+	return meshReady() && b->key == channel.channelKey && b->id == channel.ownId &&
+		(now - b->at) < age && !strcmp(b->call, channel.meshCall);
+}
+
+static bool meshBody(const char *p)
+{
+	size_t n = strlen(p);
+	if (!n || n > MM_MAX)
+		return false;
+	for (size_t i = 0; i < n; ++i)
+		if ((unsigned char)p[i] < 32 || (unsigned char)p[i] > 126)
+			return false;
+	return true;
+}
+
+// MM1 + original endpoint + relay count + D (data) or R (receipt) + 8 hex digits + space + call + space + body
+static bool meshCompose(char *out, const char *body)
+{
+	if (!meshReady() || channel.ownId == MM_B || !meshBody(body) || mesh.awaiting || mesh.pending[0] ||
+		((txPending || txRunning) && txKind == TXK_MESH))
+		return false;
+	memcpy(out, "MM1A0D", 6);
+	out[3] = channel.ownId == MM_A ? 'A' : 'C';
+	for (unsigned i = 0; i < 8; i++)
+		out[6 + i] = "0123456789ABCDEF"[(now >> (28 - 4 * i)) & 15];
+	out[14] = ' ';
+	size_t n = strlen(channel.meshCall);
+	memcpy(out + 15, channel.meshCall, n);
+	out[15 + n] = ' ';
+	memcpy(out + 16 + n, body, strlen(body) + 1);
+	meshBind(&mesh.tx);
+	return true;
+}
+
+static void meshSent(void)
+{
+	meshBind(&mesh.receipt);
+	memcpy(mesh.expected, sms.text, 14);
+	mesh.expected[4] = '1';
+	mesh.expected[5] = 'R';
+	mesh.awaiting = true;
+}
+
+static void meshTick(void)
+{
+	if (mesh.awaiting && !meshSame(&mesh.receipt, MM_ACK_TIME))
+		mesh.awaiting = false;
+	if (!mesh.pending[0])
+		return;
+	if (!meshSame(&mesh.tx, 5000))
+	{
+		mesh.pending[0] = 0;
+		return;
+	}
+	if (now - mesh.tx.at < 500 || dmrDataServiceIsBusy() || sms.state == DMR_REQ_QUEUED)
+		return;
+	int n = dmrDataBuildEtsiText(true, MM_GROUP, channel.ownId, mesh.pending, false,
+		DMR_DATA_SMS_PREAMBLES, txBursts, DMR_DATA_MAX_BURSTS);
+	if (n > 0)
+		queueTx(widenPreambles(true, MM_GROUP, n, DMR_DATA_SMS_PREAMBLES, DMR_DATA_MAX_BURSTS), TXK_MESH);
+	mesh.pending[0] = 0;
+}
+
+static void inboxStore(uint32_t src, uint32_t dst, bool group, uint8_t seq, uint8_t format, const char *text);
+
+static void meshReceive(uint32_t src, const char *s)
+{
+	if (!meshReady())
+		return;
+	size_t n = strlen(channel.meshCall), len = strlen(s);
+	if (len < 17 + n || len >= MM_FRAME || memcmp(s, "MM1", 3) || (s[3] != 'A' && s[3] != 'C') ||
+		(s[5] != 'D' && s[5] != 'R') || s[14] != ' ' || memcmp(s + 15, channel.meshCall, n) || s[15 + n] != ' ')
+		return;
+	for (unsigned i = 6; i < 14; i++)
+		if (!strchr("0123456789ABCDEF", s[i]))
+			return;
+	const char *body = s + 16 + n;
+	bool ack = s[5] == 'R';
+	if (ack ? strcmp(body, "OK") != 0 : !meshBody(body))
+		return;
+	uint32_t origin = s[3] == 'A' ? MM_A : MM_C;
+	uint32_t other = origin == MM_A ? MM_C : MM_A;
+	bool relay = channel.ownId == MM_B;
+	// Clients deliberately ignore direct copies. A forwarded packet never returns to the relay.
+	if (relay ? (s[4] != '0' || src != (ack ? other : origin)) :
+		(s[4] != '1' || src != MM_B || channel.ownId != (ack ? origin : other)))
+		return;
+	if (!relay && ack)
+	{
+		if (mesh.awaiting && meshSame(&mesh.receipt, MM_ACK_TIME) && !memcmp(s, mesh.expected, 14))
+		{
+			mesh.awaiting = false;
+			inboxStore(other, MM_GROUP, true, 0, DMR_SMS_FORMAT_ETSI, "MM delivered via B");
+		}
+		return;
+	}
+	for (unsigned i = 0; i < 8; i++)
+		if (now - mesh.seen[i].at < 60000 && !memcmp(mesh.seen[i].tag, s, 14))
+			return;
+	if (mesh.pending[0] || (mesh.limited && now - mesh.lastAuto < 2000) ||
+		(txPending && txKind == TXK_MESH) ||
+		((sms.state == DMR_REQ_QUEUED || sms.state == DMR_REQ_SENDING) && sms.group && sms.dst == MM_GROUP))
+		return;
+	unsigned k = mesh.next++ % 8;
+	memcpy(mesh.seen[k].tag, s, 14);
+	mesh.seen[k].at = now;
+	mesh.limited = true;
+	mesh.lastAuto = now;
+	meshBind(&mesh.tx);
+	memcpy(mesh.pending, s, len + 1);
+	if (relay)
+		mesh.pending[4] = '1';
+	else
+	{
+		inboxStore(origin, MM_GROUP, true, 0, DMR_SMS_FORMAT_ETSI, body);
+		mesh.pending[4] = '0';
+		mesh.pending[5] = 'R';
+		memcpy(mesh.pending + 16 + n, "OK", 3);
+	}
+}

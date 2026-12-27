@@ -378,6 +378,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 
 | Feature | Switch | Bytes DM-1701 | Bytes MD-380 | Notes |
 |---|---|---:|---:|---|
+| MM Mesh (alpha) | `MM_MESH` | — | — | Three-radio amateur simplex test. Needs DMR text messages. ID 990002 relays automatically on the dedicated MM channel. |
 | Text messages (ETSI IP text by default) | `DMR_SMS` | 3,076 | 2,892 | Includes the TMS format. Individual ETSI IP texts go confirmed ("Delivered to") |
 | TMS text format | `DMR_TMS` | 1,080 | 1,264 | Optional format next to ETSI IP text |
 | ARS registration | `DMR_ARS` | 1,300 | 1,576 |  |

@@ -64,6 +64,11 @@ typedef struct
 	bool     trunked;						// default SMS uses the trunked short data service
 	uint32_t channelKey;					// changes with the frequency, slot or color code (ARS registers again)
 	dmrDataPrivacy_t privacy;				// the channel's data privacy (dmrData.h): data encrypted or held back
+#if CONFIG_MM_MESH
+#define MM_GROUP 990099u
+	uint32_t meshHz;
+	char meshCall[10];
+#endif
 } dmrDataChannel_t;
 
 // The service's user settings. Only committed settings, never an edit in progress (gotcha 3.7)

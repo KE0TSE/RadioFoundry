@@ -3885,6 +3885,36 @@ static void data_tick(radio_sm_t *sm, uint32_t now_ms)
 		h = (h ^ vals[i]) * 16777619u;
 	}
 	c.channelKey = h;
+#if CONFIG_MM_MESH
+	// A dedicated simplex memory. Re-read every tick, including while a burst list waits.
+	if (!sm->ptt &&
+#if CONFIG_SCAN
+	    !scan_on(&sm->scan) &&
+#endif
+	    ch->kind == CODEPLUG_KIND_NONE &&
+	    ch->mode == RADIO_MODE_DMR && !ch->rx_only && ch->rx_hz == ch->tx_hz &&
+	    !strncmp(ch->name, "MM ", 3)) {
+		const char *call = ch->name + 3;
+		size_t n = strlen(call);
+		bool letter = false, digit = false;
+		if (n >= 3 && n < sizeof(c.meshCall)) {
+			for (size_t j = 0; j < n; ++j) {
+				if (call[j] >= 'A' && call[j] <= 'Z')
+					letter = true;
+				else if (call[j] >= '0' && call[j] <= '9')
+					digit = true;
+				else {
+					letter = false;
+					break;
+				}
+			}
+			if (letter && digit) {
+				memcpy(c.meshCall, call, n + 1);
+				c.meshHz = ch->tx_hz;
+			}
+		}
+	}
+#endif
 #if CONFIG_DMR_PRIVACY
 	// The voice key is the data key: data is encrypted or held back as the scheme says
 	static dmrPrivacyKey_t data_key;	// the data layer's crypt context points here (radio task only)

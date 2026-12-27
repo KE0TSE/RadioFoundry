@@ -108,8 +108,16 @@ static void unlock(void)
 // --- The burst list being sent ---
 
 // What the list on air is for, so that its end reaches the right owner
-enum { TXK_OTHER, TXK_SMS, TXK_SIGNAL, TXK_ARS, TXK_REPLY, TXK_EMERGENCY, TXK_IP, TXK_UDP, TXK_COUNT };
-static const char *const txKindNames[TXK_COUNT] = { "other", "sms", "signal", "ars", "reply", "emergency", "ip", "udp" };
+enum { TXK_OTHER, TXK_SMS, TXK_SIGNAL, TXK_ARS, TXK_REPLY, TXK_EMERGENCY, TXK_IP, TXK_UDP,
+#if CONFIG_MM_MESH
+	TXK_MESH,
+#endif
+	TXK_COUNT };
+static const char *const txKindNames[TXK_COUNT] = { "other", "sms", "signal", "ars", "reply", "emergency", "ip", "udp",
+#if CONFIG_MM_MESH
+	"mesh",
+#endif
+};
 
 DMR_DATA_BUFFER static dmrBurst_t txBursts[DMR_DATA_MAX_BURSTS];
 static int txBurstCount = 0;
@@ -1094,6 +1102,10 @@ static void smsFinish(uint8_t state)
 	smsEnd(state, (state == DMR_REQ_OK) ? DMR_DATA_EV_SMS_SENT : DMR_DATA_EV_SMS_FAILED);
 }
 
+#if CONFIG_MM_MESH
+#include "mmMesh.inc"
+#endif
+
 // Our text as confirmed data: an individual ETSI IP text that wants delivery confirmed (sms.ack has the setting), and
 // an individual TMS message that asks for its TMS ACK while confirmed IP data is on
 static bool smsConfirmed(void)
@@ -1258,7 +1270,19 @@ bool dmrDataServiceSendSMSFormat(bool group, uint32_t dst, const char *text, boo
 	sms.format = format;
 	sms.tries = 0;
 	sms.waiting = false;
-	strncpy(sms.text, text, sizeof(sms.text) - 1u);	// no snprintf: it would bring the C library's printf in
+#if CONFIG_MM_MESH
+	if (group && dst == MM_GROUP)
+	{
+		if (!meshCompose(sms.text, text))
+		{
+			smsFinish(DMR_REQ_FAILED);
+			return false;
+		}
+		sms.format = DMR_SMS_FORMAT_ETSI;
+	}
+	else
+#endif
+		strncpy(sms.text, text, sizeof(sms.text) - 1u);	// no snprintf: it would bring the C library's printf in
 	sms.text[sizeof(sms.text) - 1u] = '\0';
 	sms.state = DMR_REQ_QUEUED;
 	if (!canTransmit())
@@ -1273,6 +1297,13 @@ static void smsTick(void)
 {
 	if (sms.state == DMR_REQ_QUEUED)
 	{
+#if CONFIG_MM_MESH
+		if (sms.group && sms.dst == MM_GROUP && !meshSame(&mesh.tx, 5000))
+		{
+			smsFinish(DMR_REQ_FAILED);
+			return;
+		}
+#endif
 		smsTransmit();// sent when the service is free
 	}
 	else if ((sms.state == DMR_REQ_SENDING) && sms.waiting && ((int32_t)(now - sms.due) >= 0))
@@ -1298,6 +1329,10 @@ static void smsTxDone(bool ok)
 	}
 	if (sms.format == DMR_SMS_FORMAT_T3_UDT || !sms.ack)
 	{
+#if CONFIG_MM_MESH
+		if (ok && sms.group && sms.dst == MM_GROUP)
+			meshSent();
+#endif
 		smsFinish(ok ? DMR_REQ_OK : DMR_REQ_FAILED);
 		return;
 	}
@@ -2216,6 +2251,15 @@ void dmrDataServiceTick(uint32_t nowMs, const dmrDataChannel_t *ch)
 		rxResult(dmrDataRxConfirmedEnd());
 	}
 
+#if CONFIG_MM_MESH
+	meshTick();
+	if (txPending && !txRunning && (txKind == TXK_MESH ||
+		(txKind == TXK_SMS && sms.group && sms.dst == MM_GROUP)) && !meshSame(&mesh.tx, 5000))
+	{
+		txPending = false;
+		txGiveUp();
+	}
+#endif
 	if (txPending && !txRunning)
 	{
 		// Replies go at once: the sender waits for them, and they follow its packet, not ours
@@ -2627,6 +2671,14 @@ static void handlePacket(const dmrDataPacket_t *packet)
 		return;
 	}
 
+#if CONFIG_MM_MESH
+	if (packet->group && packet->dst == MM_GROUP)
+	{
+		if (!packet->privacy.encrypted && packet->dpf == DMR_DPF_DEFINED_SHORT && format == DMR_SMS_FORMAT_ETSI)
+			meshReceive(packet->src, tms.text);
+		return;
+	}
+#endif
 	// A sender that missed our ACK sends the message again: ACKed again above, but kept (and announced) once. The
 	// sequence number isn't compared: BrandMeister resends an unacknowledged text with a new one (gotcha 5.8)
 	for (int i = 0; i < inboxUsed; i++)
@@ -2867,6 +2919,9 @@ static uint8_t ipRateOf(void)
 
 void dmrDataServiceInit(const dmrDataEnv_t *e)
 {
+#if CONFIG_MM_MESH
+	memset(&mesh, 0, sizeof(mesh));
+#endif
 	memset(&env, 0, sizeof(env));
 	if (e != NULL)
 	{

@@ -26,6 +26,9 @@
 #ifndef CONFIG_DMR_GPS
 #define CONFIG_DMR_GPS			CONFIG_DMR
 #endif
+#ifndef CONFIG_MM_MESH
+#define CONFIG_MM_MESH 0
+#endif
 #ifndef CONFIG_DMR_SMS
 #define CONFIG_DMR_SMS			1
 #endif
@@ -614,6 +617,9 @@
 #endif
 #if CONFIG_TFTP_IDDB && !CONFIG_TFTP
 #error "CONFIG_TFTP_IDDB needs CONFIG_TFTP"
+#endif
+#if CONFIG_MM_MESH && (!CONFIG_DMR || !CONFIG_DMR_SMS)
+#error "MM Mesh needs DMR and DMR SMS"
 #endif
 #if CONFIG_DMR_TMS && !CONFIG_DMR_SMS
 #error "CONFIG_DMR_TMS needs CONFIG_DMR_SMS"
