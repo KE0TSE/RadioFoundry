@@ -9,6 +9,9 @@ const root = document.documentElement;
 
 initLanguageHint();
 
+const station = document.querySelector(".mm-station");
+if (station) import("./station.js").then(m => m.initStation(station)).catch(() => { station.hidden = true; });
+
 // MM ComTech: the install counter on the home console (flasher/counter.js), loaded only where its slot is
 const counterSlot = document.getElementById("flash-counter");
 if (counterSlot) {

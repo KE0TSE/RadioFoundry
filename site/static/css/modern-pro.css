@@ -146,3 +146,24 @@ dialog::backdrop {background:#000813cf;backdrop-filter:blur(6px)}
 .flash-counter > div {flex:1 1 120px;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:#07172d}
 .flash-counter strong {font:700 1.45rem var(--font-mono);color:var(--ok)}
 .flash-counter span {font-size:.82rem;color:#9fb6cf}
+
+/* Local time, published images and weather stay outside the flasher's live progress area. */
+.mm-station {display:grid;padding:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.45fr);gap:1px;
+ margin-block:14px 0;border:1px solid var(--border);background:var(--border);border-radius:12px;overflow:hidden}
+.mm-station>div {background:var(--surface);padding:12px 16px;font-size:.9rem;overflow-wrap:anywhere}
+.mm-station>div>small {display:block;font:700 .73rem var(--font-mono);letter-spacing:.06em;color:var(--link);text-transform:uppercase;margin-bottom:5px}
+.mm-station time,.mm-versions strong {font-variant-numeric:tabular-nums;color:var(--ok)}
+.mm-station summary {cursor:pointer;color:var(--text);font-weight:600}
+.mm-station details[open] summary {margin-bottom:8px}
+.mm-station form {display:flex;flex-wrap:wrap;gap:6px}
+.mm-station button,.mm-station input {border:1px solid var(--border);background:var(--surface-2);border-radius:6px;padding:6px 9px;font:inherit;color:var(--text)}
+.mm-station button {color:var(--link);cursor:pointer}
+.mm-station .wx-refresh {font-size:.8rem;padding:2px 7px}
+.mm-station .wx-place,.mm-station details small {color:var(--muted);text-transform:none;letter-spacing:normal}
+.mm-versions>div {max-height:15rem;overflow:auto}
+.mm-versions>div>div {padding-block:5px;border-top:1px solid var(--border)}
+@media(max-width:950px){.mm-station {grid-template-columns:repeat(2,minmax(0,1fr))}.mm-station>div:last-child {grid-column:1/-1}}
+@media(max-width:540px){.mm-station {grid-template-columns:1fr}.mm-station>div {padding:8px 12px}.mm-station>div>small {display:inline;margin-right:8px}.mm-station details:not([open]) {display:inline-block}}
+@media print {.mm-station {display:none}}
+
+.mm-station[hidden],.mm-station [hidden] {display:none}

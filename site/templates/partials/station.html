@@ -1,0 +1,21 @@
+<div class="wrap">
+<section class="mm-station" aria-label="Station information">
+	<div><small>Local time</small><time></time></div>
+	<div><small>Released firmware</small>
+		<details class="mm-versions"><summary>Versions by radio</summary><div></div></details>
+	</div>
+	<div><small>NWS hourly forecast <span class="wx-place"></span></small>
+		<span class="wx-line" aria-live="polite"></span>
+		<button type="button" class="wx-refresh" hidden>Refresh</button>
+		<details><summary>Set weather location</summary>
+			<form><input name="zip" aria-label="US ZIP code" placeholder="US ZIP" inputmode="numeric" maxlength="5" size="6" required>
+				<button type="submit">Use ZIP</button>
+				<button type="button" class="wx-locate">Use my location</button>
+				<button type="button" class="wx-clear">Clear</button>
+			</form>
+			<p class="wx-status" role="status"></p>
+			<small>US only. ZIP lookup by Zippopotam.us. Approximate coordinates go to the National Weather Service and are saved in this browser until cleared.</small>
+		</details>
+	</div>
+</section>
+</div>

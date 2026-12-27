@@ -820,6 +820,13 @@ const trail = stepHistory(window, {
 });
 
 function render() {
+	// The status strip only reads the published catalog. Never touch a connected radio.
+	const strip = document.querySelector(".mm-station");
+	if (strip && S.data && (strip.releaseData !== S.data || strip.selectedRadio !== S.radio)) {
+		strip.releaseData = S.data;
+		strip.selectedRadio = S.radio;
+		strip.dispatchEvent(new Event("mm-release"));
+	}
 	S.openfwAbort?.abort();	// a backup of another open firmware stops when its step is left (openfwBackupNow)
 	trail.sync(S.task ? `${S.task}/${S.step}` : "");
 	app.replaceChildren();
@@ -3628,6 +3635,8 @@ async function main() {
 		S.data = await loadData();
 	} catch (e) {
 		diag.error("load data", e);
+		const version = document.querySelector(".mm-versions summary");
+		if (version) version.textContent = "Release catalog unavailable";
 		app.replaceChildren(notice(t("flash.err.load"), "bad"), reportLine());
 		return;
 	}
