@@ -4936,11 +4936,20 @@ static const char *info_title(void)
 	return tr(info_titles[ui_frame()->arg]);
 }
 
+// Screen body text is consumed synchronously by list_draw on the UI task.
+// These three screens cannot draw together. Keep each original text capacity
+// while sharing their scratch storage, which is never retained across draws.
+static union {
+	char info[200];
+	char roam[120];
+	char crash[160];
+} list_body_text;
+
 static const char *info_body(void)
 {
-	static char t[200];
+	char *t = list_body_text.info;
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
+	sb_init(&b, t, sizeof list_body_text.info);
 	switch (ui_frame()->arg) {
 	case INFO_POSITION: {
 		ui_position_t p;
@@ -6290,9 +6299,9 @@ static const char *roam_why_not(const radio_view_t *v)
 
 static const char *roam_body(void)
 {
-	static char t[120];
+	char *t = list_body_text.roam;
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
+	sb_init(&b, t, sizeof list_body_text.roam);
 #if CONFIG_DMR_ROAMING
 	const radio_view_t *v = ui_view();
 	const char *why = roam_why_not(v);
@@ -6513,9 +6522,9 @@ static const tr_id_t crash_modes[] = { TRN(VALUE_OFF, "Off"), TRN(CRASH_VALUE_AS
 
 static const char *crash_body(void)
 {
-	static char t[160];
+	char *t = list_body_text.crash;
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
+	sb_init(&b, t, sizeof list_body_text.crash);
 	ui_crash_t c;
 	if (!ui_svc_crash_get(&c)) {
 		sb_str(&b, TR(CRASH_BODY_NONE, "No crash recorded."));
