@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The RadioReference.com Web Service (SOAP), for "From RadioReference" (editor/rrpart.js): a member's own Premium
 // login, through the MM ComTech build service (tools/fork_build/worker, POST /v1/rr), which adds the site's application
 // key. A system's details, sites and talkgroups come back in the shapes the CSV import makes (rrimport.js), so the

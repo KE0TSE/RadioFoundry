@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The RadioReference Web Service client (static/js/codeplug/rrapi.js) against a fake build service that answers as
 // RadioReference's SOAP does, and the system it gives through the CSV import's importRr.
 import { test } from "node:test";

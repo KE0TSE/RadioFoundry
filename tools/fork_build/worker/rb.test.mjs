@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The RepeaterBook search (worker.js "RepeaterBook") against a fake RepeaterBook, a fake Turnstile and D1 in memory:
 // every limit the approval names. node --test tools/fork_build/worker/
 import test from "node:test";

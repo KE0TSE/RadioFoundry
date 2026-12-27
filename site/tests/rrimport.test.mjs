@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // A trunked system from RadioReference's CSV downloads (static/js/codeplug/rrimport.js), into a codeplug that is
 // written and read back the same
 import test from "node:test";

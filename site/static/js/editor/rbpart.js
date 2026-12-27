@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // Repeaters from RepeaterBook (docs/user/04-programming.md "Repeaters from RepeaterBook"): the Channels tab's button
 // opens a search of RepeaterBook.com through the MM ComTech build service (tools/fork_build/worker, POST /v1/rb), which
 // holds the API token and every limit RepeaterBook approved. One search per press of Search, nearby (25 miles, 50 at

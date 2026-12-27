@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The MM ComTech build service: the build API the web flasher's feature picker calls (site/static/js/flasher/app.js
 // buildImage), answered by GitHub Actions. A Cloudflare Worker, so the site stays on GitHub Pages and nothing runs
 // when nobody builds. Set-up: tools/fork_build/README.md.

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joseph Bay (KE0TSE)
+# Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 """The feature picker's data for the fork's own radios, read from the firmware checkout that builds them.
 
     tools/fork_build/board_data.py --repo fw --boards mduv380,md9600,d578uv --git <commit> --out part.json

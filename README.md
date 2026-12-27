@@ -218,6 +218,12 @@ No. This project is the result of thousands of hours of combined human effort fr
 radio teardowns, reverse engineering, software architecture, and testing. AI was used as a pair programmer to speed up
 support for additional radios and to make the project's ambitious scope possible and sustainable.
 
+## Copying MM ComTech code
+
+The MM ComTech parts are Copyright (c) 2026 Joseph Bay (KE0TSE), under the same MIT license. You may use them, but you must
+keep the copyright and license notices. Please credit MM ComTech with a link to this page. [NOTICE.md](NOTICE.md) explains
+how.
+
 ## Clean room and licensing
 
 RadioFoundry is MIT licensed ([LICENSE](LICENSE)) and a clean-room project: code is written from prose specs, datasheets and

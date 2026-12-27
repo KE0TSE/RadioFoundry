@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-/* Copyright (c) 2026 Joseph Bay */
+/* Copyright (c) 2026 Joseph Bay (KE0TSE) */
+/* Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry */
 /* Modern Pro shares the firmware's panel, receive and transmit colors. */
 html:root {
  color-scheme:dark; --bg:#020916; --surface:#07172d; --surface-2:#0d2340; --border:#203d60;

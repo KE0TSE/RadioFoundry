@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joseph Bay (KE0TSE)
+# Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 """The feature picker's scripts: python3 -m pytest tools/fork_build"""
 import json
 import os

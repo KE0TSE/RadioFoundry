@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // Reports from Locals (worker.js "Reports from Locals") with D1 in memory and a fake Turnstile. The source of both is
 // https://github.com/KE0TSE/mmcomtech-prep (service/reports.js, tests/reports.test.mjs). node --test tools/fork_build/worker/
 import test from "node:test";

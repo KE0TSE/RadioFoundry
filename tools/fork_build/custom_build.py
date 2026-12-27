@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joseph Bay (KE0TSE)
+# Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 """One custom image for the MM ComTech web flasher's feature picker, built in a firmware checkout.
 
     tools/fork_build/custom_build.py --fw fw --board dm32 --features "DMR FM ..." [--options "BAND=vhf"] \

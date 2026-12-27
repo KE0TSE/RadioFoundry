@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The MM ComTech install counter (tools/fork_build/README.md "The install counter"): each finished install or update
 // adds one to the build service's tally (POST /v1/count, the kind and the radio, nothing else), and the console shows
 // the last 24 hours and the total (GET /v1/counts). Only with the service's address in fork-builds.json; never in the

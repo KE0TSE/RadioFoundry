@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // A trunked system from RadioReference.com's CSV downloads (docs/user/codeplug-editor.md "From RadioReference"): the
 // talkgroups file ("Download CSV File of All Talkgroups") and the sites file ("... All Sites and Frequencies"), both
 // for Premium subscribers on a system's page. They become a P25 trunked (type 3) or DMR Tier III (type 1) system,

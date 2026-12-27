@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // Repeaters from RepeaterBook (static/js/editor/rbpart.js): places, the service's answers, and repeaters into channels
 import { test } from "node:test";
 import assert from "node:assert/strict";

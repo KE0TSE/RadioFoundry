@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // From RadioReference (codeplug/rrimport.js, codeplug/rrapi.js): the Systems tab's "From RadioReference" and Open File on one of its
 // CSV downloads open a form: the talkgroups file, the sites file, the system's type, name and IDs, which categories
 // and sites, and how the channels are laid out. Import is one undoable change, and its notes say what stayed out.

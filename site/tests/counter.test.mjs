@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The MM ComTech install counter (static/js/flasher/counter.js): what counts, what is sent, the strip
 import test from "node:test";
 import assert from "node:assert/strict";

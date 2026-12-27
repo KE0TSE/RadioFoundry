@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joseph Bay (KE0TSE)
+// Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
 // The MM ComTech feature picker on the fork's own radios (static/firmware/fork-builds.json, tools/fork_build/board_data.py).
 // The site is built from main, but those radios' images come from other branches and repositories, whose switches
 // differ from main's. This file carries each image's own switches, variants and per-board limits, and the address of
