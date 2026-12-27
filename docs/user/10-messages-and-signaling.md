@@ -48,20 +48,21 @@ to that callsign.
 
 The radio keeps DMR and APRS messages in memory. They are lost when the radio turns off.
 
-## MM Mesh (alpha)
+## MM Mesh (beta)
 
-Choose **MM Mesh (alpha)** under **DMR data** in the custom build. Keep DMR and text messages enabled.
-This experimental mode is for one licensed US operator testing three radios with the same callsign.
+Choose **MM Mesh (beta)** under **DMR data** in the custom build. Keep DMR and text messages enabled.
+See the [MM Mesh setup guide](https://github.com/KE0TSE/RadioFoundry/blob/main/docs/user/mm-mesh.md) for channel IDs, receipts and troubleshooting.
+This beta is for one licensed US operator testing three radios with the same callsign.
 Use isolated simplex only. These local IDs are for the test only. Keep them off networks and repeaters.
 
-1. Use radio ID 990001 on the first endpoint, 990002 on the automatic relay and 990003 on the second endpoint.
+1. Set the Mesh channel DMR ID to 990001 on the first endpoint, 990002 on the automatic relay and 990003 on the second endpoint.
 2. Create a group contact numbered 990099. Select it as the transmit group on a conventional DMR memory named
    **MM KE0TSE**, replacing KE0TSE with your own uppercase callsign on all three radios. Use the same slot, color
    code and locally appropriate amateur simplex data frequency. Use clear operation and single watch with scan off.
    Verify your privileges, band plan, identification and station control before transmitting. The frequency guard
    alone cannot determine whether a channel is appropriate. This mode has no authentication or confidentiality.
 3. Tune the relay to this memory only when you want automatic forwarding. To stop forwarding, leave the memory.
-   On either endpoint select the group contact, press **#**, then **3** and send a short message.
+   On either endpoint open **Messages > New DMR message > Current group**, check **990099** and send a short message.
    Use 1 to 60 printable ASCII characters. Wait for **MM delivered via B** in the inbox before sending again.
    The ordinary Sent banner only means the first transmission finished. If no receipt comes within 30 seconds,
    check the other endpoint before retrying. No automatic retries. Both endpoints ignore direct copies.

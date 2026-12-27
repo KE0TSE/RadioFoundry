@@ -30,7 +30,7 @@ CONFIG_DMR_AES ?= $(CONFIG_DMR_PRIVACY)
 CONFIG_DMR_GPS ?= $(CONFIG_DMR)
 # DMR text messages (SMS; needs DMR): ETSI IP text and ETSI defined short data, sent and received (docs/spec/dmr-data.md 5)
 CONFIG_DMR_SMS ?= $(CONFIG_DMR)
-# MM Mesh alpha. Three-radio amateur simplex SMS with one automatic relay. Needs DMR SMS.
+# MM Mesh beta. Three-radio amateur simplex SMS with one automatic relay. Needs DMR SMS.
 CONFIG_MM_MESH ?= n
 # TMS format support for text messages: send, receive, the TMS ACK (needs DMR_SMS; docs/spec/dmr-data.md 5.1)
 CONFIG_DMR_TMS ?= $(CONFIG_DMR_SMS)

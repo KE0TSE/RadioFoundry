@@ -2932,16 +2932,18 @@ static void testMeshQuiet(void)
 	CHECK(!dmrDataServiceMeshReacquire(true));
 	runMainTask(10);
 	CHECK(dmrDataServiceMeshReacquire(true));
-	// Through 30 minutes from the start of quiet, including the reported 15-minute failure.
+	// Through 60 minutes from the start of quiet, including the reported 15-minute failure.
 	unsigned initial = stats.meshRestarts;
-	for (unsigned sec = 31; sec <= 1800; ++sec)
+	for (unsigned sec = 31; sec <= 3600; ++sec)
 	{
 		runMainTask(1000);
 		CHECK(dmrDataServiceMeshReacquire(true) == ((sec - 30) % 120 == 0));
+		if (sec == 2700)
+			CHECK(stats.meshRestarts == initial + 22);
 		if (sec == 900)
 			CHECK(stats.meshRestarts == initial + 7);
 	}
-	CHECK(stats.meshRestarts == initial + 14);
+	CHECK(stats.meshRestarts == initial + 29);
 	runMainTask(300000);
 	CHECK(dmrDataServiceMeshReacquire(true));
 	CHECK(!dmrDataServiceMeshReacquire(true));
