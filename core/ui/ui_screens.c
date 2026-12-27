@@ -678,7 +678,8 @@ static int wrap_lines(const font_t *f, const char *t, int max_w, int max, char l
 static int overlay_top(int y)
 {
 	int w = gfx_width();
-	for (int t = y; t > 0 && t > y - ui_layout.large->h - 2; t--) {
+	int most = UI_EASY ? 2 * ui_layout.large->h + 12 : ui_layout.large->h + 2;	// Easy read: a box with numbers
+	for (int t = y; t > 0 && t > y - most; t--) {
 		color_t c = gfx_get_pixel(0, t - 1);
 		int x = 1;
 		while (x < w && gfx_get_pixel(x, t - 1) == c)
@@ -2900,8 +2901,15 @@ static void draw_home_large(const radio_view_t *v, const ui_state_t *s)
 #if CONFIG_DUAL_WATCH
 static bool pro_single(const radio_view_t *v, const ui_state_t *s);	// dual_pro.inc
 #endif
+#if CONFIG_FIELD_THEMES && CONFIG_DUAL_WATCH
+static bool easy_home(const radio_view_t *v, const ui_state_t *s);	// easy_read.inc
+#endif
 void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
 {
+#if CONFIG_FIELD_THEMES && CONFIG_DUAL_WATCH
+	if (easy_home(v, s))
+		return;
+#endif
 #if CONFIG_DUAL_WATCH
 	if (s->dual.on) {
 		ui_draw_home_dual(v, s);
@@ -3573,7 +3581,7 @@ void ui_draw_banner(const ui_state_t *s)
 	if (bn->kind == UI_BANNER_NONE)
 		return;
 	const ui_layout_t *L = &ui_layout;
-	const font_t *f = L->small;
+	const font_t *f = UI_EASY ? L->medium : L->small;
 	int w = gfx_width();
 	char title[2][64], text[2][64];
 	int nt;
@@ -3743,7 +3751,7 @@ int ui_draw_text_page(const radio_view_t *v, const ui_state_t *s, const char *ti
 	uint16_t *first, bool labels)
 {
 	const ui_layout_t *L = &ui_layout;
-	const font_t *f = L->tiny;
+	const font_t *f = UI_EASY ? L->medium : L->tiny;
 	int w = gfx_width();
 	char line[64];
 	gfx_clear(ui_col.bg);
@@ -3890,8 +3898,18 @@ bool ui_list_body_fits(const ui_state_t *s, const ui_list_t *l)
 	return true;
 }
 
+#if CONFIG_FIELD_THEMES
+#include "easy_read.inc"
+#endif
+
 int ui_list_rows(const ui_list_t *l)
 {
+#if CONFIG_FIELD_THEMES
+	if (UI_EASY) {	// at least the rows with two lines each, so a page never skips one
+		int fh = ui_layout.medium->h, n = (ui_layout.hint_y - fh - 6) / (2 * fh + 8);
+		return n < 1 ? 1 : n;
+	}
+#endif
 	int y = list_top(NULL, NULL, l, false);
 	if (l->body != NULL)
 		y = wrap_text(ui_layout.small, l->body, y, y + (ui_layout.hint_y - y) / 2 + ui_layout.small->h, false, 0) + 2;
@@ -3899,7 +3917,18 @@ int ui_list_rows(const ui_list_t *l)
 	return n < 1 ? 1 : n;
 }
 
+#if CONFIG_FIELD_THEMES
+// Apart from ui_draw_list, so an Easy read list's frame isn't on top of this one (the UI task's stack is tight)
+static void __attribute__((noinline)) draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l);
 void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l)
+{
+	if (!easy_list(v, s, l))
+		draw_list(v, s, l);
+}
+static void draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l)
+#else
+void ui_draw_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l)
+#endif
 {
 	const ui_layout_t *L = &ui_layout;
 	const font_t *f = L->small;

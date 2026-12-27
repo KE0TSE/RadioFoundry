@@ -54,7 +54,8 @@ typedef struct {
 	bool vfo;		// the VFO, not a channel
 	uint16_t number;	// codeplug channel number (0: the VFO)
 	uint8_t mode;		// radio_mode_t
-	bool am;		// an FM channel (or the VFO) received in AM: the air band (radio_am_channel)
+	bool no_tx_tone : 1;	// an FM channel that sends no tone (detail may name the receive one)
+	bool am : 1;		// an FM channel (or the VFO) received in AM: the air band (radio_am_channel)
 	uint32_t rx_hz, tx_hz;
 	uint8_t power;
 	char name[CODEPLUG_NAME_LEN + 1];
@@ -101,6 +102,8 @@ typedef struct {
 	uint8_t back_to;	// talk back running: the pane selected before it, UI_DUAL_NONE when none runs
 	uint32_t back_ms;	// ... when it goes back (moved on by a call or a transmission there)
 } ui_dual_t;
+// Pane 0 as the one channel on view (dual watch off), for a Home that draws from panes
+void ui_dual_show_single(void);
 #endif
 
 // What the screens show besides the radio view; owned by the UI (ui_app.c)
@@ -220,19 +223,23 @@ extern ui_colors_t ui_col;
 // The tactical themes (KE0TSE, docs/spec/ui.md 8.1; Settings > Display, UI_SET_FIELD_THEME): stored, so never
 // reordered. Off: the theme as set
 enum { UI_FIELD_OFF, UI_FIELD_NIGHT_VISION, UI_FIELD_RED_LIGHT, UI_FIELD_OLIVE, UI_FIELD_COYOTE, UI_FIELD_WOODLAND,
-       UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT, UI_FIELD_COUNT };
+       UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT,
+       UI_FIELD_EASY_DARK, UI_FIELD_EASY_LIGHT, UI_FIELD_EASY_YELLOW, UI_FIELD_COUNT };
 #if CONFIG_FIELD_THEMES
 typedef struct {
 	color_t bg, panel, bar, line, accent, ink, soft, rx, tx, warn;
 	color_t camo1, camo2, panel1, panel2;	// the camouflage's two other colors, on the screen and in a panel; a theme
 						// without one draws its grid in camo1
 	bool camo;
+	bool easy;		// an Easy read theme: large text, no pattern (easy_read.inc)
 } ui_field_t;
+#define UI_EASY		(ui_field != NULL && ui_field->easy)
 extern const ui_field_t *ui_field;	// the theme in use, NULL for none (or a small or monochrome display)
 void ui_field_set(uint8_t theme);
 void ui_field_panel(int x, int y, int w, int h, int cut, color_t edge, bool active);
 #else
 #define ui_field	((const void *)0)
+#define UI_EASY		false
 #endif
 enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_COUNT };
 // After ui_layout_init; a value out of range is the dark theme

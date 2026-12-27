@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Joseph Bay (KE0TSE)
 // Original: MM ComTech firmware, https://github.com/KE0TSE/RadioFoundry
-// The tactical themes (docs/spec/ui.md 8.1): eight sets of colors, four of them with camouflage, drawn as cut-corner
+// The tactical themes (docs/spec/ui.md 8.1): sets of colors, four of them with camouflage, drawn as cut-corner
 // panels. Included by ui_screens.c. The idea is from Capsule+ by W5ADH; the drawing, the layouts and the colors here
 // are our own. The same colors as the DM-32UV's (KE0TSE/radioworks), with panels for a 160x128 display
 
@@ -34,6 +34,16 @@ static const ui_field_t field_themes[UI_FIELD_COUNT - 1] = {
 	[UI_FIELD_BLACKOUT - 1] = { F(12, 13, 15), F(20, 22, 25), F(44, 48, 53), F(98, 104, 112), F(120, 200, 255),
 		F(244, 247, 250), F(170, 178, 186), F(110, 240, 160), F(255, 128, 124), F(255, 196, 84),
 		F(36, 39, 43), F(58, 62, 68), F(25, 28, 31), F(31, 34, 38), true },
+	// Easy read: the strongest contrast there is, one highlight color, no pattern
+	[UI_FIELD_EASY_DARK - 1] = { F(0, 0, 0), F(0, 0, 0), F(48, 48, 48), F(170, 170, 170), F(255, 224, 0),
+		F(255, 255, 255), F(232, 232, 232), F(96, 255, 128), F(255, 140, 136), F(255, 176, 48),
+		F(0, 0, 0), F(0, 0, 0), 0, 0, false, true },
+	[UI_FIELD_EASY_LIGHT - 1] = { F(255, 255, 255), F(255, 255, 255), F(214, 214, 214), F(104, 104, 104), F(0, 40, 144),
+		F(0, 0, 0), F(32, 32, 32), F(0, 80, 24), F(152, 0, 0), F(112, 48, 0),
+		F(255, 255, 255), F(255, 255, 255), 0, 0, false, true },
+	[UI_FIELD_EASY_YELLOW - 1] = { F(0, 0, 0), F(0, 0, 0), F(56, 48, 0), F(176, 152, 0), F(255, 255, 255),
+		F(255, 232, 0), F(255, 232, 0), F(96, 255, 128), F(255, 140, 136), F(255, 176, 48),
+		F(0, 0, 0), F(0, 0, 0), 0, 0, false, true },
 };
 #undef F
 
@@ -112,6 +122,10 @@ static void field_camo(int x, int y, int w, int h, color_t one, color_t two)
 static void ui_field_backdrop(int y)
 {
 	const ui_field_t *t = ui_field;
+	if (t->easy) {
+		gfx_fill(0, y, gfx_width(), gfx_height() - y, t->bg);
+		return;
+	}
 	if (t->camo) {
 		field_camo(0, y, gfx_width(), gfx_height() - y, t->camo1, t->camo2);
 		return;

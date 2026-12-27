@@ -4190,6 +4190,21 @@ msgid "Idle steps"
 msgstr "空闲步骤"
 
 #: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_DARK"
+msgid "Easy read dark"
+msgstr "大字深色"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_LIGHT"
+msgid "Easy read light"
+msgstr "大字浅色"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_YELLOW"
+msgid "Easy read yellow"
+msgstr "大字黄色"
+
+#: core/ui/ui_menus.c
 msgctxt "FIELD_VALUE_NIGHT_VISION"
 msgid "NVG green"
 msgstr "暗光"

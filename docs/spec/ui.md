@@ -850,3 +850,24 @@ channel or the VFO. With dual watch off, Home gives way to the same card:
 - In a theme other than Dark it takes that theme's colors.
 
 Code: `single_tick` (`core/ui/ui_dual.c`), `pro_single` (`core/ui/dual_pro.inc`). Tests: `uiFlowTest`, the "SC" flows.
+
+### 8.3 KE0TSE: the Easy read themes
+
+For people who don't see well. Three more values of Settings > Display > Tactical theme: Easy read dark (white and yellow
+on black), Easy read light (black and blue on white) and Easy read yellow (yellow and white on black). No pattern, one
+highlight color, and contrast of at least 7:1 for the text (`fieldThemeTest`). `UI_EASY` is true while one is on. Code:
+`core/ui/easy_read.inc`; without `CONFIG_FIELD_THEMES` it isn't built.
+
+| Screen | What it shows |
+|---|---|
+| Home, digital | The name, the time slot and color code (P25: NAC, NXDN: RAN), the talk group. No frequency |
+| Home, FM | The name, RX, TX, and the transmit tone ("none" when the channel sends none, whatever its receive tone) |
+| Dual watch | The same facts for A and B. The name is the tallest text of each; the channel PTT uses has a filled letter and a frame |
+| A call | RECEIVE on a green band, the callsign, the name, the place (tall display), the talk group. Then LAST CALL while the caller card's setting keeps it. Caller card Off: no caller |
+| Transmitting | TRANSMIT and the time on a red band over the channel |
+| Every list | The medium font for every row. A value that doesn't fit goes on its own line and a long label takes two, so rows differ in height; one page never skips a row. The main menu is a list, never tiles |
+| Toasts, banners, text pages | The medium font |
+
+The band on top always says the state as a word. Screens with a layout of their own (Quick settings, the position pages,
+the map, the scope) keep it in the theme's colors. A refused transmission, a beacon and the hotspot keep the theme's
+ordinary screens.

@@ -193,7 +193,7 @@ below are for an STM32F4 radio.
 | `CONFIG_LANG_DEFAULT_FR` | n | The radio starts in French, as `CONFIG_LANG_DEFAULT_ES`. Needs `CONFIG_LANG_FR` |
 | `CONFIG_LANG_DEFAULT_ZH` | n | The radio starts in Chinese, as `CONFIG_LANG_DEFAULT_ES`. Needs `CONFIG_LANG_ZH` |
 | `CONFIG_CJK_GLYPHS` | `CONFIG_LANG_ZH` | The CJK glyph table (`core/ui/cjk_font_data.c`, built by `tools/cjkfont.py`; the face's ~128 KB rodata). Off while `CONFIG_LANG_ZH` stays on keeps the translated Chinese menus but drops the glyphs, for a board too small to show Chinese (it draws boxes for any Chinese). Needs `CONFIG_LANG_ZH` |
-| `CONFIG_FIELD_THEMES` | n (y on the MD-UV380 family) | KE0TSE: the tactical themes, Settings > Display > Tactical theme (`docs/spec/ui.md` 8.1). About 3.6 KB flash and 72 B RAM. Needs `CONFIG_UI_COLOR` and a color display about 160x128 or larger |
+| `CONFIG_FIELD_THEMES` | n (y on the MD-UV380 family) | KE0TSE: the tactical themes, Settings > Display > Tactical theme (`docs/spec/ui.md` 8.1). About 10 KB flash and 72 B RAM, with the Easy read themes (8.3). Needs `CONFIG_UI_COLOR` and a color display about 160x128 or larger |
 | `CONFIG_UI_COLOR` | y (n on a monochrome radio) | color screen settings: Theme, Highlight color and Filled status bar in Settings > Display (`docs/spec/ui.md` 5, 8). Off: no such rows, the dark theme's colors. About 600 B; off for radios whose only screen is monochrome |
 | `CONFIG_UI_SETTINGS` | y | the Settings menu on the radio; off: settings keep their stored values and are set with qdmr (`docs/spec/ui.md` 5) |
 

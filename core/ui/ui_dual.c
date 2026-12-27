@@ -20,6 +20,18 @@
 #include "codeplug/codeplug_modes.h"
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
+#if CONFIG_P25
+#include "p25/p25_codeplug.h"
+#endif
+#if CONFIG_NXDN
+#include "nxdn/nxdn_codeplug.h"
+#endif
+#if CONFIG_YSF
+#include "ysf/ysf_codeplug.h"
+#endif
+#if CONFIG_DSTAR
+#include "dstar/dstar_codeplug.h"
+#endif
 
 #define START_GRACE_MS	500	// the radio view may still show no watch this soon after asking for one
 #define BACK_AGAIN_MS	2000	// Back on Home, then Back again within this: the watch stops
@@ -204,6 +216,87 @@ static uint8_t shown_mode(const channel_t *c)
 	}
 }
 
+// Whom PTT talks to, by the channel's talk contact's name when it is that ID's. Apart from pane_digital, whose loads
+// from flash are the UI task's deepest calls on some radios
+static __attribute__((noinline)) void pane_talk(ui_dual_pane_t *p, uint32_t id, bool group)
+{
+	ui_target_t t;
+	memset(&t, 0, sizeof t);
+	t.id = id;
+	t.group = group;
+	uint16_t talk = codeplug_channel_talk_contact(&ui_tmp_ch);
+	if (talk && codeplug_contact(talk, &tmp_c) && tmp_c.id == id)
+		strcpy(t.name, tmp_c.name);
+	ui_sb_target(p->target, sizeof p->target, &t);
+}
+
+// A P25, NXDN, YSF or D-STAR pane's row, from the channel's record in ui_tmp_ch: whom PTT talks to and the code it uses
+static __attribute__((noinline)) void pane_digital(ui_dual_pane_t *p, uint16_t number)
+{
+	uint32_t id;
+	bool group;
+	sbuf_t b;
+	sb_init(&b, p->detail, sizeof p->detail);
+	(void)number;
+	switch (p->mode) {
+#if CONFIG_P25
+	case RADIO_MODE_P25: {
+		p25_conv_t c;
+		if (!p25_conv_params(number, &ui_tmp_ch, &c))
+			return;
+		uint16_t to = codeplug_channel_talk_contact(&ui_tmp_ch);
+		bool known = to && codeplug_contact(to, &tmp_c);
+		id = known ? tmp_c.id : P25_CP_TG_DEFAULT;
+		group = !known || tmp_c.type != CONTACT_PRIVATE;
+		sb_str(&b, "NAC ");
+		if (c.rx_nac == P25_NAC_ANY)
+			sb_str(&b, "any");
+		else
+			sb_hex(&b, c.rx_nac, 3);
+		break;
+	}
+#endif
+#if CONFIG_NXDN
+	case RADIO_MODE_NXDN: {
+		nxdn_conv_cfg_t c;
+		if (!nxdn_conv_load(number, &ui_tmp_ch, &c))
+			return;
+		id = c.target == NXDN_CP_ID_ALL && !c.target_unit ? 0xFFFFFFu : c.target;
+		group = !c.target_unit;
+		sb_str(&b, "RAN ");
+		if (c.conv.rx_ran == 0)
+			sb_str(&b, "any");
+		else
+			sb_u32(&b, c.conv.rx_ran, 1);
+		break;
+	}
+#endif
+#if CONFIG_YSF
+	case RADIO_MODE_YSF: {
+		ysf_chan_t c;
+		if (!ysf_chan_load(number, &ui_tmp_ch, &c))
+			return;
+		sb_str(&b, "DG-ID ");
+		sb_u32(&b, c.tx_dgid, 2);
+		sb_str(&b, c.tx_vw ? " VW" : " DN");
+		return;
+	}
+#endif
+#if CONFIG_DSTAR
+	case RADIO_MODE_DSTAR: {
+		dstar_route_t r;
+		if (dstar_route_load(number, &ui_tmp_ch, &r))
+			sb_str(&b, r.ur);
+		return;
+	}
+#endif
+	default:
+		return;
+	}
+	if (id)		// none: an NXDN channel without Group IDs
+		pane_talk(p, id, group);
+}
+
 static void pane_fill(uint8_t i)
 {
 	ui_dual_pane_t *p = &dual()->pane[i];
@@ -240,9 +333,12 @@ static void pane_fill(uint8_t i)
 	p->rx_hz = ui_tmp_ch.rx_hz;
 	p->tx_hz = ui_tmp_ch.tx_hz;
 	p->power = s->valid ? s->power : ui_tmp_ch.power != CODEPLUG_POWER_DEFAULT ? ui_tmp_ch.power : ui_view()->power;
-	if (p->mode == RADIO_MODE_P25 || p->mode == RADIO_MODE_NXDN || p->mode == RADIO_MODE_YSF ||
-	    p->mode == RADIO_MODE_DSTAR)
-		return;	// no tone or slot: the engine's own squelch (the channel's settings say which)
+	if (p->mode == RADIO_MODE_P25 || p->mode == RADIO_MODE_NXDN || p->mode == RADIO_MODE_YSF || p->mode == RADIO_MODE_DSTAR) {
+		pane_digital(p, p->number);
+		if (!p->target[0] && !p->detail[0])	// the VFO, a trunked channel: never an empty row
+			str_copy(p->detail, sizeof p->detail, p->zone);
+		return;
+	}
 	sbuf_t b;
 	sb_init(&b, p->detail, sizeof p->detail);
 	if (p->am) {
@@ -274,6 +370,7 @@ static void pane_fill(uint8_t i)
 		return;
 	}
 #endif
+	p->no_tx_tone = ui_tmp_ch.tx_tone.type == TONE_NONE;
 	if (ui_tmp_ch.rx_tone.type == TONE_NONE && ui_tmp_ch.tx_tone.type == TONE_NONE) {
 		sb_str(&b, TR(CHIP_NO_TONE, "No tone"));
 	} else {
@@ -1304,6 +1401,11 @@ static void single_fill(ui_dual_t *d, const radio_view_t *v)
 	refill[0] = false;
 	if (p->vfo)
 		strcpy(p->name, "VFO");
+}
+
+void ui_dual_show_single(void)
+{
+	single_fill(dual(), ui_view());
 }
 
 // Whether what is heard is encrypted (played with the key)

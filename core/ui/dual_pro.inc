@@ -202,6 +202,19 @@ static void pro_strip(const radio_view_t *v, const ui_state_t *s, int h)
 #endif
 }
 
+// A pane's row: the slot and color code (or the tone, the NAC) and the talk group
+static void pro_row_text(const ui_dual_pane_t *p, char *out, size_t len)
+{
+	sbuf_t b;
+	sb_init(&b, out, len);
+	sb_str(&b, p->detail);
+	if (p->target[0]) {
+		if (p->detail[0])
+			sb_chr(&b, ' ');
+		sb_str(&b, p->target);
+	}
+}
+
 static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx)
 {
 	const ui_dual_pane_t *p = &s->dual.pane[i];
@@ -237,7 +250,8 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 		pro_text(ui_layout.large, x, top + row, end - x - 54, h - 66, buf, -1, ink);
 		pro_freq(buf, sizeof buf, "", p->rx_hz);
 		pro_text(f, x, y + h - 42, end - x - 54, row, buf, -1, ink);
-		pro_text(f, x, y + h - row - 2, end - x, row, p->target[0] ? p->target : p->detail, -1, dim ? PRO_LINE : PRO_SOFT);
+		pro_row_text(p, buf, sizeof buf);
+		pro_text(f, x, y + h - row - 2, end - x, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
 		return;
 	}
 	if (big) {
@@ -260,17 +274,12 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 	pro_text(freq, x, fy, half - 1, freq_h, buf, -1, ink);
 	pro_freq(buf, sizeof buf, "TX ", p->tx_hz);
 	pro_text(freq, x + half, fy, half, freq_h, buf, 1, dim ? PRO_LINE : PRO_TX);
-	sbuf_t b;
-	sb_init(&b, buf, sizeof buf);
-	sb_str(&b, p->detail);
-	if (p->target[0]) {
-		sb_chr(&b, ' ');
-		sb_str(&b, p->target);
-	}
+	pro_row_text(p, buf, sizeof buf);
 	int dy = y + h - row - 2, mw = big ? 78 : 40;
 	if (s->dual.pro2 && !big) {
 		pro_text(f, x, dy, end - x - 35, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
 		if (p->rx && p->rssi_dbm < 0 && p->rssi_dbm != INT16_MIN) {
+			sbuf_t b;
 			sb_init(&b, buf, sizeof buf);
 			sb_i32(&b, p->rssi_dbm);
 			pro_text(f, end - 34, dy, 34, row, buf, 1, dim ? PRO_LINE : PRO_RX);

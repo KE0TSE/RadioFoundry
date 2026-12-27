@@ -4188,6 +4188,21 @@ msgid "Idle steps"
 msgstr "Passi libero"
 
 #: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_DARK"
+msgid "Easy read dark"
+msgstr "Facile scuro"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_LIGHT"
+msgid "Easy read light"
+msgstr "Facile chiaro"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_YELLOW"
+msgid "Easy read yellow"
+msgstr "Facile giallo"
+
+#: core/ui/ui_menus.c
 msgctxt "FIELD_VALUE_NIGHT_VISION"
 msgid "NVG green"
 msgstr "Verde notte"

@@ -1937,6 +1937,26 @@ static const flow_t flows_s[] = {
 	{ "S the side key unlocks", "lockkey", "lockkey", "locked=0", 1, false },
 };
 
+#if CONFIG_FIELD_THEMES
+// The color displays that draw the panels: the MD-UV390's and a tall one
+static const flow_t easy_flows[] = {
+	// KE0TSE: the Easy read themes: large text, the few facts that matter (easy_read.inc)
+	{ "ER home: name, slot, color code and talk group", "theme:dark field:9", "", "screen=home shows=TS shows=CC shows=TG_3100_USA hides=453.6", 2, false },
+	{ "ER FM home: name, both frequencies and the tone", "theme:dark field:9", "down", "screen=home shows=147.0600 shows=147.6600 shows=TONE shows=100.0", 2, false },
+	{ "ER a call: who", "theme:dark field:9", "rx:9991234,91,g wait:900", "shows=RECEIVE shows=Joe shows=TG_91", 2, false },
+	{ "ER transmitting", "theme:dark field:9", "pttdown wait:900", "shows=TRANSMIT shows=TG_3100_USA", 2, false },
+	{ "ER dual watch", "theme:dark field:9", "quick 7 wait:3000", "dual=1 shows=TS1_CC1 shows=TG_3100_USA shows=RX_154.2500 shows=TX_154.2500", 2, false },
+	{ "ER the menu is a list with a title", "theme:dark field:9", "ok", "shows=MENU shows=Contacts shows=Messages", 2, false },
+	{ "ER settings: the last row is reached and shown whole", "theme:dark field:9", "ok 7 2 up", "screen=group hides=Brightness", 4, false },
+	{ "ER settings: a value changes in place", "theme:dark field:9", "ok 7 2 ok", "shows=<100%>", 4, false },
+	// KE0TSE: a dual watch pane's bottom row is never empty
+	{ "DR slot, color code and talk group in a tactical theme", "theme:dark field:2", "quick 7", "dual=1 shows=TS1_CC1_TG_3100", 2, false },
+#if CONFIG_P25
+	{ "DR a P25 channel: its NAC and talk group", "theme:dark chkind:3,p25 dlpos:3 dlmode:p25", "quick 7", "dual=1 shows=NAC_293_TG_", 2, false },
+#endif
+};
+#endif
+
 // A board that locks with long Back (board.lock_on_back): its OK hold is held OK, so Home's long Back locks and unlocks
 // the keys, and long Back anywhere else still goes Home
 static const flow_t flows_lb[] = {
@@ -2896,6 +2916,12 @@ int main(void)
 	run_flow(&ysf_wide, sim_geom_find("240x320"), SIM_MAP_K, "K 240x320");
 	for (size_t i = 0; i < sizeof ysf_dual_flows / sizeof ysf_dual_flows[0]; i++)
 		run_flow(&ysf_dual_flows[i], sim_geom_find("128x320"), SIM_MAP_K, "K 128x320");
+#endif
+#if CONFIG_FIELD_THEMES
+	for (unsigned i = 0; i < sizeof easy_flows / sizeof easy_flows[0]; i++) {
+		run_flow(&easy_flows[i], sim_geom_find("160x128"), SIM_MAP_K, "K 160x128");
+		run_flow(&easy_flows[i], sim_geom_find("240x320"), SIM_MAP_K, "K 240x320");
+	}
 #endif
 #if CONFIG_P25_TRUNK
 	for (size_t i = 0; i < sizeof trunked_dual_flows / sizeof trunked_dual_flows[0]; i++)
