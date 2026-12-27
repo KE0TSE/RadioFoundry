@@ -2854,56 +2854,71 @@ static void meshSelect(uint32_t id, const meshState_t *state)
 	sentCount = 0;
 }
 
-static void testMeshRoute(uint32_t a, uint32_t c)
+static void testMeshRoute(uint32_t a, uint32_t c, const char *body)
 {
 	reset();
 	meshSelect(a, NULL);
-	CHECK(sms_send(MM_GROUP, true, "test", false, DMR_SMS_FORMAT_DEFAULT));
+	CHECK(sms_send(MM_GROUP, true, body, false, DMR_SMS_FORMAT_DEFAULT));
 	runMainTask(1500);
 	CHECK(sentCount == 1 && sent[0].kind == 'D' && sent[0].group && sent[0].dst == MM_GROUP && mesh.awaiting);
 	meshState_t source = mesh;
-	char first[64], forwarded[64], ack[64], reply[64];
-	strcpy(first, sent[0].text);
+	dmrBurst_t first[DMR_DATA_MAX_BURSTS], forwarded[DMR_DATA_MAX_BURSTS], ack[DMR_DATA_MAX_BURSTS], receipt[DMR_DATA_MAX_BURSTS];
+	int firstCount = lastTxCount;
+	memcpy(first, lastTx, sizeof(first));
 	unsigned before = stats.smsReceived;
 	meshSelect(c, NULL);
-	meshInject(a, first);
+	rxBursts(first, firstCount);
 	runMainTask(800);
 	CHECK(!sentCount && stats.smsReceived == before);
 	meshSelect(MM_B, NULL);
-	meshInject(a, first);
-	runMainTask(1000);
-	CHECK(sentCount == 1 && sent[0].text[4] == '1');
-	strcpy(forwarded, sent[0].text);
-	meshInject(a, first);
+	rxBursts(first, firstCount);
+	runMainTask(1500);
+	CHECK(sentCount == 1 && sent[0].kind == 'I' && !sent[0].group && sent[0].dst == c && sent[0].text[4] == '1');
+	int forwardedCount = lastTxCount;
+	memcpy(forwarded, lastTx, sizeof(forwarded));
+	rxBursts(first, firstCount);
 	runMainTask(2500);
-	meshInject(a, first);
-	runMainTask(900);
+	rxBursts(first, firstCount);
+	runMainTask(1100);
 	CHECK(sentCount == 1);
 	meshState_t relay = mesh;
 	meshSelect(c, NULL);
-	meshInject(MM_B, forwarded);
-	runMainTask(1100);
+	rxBursts(forwarded, forwardedCount);
+	runMainTask(1600);
 	CHECK(sentCount == 1 && sent[0].text[5] == 'R' && stats.smsReceived == before + 1);
-	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text,"test"));
-	strcpy(ack, sent[0].text);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, body));
+	int ackCount = lastTxCount;
+	memcpy(ack, lastTx, sizeof(ack));
 	meshSelect(MM_B, &relay);
-	meshInject(c, ack);
-	runMainTask(1200);
-	CHECK(sentCount == 1 && sent[0].text[4] == '1');
-	strcpy(reply, sent[0].text);
-	meshSelect(a, &source);
-	meshInject(c, ack);
-	CHECK(mesh.awaiting);
+	rxBursts(ack, ackCount);
+	runMainTask(1600);
+	CHECK(sentCount == 1 && sent[0].kind == 'I' && !sent[0].group && sent[0].dst == a && sent[0].text[4] == '1');
+	int receiptCount = lastTxCount;
+	memcpy(receipt, lastTx, sizeof(receipt));
 	char bad[64];
-	strcpy(bad, reply);
+	strcpy(bad, sent[0].text);
 	bad[6] = bad[6] == '0' ? '1' : '0';
-	meshInject(MM_B, bad);
+	meshSelect(a, &source);
+	// A receipt from the other endpoint, not B, and a directed data packet for C do not count.
+	rxBursts(ack, ackCount);
+	rxBursts(forwarded, forwardedCount);
+	CHECK(mesh.awaiting && stats.smsReceived == before + 1);
+	dmrBurst_t ip[DMR_DATA_MAX_BURSTS];
+	int n = dmrDataBuildIPText(false, a, MM_B, bad, DMR_TYPE_RATE_1_2, 2, ip, DMR_DATA_MAX_BURSTS);
+	CHECK(n > 0);
+	rxBursts(ip, n);
 	CHECK(mesh.awaiting);
-	meshInject(MM_B, reply);
-	meshInject(MM_B, reply);
+	rxBursts(receipt, receiptCount);
+	rxBursts(receipt, receiptCount);
 	CHECK(!mesh.awaiting && stats.smsReceived == before + 2);
 	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text,"MM delivered via B"));
 	CHECK(sentCount == 0);
+	// Ordinary private texting from B must not be swallowed by the mesh filter.
+	n = dmrDataBuildIPText(false, a, MM_B, "ordinary SMS", DMR_TYPE_RATE_1_2, 2, ip, DMR_DATA_MAX_BURSTS);
+	CHECK(n > 0);
+	rxBursts(ip, n);
+	CHECK(stats.smsReceived == before + 3);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, "ordinary SMS"));
 }
 
 static void testMeshGuards(void)
@@ -2919,7 +2934,7 @@ static void testMeshGuards(void)
 	CHECK(!sentCount && !mesh.pending[0]);
 	channelClear = false;
 	meshInject(MM_A, msg);
-	runMainTask(600);
+	runMainTask(1200);
 	CHECK(txPending);
 	ch.channelKey++;
 	runMainTask(50);
@@ -3009,8 +3024,8 @@ int main(void)
 #endif
 
 #if CONFIG_MM_MESH
-	testMeshRoute(MM_A, MM_C);
-	testMeshRoute(MM_C, MM_A);
+	testMeshRoute(MM_A, MM_C, "test");
+	testMeshRoute(MM_C, MM_A, "123456789012345678901234567890123456789012345678901234567890");
 	testMeshGuards();
 #endif
 	printf(failures ? "# FAILED (%d failures)\n" : "# PASSED (%d failures)\n", failures);

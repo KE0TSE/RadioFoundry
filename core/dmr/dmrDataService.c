@@ -2678,6 +2678,16 @@ static void handlePacket(const dmrDataPacket_t *packet)
 			meshReceive(packet->src, tms.text);
 		return;
 	}
+	// B's directed mesh forwards use ordinary IP text. Only reserve the envelope on the
+	// dedicated mesh channel, from B to our endpoint; unrelated private SMS still reach the inbox.
+	if (!packet->group && packet->dst == channel.ownId && packet->src == MM_B &&
+		(channel.ownId == MM_A || channel.ownId == MM_C) && channel.meshCall[0] &&
+		channel.talkGroup == MM_GROUP && format == DMR_SMS_FORMAT_ETSI_IP && !strncmp(tms.text, "MM1", 3))
+	{
+		if (!packet->privacy.encrypted && packet->dpf == DMR_DPF_UNCONFIRMED)
+			meshReceive(packet->src, tms.text);
+		return;
+	}
 #endif
 	// A sender that missed our ACK sends the message again: ACKed again above, but kept (and announced) once. The
 	// sequence number isn't compared: BrandMeister resends an unacknowledged text with a new one (gotcha 5.8)

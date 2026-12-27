@@ -951,7 +951,7 @@ computed over the ciphertext, so a receiver without the key still checks and ack
 ## MM Mesh alpha
 
 `CONFIG_MM_MESH` requires DMR SMS and defaults off. The service uses group 990099 and ETSI defined short
-data. The wire text is `MM1A0D12345678 K0ABC hello`. After MM1 come the originating endpoint A or C,
+data for the endpoint-to-relay hop, and individually addressed unconfirmed ETSI IP text for the relay-to-endpoint hop. The wire text is `MM1A0D12345678 K0ABC hello`. After MM1 come the originating endpoint A or C,
 relay count 0 or 1, D for data or R for a receipt, eight uppercase hexadecimal digits of sender uptime in ms,
 a space, the common operator callsign (3 to 9 uppercase letters and digits), a space and 1 to 60 printable ASCII
 characters. A receipt echoes the origin and number and uses OK as its body. B copies only count 0 from the
@@ -959,9 +959,9 @@ expected sender and changes it to 1. Only the opposite endpoint accepts relayed 
 a matching relayed receipt within 30 seconds. IDs are local, consecutive from 990001 for A through 990003 for C.
 This is a fixed test route, with no discovery, authentication, persistent state or retry. Uptime can repeat after reboot.
 
-The last eight accepted tags expire after 60 seconds. At most one automatic response waits, for 500 ms before
+The last eight accepted tags expire after 60 seconds. At most one automatic response waits, for 1000 ms before
 contending for the normal channel-clear gate, with a two-second minimum between admissions and five-second expiry.
 A channel key, ID or callsign change, scan, PTT, privacy, repeater or trunked mode cancels queued traffic.
 The US frequency bounds are 144.110 to 147.990 MHz and 430.010 to 449.990 MHz inclusive, equal RX and TX.
 The operator selects an authorized data channel within those bounds. Bench and on-air validation remain pending.
-Run `make -C tests/host mmMeshTest && tests/host/mmMeshTest` to exercise both routes with the real short-data codec.
+Run `make -C tests/host mmMeshTest && tests/host/mmMeshTest` to exercise both routes with the real short-data and IP text codecs.

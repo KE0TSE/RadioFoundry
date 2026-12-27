@@ -101,12 +101,21 @@ static void meshTick(void)
 		mesh.pending[0] = 0;
 		return;
 	}
-	if (now - mesh.tx.at < 500 || dmrDataServiceIsBusy() || sms.state == DMR_REQ_QUEUED)
+	if (now - mesh.tx.at < 1000 || dmrDataServiceIsBusy() || sms.state == DMR_REQ_QUEUED)
 		return;
-	int n = dmrDataBuildEtsiText(true, MM_GROUP, channel.ownId, mesh.pending, false,
+	// The first hop and the endpoint receipt go to the mesh group. B forwards to just the
+	// intended endpoint, using the ordinary ETSI IP text codec rather than a second group short-data frame.
+	// Keep the mesh receipt as the end-to-end ACK: no separate confirmed-data handshake is required.
+	bool group = channel.ownId != MM_B;
+	uint32_t origin = mesh.pending[3] == 'A' ? MM_A : MM_C;
+	uint32_t other = origin == MM_A ? MM_C : MM_A;
+	uint32_t dst = group ? MM_GROUP : (mesh.pending[5] == 'R' ? origin : other);
+	int n = group ? dmrDataBuildEtsiText(true, dst, channel.ownId, mesh.pending, false,
+		DMR_DATA_SMS_PREAMBLES, txBursts, DMR_DATA_MAX_BURSTS) :
+		dmrDataBuildIPText(false, dst, channel.ownId, mesh.pending, SMS_BLOCK_TYPE,
 		DMR_DATA_SMS_PREAMBLES, txBursts, DMR_DATA_MAX_BURSTS);
 	if (n > 0)
-		queueTx(widenPreambles(true, MM_GROUP, n, DMR_DATA_SMS_PREAMBLES, DMR_DATA_MAX_BURSTS), TXK_MESH);
+		queueTx(widenPreambles(group, dst, n, DMR_DATA_SMS_PREAMBLES, DMR_DATA_MAX_BURSTS), TXK_MESH);
 	mesh.pending[0] = 0;
 }
 
