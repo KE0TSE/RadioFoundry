@@ -1,21 +1,30 @@
-# RadioFoundry
+<p align="center">
+<img src="docs/img/mm-comtech-logo.png" width="180" alt="Mountain Man ComTech">
+</p>
+
+# MM ComTech Firmware
 
 **English** · [简体中文](README.zh.md)
 
-**Free, MIT-licensed multi-mode firmware for affordable digital radios: DMR, P25, NXDN and FM.** One shared core runs the digital voice stacks, the UI, the codeplug and
-the host tools; each radio adds a thin board layer. It brings the features low-cost stock firmware leaves
-out, with a UI designed from first principles. Anyone can use it for anything, commercial products included.
+**Free multi-mode firmware for affordable digital radios: DMR, P25, NXDN, D-STAR and FM.** This is the MM ComTech build for
+the TYT MD-UV380/390, Retevis RT3S, TYT MD-9600 and AnyTone AT-D578UV, with P25 fixes, tactical themes, the caller card
+and more. The web installer also has the Baofeng DM-32UV build from
+[KE0TSE/radioworks](https://github.com/KE0TSE/radioworks).
 
-### 🌐 [radiofoundry.org](https://radiofoundry.org)
+Made by KE0TSE (Mountain Man ComTech). Based on [RadioFoundry](https://github.com/radiofoundry/radiofoundry), with audio
+settings from [RadioWorks](https://github.com/w2wfp/radioworks) by W2WFP.
 
-**The website is the recommended way to install RadioFoundry and to edit your radio's codeplug.** In a Chromium browser
-(Chrome, Edge), plug in the radio and use the [web installer](https://radiofoundry.org/flash/index.html) to back up,
-install, update and restore, and the [Codeplug Editor](https://radiofoundry.org/codeplug/index.html) for channels, zones,
-contacts and the DMR ID database. Nothing to install, and your files never leave your computer. The command line tools
-and the [manual steps](docs/user/02-installing.md) are for scripting and for browsers that can't talk to a radio.
+**[Install](https://ke0tse.github.io/RadioFoundry/flash/index.html)** · **[Codeplug Editor](https://ke0tse.github.io/RadioFoundry/codeplug/index.html)** ·
+**[User manual](docs/user/README.md)** · **[Radios](#radios-and-status)** · **[Features](#features)** ·
+**[Developer docs](docs/dev/README.md)** · **[Buy me a coffee](https://ko-fi.com/ke0tse)**
 
-**[Install](docs/user/02-installing.md)** · **[User manual](docs/user/README.md)** · **[Radios](#radios-and-status)** ·
-**[Features](#features)** · **[Developer docs](docs/dev/README.md)**
+The web site is the easiest way to install the firmware and edit your radio's codeplug. Open the site in Chrome or Edge
+and plug in the radio to back up, install, update and restore. There is nothing to install on your computer, and your
+files never leave it. The command line tools and the [manual steps](docs/user/02-installing.md) are for scripting and for
+browsers that can't talk to a radio.
+
+📻 **Put a radio on the test bench.** Every radio gifted from my [Throne wishlist](https://throne.com/ke0tse) becomes the
+next one this firmware supports. Yours could be next.
 
 <p>
 <img src="docs/ux/screens/240x320i10x5/boot.png" width="200" alt="Boot screen">
@@ -40,6 +49,8 @@ and the [manual steps](docs/user/02-installing.md) are for scripting and for bro
 by the UI simulator (`make -C tests/host ui-gallery`).</sub>
 
 ## Radios and status
+
+This table covers every radio RadioFoundry supports. The MM ComTech installer has the ones named at the top of this page.
 
 <!-- generated: tools/boards.py docs radios; edit boards/*/board.toml [status] and docs/spec/radios.md -->
 | Radio | Builds | Host tests | On the radio | Support |
@@ -68,7 +79,7 @@ by the UI simulator (`make -C tests/host ui-gallery`).</sub>
 ● done&nbsp;&nbsp; ◐ partly, or only in the linked pull request so far&nbsp;&nbsp; ○ not yet
 
 - **Releases** carry firmware for the supported radios (without the codec), `rfoundry` for Windows, macOS and Linux,
-  and the user manual as a PDF. Nothing to build: install with the [web installer](https://radiofoundry.org/flash/index.html), or see [Installing](docs/user/02-installing.md).
+  and the user manual as a PDF. Nothing to build: install with the [web installer](https://ke0tse.github.io/RadioFoundry/flash/index.html), or see [Installing](docs/user/02-installing.md).
 - **What has been checked on the air**, per feature and per radio: [on-air coverage](docs/testing/on-air-coverage.md)
   and the [feature matrix](docs/feature-matrix.md#checked-on-each-radio). "Host-tested" means it works against
   simulated chips, not yet on air.
@@ -186,7 +197,7 @@ useful in commercial service and to hams alike.
 
 Any way you can:
 
-- **Test and report.** Run RadioFoundry on your radio and [report what breaks](https://github.com/radiofoundry/radiofoundry/issues/new?template=bug_report.yml). If the radio restarted,
+- **Test and report.** Run RadioFoundry on your radio and [report what breaks](https://github.com/KE0TSE/RadioFoundry/issues/new/choose). If the radio restarted,
   include the crash log from **Settings > Advanced > Crash log** ([settings](docs/user/17-settings.md#crash-log)).
 - **Ask.** [Request a feature](https://github.com/radiofoundry/radiofoundry/issues/new?template=feature_request.yml) or [a radio](https://github.com/radiofoundry/radiofoundry/issues/new?template=radio_request.yml) you'd like supported.
 - **Contribute.** Send pull requests for code or docs ([contributing](docs/dev/contributing.md)).
