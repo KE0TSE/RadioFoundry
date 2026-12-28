@@ -85,7 +85,7 @@ Neither target produces an application for the updater.
 ## CK803S panel size check
 
 Run `make -C boards/hd2v3 target-check` with the project toolchain on
-PATH. The target builds the assembly check and 19 C objects including
+PATH. The target builds the assembly check and 20 C objects including
 the receive, GPS and power experiments. It separately links a relocatable
 panel object rooted at the three startup functions and one test workspace.
 The check requires the RF shutdown hook in `.ramfunc` and no undefined
@@ -97,9 +97,9 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 17,307 |
+| Code and read-only data including the RAM function | 17,939 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,355 |
+| Zero-initialized data including the workspace | 10,400 |
 | Workspace alone, already counted above | 10,272 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
@@ -125,8 +125,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 17,516 load bytes and 10,416 RAM bytes before the stack,
-leaving a 1,872-byte gap. Negative cases require rejection of an earlier
+fixture uses 18,148 load bytes and 10,464 RAM bytes before the stack,
+leaving a 1,824-byte gap. Negative cases require rejection of an earlier
 entry, overlap with a larger stack and a reduced flash budget.
 
 An actual reset test still needs independent evidence of the bootloader
@@ -328,6 +328,39 @@ during reset, waits, acquisition, drain, pixel output and observation.
 It cannot verify panel identity, physical timing or actual pin release.
 The shared reset sequence holds reset low for 20 ms. Verify this
 against the fitted panel before connecting a provider.
+
+## Guarded keypad handoff
+
+The optional `hd2_guard_start` entry wraps the LCD adapter. Continue with
+`hd2_lcd_observe` and stop with `hd2_stop`. Use one caller before scheduling.
+Only the host test supplies a profile. Its values are synthetic.
+
+The guard checks for a locked PLL and a completed clock switch, then
+compares the PLL, divider and clock gates with the supplied profile.
+The caller must independently establish the oscillator frequency, power
+sense, LCD timing and control pins before using these checks. The guard
+never programs a PLL, changes a power latch or feeds a watchdog. PTC0
+going high during startup in the older draft does not identify its role.
+
+Each power and budget sample must be fresh. Reserve enough milliseconds
+for the longest uninterrupted step (including a wait of up to 10 ms),
+failure cleanup and timing uncertainty. A remaining budget at or below
+the reserve aborts the operation. The caller must ensure register access
+and cleanup remain possible throughout that interval.
+
+With the shared lock held, require all eight lines in GPIO mode and
+an already enabled, ready LCD controller. Fail immediately on a busy
+lock or missing readiness. Clear only IO_DIPLEX2 bits 9–16 for the
+transfer. Drain writes, restore GPIO mode and check readback before
+unlocking, including after a transfer fault. GPIO directions, pin levels
+and unrelated mux bits are left alone. The keypad owner must park its
+lines safely before it releases the lock.
+
+The Linux test maps anonymous memory for the system and LCD registers.
+It rejects all 255 unexpected initial mux patterns and injects loss of
+PLL lock, mux ownership, controller readiness, power or watchdog margin
+during transfer. These checks cannot measure physical bus timing or
+prove that this mux assignment matches the V3.2.1 unit.
 
 ## Receive and power experiments
 

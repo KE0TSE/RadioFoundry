@@ -7,7 +7,7 @@ OUT := $(ROOT)/build/hd2v3-bringup
 QUAD := $(ROOT)/drivers/input/quadrature
 LCD := $(ROOT)/drivers/display/st7735
 KEYS := $(ROOT)/drivers/input/keymatrix
-BUS := panel_bus.c $(ROOT)/platform/hrc7000/lcdc.c
+BUS := panel_guard.c panel_bus.c $(ROOT)/platform/hrc7000/lcdc.c
 PANEL := startup.c $(ROOT)/core/ui/fonts.c display_hd2v3.c matrix_hd2v3.c $(LCD)/st7735.c $(KEYS)/keymatrix.c
 RF := $(ROOT)/drivers/rf
 GPS := $(ROOT)/drivers/gps
@@ -31,6 +31,8 @@ test:
 	$(OUT)/test_panel
 	$(CC) $(FLAGS) $(PANEL) $(INPUT) panel_bus.c tests/test_bus.c -o $(OUT)/test_bus
 	$(OUT)/test_bus
+	$(CC) $(FLAGS) $(PANEL) $(INPUT) $(BUS) tests/test_guard.c -o $(OUT)/test_guard
+	$(OUT)/test_guard
 	$(CC) $(FLAGS) $(RX) tests/test_receive.c -o $(OUT)/test_receive
 	$(OUT)/test_receive
 	$(CC) $(FLAGS) $(GPS_RX) $(GPS)/gps_rx/gps_power.c tests/test_gps.c -o $(OUT)/test_gps
@@ -63,7 +65,7 @@ objects:
 # A relocatable link with explicit roots keeps unrelated drivers out of the estimate.
 target-check: startup-check objects
 	$(CSKY_CC) $(TARGET_FLAGS) -c tests/target_workspace.c -o $(OUT)/target_workspace.o
-	$(CSKY_PREFIX)ld -r --gc-sections -u hd2_lcd_start -u hd2_lcd_observe -u hd2_stop -u hd2_test_workspace \
+	$(CSKY_PREFIX)ld -r --gc-sections -u hd2_guard_start -u hd2_lcd_observe -u hd2_stop -u hd2_test_workspace \
 		-o $(OUT)/panel-check.o $(PANEL_OBJS) $(OUT)/target_workspace.o
 	$(CSKY_PREFIX)objdump -t $(OUT)/panel-check.o | grep -E '[.]ramfunc[[:space:]].*board_rf_safe$$'
 	$(CSKY_PREFIX)nm -S --radix=d $(OUT)/panel-check.o | grep -E ' B hd2_test_workspace$$'
