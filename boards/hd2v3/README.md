@@ -97,7 +97,7 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 17,939 |
+| Code and read-only data including the RAM function | 17,907 |
 | Initialized writable data | 0 |
 | Zero-initialized data including the workspace | 10,400 |
 | Workspace alone, already counted above | 10,272 |
@@ -125,9 +125,20 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,148 load bytes and 10,464 RAM bytes before the stack,
+fixture uses 18,116 load bytes and 10,464 RAM bytes before the stack,
 leaving a 1,824-byte gap. Negative cases require rejection of an earlier
 entry, overlap with a larger stack and a reduced flash budget.
+
+The reset trace follows the source instructions of the shared crt0.S up
+to the call to main. It checks the stack pointer, PSR, interrupt mask,
+word writes, final RAM against the ELF segments and the return trap.
+Six mutations cover an incorrect stack pointer, skipped copy, wrong
+source, nonzero BSS fill, stack overwrite and missing interrupt mask.
+This source model cannot check encoding, hardware timing or the actual
+bootloader jump. The guarded host test separately uses the board RF hook
+on simulated registers. It starts with TX controls asserted and injects
+lost output state on power-fault release. Shutdown must restore the
+inactive register values before the next backlight callback.
 
 An actual reset test still needs independent evidence of the bootloader
 handoff, RAM reservations, clock source, watchdog, power latch and panel
@@ -298,7 +309,7 @@ adapter globals, call stack and the test harness are separate.
 
 The fixture checks the RF shutdown call, dark backlight during setup,
 panel clear and first full frame before requesting 35 percent brightness.
-The panel test substitutes a counter for RF shutdown. The board test
+The basic panel test substitutes a counter for RF shutdown. The board test
 separately exercises the real hook against simulated registers. Neither
 test measures an electrical signal. The backlight callback must work
 before panel initialization. Panel writes have no acknowledgement.

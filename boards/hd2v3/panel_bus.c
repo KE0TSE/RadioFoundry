@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
 #include "panel_bus.h"
+#include "board.h"
 #include "platform.h"
 #include <stddef.h>
 
@@ -28,9 +29,14 @@ static void begin(void)
 static void end(void)
 {
 	// Finish even after a service failure in the middle of a transfer.
-	if (held && !io.finish())
+	if (!held)
+		return;
+	if (!io.finish())
 		failed = true;
 	held = false;
+	// A failed transfer may have lost RF output state during release.
+	if (failed)
+		board_rf_safe();
 }
 
 static void command(uint8_t c)

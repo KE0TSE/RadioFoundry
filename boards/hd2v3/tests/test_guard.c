@@ -23,10 +23,26 @@ static void page(uintptr_t addr)
 	assert(p == (void *)addr);
 }
 
-void board_rf_safe(void) { assert(!held); }
+// Simulated registers only. Start with both transmit controls asserted.
+static void seed_rf(void)
+{
+	REG32(GPIOB_BASE + GPIO_DR) = 0xffffffffu;
+	REG32(GPIOB_BASE + GPIO_DDR) = 0;
+	DAC_DATA_B = 4095;
+	DAC_PD_CTRL = 0;
+}
+
+static void check_rf(void)
+{
+	const uint32_t tx = (1u << 22) | (1u << 3);
+	assert(REG32(GPIOB_BASE + GPIO_DR) == ~tx);
+	assert(REG32(GPIOB_BASE + GPIO_DDR) == tx);
+	assert(DAC_DATA_B == 0 && DAC_PD_CTRL == DAC_B_OFF);
+}
 
 static bool power_good(void)
 {
+	check_rf();
 	if (held && !(IO_DIPLEX2 & DATA_MASK) && ++checks == 100) {
 		switch (inject) {
 		case CLOCK: CLK_MGR_CTRL ^= 1u << 31; break;
@@ -55,12 +71,16 @@ static bool take(void)
 static void give(void)
 {
 	assert(held);
+	// Model a lost output state at release. Shutdown must reassert it.
+	if (inject == POWER && !power)
+		seed_rf();
 	held = false;
 	releases++;
 }
 
 static bool reset_pin(bool high)
 {
+	check_rf();
 	assert(!held && !level && high == (resets % 3 != 1));
 	resets++;
 	return true;
@@ -75,6 +95,7 @@ static bool wait_ms(uint32_t ms)
 static void light(uint8_t percent)
 {
 	assert(!held);
+	check_rf();
 	level = percent;
 }
 
@@ -88,6 +109,7 @@ static const st7735_t panel = {.width = 160, .height = 128};
 
 static void setup(void)
 {
+	seed_rf();
 	CLK_MGR_CTRL = 0xc0000003u;
 	CLK_MGR_PLL = profile.pll;
 	CLK_MGR_DIV = profile.div;
@@ -104,11 +126,14 @@ static void reject(uint32_t expected)
 {
 	assert(!hd2_guard_start(&state, &panel, &profile));
 	assert(!state.active && !level && !held && sessions == releases);
+	check_rf();
 	assert(IO_DIPLEX2 == expected);
 }
 
 int main(void)
 {
+	page(GPIOB_BASE);
+	page(DAC_BASE);
 	page(SYS_BASE);
 	page(LCDC_BASE);
 	setup();
@@ -152,7 +177,9 @@ int main(void)
 	}
 	setup();
 	assert(hd2_guard_start(&state, &panel, &profile));
+	seed_rf();
 	hd2_stop(&state);
+	check_rf();
 	assert(!level && !held && sessions == releases);
 	puts("HD2 clock, watchdog, power and keypad handoff checks passed");
 }

@@ -6,6 +6,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from reset_trace import verify
 
 
 def check(ok, message):
@@ -23,6 +24,7 @@ def inspect(elf, prefix):
     lines = subprocess.check_output([prefix + "nm", "-n", elf], text=True).splitlines()
     symbols = {name: int(addr, 16) for addr, _, name in (line.split() for line in lines)}
     end = entry
+    flash = bytearray()
     ram = bytearray([0xa5]) * 16384
     for i, flags in enumerate((5, 5, 6)):
         tag, offset, run, load, size, used, perms, _ = struct.unpack_from(
@@ -30,6 +32,7 @@ def inspect(elf, prefix):
         check(tag == 1 and perms == flags and load == end, "unexpected load segment")
         check(0 < size <= used and offset + size <= len(data), "invalid segment size")
         end += size
+        flash.extend(data[offset:offset + size])
         if not i:
             check(run == entry and size == used, "invalid XIP segment")
             continue
@@ -52,6 +55,7 @@ def inspect(elf, prefix):
     check(not any(ram[symbols["hd2_test_workspace"] - 0x10000:top - 0x10000]),
           "workspace not cleared")
     check(ram[-4096:] == bytes([0xa5]) * 4096, "startup touched stack")
+    verify(symbols, flash, ram)
     print(f"Test link: {end-entry} load bytes, {top-0x10000} RAM bytes, "
           f"{symbols['__stack_floor']-top} bytes before reserved stack")
 
