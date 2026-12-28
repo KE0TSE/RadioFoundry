@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code cf43f013896d63250690580428297ae63d82e70c
+Updated December 28, 2026 · Last tested code 25631bd5995f42a63c3cf9d3cffcea5ba1ac985d
 
 ## Resume here
 
@@ -38,10 +38,10 @@ MM ComTech image has booted on this radio. No release or flash target exists.
    and hold, LCD control pins, reset timing, offsets, color order and light.
    Obtain measurements or permitted documentation before selecting defaults.
    PTC0 high at startup has unknown purpose. Keep it untouched.
-4. Next offline test candidate: simulate a stuck mux readback after
-   restoring keypad pins. Check that the lock releases, light goes dark,
-   RF shutdown runs and an earlier fault still wins over a restore error.
-   Keep any injected register behavior in the host tests.
+4. If a candidate extended build becomes available, record its provenance,
+   size and digest privately. Compare against an independently known
+   matching build. A digest difference from stock by itself cannot prove
+   compatibility. No need to repeat the completed mux fault campaign.
 
 ## Owner observations and hardware inventory
 
@@ -111,6 +111,19 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   18,444 load bytes, 10,472 RAM bytes and 1,816 bytes before the test
   stack. Rechecked the stock ZIP and 32-channel core snapshot locally.
   Exact extended build and separate contacts export still unconfirmed.
+
+- 25631bd · December 28. Simulated each of eight keypad lines failing
+  to return to GPIO mode with and without an earlier LCD failure.
+  All 16 cases passed. A failed retry exposed a shutdown ordering gap
+  when the simulated controls lost state at unlock. Reasserted RF
+  shutdown after failed acquisition before any light callback.
+  All 14 guard codes covered on host. Host suite, layout and doc links
+  passed. 18,452 load bytes, 10,472 RAM bytes and 1,816 bytes before
+  the synthetic stack. No radio writes. Stock ZIP and extended core
+  checks passed again. The CPS compatibility notes record a successful
+  V3.2.1 modification but do not establish recovery from a failed boot.
+  No exact extended image or separate contacts export found in the
+  available HD2 files.
 
 ## Reproduce from the correct branch
 
