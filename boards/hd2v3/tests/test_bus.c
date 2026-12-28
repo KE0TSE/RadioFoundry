@@ -18,6 +18,7 @@ enum { FRAME_BYTES = HD2_WIDTH * HD2_HEIGHT * 2 };
 static uint16_t trace[2 * FRAME_BYTES + 1024];
 static unsigned pos, elapsed, low_ms;
 static bool record, compare;
+static unsigned released_at, first_command, sleep_outs, last_sleep_out, fail_at;
 
 void board_rf_safe(void)
 {
@@ -28,6 +29,18 @@ static void capture(unsigned reg, unsigned v)
 {
 	assert(locked && resets == 3 && v <= 255);
 	if (record || compare) {
+		if (pos == 0) {
+			assert(reg == 0 && v == first_command);
+			assert(elapsed - released_at == (v == 0x11 ? 120u : 20u));
+		}
+		if (reg == 0 && v == 0x11) {
+			if (first_command == 0x11)
+				assert(elapsed - released_at >= 120);
+			last_sleep_out = elapsed;
+			sleep_outs++;
+		}
+		if (reg == 0 && v == 0x2c)
+			assert(sleep_outs && elapsed - last_sleep_out >= 120);
 		assert(pos < sizeof trace / sizeof *trace);
 		uint16_t event = (reg << 8) | v;
 		if (record)
@@ -92,6 +105,8 @@ static bool reset_pin(bool high)
 		assert(resets < 3);
 		assert(elapsed == (resets == 0 ? 0 : resets == 1 ? 1 : 1 + low_ms));
 	}
+	if (resets == 2)
+		released_at = elapsed;
 	resets++;
 	return fault != RESET;
 }
@@ -100,7 +115,7 @@ static bool wait_slice(uint32_t ms)
 {
 	assert(!locked && ms && ms <= 10);
 	elapsed += ms;
-	return fault != WAIT;
+	return fault != WAIT && !(fail_at && resets == 3 && elapsed - released_at == fail_at);
 }
 
 static void light(uint8_t percent)
@@ -141,13 +156,16 @@ int main(void)
 		for (unsigned trial = 0; trial < 2; trial++) {
 			record = trial == 0;
 			compare = !record;
+			first_command = type < 2 ? 0x11 : 0xfe;
+			sleep_outs = 0;
 			pos = elapsed = cmd = resets = bytes = frames = 0;
 			panel.type = type;
 			bgr = type == 3;
 			io.reset_low_ms = low_ms = record ? 20 : 11;
 			assert(hd2_lcd_start(&state, &panel, &io));
 			assert(frames == 2 && bytes == FRAME_BYTES);
-			assert(elapsed == low_ms + (type < 2 ? 261 : 161));
+			assert(elapsed == low_ms + (type < 2 ? 361 : 161));
+			assert(sleep_outs == (type < 2 ? 2u : 1u));
 			if (record)
 				count = pos;
 			else
@@ -158,6 +176,15 @@ int main(void)
 	}
 	record = compare = false;
 	io.reset_low_ms = 20;
+	// Fail each recovery slice, including the last, before any bus access.
+	panel.type = 0;
+	for (fail_at = 10; fail_at <= 120; fail_at += 10) {
+		starts = ends = resets = elapsed = 0;
+		assert(!hd2_lcd_start(&state, &panel, &io));
+		assert(resets == 3 && !starts && !ends && !locked && !level && !state.active);
+	}
+	fail_at = 0;
+	puts("HD2 reset recovery passed 12 interrupted waits without bus access");
 	hd2_sample_t sample = {0};
 	hd2_scan_t idle = {.mux = 0x1fe00, .levels = 0x7f80}, rows[4];
 	for (unsigned i = 0; i < 4; i++) {

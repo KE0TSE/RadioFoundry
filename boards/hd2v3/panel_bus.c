@@ -7,7 +7,8 @@
 #include <stddef.h>
 
 static hd2_panel_io_t io;
-static bool failed, held, reset_low;
+static bool failed, held, reset_low, released, ready;
+static uint32_t release_wait;
 static hd2_startup_t *owner;
 
 static bool service(void)
@@ -19,7 +20,7 @@ static bool service(void)
 
 static void begin(void)
 {
-	if (held || !service()) {
+	if (held || !ready || !service()) {
 		failed = true;
 		return;
 	}
@@ -78,8 +79,11 @@ static void reset(bool high)
 		return;
 	if (!io.reset(high))
 		failed = true;
-	else
+	else {
+		released = high && reset_low;
 		reset_low = !high;
+		ready = false;
+	}
 }
 
 static void wait_ms(uint32_t ms)
@@ -92,6 +96,14 @@ static void wait_ms(uint32_t ms)
 			return;
 		}
 		ms = io.reset_low_ms;
+	}
+	// ST7735S v1.3 section 9.17 note 7. The first command of the
+	// standard sequence is Sleep Out. Keep the bus free during recovery.
+	if (released) {
+		if (ms < release_wait)
+			ms = release_wait;
+		released = false;
+		ready = true;
 	}
 	while (ms && service()) {
 		uint32_t part = ms > 10 ? 10 : ms;
@@ -127,7 +139,8 @@ bool hd2_lcd_start(hd2_startup_t *s, const st7735_t *geometry, const hd2_panel_i
 	    !hd2_reset_candidate(provider->reset_low_ms))
 		return false;
 	io = *provider;
-	failed = reset_low = false;
+	failed = reset_low = released = ready = false;
+	release_wait = geometry->type < 2 ? 120u : 20u;
 	io.light(0);
 	st7735_t panel = *geometry;
 	panel.bus = &bus;

@@ -105,9 +105,9 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 18,387 |
+| Code and read-only data including the RAM function | 18,515 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,417 |
+| Zero-initialized data including the workspace | 10,423 |
 | Workspace alone, already counted above | 10,272 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
@@ -128,7 +128,7 @@ The C check compares RAM code and initialized data against their load
 bytes and checks every byte of BSS for zero. It requires trusted, readable
 spans and has no check for corruption shared by both copies. Its host build
 receives the reset trace output and load bytes from the same temporary ELF.
-The host toggles the low bit of each of 10,480 RAM bytes individually,
+The host toggles the low bit of each of 10,488 RAM bytes individually,
 checking the returned error class and restoring the byte after each test.
 The 52 RAM code bytes include padding. Actual CK803S execution time and
 watchdog margin are unknown. No clock setup or panel startup is attempted.
@@ -144,8 +144,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,748 load bytes and 10,480 RAM bytes before the stack,
-leaving a 1,808-byte gap. Negative cases require rejection of an earlier
+fixture uses 18,876 load bytes and 10,488 RAM bytes before the stack,
+leaving a 1,800-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
 The reset trace follows the source instructions of the shared crt0.S up
@@ -181,9 +181,9 @@ The minimum starting budgets below assume a synthetic 15 ms reserve.
 
 | Reset low | Panel types | Requested waits | Minimum starting budget |
 | --- | --- | --- | --- |
-| 11 ms | 0 and 1 | 272 ms | 288 ms |
+| 11 ms | 0 and 1 | 372 ms | 388 ms |
 | 11 ms | 2 and 3 | 172 ms | 188 ms |
-| 20 ms | 0 and 1 | 281 ms | 297 ms |
+| 20 ms | 0 and 1 | 381 ms | 397 ms |
 | 20 ms | 2 and 3 | 181 ms | 197 ms |
 
 At each limit, an extra millisecond in the first wait blocks the next reset edge.
@@ -399,9 +399,18 @@ It cannot verify panel identity, physical timing or actual pin release.
 
 The V3.1.9 draft describes an 11 ms active-low pulse on PTC2.
 The shared driver requests 20 ms. The HD2 adapter requires an explicit
-`reset_low_ms` of 11 or 20 and substitutes only the wait while reset is
-low. The host checks the three edges and compares every command and
+`reset_low_ms` of 11 or 20 for the low pulse. The host checks the three edges and compares every command and
 data write through the initial frame between both runs for each type.
+For candidate types 0 and 1 the first command is Sleep Out (0x11).
+[ST7735S v1.3, section 9.17, note 7](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/908/ST7735S_5F00_v1.3.pdf#page=93)
+requires 120 ms from reset release to that command. The HD2 adapter
+extends the initial recovery wait from 20 to 120 ms before acquiring
+the bus. The later 120 ms delay after Sleep Out is separate. Host tests
+timestamp both intervals in requested wait time and interrupt each
+recovery slice. Types 2 and 3 start with 0xFE and retain their previous
+experimental timings pending identification. The ST7735S limits have
+not been verified for those variants or for the installed module.
+
 The shared driver stays unchanged. Neither candidate establishes the
 actual pulse on V3.2.1 or the fitted panel's electrical requirements.
 Verify these independently before connecting a hardware provider.
