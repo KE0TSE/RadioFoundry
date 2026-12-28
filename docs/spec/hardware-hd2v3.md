@@ -236,3 +236,16 @@ Evidence for recovery after a bad application:
 
 **Not shown:** a recovery from an application that doesn't boot, what a download interrupted halfway leaves behind, and
 how far the loader erases. Recovery is likely, not proven.
+
+### 7.8 The chip's own serial loader
+
+The HR_C7000 has a loader in its mask ROM that offers a download at every reset, before any code in flash runs. It is
+described, with measured timing, in [hardware-dm32.md](hardware-dm32.md#133-rom-serial-boot-recovery-no-bootloader-needed).
+On the DM-32UV it listens on UART0, 115200 baud.
+
+- Stock V3.2.1 opens exactly two serial ports: **UART0 at 115200** and UART2 at 9600 baud (the GPS by its rate, not traced).
+  The programming cable works at 115200, so it is on UART0, the port the ROM loader uses.
+- So the ROM loader is probably reachable with the owner's programming cable. **Not yet seen on this radio.**
+- If it is, recovery doesn't depend on anything in the program flash, the IAP bootloader included. It also allows a full
+  read of the program flash and a run of test code from RAM, with nothing erased or written.
+- Whether the supply stays on while the ROM waits, without 0x2D driven high, is unknown.

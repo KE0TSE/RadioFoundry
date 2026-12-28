@@ -92,9 +92,51 @@ Checked against the facts and correct: hold pin, PLL and divider masks,
 LCD timing words, type 0 at 0/0, reset times, mux bits 3-18 and their
 restore, PWM set-up, watchdog order and battery scale.
 
+## Review of aa27f2d by the spec side
+
+All six fixes match the facts. Checked against spec section 7: the PLL path
+from a locked loader clock, mux and pin set-up, the 510 ms switch timer, the
+ADC set-up, both truncations and PTC0 before the LCD reset. Two new items:
+
+1. **A failed start can leave the radio stuck on.** PTB13 is held high and
+   the clock check returns before the watchdog is armed. The screen is dark,
+   the knob can't turn the radio off and only pulling the battery ends it.
+   Release PTB13 or arm the watchdog on every failed return, and when the
+   switch reads off for 510 ms.
+2. **There may be no need to flash the first test.** See the plan below.
+
+## Recovery and first boot plan
+
+The chip's ROM loader (spec 7.8) replaces the old plan of trusting the IAP
+menu. Each step needs KE0TSE's OK. Stop if a step fails.
+
+1. **Listen at power-on.** Receive only. Look for `02 24 00 03`. Changes
+   nothing. The owner has a page for it ("HD2 Power-On Listen").
+2. **Full read of the 2 MiB program flash** through the ROM loader and the
+   repository's stub, which runs in RAM. The stub refuses writes while no
+   board is configured. Compare 0x0300D000 onward with the known
+   application, and keep the first 52 KiB (the bootloader) privately.
+3. **Run the panel diagnostic from RAM** through the same loader. Nothing is
+   written. A power cycle brings stock back.
+4. Only then discuss writing flash, with the restore proven first.
+
+If step 1 hears nothing, go back to the IAP route and its open questions (7.7).
+
+## Code to write next · offline, no radio
+
+1. Fix item 1 of the review above, with host tests.
+2. A **RAM-only build** of the diagnostic for the ROM loader: linked at
+   0x10000, no flash sections, stack inside 0x10000-0x57FFF. Entry state is
+   the 24 MHz oscillator with no PLL. It must stop with an error if any
+   section lands at 0x03000000 or above.
+3. A feed loop so it can stay up: redraw, keys, knob, battery, watchdog feed,
+   and release PTB13 when the switch goes off. TX stays shut down.
+4. Report the size of the image and its RAM use here.
+5. Don't publish a binary and don't add a flash target.
+
 ## Questions for the spec side
 
-All five from 153cbe4 are answered in spec section 7.
+None open. All five from 153cbe4 are answered in spec section 7.
 
 - Off samples: a change plus three matching reads, 170 ms apart (7.4).
 - PWM clock: stock assumes 84 MHz, the image can't prove it. Keep the
@@ -111,7 +153,7 @@ All five from 153cbe4 are answered in spec section 7.
    bootloader backup or calibration recovery. No repeated IAP probe needed.
 2. Recovery is likely but not proven (spec 7.7). Still open: a recovery from
    an application that does not boot, an interrupted download, and how far
-   the loader erases. Plan that test with KE0TSE before any first boot.
+   the loader erases. The ROM loader plan above avoids all three.
 3. The clock, watchdog time, power sense and hold, LCD settings and light
    are now read from stock V3.2.1 (spec section 7). None is measured on a
    radio. PTC0 is set high at start-up for an unknown reason. Preserve that level. Verify the loader rate, switch timing, PWM frequency
@@ -336,6 +378,13 @@ All five from 153cbe4 are answered in spec section 7.
   Host suite, CK803S layout-check and v3-check, documentation links and
   whitespace checks passed. All failures above were simulated. No stock
   analysis, radio access, physical reset measurement or flashable output.
+
+- December 28 · Claude, spec side. Reviewed aa27f2d: six fixes correct, one
+  new item (a failed start can leave the power held). Added spec 7.8: stock
+  uses UART0 for the cable, the port the chip's ROM loader listens on. Wrote
+  the recovery and first boot plan above. The ROM loader hasn't been seen
+  on this radio yet. No board code changed, nothing sent to the radio.
+  Host suite, layout-check, v3-check and doc links passed.
 
 ## Reproduce from the correct branch
 
