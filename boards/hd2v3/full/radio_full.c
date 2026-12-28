@@ -10,7 +10,7 @@
 #include "platform.h"
 #include "rf_link.h"
 
-enum { RETRY_MS = 5000, WATCH_MS = 20 };
+enum { RETRY_MS = 5000 };
 
 static struct {
 	uint32_t hz;
@@ -29,6 +29,8 @@ static void lost(void)
 {
 	receiving = false;
 	failed_at = hal_millis();
+	if (dmr)
+		hd2_audio_cut();	// a call's queued voice doesn't play on
 	if (faults < UINT16_MAX)
 		++faults;
 }
@@ -47,7 +49,7 @@ static void init(void)
 	hd2_sound_init();
 	hd2_modem_init();
 	hd2_sound_init();	// again: the modem's set-up left the codec's line out on
-	hd2_tone_init();
+	hd2_audio_init();
 	hd2_rf_start();
 }
 
@@ -58,7 +60,7 @@ static void set_mode(radio_mode_t mode)
 	if (want_dmr == dmr)
 		return;
 	dmr = want_dmr;
-	hd2_sound(HD2_SOUND_OFF);	// a beep comes back with the next poll
+	hd2_audio_mode(dmr);	// silent. The core has stopped the voice; a beep comes back with the next poll
 #if CONFIG_DMR
 	if (dmr)
 		hd2_dmr_enter();
@@ -129,12 +131,12 @@ static void status(radio_status_t *st)
 
 static uint8_t watch(void)
 {
-	hd2_audio_poll();
+	uint8_t next = hd2_audio_poll();
 #if CONFIG_DMR
 	if (dmr)
 		hd2_dmr_watch();
 #endif
-	return WATCH_MS;
+	return next;
 }
 
 void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *lost_count)
@@ -147,5 +149,7 @@ void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *lost_count)
 const hal_radio_t hd2_radio = {
 	.init = init, .set_mode = set_mode, .rx = rx, .tx = tx, .tx_off = tx_off,
 	.status = status, .rx_watch = watch, .audio = hd2_audio,
+#if RFOUNDRY_NO_PCM
 	.beep_tone = hd2_tone, .beep_lead_ms = 20
+#endif
 };

@@ -86,8 +86,10 @@ const board_t board = {
 	.diag_reset = hd2_diag_reset,
 #endif
 #if CONFIG_DMR
-	// Receive only (HRC_DMR_RX_ONLY). No .vocoder and no .audio: calls show, the speaker stays off
+	// Receive only (HRC_DMR_RX_ONLY). Without a codec in its slot calls show and stay silent
 	.dmr = &hrc_dmr,
+	.audio = &hd2_pcm,
+	.vocoder = &hd2_vocoder,
 #endif
 };
 

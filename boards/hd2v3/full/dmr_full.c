@@ -5,12 +5,14 @@
 // audio (docs/spec/hardware-hd2v3.md 7.14). Receive only: no RF, PA or burst hook is given to the glue, which is built
 // without its transmit half (HRC_DMR_RX_ONLY, board.mk).
 #include <stddef.h>
+#include <string.h>
 #include "hd2_full.h"
 #include "platform.h"
 #include "rf_link.h"
 #include "ui/fmt.h"
 #if CONFIG_DMR
 #include "dmr_glue.h"
+#include "vocoder.h"
 #endif
 
 hrc7000_t hd2_modem;
@@ -31,6 +33,7 @@ enum {
 static const hrc_dmr_board_t receive_only = {0};
 static int16_t top, bottom;	// the widest AF swing since DMR was entered or the counters were reset
 static bool swing;		// they are set
+static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio task
 #endif
 
 void hd2_modem_init(void)
@@ -58,6 +61,30 @@ void hd2_dmr_leave(void)
 	hrc7000_fm_idle(&hd2_modem);
 	hrc7000_wr(&hd2_modem, C7_WORK_MODE, C7_WORK_MODE_FM); // as hd2_modem_init left it
 }
+
+// The shared codec host (platform/hrc7000/vocoder.c), but for its encoder
+static bool codec_present(void) { return hrc_vocoder.present(); }
+static void codec_reset(void) { hrc_vocoder.reset(); }
+static const char *codec_profile(void) { return hrc_vocoder.profile(); }
+static void *codec_lend(size_t *len) { return hrc_vocoder.lend(len); }
+
+static void no_encode(const int16_t pcm[VOCODER_FRAME_SAMPLES], uint8_t bits[VOCODER_BITS])
+{
+	(void)pcm;
+	memset(bits, 0, VOCODER_BITS);
+}
+
+static void decode(const uint8_t bits[VOCODER_BITS], int16_t pcm[VOCODER_FRAME_SAMPLES])
+{
+	hrc_vocoder.decode(bits, pcm);
+	if (codec_present())
+		frames++;
+}
+
+const hal_vocoder_t hd2_vocoder = {
+	.present = codec_present, .reset = codec_reset, .encode = no_encode, .decode = decode, .profile = codec_profile,
+	.lend = codec_lend
+};
 
 static void phase(int16_t *high, int16_t *low)
 {
@@ -125,6 +152,14 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 			sb_chr(&b, "0123456789ABCDEF"[hrc7000_rd(&hd2_modem, C7_RF_MODE) >> s & 15]);
 		sb_str(&b, HD2_DMR_STOCK_WORDS ? " rf stock" : " rf shared");
 		return true;
+	case 4 + HRC_DMR_DIAG_LINES:	// on the second page: the codec's stock version (321), and that it runs
+		sb_str(&b, "codec ");
+		if (hrc_vocoder_tag())
+			sb_u32(&b, hrc_vocoder_tag(), 1);
+		else
+			sb_str(&b, "none");
+		number(&b, " frames", (int32_t)(frames & INT32_MAX));
+		return true;
 	default:
 		return i - 4 < HRC_DMR_DIAG_LINES && hrc_dmr_stats_line(i - 4, buf, len);
 	}
@@ -137,6 +172,7 @@ void hd2_diag_reset(void)
 {
 #if CONFIG_DMR
 	swing = false;
+	frames = 0;
 	hrc_dmr_stats_reset();
 #endif
 }

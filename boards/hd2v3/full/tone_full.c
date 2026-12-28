@@ -4,13 +4,17 @@
 // Beeps as 8 kHz samples through the modem's prompt FIFO and the codec (docs/spec/modem-hrc7000.md 8.4), and the choice
 // between them and FM sound. The knob sets the loudness of both.
 #include "hal_time.h"
+#include "hal_traits.h"
 #include "hd2_full.h"
 #include "platform.h"
 #include "prompt_fifo.h"
 #include "rf_link.h"
 
+#if RFOUNDRY_NO_PCM	// the whole file: an FM only build. With DMR, audio_full.c
+
 enum {
 	TICK_US = 2000,		// half a FIFO chunk
+	POLL_MS = 20,
 	HANG_MS = 60,		// the codec stays on this long after a tone: a pattern's gaps don't click
 	AMP_PER_LEVEL = 160,	// as the shared beep engine's samples
 	RAMP = 512		// amplitude change a sample: about 4 ms to full, no clicks
@@ -53,7 +57,7 @@ static void tick(void)
 	}
 }
 
-void hd2_tone_init(void)
+void hd2_audio_init(void)
 {
 	hrc_irq_register(IRQ_TIMER5, tick);
 }
@@ -96,9 +100,21 @@ void hd2_audio(bool on)
 	hd2_audio_poll();
 }
 
-void hd2_audio_poll(void)
+uint8_t hd2_audio_poll(void)
 {
 	if (codec_on && target == 0 && hal_millis() - quiet_at >= HANG_MS)
 		codec(false);
 	hd2_sound(codec_on ? HD2_SOUND_CODEC : fm_wanted ? HD2_SOUND_FM : HD2_SOUND_OFF);
+	return POLL_MS;
 }
+
+void hd2_audio_mode(bool dmr)
+{
+	(void)dmr;	// never, in an FM only build
+}
+
+void hd2_audio_cut(void)
+{
+	hd2_sound(HD2_SOUND_OFF);
+}
+#endif

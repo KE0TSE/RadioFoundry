@@ -6,10 +6,13 @@
 #define HD2_FULL_H
 #include <stdbool.h>
 #include <stdint.h>
+#include "hal_audio.h"
 #include "hal_display.h"
 #include "hal_input.h"
 #include "hal_power.h"
 #include "hal_radio.h"
+#include "hal_traits.h"
+#include "hal_vocoder.h"
 #include "config.h"
 #include "modem/hrc7000/hrc7000.h"
 
@@ -46,9 +49,13 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len);
 void hd2_diag_reset(void);
 void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *faults);	// the last reading, RF bus faults so far
 
-// Beeps from the codec (tone_full.c). Radio task only.
-void hd2_tone_init(void);
-void hd2_tone(uint16_t hz, uint8_t level);
+// The speaker: FM sound, or beeps and DMR voice from the codec (audio_full.c; tone_full.c without DMR). Radio task only.
+void hd2_audio_init(void);
 void hd2_audio(bool on);	// FM sound wanted
-void hd2_audio_poll(void);	// close a finished beep, follow the accessory pin
+uint8_t hd2_audio_poll(void);	// open and close what is due, follow the accessory pin. Milliseconds to the next call
+void hd2_audio_mode(bool dmr);
+void hd2_audio_cut(void);	// silent now, and what is playing stays so
+void hd2_tone(uint16_t hz, uint8_t level);	// tone_full.c only
+extern const hal_audio_t hd2_pcm;		// audio_full.c only
+extern const hal_vocoder_t hd2_vocoder;		// decodes, never encodes (dmr_full.c)
 #endif

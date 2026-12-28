@@ -2,8 +2,8 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 # HD2 V3 feature defaults: FM and DMR receive, the menus, stored settings and channels, and the CPS on the programming
-# cable. No transmitter (radio_full.c and HRC_DMR_RX_ONLY refuse every transmission) and no voice codec in this build:
-# DMR calls show on the screen and stay silent
+# cable. No transmitter (radio_full.c and HRC_DMR_RX_ONLY refuse every transmission) and no voice codec in this build: DMR
+# calls show on the screen and stay silent until the owner's own codec is merged into its slot (memory.ld)
 CONFIG_DMR ?= y
 # DMR features that need a transmitter
 CONFIG_HOTSPOT ?= n
@@ -34,8 +34,10 @@ CONFIG_DEBUGLINK ?= n
 CONFIG_FM_TX_TONES ?= n
 CONFIG_DTMF ?= n
 CONFIG_REF_TRIM ?= n
-# Beeps go through the tone hook (tone_full.c): the platform's PCM stream comes with the voice codec
+# Beeps and DMR voice share the platform's PCM stream (audio_full.c). An FM only build has none: the tone hook (tone_full.c)
+ifneq ($(CONFIG_DMR),y)
 BOARD_NO_PCM := y
+endif
 BOARD_UNSUPPORTED += FONT_XL	# the 160x128 panel is too small for the large font
 BOARD_UNSUPPORTED += FONT_BIG	# the 9x18 font is drawn only on panels 220 px and wider
 BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font

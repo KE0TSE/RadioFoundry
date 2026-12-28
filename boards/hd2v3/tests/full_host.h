@@ -5,8 +5,11 @@
 #ifndef HD2_FULL_HOST_H
 #define HD2_FULL_HOST_H
 #include "platform.h"
-#define hrc_irq_save() 0u
-#define hrc_irq_restore(s) ((void)(s))
+// Functions, since the PCM stream takes their address. The real ones, C-SKY instructions, stay unused
+static inline uint32_t test_irq_save(void) { return 0; }
+static inline void test_irq_restore(uint32_t s) { (void)s; }
+#define hrc_irq_save test_irq_save
+#define hrc_irq_restore test_irq_restore
 #define hrc_in_isr() true
 #define hrc_barrier() ((void)0)
 #endif

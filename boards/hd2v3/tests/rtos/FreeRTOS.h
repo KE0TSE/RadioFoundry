@@ -14,16 +14,18 @@ typedef void *TaskHandle_t;
 #define configMAX_PRIORITIES 8
 #define pdTRUE 1
 #define pdFALSE 0
+#define pdPASS 1
+#define vTaskDelay(ticks) ((void)(ticks))
 #define pdMS_TO_TICKS(ms) (ms)
 typedef int BaseType_t;
-// One task, the DMR glue's: run by the test for one round (test_task_wait ends it)
-void test_task_new(void (*fn)(void *), TaskHandle_t *task);
+// The DMR glue's task and the audio task: run by the test for one round (test_task_wait ends it)
+int test_task_new(void (*fn)(void *), const char *name, TaskHandle_t *task);
 void test_task_wait(void);
-void test_task_notify(void);
-#define xTaskCreate(fn, name, stack, arg, priority, task) test_task_new(fn, task)
+void test_task_notify(TaskHandle_t task);
+#define xTaskCreate(fn, name, stack, arg, priority, task) test_task_new(fn, name, task)
 #define ulTaskNotifyTake(clear, wait) test_task_wait()
-#define vTaskNotifyGiveFromISR(task, woken) ((void)(woken), test_task_notify())
-#define xTaskNotifyGive(task) test_task_notify()
+#define vTaskNotifyGiveFromISR(task, woken) ((void)(woken), test_task_notify(task))
+#define xTaskNotifyGive(task) test_task_notify(task)
 #define portYIELD_FROM_ISR(woken) ((void)(woken))
 #define pvPortMalloc malloc
 #define vPortFree free

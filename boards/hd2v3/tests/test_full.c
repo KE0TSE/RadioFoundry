@@ -14,7 +14,9 @@
 #include "board.h"
 #include "bus/i2c_gpio/i2c_gpio.h"
 #include "config.h"
+#include "codec_slot.h"
 #include "dmr_glue.h"
+#include "vocoder.h"
 #include "full/hd2_full.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "pins.h"
@@ -144,8 +146,9 @@ void hrc_pin_in(uint8_t pin)
 	settle();
 }
 
-static hrc_irq_fn knob_isr, tone_isr, modem_isr[4];	// system, slot TX, slot RX, RF TX
-static bool tone_running;
+static hrc_irq_fn knob_isr, mic_isr, fifo_isr, modem_isr[4];	// system, slot TX, slot RX, RF TX
+static bool stream_on;		// the microphone interrupt, which paces the PCM stream
+static uint32_t fifo_due;	// the FIFO timer's one-shot, 0 off
 void hrc_pin_irq(uint8_t pin, bool on, bool both, bool rising)
 {
 	assert((pin == HD2_ENCODER_A || pin == HD2_ENCODER_B) && on && both && !rising);
@@ -158,7 +161,8 @@ void hrc_gpio_watch_stats(hal_encoder_stats_t *st) { (void)st; }
 void hrc_irq_register(uint8_t source, hrc_irq_fn fn) 
 {
 	switch (source) {
-	case IRQ_TIMER5: tone_isr = fn; break;
+	case IRQ_PCM_WR: mic_isr = fn; break;
+	case IRQ_TIMER6: fifo_isr = fn; break;
 	case IRQ_MODEM_SYS: modem_isr[0] = fn; break;
 	case IRQ_MODEM_TS_TX: modem_isr[1] = fn; break;
 	case IRQ_MODEM_TS_RX: modem_isr[2] = fn; break;
@@ -171,53 +175,66 @@ void hrc_irq_enable(uint8_t source, bool on)
 {
 	if (source == IRQ_MODEM_SYS)
 		modem_on = on;
+	if (source == IRQ_PCM_WR)
+		stream_on = on;
 }
 uint32_t hrc_modem_irqs_mask(void) { return modem_on; }
 void hrc_modem_irqs_restore(uint32_t saved) { modem_on = saved; }
 uint32_t hrc_micros(void) { return now_us; }
-void hrc_timer_oneshot(uint8_t n, uint32_t us) { (void)n; (void)us; assert(!"a PA one-shot"); }
+void hrc_timer_oneshot(uint8_t n, uint32_t us)
+{
+	assert(n == TIMER_PCM);	// never the PA one-shot
+	fifo_due = now_us + us;
+}
 
-// What the glue would call to transmit. Its beep gate counters are never used here
-void hrc_audio_pcm_tx_gate(void) { assert(!"a transmission began"); }
+// What the glue would call to transmit
 void hrc_rfburst_init(hrc7000_t *m, const hrc_rfburst_board_t *b) { (void)m; (void)b; assert(!"a burst hook"); }
 void hrc_rfburst_switch(bool tx, bool continuous, uint32_t us)
 {
 	(void)tx; (void)continuous; (void)us;
 	assert(!"a burst");
 }
-void hrc_audio_pcm_gate_reset(void) {}
-void hrc_audio_pcm_gate_stats(uint32_t *a, uint32_t *b, uint32_t *c) { *a = *b = *c = 0; }
-void hrc_audio_pcm_stats(uint32_t *a, uint32_t *b, uint32_t *c) { *a = *b = *c = 0; }
 
-static void (*dmr_task_fn)(void *);
-static jmp_buf dmr_task_end;
-static bool dmr_task_ran;
-void test_task_new(void (*fn)(void *), TaskHandle_t *task)
+static struct {
+	void (*fn)(void *);
+	jmp_buf end;
+	bool ran, woken;
+} tasks[2], *task_now;		// the DMR glue's, the audio task
+int test_task_new(void (*fn)(void *), const char *name, TaskHandle_t *task)
 {
-	assert(!dmr_task_fn);
-	dmr_task_fn = fn;
-	*task = (TaskHandle_t)1;
+	unsigned i = !strcmp(name, "audio");
+	assert(!tasks[i].fn && (i || !strcmp(name, "dmr")));
+	tasks[i].fn = fn;
+	*task = &tasks[i];
+	return pdPASS;
 }
 void test_task_wait(void)
 {
-	if (dmr_task_ran)
-		longjmp(dmr_task_end, 1);
-	dmr_task_ran = true;
+	if (task_now->ran)
+		longjmp(task_now->end, 1);
+	task_now->ran = true;
 }
-// The chip clears the list when it is written back; memory can't
-void test_task_notify(void) { REG32(HRC7000_REG_BASE + C7_SYS_INTERP_LIST) = 0; }
-static void dmr_task_once(void)
+static void task_once(unsigned i)
 {
-	dmr_task_ran = false;
-	if (!setjmp(dmr_task_end))
-		dmr_task_fn(NULL);
+	task_now = &tasks[i];
+	task_now->ran = task_now->woken = false;
+	if (!setjmp(task_now->end))
+		task_now->fn(NULL);
 }
-void hrc_timer_periodic(uint8_t n, uint32_t us) { assert(n == TIMER_BOARD && us == 2000); tone_running = true; }
+static void dmr_task_once(void) { task_once(0); }
+
+// The chip clears the list when it is written back; memory can't
+void test_task_notify(TaskHandle_t task)
+{
+	if (task == &tasks[0])
+		REG32(HRC7000_REG_BASE + C7_SYS_INTERP_LIST) = 0;
+	((__typeof__(&tasks[0]))task)->woken = true;
+}
 void hrc_timer_stop(uint8_t n)
 {
-	assert(n == TIMER_BOARD || n == TIMER_PA);
-	if (n == TIMER_BOARD)
-		tone_running = false;
+	assert(n == TIMER_PCM || n == TIMER_PA);
+	if (n == TIMER_PCM)
+		fifo_due = 0;
 }
 
 static uint16_t adc_raw = 825;
@@ -228,6 +245,7 @@ uint16_t hrc_adc_read(uint8_t ch) { assert(ch == HD2_BATTERY_ADC); return adc_ra
 
 static uint16_t rf[2][128];
 static unsigned rf_page, rf_writes, rf_nack;
+static bool rf_deaf;		// no read answers
 static uint8_t signal_now = 80, noise_now = 35;
 static uint16_t flags_now;
 
@@ -251,6 +269,8 @@ bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_
 bool i2c_gpio_write_read(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn)
 {
 	assert(bus == &hd2_rf_bus && addr == 0x71 && wn == 1 && rn == 2 && *w < 128);
+	if (rf_deaf)
+		return false;
 	uint16_t v = *w == 0 ? 0x1846 : *w == 0x1b ? signal_now << 8 | noise_now : *w == 0x1c ? flags_now : rf[rf_page][*w];
 	r[0] = v >> 8;
 	r[1] = v & 255;
@@ -265,7 +285,8 @@ static bool fm_heard(void)
 
 static bool codec_heard(void)
 {
-	return amp_heard() && !level[HD2_FM_AUDIO] && REG32(SYS_BASE + 0x88) == 1 && tone_running;
+	return amp_heard() && !level[HD2_FM_AUDIO] && REG32(SYS_BASE + 0x88) == 1 &&
+	       (REG32(HRC7000_REG_BASE + C7_AUDIO_CONTROL) & C7_AUDIO_RING_PLAY);
 }
 
 // --- Storage chip: a W25Q512, 64 MiB, whole sectors of it kept only when touched -----------------------------------------
@@ -648,6 +669,73 @@ static void test_power(void)
 	settle();
 }
 
+// --- The PCM stream, as core/radio/beep.c and core/dmr/ambe/ambeVoice.c use it ------------------------------------------
+
+static unsigned lead;		// silent blocks before the tone
+static bool voice;		// blocks from the vocoder, else a tone
+
+static void block(const int16_t *mic, int16_t *spk, void *ctx)
+{
+	const uint8_t bits[VOCODER_BITS] = {0};
+	(void)mic;
+	assert(ctx == &lead);
+	if (voice && board.vocoder->present())
+		board.vocoder->decode(bits, spk);
+	else
+		for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; ++i)
+			spk[i] = voice || lead ? 0 : i & 4 ? 9000 : -9000;
+	lead -= lead != 0;
+}
+
+static void play(bool a_voice)
+{
+	voice = a_voice;
+	lead = a_voice ? 0 : (board.audio->speaker_lead_ms + 19) / 20;
+	assert(board.audio->start(block, &lead));
+	board.audio->speaker_pcm(true);
+}
+
+static void play_end(void)
+{
+	board.audio->stop();
+	board.audio->speaker_pcm(false);
+}
+
+static int fifo_peak(void)
+{
+	const uint8_t *fifo = (const uint8_t *)(uintptr_t)(HRC7000_BUF_BASE + C7_PROMPT_FIFO);
+	int peak = 0;
+	for (unsigned k = 0; k < C7_PROMPT_CHUNK; ++k) {
+		int v = abs((int16_t)(fifo[2 * k] | fifo[2 * k + 1] << 8));
+		peak = v > peak ? v : peak;
+	}
+	return peak;
+}
+
+static void fifo_clear(void)
+{
+	memset((void *)(uintptr_t)(HRC7000_BUF_BASE + C7_PROMPT_FIFO), 0, 2 * C7_PROMPT_CHUNK);
+}
+
+static uint32_t next_poll;	// the radio task's rx_watch
+static void run(unsigned ms)
+{
+	static unsigned half;	// 100 us steps to the next 10 ms of microphone samples
+	for (unsigned i = 0; i < ms * 10; ++i) {
+		now_us += 100;
+		if (fifo_due && (int32_t)(now_us - fifo_due) >= 0)
+			fifo_isr();
+		if (stream_on && ++half >= 100) {
+			half = 0;
+			mic_isr();
+		}
+		if (tasks[1].woken)
+			task_once(1);
+		if ((int32_t)(now_us - next_poll) >= 0)
+			next_poll = now_us + board.radio->rx_watch() * 1000;
+	}
+}
+
 static void test_radio(void)
 {
 	const hal_radio_t *r = board.radio;
@@ -712,36 +800,25 @@ static void test_radio(void)
 	assert(fm_heard() && !level[HD2_SPEAKER_AMP]);
 
 	// A beep over it, then back to FM once it is over
-	REG32(HRC7000_REG_BASE + C7_AUDIO_CONTROL) &= ~C7_AUDIO_RING_FULL;
-	r->beep_tone(1000, 100);
-	assert(codec_heard() && (rf[0][0x30] & 0x80));
-	int peak = 0;
-	for (unsigned i = 0; i < 20; ++i) {
-		tone_isr();
-		const uint8_t *fifo = (const uint8_t *)(uintptr_t)(HRC7000_BUF_BASE + C7_PROMPT_FIFO);
-		for (unsigned k = 0; k < C7_PROMPT_CHUNK; ++k) {
-			int v = (int16_t)(fifo[2 * k] | fifo[2 * k + 1] << 8);
-			peak = abs(v) > peak ? abs(v) : peak;
-		}
-	}
-	assert(peak > 15000 && peak <= 16000);
-	r->beep_tone(0, 0);
-	r->rx_watch();
-	assert(codec_heard());
-	now_us += 60000;
-	r->rx_watch();
-	assert(fm_heard() && !tone_running);
+	play(false);
+	run(21);	// open before the lead is over
+	assert(codec_heard() && (rf[0][0x30] & 0x80) && lead);
+	run(60);
+	assert(fifo_peak() == 9000);
+	play_end();
+	run(21);
+	assert(fm_heard());
 	r->audio(false);
 	assert(!amp_heard() && (rf[0][0x30] & 0x80));
-	r->beep_tone(800, 30);
+	play(false);
+	run(21);
 	assert(codec_heard());
 	assert(r->rx(162400000, RADIO_BW_25K, &none)); // a tune cuts it, the watch brings it back
 	assert(!amp_heard());
-	r->rx_watch();
+	run(21);
 	assert(codec_heard());
-	r->beep_tone(0, 0);
-	now_us += 60000;
-	r->rx_watch();
+	play_end();
+	run(21);
 	assert(!amp_heard());
 
 	// Every bus failure during a tune ends silent and off, and the radio finds its way back.
@@ -805,7 +882,7 @@ static void diag_has(const char *text)
 		if (strstr(line, text))
 			return;
 	}
-	printf("no diagnostics line with %s\n", text);
+	fprintf(stderr, "no diagnostics line with %s\n", text);
 	assert(0);
 }
 
@@ -822,14 +899,107 @@ static void expect_fm(const uint16_t want[2][128])
 	safe();
 }
 
-static void test_dmr(void)
+static void to_fm_and_back(void)
+{
+	const subtone_t none = {TONE_NONE, 0};
+	play_end();	// the core stops the voice before a mode change
+	board.radio->set_mode(RADIO_MODE_FM);
+	assert(!amp_heard());
+	assert(board.radio->rx(446000000, RADIO_BW_25K, &none));
+	board.radio->audio(true);
+	run(21);
+	assert(fm_heard());
+	board.radio->set_mode(RADIO_MODE_DMR);
+	assert(!amp_heard());
+	assert(board.radio->rx(446000000, RADIO_BW_12K5, &none));
+}
+
+// On a DMR channel, with a codec in the slot or without
+static void test_voice(bool codec)
+{
+	const hal_vocoder_t *v = board.vocoder;
+	int16_t pcm[VOCODER_FRAME_SAMPLES] = {1, 2, 3};
+	uint8_t bits[VOCODER_BITS];
+	radio_status_t st;
+	assert(v->present() == codec);
+	assert(codec ? !strcmp(v->profile(), "hd2v3-321") : !v->profile());
+	memset(bits, 1, sizeof bits);
+	v->encode(pcm, bits);	// never reaches the codec, whose encoder stops this test
+	for (unsigned i = 0; i < sizeof bits; ++i)
+		assert(!bits[i]);
+	hrc_vocoder.encode(pcm, bits);
+	board.diag_reset();
+	diag_has(codec ? "codec 321 frames0" : "codec none frames0");
+
+	// A call: the amplifier opens as the first sound starts to play and closes at the end
+	for (unsigned call = 0; call < 3; ++call) {
+		fifo_clear();
+		play(true);
+		unsigned ms = 0;
+		while (codec && !fifo_peak() && ms++ < 200) {
+			assert(!amp_heard());
+			run(1);
+		}
+		assert(ms < 200);
+		run(5);
+		assert(codec_heard() == codec && amp_heard() == codec);
+		assert(!codec || !level[HD2_SPEAKER_AMP]);
+		level[HD2_ACCESSORY_DETECT] = false;
+		settle();
+		run(500);
+		assert(codec_heard() == codec && amp_heard() == codec && fifo_peak() == (codec ? 0x1000 : 0));
+		assert(!codec || !level[HD2_ACCESSORY_AMP]);
+		level[HD2_ACCESSORY_DETECT] = true;
+		settle();
+		play_end();
+		run(21);
+		assert(!amp_heard() && !level[HD2_FM_AUDIO] && REG32(SYS_BASE + 0x88) == 0);
+	}
+	diag_has(codec ? "codec 321 frames8" : "codec none frames0");
+
+	// The channel changes during a call
+	play(true);
+	run(200);
+	assert(amp_heard() == codec);
+	to_fm_and_back();
+	run(200);
+	assert(!amp_heard());
+
+	// The RF bus fails during a call: silent at once, for the rest of it. The next call is heard
+	play(true);
+	run(200);
+	assert(amp_heard() == codec);
+	rf_deaf = true;
+	board.radio->status(&st);
+	sync_pins();
+	assert(!amp_heard() && !level[HD2_RX_EN]);
+	run(200);
+	assert(!amp_heard());
+	rf_deaf = false;
+	now_us += 5000000;
+	board.radio->status(&st);
+	assert(hd2_rf_ok() && level[HD2_RX_EN]);
+	run(200);
+	assert(!amp_heard());
+	play_end();
+	run(21);
+	play(true);
+	run(200);
+	assert(amp_heard() == codec);
+	play_end();
+	run(21);
+	assert(!amp_heard());
+	safe();
+}
+
+static void test_dmr(bool codec)
 {
 	const hal_radio_t *r = board.radio;
 	const subtone_t none = {TONE_NONE, 0};
 	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
 	radio_status_t st;
 	static uint16_t fm[2][2][128];
-	assert(board.caps & CAP_DMR && board.dmr && !board.vocoder && !board.audio && !board.air && !board.afsk);
+	assert(board.caps & CAP_DMR && board.dmr && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && !board.air && !board.afsk);
 	assert(!r->dmr_tx_end);
 
 	for (int bw = RADIO_BW_12K5; bw <= RADIO_BW_25K; ++bw) {
@@ -921,12 +1091,15 @@ static void test_dmr(void)
 	assert(!memcmp(dacs, (void *)(uintptr_t)DAC_BASE, sizeof dacs));
 
 	// A beep in DMR sounds, and leaves silence
-	r->beep_tone(1000, 100);
+	r->audio(false);
+	play(false);
+	run(100);
 	assert(codec_heard() && MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR);
-	r->beep_tone(0, 0);
-	now_us += 60000;
-	r->rx_watch();
+	play_end();
+	run(21);
 	assert(!amp_heard() && REG32(SYS_BASE + 0x88) == 0);
+	r->audio(true);
+	test_voice(codec);
 
 	// Back to FM on either bandwidth: every register as it was, and FM is heard again
 	for (unsigned i = 0; i < 4; ++i) {
@@ -964,9 +1137,10 @@ static void test_dmr(void)
 		r->rx_watch();
 		lc_header(5);	// the modem runs on
 		assert(!amp_heard());
-		r->beep_tone(1000, 50);	// and so do beeps
+		play(false);	// and so do beeps
+		run(100);
 		assert(codec_heard());
-		r->beep_tone(0, 0);
+		play_end();
 		now_us += 5000000;
 		r->status(&st);
 		r->rx_watch();
@@ -996,8 +1170,60 @@ static void test_off(void)
 	assert(level[HD2_POWER_HOLD]);
 }
 
-int main(void)
+#ifdef __x86_64__
+// A slot in the format of platform/hrc7000/codec_slot.h with the sizes and addresses of spec 7.13. Nothing of a real codec
+// but the two signature words every build starts with: its "decoder" fills the block with one value, its encoder traps.
+enum { CODE_LEN = 0x1294c, TAB_LEN = 0x2cdc, STOCK_RUN = 0x1c344 };
+static uint8_t *const slot_at = (uint8_t *)0x030d6000;
+static void make_slot(const char *how)
 {
+	static const uint8_t back[] = {0xc3}, trap[] = {0x0f, 0x0b},
+		fill[] = {0x89, 0xf1, 0x66, 0xb8, 0x00, 0x10, 0xf3, 0x66, 0xab, 0xc3}; // ESI times 0x1000 to RDI
+	codec_slot_t h = {
+		.magic = CODEC_SLOT_MAGIC, .version = CODEC_SLOT_V2, .code_off = sizeof h, .code_len = CODE_LEN,
+		.code_ram = STOCK_RUN, .tab_off = sizeof h + CODE_LEN, .tab_len = TAB_LEN, .tab_ram = 0x180010b4,
+		.decode = 0x20, .encode = 0x40, .enc_init = 0x40, .enc_set = 0x40, .dec_init = 0x10, .dec_set = 0x10,
+		.fec_init = 0x10, .stock_tag = 321, .rel_off = sizeof h + CODE_LEN + TAB_LEN, .rel_count = 3
+	};
+	const uint32_t sig[] = {0x152514d8, 0x74c776cd};
+	uint8_t *code = slot_at + h.code_off;
+	for (unsigned i = 0; i < CODE_LEN + TAB_LEN; ++i)
+		code[i] = i * 5;
+	memcpy(code, sig, sizeof sig);
+	memcpy(code + 0x10, back, sizeof back);
+	memcpy(code + 0x20, fill, sizeof fill);
+	memcpy(code + 0x40, trap, sizeof trap);
+	for (uint32_t i = 0; i < 3; ++i) {
+		uint32_t at = 0x100 + 4 * i, to = STOCK_RUN + 0x2000 * i;
+		memcpy(code + at, &to, 4);
+		memcpy(slot_at + h.rel_off + 4 * i, &at, 4);
+	}
+	assert(h.rel_off + 12 == 0x156b4);
+	h.crc = codec_slot_crc32(code, CODE_LEN + TAB_LEN + 12, 0);
+	if (!strcmp(how, "crc"))
+		code[0x5000] ^= 1;
+	if (!strcmp(how, "tables"))
+		h.tab_ram = 0x10b4c;	// where stock has them: our own memory
+	if (!strcmp(how, "long"))
+		h.code_len += 4;
+	if (!strcmp(how, "version"))
+		h.version = 1;
+	memcpy(slot_at, &h, sizeof h);
+}
+
+static void check_codec_place(void)
+{
+	const uint32_t *run = (const uint32_t *)0x456b4;
+	assert(board.vocoder->present());
+	for (uint32_t i = 0; i < 3; ++i)
+		assert(run[(0x100 + 4 * i) / 4] == 0x456b4 + 0x2000 * i);
+	assert(!memcmp((void *)0x180010b4, slot_at + sizeof(codec_slot_t) + CODE_LEN, TAB_LEN));
+}
+#endif
+
+int main(int argc, char **argv)
+{
+	bool codec = false;
 	const uint32_t pages[] = {
 		SYS_BASE, LCDC_BASE, GPIOA_BASE, GPIOB_BASE, GPIOC_BASE, PWM_BASE, ADC_BASE, DAC_BASE, TIMER_BASE,
 		HRC7000_BUF_BASE, PIC_BASE
@@ -1007,14 +1233,31 @@ int main(void)
 			    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == (void *)(uintptr_t)pages[i]);
 	chip = mmap(NULL, CHIP_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	assert(chip != MAP_FAILED);
+	const struct {
+		uint32_t at, size;
+	} places[] = {{0x030d6000, 0x16000}, {0x45000, 0x13000}, {0x18000000, 0x5000}};
+	for (unsigned i = 0; i < 3; ++i)
+		assert(mmap((void *)(uintptr_t)places[i].at, places[i].size, PROT_READ | PROT_WRITE | (i == 1 ? PROT_EXEC : 0),
+			    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == (void *)(uintptr_t)places[i].at);
+	memset((void *)(uintptr_t)places[0].at, 0xff, places[0].size);	// an erased slot
+#ifdef __x86_64__
+	if (argc > 1) {
+		make_slot(argv[1]);
+		codec = !strcmp(argv[1], "good");
+		assert(board.vocoder->present() == codec);
+		if (codec)
+			check_codec_place();
+	}
+#endif
 	start_up();
 	test_storage();
 	test_input();
 	test_display();
 	test_power();
 	test_radio();
-	test_dmr();
+	test_dmr(codec);
 	test_off();
-	puts("Full image board files: storage limits, keys, screen, power, receive, beeps, DMR receive, transmit refused");
+	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
+	puts("storage limits, keys, screen, power, receive, beeps, DMR receive and voice, transmit refused");
 	return 0;
 }

@@ -10,6 +10,7 @@ from pathlib import Path
 
 ENTRY, CHIP_END = 0x0300D000, 0x03200000
 RAM, RAM_END = 0x00010000, 0x00058000
+TESTED_END = 0x030EC000  # the end of the area written and restored on the radio (spec 7.13)
 STOCK_BYTES = 909708  # the stock application, the largest image the bootloader is known to have taken
 
 
@@ -54,20 +55,27 @@ require(RAM <= at('board_rf_safe') < RAM_END and RAM <= at('hrc_clock_init') < R
 require(at('__stack_top') < RAM_END, 'stack')
 
 # DMR receive is there. Nothing that transmits, drives DAC channel B, opens the program flash or takes register commands
-# from the cable, and no codec or host for one
-for name in ('hrc7000_dmr_isr_sys', 'hrc7000_dmr_isr_timeslot', 'hrc7000_dmr_enter', 'hrc_dmr', 'hd2_rf_tune_dmr', 'hd2_diag_line'):
+# from the cable. The codec's host is there, without its encoder and without a codec
+for name in ('hrc7000_dmr_isr_sys', 'hrc7000_dmr_isr_timeslot', 'hrc7000_dmr_enter', 'hrc_dmr', 'hd2_rf_tune_dmr', 'hd2_diag_line',
+             'hrc_vocoder', 'hd2_vocoder', 'hd2_pcm'):
     at(name)
 banned = re.compile(r'^(hrc7000_fm_tx|hrc7000_dmr_(tx_|set_embedded|set_burst)|hrc7000_air_tx|hrc7000_bs_|'
-                    r'hrc7000_codec_dac_to_tx|hrc_dac_b_power|hrc_modem_analog_init|hrc_audio_pcm_(tx_gate|start|attach)|'
-                    r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|hrc_vocoder|codec_slot|'
+                    r'hrc7000_codec_dac_to_tx|hrc_dac_b_power|hrc_modem_analog_init|hrc_audio_pcm_tx_gate|'
+                    r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|enc_start$|encode_run$|'
                     r'hrc_rfburst|hrc_afsk|hotspot_(init|task|poll)|i2c_gpio_recover|hd2_weather|hd2_v3_)')
 found = sorted(n for n in symbols if banned.match(n))
 require(not found, 'must not be in the image: ' + ', '.join(found))
 SLOT, SLOT_END, RUN, RUN_END = (at(f'__codec_{n}') for n in ('slot', 'slot_end', 'run_lo', 'run_hi'))
-require(ENTRY + len(image) <= SLOT < SLOT_END <= CHIP_END, 'the image reaches into the codec slot')
+require(ENTRY + len(image) <= SLOT < SLOT_END <= TESTED_END, 'the image reaches into the codec slot')
+require(SLOT_END - SLOT >= 0x156B4 and RUN_END - RUN >= 0x1294C, 'the codec does not fit (spec 7.13)')
 require(at('__stack_top') <= RUN < RUN_END <= RAM_END, "memory reaches into the codec's window")
 CODEC_SIG = bytes.fromhex('d8142515cd76c774')  # how every build of this codec starts (tools/hrc7000_codec.py)
-require(CODEC_SIG not in image, 'codec bytes in the image')
+# The host compares its codec's first two words with the signature: that one copy sits in its own code, and no more
+signed = [ENTRY + m.start() for m in re.finditer(re.escape(CODEC_SIG), image)]
+owners = [max((a[0], n) for n, a in symbols.items() if a[0] <= i and not n.startswith('$'))[1] for i in signed]
+require(owners in ([], ['present'], ['load']), f'codec bytes in the image: {owners}')
+# Nor a finished slot: its header's magic, then version 2
+require(bytes.fromhex('4444524302000000') not in image, 'a codec slot in the image')
 
 
 # One way to the RF chip: only locked_write sends to it, and only read_reg reads it
@@ -106,5 +114,5 @@ require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 for i in
 ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
-      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR receive, one RF write path, no transmitter, codec, '
+      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR receive, codec host, one RF write path, no transmitter, encoder, codec bytes, '
       'stub or debug link')

@@ -22,6 +22,7 @@
 
 #if CONFIG_DMR	// the whole file: DMR only
 #include "platform.h"
+#include "dmr_glue.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "vocoder/ambe2_flags.h"
@@ -154,7 +155,7 @@ static void dec_start(void)
 // wrapper passes them. The 49 parameter bits come back one per halfword.
 static void encode_run(const int16_t pcm[VOCODER_FRAME_SAMPLES], uint8_t bits[VOCODER_BITS])
 {
-	if (!present()) {
+	if (HRC_DMR_RX_ONLY || !present()) {	// a board that only receives encodes nothing, codec or not
 		memset(bits, 0, VOCODER_BITS);
 		return;
 	}

@@ -59,14 +59,16 @@ FULL_DEFS = $(shell $(MAKE) -s --no-print-directory -C $(ROOT) BOARD=hd2v3 print
 FULL_SRC := $(wildcard full/*.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3.c radio_hd2v3.c \
 	$(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c $(LCD)/st7735.c $(KEYS)/keymatrix.c \
 	$(ROOT)/drivers/modem/hrc7000/hrc7000.c $(wildcard $(ROOT)/drivers/flash/spi_nor/*.c) \
-	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c \
+	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c platform/hrc7000/audio_pcm.c platform/hrc7000/vocoder.c \
 	core/dmr/fec/dmrFec.c core/dmr/fec/dmrSoftComb.c) $(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
+# The codec's slot and windows, where memory.ld puts them
+CODEC_AT := $(shell sed -n 's/^\(__codec_[a-z_]*\) = \(0x[0-9A-Fa-f]*\);/-Wl,--defsym=\1=\2/p' memory.ld)
 .PHONY: full-test
 full-test:
 	mkdir -p $(OUT)
-	$(CC) $(FLAGS) -UHRC_LOADER_CPU_HZ $(FULL_DEFS) -Itests/rtos -include tests/full_host.h $(FULL_SRC) \
+	$(CC) $(FLAGS) -no-pie $(CODEC_AT) -DRFOUNDRY_BOARD_ID=\"hd2v3\" -UHRC_LOADER_CPU_HZ $(FULL_DEFS) -Itests/rtos -include tests/full_host.h $(FULL_SRC) \
 		tests/test_full.c -o $(OUT)/test_full
-	$(OUT)/test_full
+	set -e; for slot in "" good crc tables long version; do $(OUT)/test_full $$slot; done
 
 # Check the shared CPU entry without choosing an HD2 memory map or producing a binary.
 startup-check:
