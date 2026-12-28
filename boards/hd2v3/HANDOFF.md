@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 85279d34f1c8b871181efb9011fc57f83e4aed8c, on the radio
+Updated December 28, 2026 · Last tested code e041022cfc57085fb46dc0f29deb1631e92bcab3, offline. Last radio run based on 85279d3.
 
 ## Resume here
 
@@ -23,7 +23,9 @@ corrected in a bench build: MM COMTECH on the screen, buttons read, knob
 shutdown works. 85279d3 incorporates both comparisons and adds key
 and UART diagnostics. It ran on the real radio: picture, all 16 front
 keys, the top key, PTT, both side buttons and the knob (spec 7.9).
-Next is reading the RF chip's ID from RAM. No release or flash target exists.
+e041022 adds the measured input map and a single RF ID read. It passed
+offline. Hand back to the spec side for the RAM test page. No ID has
+been measured on the radio yet. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -128,13 +130,13 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    on the radio with every input mapped.
 4. Only then discuss writing flash, with the restore proven first.
 
-## RAM-only build · updated offline in 85279d3
+## RAM-only build · updated offline in e041022
 
 1. Failed hardware starts and sustained switch-off release PTB13. The
    pre-arm clock failure no longer strands the power latch.
 2. ROM build assumes 24 MHz oscillator entry. Reset_Handler starts at
-   0x10000. The link uses 22,608 load bytes, 10,512 BSS and 8,192 stack,
-   totaling 41,312 bytes. Stack spans 0x18160–0x1A15F. High-water use
+   0x10000. The link uses 23,756 load bytes, 10,524 BSS and 8,192 stack,
+   totaling 42,472 bytes. Stack spans 0x185E8–0x1A5E7. High-water use
    is unmeasured. The temporary ELF is deleted after checks.
 3. Poll direct keys and encoder, scan the matrix, display voltage, feed
    after a guarded redraw or validated idle check while DB0 is low. No TX actions or flash target.
@@ -154,20 +156,16 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side. Inputs from spec 7.9, then the first RF chip read (7.10):
-   a. Name all 16 keys, and PTB7 as the top key.
-   b. Knob: use two steps a click with `QUAD_REST_EQUAL`. With A = PTB5 and
-      B = PTB6 a click to the right counts down in `quadrature.c`, so swap
-      them for right = up. Today the test counts every edge.
-      The knob turns endlessly with no stops (KE0TSE): use it as relative
-      movement and wrap at the ends of a channel list.
-   c. A redraw takes too long to poll the knob around it. Use the pin
-      interrupts, or sample between LCD lines.
-   d. Read AT1846S register 0x00 with `i2c_gpio_write_read`, address 0x71,
-      PTA7 clock, PTA8 data. Expect 0x1846 by the chip's datasheet. Show the
-      value on the screen. Reads only: no reset, no init, no write to 0x7F,
-      band select PTB19 and RX enable PTB4 untouched, `board_rf_safe` before and after.
-   Hand back after a to d pass offline. The spec side then makes the page.
+1. Spec side makes the RAM-only page for e041022. Use ram-check's
+   object list including rf_id.o and i2c_gpio.o. If replacing ram_main.c
+   keep its ADC reader and call `hd2_read_rf_id(&state)` after a successful
+   start, before polling. Capture rf_id_read, rf_id_ok and rf_id. No
+   retry, chip setup, bank change, tuning, flash or transmission.
+   On the next approved bench run record the actual RF header after
+   redraw. Expect RF 1846. RF FAIL means bus busy or NACK. RF ---- means
+   no result displayed yet. Preserve other values. Confirm T for top,
+   front key names and one positive click right, one negative left.
+   No hardware run performed by the code side.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
@@ -491,6 +489,20 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   steps timed out. That was the page, not the radio. The table is in spec
   7.9. Spec 7.10 is new, for the RF chip read. Nothing flashed, no TX.
   Open: keypad light pin, PTC0, exact PWM rate.
+
+- December 28 · e041022 · Code side completed prior Next work 1a–d offline.
+  Named all 16 measured positions and active-low PTB7. Swapped decoder
+  inputs (A PTB6, B PTB5), two edges per click at equal rest states.
+  DIAL shows relative clicks. Tested list wrapping separately because
+  the diagnostic has no live channel list. Sampling port B between
+  indexed LCD chunks caught a whole click inside one simulated frame.
+  The one-shot AT1846S register 0x00 read uses address 0x71 on PTA7/8
+  with a 5 microsecond half-period delay. board_rf_safe brackets it.
+  No RX enable or band selection. Simulated 1846 and ABCD, both stuck
+  lines and all three NACK stages. Verified byte order, ACK then NACK,
+  repeated START, STOP, no retry, screen changes and both safety calls.
+  Host, layout-check, v3-check, ram-check, symbol and documentation
+  checks passed. No binary published. Actual chip response pending.
 
 ## Reproduce from the correct branch
 
