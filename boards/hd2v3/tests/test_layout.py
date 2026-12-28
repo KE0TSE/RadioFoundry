@@ -14,7 +14,7 @@ def check(ok, message):
         raise ValueError(message)
 
 
-def inspect(elf, prefix):
+def inspect(elf, prefix, checker):
     data = elf.read_bytes()
     check(data[:6] == b"\x7fELF\x01\x01", "expected little-endian ELF32")
     kind, machine, _, entry, start = struct.unpack_from("<HHIII", data, 16)
@@ -55,7 +55,13 @@ def inspect(elf, prefix):
     check(not any(ram[symbols["hd2_test_workspace"] - 0x10000:top - 0x10000]),
           "workspace not cleared")
     check(ram[-4096:] == bytes([0xa5]) * 4096, "startup touched stack")
-    verify(symbols, flash, ram)
+    traced = verify(symbols, flash, ram)
+    code = symbols["__ramfunc_end"] - symbols["__ramfunc_start"]
+    initialized = symbols["__data_end"] - symbols["__data_start"]
+    used = top - 0x10000
+    load = symbols["__ramfunc_load"] - entry
+    header = f"{code} {initialized} {used}\n".encode()
+    subprocess.run([checker], input=header + flash[load:] + traced[:used], check=True)
     print(f"Test link: {end-entry} load bytes, {top-0x10000} RAM bytes, "
           f"{symbols['__stack_floor']-top} bytes before reserved stack")
 
@@ -69,9 +75,11 @@ def main(prefix, out):
                out / "crt0.o", out / "panel-check.o", out / "link_fixture.o"]
         layout.write_text(script)
         subprocess.run(cmd, check=True)
-        inspect(elf, prefix)
+        inspect(elf, prefix, out / "test_boot_check")
         for old, new, error in (("0x0300D000,", "0x0300C000,", "unexpected entry"),
                                 ("- 4096", "- 8192", "stack overlap"),
+                                ("__data_start = .;", ". += 4; __data_start = .;", "RAM gap"),
+                                ("__data_load = LOADADDR(.data);", "__data_load = LOADADDR(.data) + 4;", "load gap"),
                                 ("32K", "8K", "payload overflow")):
             layout.write_text(script.replace(old, new, 1))
             result = subprocess.run(cmd, capture_output=True, text=True)

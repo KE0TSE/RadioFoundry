@@ -89,7 +89,7 @@ def run(labels, code, symbols, flash, expected):
             require(next_write == symbols["__bss_end"] and ram == expected, "RAM mismatch")
             require(link is None and code[pc] == ["br", "1b"] and labels["1"] == pc,
                     "missing return trap")
-            return (next_write - base) // 4
+            return (next_write - base) // 4, ram
         else:
             raise ValueError("unsupported reset instruction " + op)
     raise ValueError("reset exceeded instruction budget")
@@ -97,7 +97,7 @@ def run(labels, code, symbols, flash, expected):
 
 def verify(symbols, flash, expected):
     labels, code = parse(Path("../../platform/hrc7000/crt0.S").read_text())
-    words = run(labels, code, symbols, flash, expected)
+    words, initialized_ram = run(labels, code, symbols, flash, expected)
     print(f"Reset source reached main with {words} consecutive RAM word writes")
     # Change one instruction at a time without touching the actual source.
     cases = [
@@ -118,3 +118,4 @@ def verify(symbols, flash, expected):
         else:
             raise ValueError("missed reset fault " + reason)
     print(f"Rejected {len(cases)} faulty reset sequences")
+    return initialized_ram

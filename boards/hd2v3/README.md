@@ -70,6 +70,12 @@ calibration export. Menu access alone does not establish a recovery path.
 There is no need to repeat the request on this unit. Keep the known
 working application in place and verify normal startup after leaving IAP.
 
+[Ailunce’s V3 update guide](https://www.ailunce.com/blog/how-to-update-firmware-on-ailunce-hd2-v3)
+corroborates PTT + SK1 at power-on, then the programming cable and
+RETEVIS CPS. The guide covers a normal update. It does not specify
+application entry, reserved RAM, erase limits or whether a failed
+application can affect subsequent entry into update mode.
+
 ## CPU startup assembly check
 
 From the repository root, run `make -C boards/hd2v3 startup-check` with
@@ -113,10 +119,21 @@ or hardware boot result in this test.
 ## Offline startup layout test
 
 Run `make -C boards/hd2v3 layout-check` with the same toolchain. The test
-links the shared CPU entry, the panel object and a placeholder main that
-only checks an initialized word. It inspects the temporary ELF on the host
-and removes it without running it or exporting a binary. The placeholder
-never starts a display. Do not use this test script as a radio memory map.
+links the shared CPU entry, panel object and a C startup check. The host
+inspects the temporary ELF and removes it without running it or exporting
+a binary. The test main returns to the reset loop without peripheral I/O.
+
+The link requires contiguous copied sections and keeps main in XIP flash.
+The C check compares RAM code and initialized data against their load
+bytes and checks every byte of BSS for zero. It requires trusted, readable
+spans and has no check for corruption shared by both copies. Its host build
+receives the reset trace output and load bytes from the same temporary ELF.
+The host toggles the low bit of each of 10,472 RAM bytes individually,
+checking the returned error class and restoring the byte after each test.
+The 52 RAM code bytes include padding. Actual CK803S execution time and
+watchdog margin are unknown. No clock setup or panel startup is attempted.
+
+Do not use this test script as a radio memory map.
 
 The fixture models a 32 KiB XIP budget from the inferred 0x0300D000 entry
 and a 16 KiB RAM budget from 0x00010000 with the top 4 KiB reserved for
@@ -127,9 +144,9 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,452 load bytes and 10,472 RAM bytes before the stack,
+fixture uses 18,604 load bytes and 10,472 RAM bytes before the stack,
 leaving a 1,816-byte gap. Negative cases require rejection of an earlier
-entry, overlap with a larger stack and a reduced flash budget.
+entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
 The reset trace follows the source instructions of the shared crt0.S up
 to the call to main. It checks the stack pointer, PSR, interrupt mask,

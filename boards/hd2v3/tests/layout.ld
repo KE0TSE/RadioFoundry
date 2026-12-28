@@ -58,3 +58,6 @@ ASSERT(__bss_end <= __stack_floor, "stack overlap")
 ASSERT(board_rf_safe >= __ramfunc_start && board_rf_safe < __ramfunc_end, "shutdown outside RAM code")
 ASSERT(((__ramfunc_load | __ramfunc_start | __ramfunc_end | __data_load | __data_start |
          __data_end | __bss_start | __bss_end) & 3) == 0, "unaligned startup range")
+ASSERT(__ramfunc_end == __data_start && __data_end == __bss_start, "RAM gap")
+ASSERT(__ramfunc_load + SIZEOF(.ramfunc) == __data_load, "load gap")
+ASSERT(main >= ORIGIN(FLASH) && main < __ramfunc_load, "boot check outside XIP")

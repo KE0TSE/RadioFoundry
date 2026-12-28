@@ -75,5 +75,6 @@ target-check: startup-check objects
 
 .PHONY: layout-check
 layout-check: target-check
+	$(CC) $(FLAGS) tests/test_boot_check.c -o $(OUT)/test_boot_check
 	$(CSKY_CC) $(TARGET_FLAGS) -c tests/link_fixture.c -o $(OUT)/link_fixture.o
 	python3 -B tests/test_layout.py $(CSKY_PREFIX) $(OUT)
