@@ -17,7 +17,9 @@ INPUT := input_hd2v3.c $(QUAD)/quadrature.c
 CSKY_PREFIX ?= csky-elf-
 CSKY_CC ?= $(CSKY_PREFIX)gcc
 CPUFLAGS := -mcpu=ck803s -mlittle-endian -mno-high-registers -msoft-float
-.PHONY: test startup-check objects
+TARGET_FLAGS := $(FLAGS) $(CPUFLAGS) -ffreestanding -fdata-sections -ffunction-sections -fstack-usage
+PANEL_OBJS := $(addprefix $(OUT)/,$(notdir $(patsubst %.c,%.o,board.c $(INPUT) $(PANEL))))
+.PHONY: test startup-check objects target-check
 test:
 	python3 -B tests/test_image_info.py
 	python3 -B tests/test_recovery_check.py
@@ -51,9 +53,17 @@ startup-check:
 
 objects:
 	mkdir -p $(OUT)
-	$(CSKY_CC) $(FLAGS) $(CPUFLAGS) -ffreestanding -c board.c -o $(OUT)/board.o
-	$(CSKY_CC) $(FLAGS) $(CPUFLAGS) -ffreestanding -c input_hd2v3.c -o $(OUT)/input_hd2v3.o
-	$(CSKY_CC) $(FLAGS) $(CPUFLAGS) -ffreestanding -c $(QUAD)/quadrature.c -o $(OUT)/quadrature.o
-	set -e; for src in $(PANEL) $(RX); do \
-		$(CSKY_CC) $(FLAGS) $(CPUFLAGS) -ffreestanding -c $$src -o $(OUT)/$$(basename $$src .c).o; \
+	set -e; for src in board.c $(INPUT) $(PANEL) $(RX) $(GPS_RX) $(GPS)/gps_rx/gps_power.c $(ROOT)/core/position/nmea.c; do \
+		$(CSKY_CC) $(TARGET_FLAGS) -c $$src -o $(OUT)/$$(basename $$src .c).o; \
 	done
+
+# A relocatable link with explicit roots keeps unrelated drivers out of the estimate.
+target-check: startup-check objects
+	$(CSKY_CC) $(TARGET_FLAGS) -c tests/target_workspace.c -o $(OUT)/target_workspace.o
+	$(CSKY_PREFIX)ld -r --gc-sections -u hd2_start -u hd2_observe -u hd2_stop -u hd2_test_workspace \
+		-o $(OUT)/panel-check.o $(PANEL_OBJS) $(OUT)/target_workspace.o
+	$(CSKY_PREFIX)objdump -t $(OUT)/panel-check.o | grep -E '[.]ramfunc[[:space:]].*board_rf_safe$$'
+	$(CSKY_PREFIX)nm -S --radix=d $(OUT)/panel-check.o | grep -E ' B hd2_test_workspace$$'
+	$(CSKY_PREFIX)nm -u $(OUT)/panel-check.o > $(OUT)/panel-undefined.txt
+	test ! -s $(OUT)/panel-undefined.txt || { cat $(OUT)/panel-undefined.txt; exit 1; }
+	$(CSKY_PREFIX)size $(OUT)/panel-check.o

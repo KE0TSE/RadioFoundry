@@ -82,6 +82,32 @@ This check cannot verify the bootloader handoff or RAM placement.
 The separate `objects` target needs the C-SKY GCC toolchain and headers.
 Neither target produces an application for the updater.
 
+## CK803S panel size check
+
+Run `make -C boards/hd2v3 target-check` with the project toolchain on
+PATH. The target builds the assembly check and 17 C objects including
+the receive, GPS and power experiments. It separately links a relocatable
+panel object rooted at the three startup functions and one test workspace.
+The check requires the RF shutdown hook in `.ramfunc` and no undefined
+symbols in the panel object. Per-function stack estimates are in the
+generated `.su` files. They do not include the complete call chain.
+
+Measured with Binutils 2.43.1, GCC 14.2.0 at -O2 and Newlib 4.5.0.20241231
+on the CK803S soft-float target, with unused sections removed.
+
+| Panel object | Bytes |
+| --- | ---: |
+| Code and read-only data including the RAM function | 16,135 |
+| Initialized writable data | 0 |
+| Zero-initialized data including the workspace | 10,325 |
+| Workspace alone, already counted above | 10,272 |
+
+The shutdown hook occupies 50 bytes in the RAM function section. A final
+link must provide its execution space in RAM. These totals exclude final
+alignment, the CPU entry, stack, hardware bus callbacks, the RTOS and
+unrelated drivers. There is no physical panel binding, memory placement
+or hardware boot result in this test.
+
 ## V3.2.1 reference package
 
 The supplied December 24 archive contains a changelog and one application file,
