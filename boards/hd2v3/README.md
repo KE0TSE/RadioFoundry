@@ -91,6 +91,40 @@ The decoder masks columns already low at idle and rejects duplicate rows,
 mixed display data and invalid drive directions. It never drives a pin or
 assigns a position to a radio function.
 
+## Receive and power experiments
+
+The host checks run the shared AT1846S driver against a simulated register bus.
+The test fixture starts after chip initialization. It covers FM and DMR tuning,
+the 400 MHz band transition and communication failures. The receive path is
+disabled before tuning and enabled only after successful programming. If the bus
+fails, an idle command may never reach the chip. The external receive gate and
+the independent transmitter shutdown hook serve different purposes.
+
+The 136–174 and 400–480 MHz windows are test inputs only. No board wiring,
+reference-clock corrections, audio routing, DMR synchronization or hardware
+startup sequence is established by the tests.
+
+The battery helper interpolates millivolts only inside two supplied calibration
+points. Neither a timeout nor a saturated ADC value is a usable measurement.
+The numbers in the tests are synthetic. Do not use them as a shutdown threshold.
+The ADC channel, divider and power latch still require independent verification.
+
+## GPS capture check
+
+After the host tests, feed an existing NMEA text capture to the offline reader.
+
+```sh
+build/hd2v3-bringup/gps_replay < capture.nmea
+```
+
+Only counters are printed. A checksum-valid sentence indicates data reception.
+Only parsed RMC or GGA reports with a fix contribute to fix_sentences. Multiple
+sentences may describe the same fix. Exit status 0 means at least one valid
+sentence, 1 means none and 2 means an input error. The replay has no timing
+information. The separate simulated power test exercises the shared platform's
+five-second discovery window, including a disabled user setting and timer wrap.
+The HD2 GPS UART, baud rate, supply control and its polarity remain unverified.
+
 ## Before integration
 
 Confirm the PCB revision and GPS wiring. Establish a recovery path and verify
