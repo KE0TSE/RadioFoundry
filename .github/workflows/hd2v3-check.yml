@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 MM ComTech
+name: HD2 V3 board checks
+on:
+  push:
+    branches: [mmcomtech-hd2v3]
+    paths:
+      - 'boards/hd2v3/**'
+      - '.github/workflows/hd2v3-check.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: make -C boards/hd2v3 test
+  objects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: ghcr.io/radiofoundry/rfoundry-csky-gcc14:20261011b
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: make -C boards/hd2v3 objects
+      - run: csky-elf-objdump -t build/hd2v3-bringup/board.o | grep -E '[.]ramfunc.*board_rf_safe$'
