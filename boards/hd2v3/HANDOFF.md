@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 6bea7e0b12b07f254628ef13589504370eee312f
+Updated December 28, 2026 · Last tested code 54ce366b619bd087c21ea1b7abf3294ee2f5dcb8
 
 ## Resume here
 
@@ -41,6 +41,8 @@ MM ComTech image has booted on this radio. No release or flash target exists.
 3. Verify the CPU reference and PLL settings, watchdog budget, power sense
    and hold, LCD control pins, reset timing, offsets, color order and light.
    Obtain measurements or permitted documentation before selecting defaults.
+   Look for existing timing evidence bounding the last watchdog reload to
+   application entry. Keep the budget unknown without such evidence.
    PTC0 high at startup has unknown purpose. Keep it untouched.
 4. For any future file comparison use the pinned CPS revision below.
    Keep the stock and extended images separate. The extended zone
@@ -164,6 +166,16 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   Next, establish a bounded watchdog budget and independently verified
   handoff state before adding board I/O. Do not infer safe timing from
   host execution or assume an oscillator frequency from the RF can.
+
+- 54ce366 · December 28. Host and CK803S layout checks passed. The
+  source trace now passes PSR and SP to the host checker before main.
+  It rejected all 64 one-bit register changes and 10,472 RAM corruptions.
+  This describes post-reset state only. The standalone timing helper
+  linked with libgcc without unresolved symbols. The test used a synthetic
+  4000 ms budget. Display types 0/1 requested 281 ms of waits and 2/3
+  requested 181 ms. All stopped at 15 ms remaining and passed at 16 ms
+  for a 15 ms reserve. No CPU or bus costs included. No measured HD2
+  timings, panel identification, watchdog writes or flashable build.
 
 ## Reproduce from the correct branch
 
