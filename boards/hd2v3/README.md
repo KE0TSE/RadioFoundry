@@ -102,10 +102,32 @@ color. It rules out updating a V2 radio to V3. The exact controller, orientation
 pixel offsets, RGB order and backlight circuit still need verification on V3.
 Do not copy a V2 initialization sequence based on screen size.
 
-The reported parts agree with the hardware draft. The HR_C7000 handles the
-processor and DMR baseband. The RDA1846S is the two-way RF transceiver.
-The RDA5807 is for broadcast FM reception. These roles have not been measured
-on this unit.
+### Processor side of HD2PD
+
+The large package reads **HR_C7000**, matching the processor and DMR baseband
+target. The RF package carries the **AT** logo and **1846S** marking. Use
+AT1846S for this unit when comparing against the older draft's RDA1846S
+description. The adjacent can reads `26.00AN`. Verify the actual reference
+clock and bus wiring before using the simulated driver's settings.
+The photos do not establish the broadcast FM part or the functions of the
+separate `AUDIO-K` and `LN4898` packages.
+
+With the knobs at the bottom, the two serial NOR devices are distinct.
+
+| Location | Package marking | Device family | Nominal capacity |
+| --- | --- | --- | --- |
+| Above the HR_C7000 | GigaDevice 25Q16CSIG | [GD25Q16C](https://www.gigadevice.com/product/flash/spi-nor-flash/gd25q16c) | 16 Mbit · 2 MiB |
+| Beside the round cell | Winbond 25Q512JVEQ | [W25Q512JV](https://www.winbond.com/hq/product/code-storage-flash/qspi-nor/w25q-jv/) | 512 Mbit · 64 MiB |
+
+Treat the smaller device as a boot storage candidate and the larger as a
+data storage candidate. Neither role is verified. The draft's PTA18 data
+flash select has not been traced to either package on this board.
+Before assigning partitions, correlate each chip select with independent
+read evidence. A 24-bit byte address covers only 16 MiB. Verify addressing
+above that boundary before accepting a full Winbond backup. Repeated banks
+could indicate address wrap. Preserve both originals and keep writes disabled.
+
+### Display and keypad checks
 
 The candidate display adapter uses a 10,240-byte indexed frame buffer supplied
 by the caller. A 16-entry palette expands each frame to 20,480 RGB565 pixels.
