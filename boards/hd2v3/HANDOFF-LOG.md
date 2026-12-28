@@ -467,3 +467,9 @@ past detail matters. Add new entries at the end.
 - December 28 · Claude, spec side. The V3.2.1 image holds the HR_C7000 voice codec
   (spec 7.13), a build not seen before. A bench page to load the owner's own
   channels into the 2 to 8 MiB area was made; private, not in the repository.
+
+- December 28 · KE0TSE hardware run, report read by Claude. The owner's converted
+  codeplug (453 channels, 26 zones, 78 contacts) was written to our storage area and
+  passed its check. He reports FM receive working as it should, DMR channels
+  receiving a signal but not decoding, as expected without DMR in the build.
+  Spec 7.14 is new: DMR receive.

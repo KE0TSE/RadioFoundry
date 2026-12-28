@@ -181,16 +181,26 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Merge the owner's current firmware branch `p25-rx-release2` into this one.
-   This branch started from an older base and lacks his newer screens, themes
-   and menus. Resolve, rebuild, keep other boards unchanged. Then turn on the
-   features that need no transmitter or codec. After that, each with the
-   owner's OK: GPS, broadcast FM, his channels, DMR receive, transmit.
-   Stages A to E of the first full build are done (HANDOFF-LOG.md). Its rules
-   still hold: transmit refused in the board code, `locked_write` the only way
-   to the RF chip, storage writes only in 2 to 8 MiB, bootloader and stock's
-   data never written, no release, flasher or workflow entry. Still to try on
-   the radio: the accessory output.
+1. Code side: **DMR receive without voice** (hardware spec 7.14). The owner's own
+   channels are on the radio and FM works on his current firmware base.
+   a. Turn on DMR for this board through the shared glue
+      (platform/hrc7000/dmr_glue.c), as boards/rt10 and boards/db25d do. Calls,
+      IDs, talkgroup, color code and time slot on the screen. No codec: speaker
+      stays silent on DMR, FM sound unchanged. Beeps may move to the platform's
+      PCM path if that is simpler.
+   b. Transmit stays refused in the board code in every mode, burst hooks
+      included: no pin, DAC B or RF chip transmit step anywhere.
+      `locked_write` unchanged and the only path to the RF chip.
+   c. Show PHASE_OUT's low and high, sync count and errors on the radio's own
+      diagnostics page, so a failed first try can be judged from a photo.
+   d. Leave room for the codec (7.13) in the memory layout.
+   e. P25, NXDN and YSF receive only if the shared code gives them without more
+      board work, marked untested. Otherwise leave them for later.
+   Then: voice, with the codec from the owner's stock firmware. After that, each
+   with the owner's OK: GPS, broadcast FM, transmit into a dummy load.
+   Rules of the first full build still hold: storage writes only in 2 to 8 MiB,
+   bootloader and stock's data never written, no release, flasher or workflow
+   entry. Still to try on the radio: the accessory output.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.

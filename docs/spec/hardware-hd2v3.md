@@ -396,3 +396,41 @@ From the V3.2.1 image, not tried. The image holds the same AMBE+2 library family
 0x0001C344. One copy of the 64-byte table head, at flash 0x03093E1C. The code's hash matches none of the builds in
 `tools/hrc7000_codec.py` at their lengths, so its length, entry points and table windows still have to be mapped before it can be used. The
 rule stays: each radio runs the codec from its own stock firmware, and no codec bytes go in the repository or an image.
+
+### 7.14 DMR receive
+
+From the V3.2.1 image. Not tried with our code yet. DMR is the HR_C7000's own modem fed by the RF chip's demodulated audio (AF
+receive), as on the other radios with this SoC ([modem-hrc7000.md](modem-hrc7000.md)). Stock's set-up writes the same sync words,
+masks, thresholds, 0x424 = 0x551010, RF_RECV_DELAY 0x36B0 and IF words as the shared `hrc7000_power_on_init`. What differs or matters:
+
+| Item | Stock on this radio |
+|---|---|
+| RF_MODE (0x104) | AF receive with averaging, **AF gain 0x4C**, RX IQ inverted, two-point, bit 7 clear: 0x034C9860, or 0x034C9060 with bit 11 clear. It sets bit 11 in one of its work modes only (which one wasn't traced). The first is the RT10's word |
+| RF_CONTROL (0x110) | 0x00040A09, or 0x00040F09 in the mode that sets bit 11 |
+| ADC_CONTROL, DAC_CONTROL | ADC \|= 0x41C3. DAC: bit 31 set, bits 5 and 2 cleared |
+| WORK_MODE (0x100) | bit 7 clear for DMR; receive start-up writes 0x6E, 0x6A, 0x16E or 0x16A |
+| Modem ADC bias | Only DAC channel 1 (PA drive) is ever written with a level in this image, so there is no board DAC on the modem's AF input. SIG_CENTER from a stored calibration value, shared default until that is read |
+| Board pins | As FM receive: band select, RX enable 0x24 = 1. Audio source 0x31 = 0 (codec), LINEOUT_CTRL = 0 until voice plays, then 1. Speaker outputs as section 5 |
+
+RF chip registers for a DMR channel, 12.5 kHz, written after the tune with the receiver on. No tuning offset (7.11):
+
+| Register | DMR | FM (7.12) |
+|---|---|---|
+| 0x30 | 0x6026 | 0x7026 at 25 kHz |
+| 0x49 / 0x48 | 0x0B14 / 0x1F3D | same, then set from the squelch level |
+| 0x58 | **0xBCFD** (audio filters off) | 0x8005 |
+| 0x41 | 0x470F | 0x431E |
+| 0x33 | 0x45F5 | 0x44A5 |
+| 0x3A | 0x0009, then \|= 0x00C0 | 0x4003 or 0x4403 |
+| 0x0A | 0x4381 | 0x4380 |
+| 0x39 | 0x0F24 | 0x0B24 |
+| 0x44 | 0x0AD1 | 0x0AAF |
+
+Stock's 12.5 kHz bandwidth set, used for DMR: 0x15 = 0x1100, 0x32 = 0x4495, 0x3A = 0x00C3, 0x3C = 0x0407, 0x3F = 0x28D0, 0x48 = 0x20BE,
+0x59 = 0x0A50, 0x60 = 0x1BB7, 0x62 = 0x1425, 0x65 = 0x2494, 0x66 = 0xEB2E, page 1 0x06 to 0x0F as the shared driver's 12.5 kHz column. The shared
+driver's `dmr_regs` differ in 0x40, 0x41, 0x42, 0x43, 0x32 and 0x44 and were tuned on a radio with an HR_C6000. Start with the shared
+table; stock's words are the fallback if the modem doesn't sync.
+
+How to tell on the radio: PHASE_OUT (0x128) swings about its center by more than a thousand counts on a DMR signal when the
+audio reaches the modem. In the FM bench runs it stayed at 0x3B433B43, with the modem in FM; that says nothing about DMR.
+
