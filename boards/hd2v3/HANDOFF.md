@@ -18,9 +18,10 @@ A private archive now preserves both application variants and the core
 snapshot. KE0TSE confirmed the installed 32-channel application by
 readback. Recovery steps 1 and 2 passed on the real radio. The owner
 holds the private 2 MiB program backup. No restore has been tested.
-Step 3 source is ready for review. The RAM-only panel diagnostic links
-and passes offline checks. Only the universal stub has run in RAM on
-the HD2 so far. No release or flash target exists.
+Step 3 passed on the real radio on December 28, with two clock checks
+corrected in a bench build: MM COMTECH on the screen, buttons read, knob
+shutdown works. f22a0c0 itself stops with a dark screen. Make the two
+fixes under "Next work" first. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -119,9 +120,9 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 2. **Passed · full 2 MiB read.** The universal v8 stub ran at 0x10000.
    CRC verified with zero repeats. The private backup includes the first
    52 KiB and the installed extended application at flash offset 0xD000.
-3. **Pending hardware test · panel diagnostic from RAM.** Source and
-   offline checks complete. Confirm the separate bench run with KE0TSE.
-   Check that a power cycle returns to the installed extended application.
+3. **Passed with two corrections · panel diagnostic from RAM.** f22a0c0
+   as pushed stayed dark. With the two clock checks corrected the picture
+   came up and ran over 65 s (spec 7.9). The source still needs the fixes.
 4. Only then discuss writing flash, with the restore proven first.
 
 ## RAM-only build · completed offline in f22a0c0
@@ -150,9 +151,21 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Step 3 is next. Review RF inhibition and prepare an isolated bench
-   check of the RAM panel, input response, battery reading, sustained
-   watchdog service and knob shutdown. No radio run as part of the build.
+1. Code side, from the measurements in spec 7.9:
+   a. `v3.c` start_panel and `panel_guard.c` healthy both test
+      `(CLK_MGR_CTRL & 0xc000000e) == 0xc0000002`. Bit 1 always reads 0 on
+      the radio. The bench build used `(CLK_MGR_CTRL & 0xc000000c) == 0xc0000000`.
+   b. The v3.c profile expects CLK_MGR_GATES to read UINT32_MAX. It reads
+      0x00ff07ff. The bench build used that value in `.gates`.
+   c. Make the simulated registers read back the same way, so the host tests
+      fail on the old checks.
+   d. Name the keys: PTB11 PTT, PTB9 upper side button. The lower side button
+      is PTC7 low with all rows high. The matrix decoder hides it today, and
+      it holds LCD DB0 low while pressed.
+   e. Optional: send a short fault code on UART0 when a start fails.
+   Next RAM-only step, once a to d pass: map all 16 keys, the top key
+   (probably PTB7) and the knob, then
+   read the AT1846S ID over its bus with the transmitter lines held off.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
@@ -432,6 +445,24 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   the start at 0x10000. Tested against a simulated loader only. It records
   whether the chip restarts within 15 s and any bytes on the cable.
   Spec 7.6 and 7.8 updated. No board code changed. Step 3 is pending.
+
+- December 28 · KE0TSE hardware runs, reports read by Claude.
+  1. f22a0c0 unchanged (21,948 bytes, aee70461…): dark, no restart in 15 s.
+  2. The same objects with a reporting main (e0a1d092…): start_panel
+     returned false at the clock check, before the watchdog. CLK_MGR 0x004
+     read 0xC0000000 and 0x02C read 0x00FF07FF.
+  3. The same with only the two comparisons corrected (99f657a6…): picture
+     on the screen, watchdog fed, 47 good reports in 65 s, no restart.
+     PTT, upper side button, lower side button, key 5 and knob all seen.
+     The radio went off within 2 s of switching the knob off.
+  The reporting main also raised the backlight to full after 7 s. Bench
+  builds were made outside the repository. Nothing flashed, no TX.
+  Spec 7.9 holds the values. No board code changed in this commit.
+  The owner's photo shows the layout right way up, whole and in the right
+  colors, 8.42 V. The keypad was lit too, its pin is unknown.
+  The radio also has a top programmable key beside the volume/power knob
+  (KE0TSE). It wasn't pressed in this run. PTB7 is the likely pin, to test.
+  Open: keypad light pin, knob steps per click, top key, other keys.
 
 ## Reproduce from the correct branch
 

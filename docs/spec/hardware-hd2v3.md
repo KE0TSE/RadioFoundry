@@ -3,10 +3,9 @@
 
 # Ailunce HD2 V3 hardware
 
-Status: **draft, unverified on a radio.** Facts below come from reading the stock application image
+Status: **draft. Section 7.9 lists what has been measured on a radio; the rest is unverified.** Facts below come from reading the stock application image
 `AilunceHD2_Ver_3.1.9.008_App.bin` (V3.1.9, 908,048 bytes) on the spec side of the clean-room split
-([CLEANROOM.md](../CLEANROOM.md)). Section 7 adds V3.2.1 (909,708 bytes, the version on the owner's radio). Nothing here
-has been checked on hardware yet. Each pin's role is given with how
+([CLEANROOM.md](../CLEANROOM.md)). Section 7 adds V3.2.1 (909,708 bytes, the version on the owner's radio). Each pin's role is given with how
 sure the reading is: **confirmed** (the use is unambiguous in the image), **probable** (strong evidence, check on the
 radio) or **unknown** (driven by the stock firmware, role not identified).
 
@@ -59,7 +58,7 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x23 | PTB3 | TX PA enable (both bands) | out | high = on; set at TX start, cleared at TX end | confirmed |
 | 0x24 | PTB4 | RX enable (receiver supply / LNA) | out | high = on | confirmed |
 | 0x25 / 0x26 | PTB5 / 6 | Rotary encoder A / B | in | both-edge interrupts, each with its own callback | probable |
-| 0x27, 0x29, 0x2B | PTB7, 9, 11 | Direct key inputs (side keys, PTT) | in | read by the key scan from one table; which one is PTT is not yet tied down (0x2B on the DM-32UV) | probable |
+| 0x27, 0x29, 0x2B | PTB7, 9, 11 | Direct key inputs (side keys, PTT) | in | low = pressed. **0x2B = PTT, 0x29 = the side button just below PTT** (measured, 7.9). 0x27: probably the top programmable key beside the volume/power knob, the one button left without a pin | 0x29, 0x2B measured; 0x27 probable, not tested |
 | 0x28 | PTB8 | Bluetooth module power | out | high = on | confirmed |
 | 0x2A | PTB10 | Speaker path control 2 | out | speaker on = 1, off = 0 | confirmed (role) |
 | 0x2C | PTB12 | **Power switch sense** | in | **low = switch on, high = switch off** (7.4) | confirmed (role and level, from the image) |
@@ -79,7 +78,7 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x3C / 0x3D | PTB28 / 29 | Two-wire serial to an unidentified audio part: 0x3C strobe/clock, 0x3D data | out | 25 ms start pulse on 0x3C, then 8 bits MSB first; commands are 0x60 + n | unknown part |
 | 0x40 | PTC0 | Output, set high once at start-up | out | no later write with a fixed pin number was found | unknown |
 | 0x42 | PTC2 | LCD reset | out | low = reset; pulsed low for 11 ms at display init | confirmed |
-| 0x47 – 0x4A | PTC7 – 10 | Keypad sense lines (shared with LCD DB0–DB3) | in | | confirmed |
+| 0x47 – 0x4A | PTC7 – 10 | Keypad sense lines (shared with LCD DB0–DB3) | in | The **lower side button** pulls 0x47 low by itself, whatever the rows do (7.9) | confirmed |
 | 0x4B – 0x4E | PTC11 – 14 | Keypad drive lines (shared with LCD DB4–DB7) | out | IO_DIPLEX2 bits are switched to GPIO for each scan, as on the DM-32UV | confirmed |
 
 ## 4. Transmit and receive switching
@@ -133,7 +132,7 @@ time and the two power pins are the same in V3.1.9.
 | CLK_MGR 0x010 | low 24 bits = 0x040712 (refdiv 1, fbdiv 28, post dividers 2 and 2). Bits 31:24 are kept as found |
 | CLK_MGR 0x024 | bits 3:0 = 2, the rest kept as found |
 | CLK_MGR 0x028 | 0x00030006 |
-| CLK_MGR 0x02C | 0xFFFFFFFF (all peripheral clocks on) |
+| CLK_MGR 0x02C | write 0xFFFFFFFF (all peripheral clocks on). **Reads back 0x00FF07FF** (7.9) |
 | Flash divider 0x030 | 2 |
 | Second PLL, 0x018 | 0x10A80C0C, written before both PLL resets (0x004 bits 0 and 1) are released. It is the modem's clock, not the CPU's or the screen's |
 
@@ -255,3 +254,30 @@ On the DM-32UV it listens on UART0, 115200 baud.
 - So recovery doesn't depend on anything in the program flash, the IAP bootloader included. It also allows a full
   read of the program flash and a run of test code from RAM, with nothing erased or written.
 - The supply stayed on for at least 75 s in the loader and the stub, with the switch on and 0x2D not driven.
+
+### 7.9 Measured on a radio
+
+The owner's US HD2 GPS, V3.2.1, 2026-12-28. Test code ran from RAM through the ROM loader and reported over the cable.
+Nothing was written to flash and nothing transmitted.
+
+| Item | Result |
+|---|---|
+| Clock at entry from the ROM loader | 24 MHz oscillator: CLK_MGR 0x004 = 0x0000000C, 0x010 = 0xB1080A12, 0x024 = 0x001808A2, 0x028 = 0x00020004, 0x02C = 0, UART0 divisor 13 |
+| Clock after the 7.1 set-up | 0x004 = **0xC0000000**, 0x010 = 0xB1040712, 0x024 = 0x001808A2, 0x02C = **0x00FF07FF**. The cable works at the divisor for an 84 MHz APB, so the PLL runs at the right rate |
+| CLK_MGR 0x004 bits 1:0 | Written 1 to release the PLL resets, **read back 0**, before and after. Don't test them |
+| CLK_MGR 0x02C | Bits 31:24 and 15:11 read 0 after writing all ones. Compare only with 0x00FF07FF |
+| IO mux at entry | 0x034 = 0x800FFFE0, 0x038 = 0xFFEFFFFF, 0x03C = 0x3FFFFFFB |
+| LCD | The 7.2 set-up shows a picture at timing 0x050505 (owner's photo): right way up, not mirrored, all four edges of the layout in place, orange and cyan the right way round. Exact shades not judged, the photo is overexposed at full backlight |
+| Backlight | Lit with PWM0 at period 16,800, on-time 6,720 (40 %), and as a GPIO held high |
+| Top programmable key | Beside the volume/power knob (the owner). Not pressed in this run. 0x27 is the likely pin: it read high throughout |
+| Keypad light | On in the photo, though the test code drives no separate pin for it. It may share the LCD backlight line or be on by default. Unknown |
+| Front keys | MENU, up, down, EXIT, 1 to 9, `*`, 0 and `#`: 16, which fits the 4 x 4 matrix |
+| Watchdog | 4 s time, fed after each frame: no restart in over 65 s |
+| Battery, ADC 2 | 8.41 to 8.42 V with the 7.5 conversion. Not compared with a meter |
+| Power switch | Sense reads low with the switch on. Switched off, the radio went off within 2 s with our code releasing 0x2D (the owner's observation) |
+| Power hold | With the switch on, the radio stays on even with 0x2D driven low |
+| PTT | 0x2B, low = pressed |
+| Side button just below PTT | 0x29, low = pressed |
+| Lower side button | 0x47 (column 0) low with all four rows high. Not part of the matrix: read the columns with the rows high to see it. It also holds LCD DB0 low while pressed, so a frame sent then can have wrong colors (expected, not seen yet) |
+| Keypad 5 | row 0x4C, column 0x48. The other keys are not mapped yet |
+| Channel knob | Both lines are high at rest, and a turn to the right moved 0x25 and 0x26. Steps per click and direction not measured |
