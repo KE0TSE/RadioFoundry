@@ -447,3 +447,11 @@ past detail matters. Add new entries at the end.
   limited to 2 to 8 MiB, start-up and power-off order as the spec. All board
   checks pass in a second build, image byte-identical (225,608 bytes, ede2b95d...).
   Questions answered in HANDOFF.md. No defect found. Not run on a radio.
+
+- December 28 · KE0TSE hardware run with his OK, report read by Claude. **First full
+  MM ComTech firmware on the HD2.** 56193c9e (225,608 bytes, ede2b95d...) was
+  written through the ROM loader, 56 sectors in 33 s, no repeats, whole chip
+  checked. The stock bootloader starts it. Before the write, quad enable was set
+  and storage 2 to 8 MiB blank. He reports everything working and calls it a very
+  light firmware so far. No details yet on each item: settings after a power
+  cycle, clean switch-off, UHF, beeps, accessory output.
