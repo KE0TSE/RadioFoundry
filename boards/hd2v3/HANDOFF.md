@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 23a1304018e5898eb472559e232dc8abd00b892f
+Updated December 28, 2026 · Last tested code 6bea7e0b12b07f254628ef13589504370eee312f
 
 ## Resume here
 
@@ -15,7 +15,7 @@ and input diagnostic. The owner's extended V3.2.1 application file
 has been reproduced byte for byte. The later copy ending in `(1).bin`
 matches stock despite its patched label. Use content checks for identity.
 A private archive now preserves both application variants and the core
-snapshot. Installed bytes and failed-boot recovery remain unverified. Current stage is offline bring-up. No independent
+snapshot. Installed bytes and failed-boot recovery remain unverified. The test main now checks RAM only. Current stage is offline bring-up. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Older hardware draft](../../docs/spec/hardware-hd2v3.md)
@@ -152,6 +152,18 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   Type 31 contacts are outside the core snapshot. The private archive
   checker accepted intact files and rejected a stock substitution and
   a missing BIN. Keep the archive and all personal counts off GitHub.
+
+- 6bea7e0 · December 28. Replaced the sentinel-only main with a C
+  check of RAM code, initialized data and zeroed BSS. The host check
+  consumes the reset source replay and ELF load bytes. It rejected a
+  low-bit flip at each of 10,472 positions. All six reset mutations,
+  five invalid link layouts, host tests and doc links passed. Synthetic
+  link uses 18,604 load bytes, 10,472 RAM and a 1,816-byte stack gap.
+  No CK803S execution, hardware I/O or radio writes. Ailunce's V3
+  guide confirms normal update entry only. See README for the source.
+  Next, establish a bounded watchdog budget and independently verified
+  handoff state before adding board I/O. Do not infer safe timing from
+  host execution or assume an oscillator frequency from the RF can.
 
 ## Reproduce from the correct branch
 
