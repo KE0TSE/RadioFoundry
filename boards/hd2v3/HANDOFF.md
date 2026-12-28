@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 50f4d480e135280c84915d41eecbad5b8f4aa651
+Updated December 28, 2026 · Last tested code 510b45a9a6b28ac52c837428f3961c7e1e631a8d
 
 ## Resume here
 
@@ -198,6 +198,19 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   Next seek panel controller identification and timing evidence for
   HD2PD 202404 with LHD2PA 202212. Preserve the no-solder approach.
   A matching simulation cannot establish physical reset or boot behavior.
+
+- 510b45a · December 28. The flex marking remains inconclusive.
+  ST7735S v1.3 section 9.17 note 7 (linked in README) separates reset
+  low time from the 120 ms minimum after release before Sleep Out.
+  HD2 types 0/1 now request 372 or 381 ms total for 11 or 20 ms pulses,
+  superseding 272/281. With the test reserve, minimum budgets are 388
+  and 397 ms. Types 2/3 retain experimental 172/181 ms waits.
+  All eight combinations passed. Interrupting any of the 12 recovery
+  slices prevented bus access. Host and CK803S layout tests passed,
+  18,876 load bytes, 10,488 RAM bytes and 1,800 before reserved stack.
+  No controller identification, measured timing or hardware binding.
+  Next seek a panel part number or supplier datasheet matching the boards.
+  Keep production drivers and the owner's installed firmware untouched.
 
 ## Reproduce from the correct branch
 
