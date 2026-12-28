@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 54ce366b619bd087c21ea1b7abf3294ee2f5dcb8
+Updated December 28, 2026 · Last tested code e72d086cbc8c610d951f376ef1fed90e5fc06587
 
 ## Resume here
 
@@ -176,6 +176,17 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   requested 181 ms. All stopped at 15 ms remaining and passed at 16 ms
   for a 15 ms reserve. No CPU or bus costs included. No measured HD2
   timings, panel identification, watchdog writes or flashable build.
+
+- e72d086 · December 28. The panel guard now checks the remaining
+  mandatory delays before the first reset and during startup. With the
+  synthetic 15 ms reserve, 296/196 ms fail before reset and 297/197 ms
+  pass for types 0–1/2–3 respectively. One extra millisecond in the
+  first wait at the passing boundary blocks the next reset edge. Tested
+  unsigned overflow and cleanup. Host and CK803S layout checks passed.
+  Test link now uses 18,656 load bytes and 10,472 RAM bytes. The older
+  V3.1.9 draft reports an 11 ms low reset pulse, while the shared driver
+  requests 20 ms. Verify the fitted panel and timing before binding it.
+  No hardware settings inferred, no device access or flash operation.
 
 ## Reproduce from the correct branch
 
