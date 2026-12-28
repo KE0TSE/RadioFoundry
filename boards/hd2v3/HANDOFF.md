@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 87b5eb50800a988c1549407e7212c5edb993f000
+Updated December 28, 2026 · Last tested code aa27f2dd28a7032d21079a2d749cd2984d269da0
 
 ## Resume here
 
@@ -16,10 +16,10 @@ has been reproduced byte for byte. The later copy ending in `(1).bin`
 matches stock despite its patched label. Use content checks for identity.
 A private archive now preserves both application variants and the core
 snapshot. Installed bytes and failed-boot recovery remain unverified. Spec section 7 now
-holds the stock clock, screen, power and watchdog facts. The V3 driver profile is implemented and tested offline. The separate test main still checks RAM only. Current stage is offline bring-up. No independent
+holds the stock clock, screen, power and watchdog facts. All six review items for 87b5eb5 are resolved in aa27f2d and tested offline. The separate test main still checks RAM only. Current stage is offline bring-up. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
-- [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Older hardware draft](../../docs/spec/hardware-hd2v3.md)
+- [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
   the remote head and any newer log entries before editing. A local base
   checkout may be stale. Preserve unrelated edits and production builds.
@@ -49,19 +49,21 @@ MM ComTech image has booted on this radio. No release or flash target exists.
 ## Section 7 code checklist · completed offline
 
 1. pins.h names PTB12 sense, PTB13 hold, PWM0 on PTA15 and ADC2.
-2. v3.c asserts hold after clock setup, retries a high switch at 50 ms
-   and rejects three consecutive off samples while guarding the panel.
+2. v3.c asserts hold after clock setup, and rejects a switch held
+   off for 510 ms of observed time. A low cancels the timer.
 3. The 168 MHz profile checks only PLL bits 23–0 and divider bits 3–0.
 4. Type 0 RGB at 0/0 uses 11 ms high and low, 120 ms recovery and
    inversion off. Both timing words use 0x050505. Transfers save, clear
    and restore IO_DIPLEX2 bits 3–18 including the read strobe.
 5. PWM0 stays off until the frame completes. The test requests step 4.
-6. The shared 4 s watchdog starts after switch validation. The budget
+6. The shared 4 s watchdog starts after sense setup. The budget
    tracks elapsed milliseconds. No implicit feed during panel delays.
-7. ADC2 uses ten samples and the section 7.5 scale without trim.
+7. ADC2 uses one sample first, then ten. See 7.5 for truncation. No trim.
 8. Host, CK803S layout and V3 relocatable checks passed. No image built.
 
-## Review of 87b5eb5 by the spec side · fix before any boot
+## Review of 87b5eb5 by the spec side · resolved offline in aa27f2d
+
+Original review follows for context. See the December 28 log for fixes.
 
 1. **CPU clock (likely stops the first boot).** `hrc_clock_init` sets the PLL
    only when the loader left the chip on its oscillator, or when
@@ -112,7 +114,8 @@ All five from 153cbe4 are answered in spec section 7.
    the loader erases. Plan that test with KE0TSE before any first boot.
 3. The clock, watchdog time, power sense and hold, LCD settings and light
    are now read from stock V3.2.1 (spec section 7). None is measured on a
-   radio. PTC0 is set high at start-up for an unknown reason. Keep it untouched.
+   radio. PTC0 is set high at start-up for an unknown reason. Preserve that level. Verify the loader rate, switch timing, PWM frequency
+   and panel appearance on hardware only after recovery planning.
 4. For any future file comparison use the pinned CPS revision below.
    Keep the stock and extended images separate. The extended zone
    records are incompatible with a stock 16-channel interpretation.
@@ -313,6 +316,26 @@ All five from 153cbe4 are answered in spec section 7.
   reviewed 87b5eb5: six items to fix above. Added the 24 MHz crystal and
   flex marking from the owner's photos. No board code changed, nothing
   sent to the radio. Host suite, layout, v3-check and doc links passed.
+
+- December 28 · aa27f2d · Code side. Applied the updated section 7 from
+  3e351aa. All five earlier questions are answered. No new spec questions.
+  Added regression coverage in tests/test_v3.c for each review item.
+  1. Enabled shared PLL reconfiguration. Simulated a locked 72 MHz
+     loader reaching 168 MHz and rejection on lost lock. Loader rate unknown.
+  2. Started with shared mux bits clear and wrong pin directions. Checked
+     high rows, input columns, bits 9–18 and restoration after LCD use.
+  3. Removed the special-screen retry. Tested repeated samples, bounce,
+     tick wrap and the 509/510 ms boundary for PTB12 high.
+  4. Verified analog mux bits 19–21, ADC control pulse and timing, first
+     valid sample, ten-sample mean, both truncations and invalid samples.
+  5. Checked PTC0 high once before LCD reset. Its role remains unknown.
+  6. Updated the README bench plan. A stuck LCD leaves the watchdog
+     armed and unfed. Expect a restart about 4 s from arming, repeating
+     on repeated failure. A pre-arm clock rejection leaves it stopped.
+
+  Host suite, CK803S layout-check and v3-check, documentation links and
+  whitespace checks passed. All failures above were simulated. No stock
+  analysis, radio access, physical reset measurement or flashable output.
 
 ## Reproduce from the correct branch
 
