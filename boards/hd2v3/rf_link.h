@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 MM ComTech
+// The RF chip and the sound paths for the full image (weather.c, HD2_FULL_BUILD). Radio task only, and the start-up
+// task before the radio task exists. Nothing here can transmit: locked_write refuses the chip's transmit bit.
+#ifndef HD2_RF_LINK_H
+#define HD2_RF_LINK_H
+#include <stdbool.h>
+#include <stdint.h>
+#include "rf/at1846s/at1846s.h"
+
+typedef enum {
+	HD2_SOUND_OFF,
+	HD2_SOUND_FM,	// the RF chip's analog audio
+	HD2_SOUND_CODEC	// the HR_C7000's codec: beeps
+} hd2_sound_t;
+
+// Idle pins, both amplifiers off. Before anything else here, and enough for codec sound
+void hd2_sound_init(void);
+// Check the chip's ID and set it up, about 400 ms. Also the way back after a bus fault. False: no receiver
+bool hd2_rf_start(void);
+bool hd2_rf_ok(void);
+// Tune and receive, muted, sound off. False: out of the bands, or the bus failed
+bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value);
+// The signal and noise readings, and the chip's flags (AT1846S_FLAG_*)
+bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags);
+// Send a source to the output the accessory pin asks for, amplifiers off around every change. Call it again with the
+// same source to follow the pin. FM needs a tuned receiver. False: that source stays silent
+bool hd2_sound(hd2_sound_t source);
+#endif

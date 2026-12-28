@@ -17,10 +17,14 @@ enum {
 	CMD_JEDEC_ID		= 0x9F,
 	CMD_READ_SECURITY	= 0x48,
 	CMD_READ_UID		= 0x4B,
+	CMD_EXIT_4BYTE		= 0xE9,
+	CMD_READ_EXT_ADDR	= 0xC8,
+	CMD_WRITE_EXT_ADDR	= 0xC5,
 };
 
 #define STATUS1_BUSY	0x01u
 #define STATUS1_WEL	0x02u
+#define STATUS3_ADS	0x01u	// Winbond over 16 MB: in 4-byte address mode
 
 // Busy limits in 1 ms polls (datasheet maximums: page program 3 ms, 4 KB erase 400 ms)
 #define PROGRAM_POLLS	20u
@@ -102,6 +106,24 @@ bool spi_nor_probe(spi_nor_t *nor)
 		nor->size = SPI_NOR_MAX_SIZE;
 	}
 	return true;
+}
+
+bool spi_nor_low_16m(const spi_nor_t *nor)
+{
+	static const uint8_t leave = CMD_EXIT_4BYTE, ext = CMD_READ_EXT_ADDR;
+	static const uint8_t clear[2] = { CMD_WRITE_EXT_ADDR, 0 };
+	uint8_t st, high;
+	if (!command(nor, &leave, 1, NULL, NULL, 0) || !spi_nor_status(nor, 3, &st) || (st & STATUS3_ADS) != 0) {
+		return false;
+	}
+	if (!command(nor, &ext, 1, NULL, &high, 1)) {
+		return false;
+	}
+	if (high == 0) {
+		return true;
+	}
+	return write_enable(nor) && command(nor, clear, sizeof(clear), NULL, NULL, 0) &&
+	       command(nor, &ext, 1, NULL, &high, 1) && high == 0;
 }
 
 bool spi_nor_read(const spi_nor_t *nor, uint32_t addr, void *buf, uint32_t len)

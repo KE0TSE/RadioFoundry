@@ -34,6 +34,10 @@ bool spi_nor_read_security(const spi_nor_t *nor, uint32_t addr, void *buf, uint3
 // (W25Q) sends it in the first 8 bytes
 #define SPI_NOR_UID_LEN		16u
 bool spi_nor_read_uid(const spi_nor_t *nor, uint8_t id[SPI_NOR_UID_LEN]);
+// A Winbond part over 16 MB (W25Q256 / W25Q512) put on 3-byte addresses to its first 16 MB, which is what this driver
+// sends: 4-byte address mode left (0xE9) and the extended address register cleared (0xC5), each read back. False when the
+// chip doesn't confirm both, and then no address is safe to use. Volatile settings only
+bool spi_nor_low_16m(const spi_nor_t *nor);
 // Status register 1..3 (0x05 / 0x35 / 0x15)
 bool spi_nor_status(const spi_nor_t *nor, uint8_t which, uint8_t *out);
 

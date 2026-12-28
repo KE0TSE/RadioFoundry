@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 MM ComTech
+// HD2 V3 full image: board descriptor, pins at start-up, key map and the storage layout (docs/spec/hardware-hd2v3.md).
+#include "FreeRTOS.h"
+#include "semphr.h"
+#include "board.h"
+#include "config.h"
+#include "hd2_full.h"
+#include "hd2v3.h"
+#include "pins.h"
+#include "platform.h"
+#include "ui/fmt.h"
+#include "rf_link.h"
+
+_Static_assert(HRC_CPU_HZ == 168000000u && HRC_APB_HZ == 84000000u, "HD2 clock profile");
+
+// Receive only: no band may transmit, and hd2_radio.tx refuses whatever is asked.
+static const band_t bands[] = {
+	{ 136000000, 174000000, false },
+	{ 400000000, 480000000, false },
+};
+static const char *const power_names[] = { "Off" };
+
+static const keymap_entry_t keymap[] = {
+	{ KEY_MENU, ACT_SELECT, ACT_SELECT, false, false, 0 },
+	{ KEY_EXIT, ACT_BACK, ACT_BACK, false, false, 0 },
+	{ KEY_UP, ACT_NAV_UP, ACT_NAV_UP, false, true, 0 },
+	{ KEY_DOWN, ACT_NAV_DOWN, ACT_NAV_DOWN, false, true, 0 },
+	{ KEY_STAR, ACT_QUICK, ACT_QUICK, false, false, '*' },
+	{ KEY_HASH, ACT_CONTEXT, ACT_CONTEXT, false, false, '#' },
+	{ KEY_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 },
+	{ KEY_1, ACT_DIGIT_1, ACT_DIGIT_1, false, false, 0 },
+	{ KEY_2, ACT_DIGIT_2, ACT_DIGIT_2, false, false, 0 },
+	{ KEY_3, ACT_DIGIT_3, ACT_DIGIT_3, false, false, 0 },
+	{ KEY_4, ACT_DIGIT_4, ACT_DIGIT_4, false, false, 0 },
+	{ KEY_5, ACT_DIGIT_5, ACT_DIGIT_5, false, false, 0 },
+	{ KEY_6, ACT_DIGIT_6, ACT_DIGIT_6, false, false, 0 },
+	{ KEY_7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
+	{ KEY_8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 },
+	{ KEY_9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
+	{ KEY_SK1, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
+	{ KEY_SK2, ACT_AB, ACT_USER_2, false, false, 0 },
+	{ KEY_TOP, ACT_USER_1, ACT_USER_4, false, false, 0 },
+	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
+};
+static const uint8_t side_keys[] = { KEY_SK1, KEY_SK2, KEY_TOP };
+static const char *const side_key_names[] = { "SK1", "SK2", "Top" };
+
+static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
+{
+	if (i != 0)
+		return false;
+	*role = BOARD_HW_RF;
+	str_copy(buf, len, hd2_rf_ok() ? "RDA1846S" : "RDA1846S no answer");
+	return true;
+}
+
+const board_t board = {
+	.name = "HD2-V3",
+	.caps = CAP_KEYPAD | CAP_ENCODER,
+	.bands = bands,
+	.band_count = sizeof bands / sizeof bands[0],
+	.power_count = 1,
+	.power_names = power_names,
+	.display = &hd2_full_display,
+	.input = &hd2_input,
+	.keymap = keymap,
+	.keymap_len = sizeof keymap / sizeof keymap[0],
+	.side_keys = side_keys,
+	.side_key_names = side_key_names,
+	.side_key_count = sizeof side_keys,
+	.radio = &hd2_radio,
+	.power = &hd2_power,
+	.flash = &hrc_flash_spi0,
+#if CONFIG_HOSTLINK
+	.host_port = &hrc_host_uart_stream,
+#endif
+	.system = &hrc_system,
+	.hw_line = hw_line,
+};
+
+static SemaphoreHandle_t lcdbus;
+
+void hd2_lcdbus_lock(void)
+{
+	if (lcdbus != NULL)
+		xSemaphoreTakeRecursive(lcdbus, portMAX_DELAY);
+}
+
+void hd2_lcdbus_unlock(void)
+{
+	if (lcdbus != NULL)
+		xSemaphoreGiveRecursive(lcdbus);
+}
+
+void hd2_keypad_lines(bool gpio)
+{
+	const uint32_t shared = 0x3ffu << 9;	// section 7.6, the bits stock switches for a scan
+	uint32_t s = hrc_irq_save();
+	IO_DIPLEX2 = gpio ? IO_DIPLEX2 | shared : IO_DIPLEX2 & ~shared;
+	hrc_irq_restore(s);
+}
+
+// main() has switched the transmitter and both amplifiers off (board_rf_safe) and set the clocks. The mux registers
+// are changed only where this image needs a pad: the bootloader's values are not known.
+void board_early_init(void)
+{
+	hrc_pin_out(HD2_POWER_HOLD, true);	// section 7.4: early, before anything slow
+	CLK_MGR_USB_SDIO = 0x00030006u;		// stock's value (7.1)
+	hrc_pin_out(HD2_FLASH_CS, true);
+	hrc_pin_in(HD2_POWER_SENSE);
+
+	IO_DIPLEX0 |= 3u << 7;			// PTA7 and PTA8 GPIO: the RF bus
+	IO_DIPLEX1 &= ~(0x3fu << 3);		// SPI0 to the data flash, as on every board with this SoC
+	IO_DIPLEX2 &= ~(7u << 19);		// ADC0..2 analog (7.5)
+
+	hrc_pin_in(HD2_ENCODER_A);
+	hrc_pin_in(HD2_ENCODER_B);
+	hrc_pin_in(HD2_TOP);
+	hrc_pin_in(HD2_SIDE_UPPER);
+	hrc_pin_in(HD2_PTT);
+	hrc_pin_out(HD2_PTC0, true);		// high before the LCD starts (7.6)
+	hrc_pin_out(HD2_LCD_RESET, true);
+	for (unsigned i = 0; i < 4; ++i) {
+		hrc_pin_in(HD2_KEY_COL_FIRST + i);
+		hrc_pin_out(HD2_KEY_ROW_FIRST + i, true);
+	}
+	hd2_keypad_lines(true);			// no LCD traffic yet
+}
+
+// The core's areas, all inside the blank 2 to 8 MB of the data flash (section 6). The driver refuses writes elsewhere.
+enum { STORE_START = 0x200000, STORE_END = 0x800000 };
+static const hal_flash_map_t flash_map = {
+	.openfw_eeprom = 0x200000u,	// 64 KB
+	.settings_addr = 0x210000u,
+	.settings_size = 0x008000u,	// 8 sectors
+	.journal_addr = 0x218000u,	// 2 sectors
+	.openfw_flash = 0x220000u,
+	.openfw_end = 0x700000u,
+	.native_addr = 0x700000u,
+	.native_size = 0x100000u,
+};
+_Static_assert(HRC_FLASH_WRITE_END == STORE_END, "the driver's limit and the layout");
+_Static_assert(CODEPLUG_OPENFW_EEPROM_BASE == 0x200000u && CODEPLUG_OPENFW_FLASH_BASE == 0x220000u,
+	       "board.mk and the layout");
+
+static const hrc_flash_cfg_t flash_cfg = {
+	.cs_pin = HD2_FLASH_CS,
+	.write_floor = STORE_START,
+	.map = &flash_map,
+};
+
+void board_init(void)
+{
+	lcdbus = xSemaphoreCreateRecursiveMutex();
+	hrc_flash_spi0_configure(&flash_cfg);
+	hd2_power.init();
+	hrc_flash_spi0.init();
+}

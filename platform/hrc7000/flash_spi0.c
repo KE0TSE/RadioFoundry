@@ -12,6 +12,14 @@
 #include "semphr.h"
 #include "task.h"
 
+// The first byte past what the firmware may write or erase, on a board whose chip also holds other firmware's data
+// above our area (board.mk). Not set: writes go up to the chip's end
+#ifdef HRC_FLASH_WRITE_END
+#define PAST_WRITE_END(addr, len)	((addr) >= HRC_FLASH_WRITE_END || (len) > HRC_FLASH_WRITE_END - (addr))
+#else
+#define PAST_WRITE_END(addr, len)	false
+#endif
+
 static const hrc_flash_cfg_t *cfg;
 static SemaphoreHandle_t lock;
 static bool ready;
@@ -63,6 +71,9 @@ static bool init(void)
 	hal_delay_us(200);		// 160 us from power-up to the first command
 	take();
 	bool ok = spi_nor_probe(&nor) && nor.size != 0;
+#ifdef HRC_FLASH_OVER_16M
+	ok = ok && spi_nor_low_16m(&nor);	// other firmware may have left it elsewhere: refuse it rather than write there
+#endif
 	uint8_t id[SPI_NOR_UID_LEN];
 	if (ok && spi_nor_read_uid(&nor, id)) {
 		hrc_chip_set_uid(id, sizeof(id));
@@ -97,7 +108,7 @@ static bool rd(uint32_t addr, void *buf, uint32_t len)
 
 static bool wr(uint32_t addr, const void *buf, uint32_t len)
 {
-	if (!in_range(addr, len) || addr < cfg->write_floor) {
+	if (!in_range(addr, len) || addr < cfg->write_floor || PAST_WRITE_END(addr, len)) {
 		return false;
 	}
 	take();
@@ -108,7 +119,7 @@ static bool wr(uint32_t addr, const void *buf, uint32_t len)
 
 static bool er(uint32_t addr)
 {
-	if (!in_range(addr, 1) || addr < cfg->write_floor) {
+	if (!in_range(addr, 1) || addr < cfg->write_floor || PAST_WRITE_END(addr, 1u)) {
 		return false;
 	}
 	take();

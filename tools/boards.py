@@ -989,9 +989,16 @@ def _read_toml(path):
 
 
 def board_dirs(root=ROOT):
-    """Every boards/<id>/ with a board.mk (a board the build knows)."""
+    """Every boards/<id>/ with a board.mk (a board the build knows), but not one that opts out of the registry with
+    BOARD_UNLISTED := y: such a board builds with make BOARD=<id> and is in no list, for a radio with no release yet."""
     base = os.path.join(root, "boards")
-    return sorted(d for d in os.listdir(base) if os.path.isfile(os.path.join(base, d, "board.mk")))
+    return sorted(d for d in os.listdir(base) if os.path.isfile(os.path.join(base, d, "board.mk"))
+                  and not _unlisted(os.path.join(base, d, "board.mk")))
+
+
+def _unlisted(path):
+    with open(path, encoding="utf-8") as f:
+        return re.search(r"(?m)^BOARD_UNLISTED[ \t]*:=[ \t]*y\b", f.read()) is not None
 
 
 def load_platforms(root=ROOT):

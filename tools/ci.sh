@@ -567,6 +567,7 @@ for bm in boards/*/board.mk boards/*/; do
 	   continue ;;
 	esac
 	b=$(basename "$(dirname "$bm")")
+	grep -q '^BOARD_UNLISTED[ 	]*:=[ 	]*y' "$bm" && continue	# outside the registry (tools/boards.py board_dirs)
 	[ -n "$ONLY" ] && case ",$ONLY," in *",$b,"*) false ;; *) true ;; esac && continue
 	echo "== firmware: $b"
 	cc=$(make -s BOARD="$b" print-cc 2>/dev/null)

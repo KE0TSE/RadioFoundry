@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
-// Spec 7.10-12. Single owner in the RAM diagnostic.
+// Spec 7.10-12. The RF chip and the sound paths, single owner: the RAM diagnostic, or with HD2_FULL_BUILD the full
+// image's radio task (rf_link.h). Both write the chip through locked_write only.
 #include "receive.h"
+#if HD2_FULL_BUILD
+#include "rf_link.h"
+#else
 #include "v3.h"
+#endif
 #include "board.h"
 #include "pins.h"
 #include "platform.h"
@@ -16,7 +21,14 @@ static bool fault;
 static bool fail_closed(void)
 {
 	fault = true;
+#if HD2_FULL_BUILD
+	// Its pin changes aren't atomic: keep other tasks' pins on the same port out.
+	uint32_t s = hrc_irq_save();
 	board_rf_safe();
+	hrc_irq_restore(s);
+#else
+	board_rf_safe();
+#endif
 	return false;
 }
 
@@ -45,6 +57,13 @@ static bool read_reg(void *ctx, uint8_t reg, uint16_t *value)
 	return true;
 }
 
+#if HD2_FULL_BUILD
+// Sleeps, and the idle task feeds the watchdog.
+static void delay_ms(uint32_t ms)
+{
+	hal_delay_ms(ms);
+}
+#else
 static void delay_ms(uint32_t ms)
 {
 	while (ms && !fault) {
@@ -55,6 +74,7 @@ static void delay_ms(uint32_t ms)
 			fail_closed();
 	}
 }
+#endif
 
 static void enable(bool on)
 {
@@ -75,7 +95,12 @@ static const hd2_receiver_t rx = {.chip = &chip, .enable = enable, .band = band}
 #define LINEOUT_CTRL REG32(SYS_BASE + 0x088u) // Codec line out, spec 7.12
 enum {
 	CTRL = 0x30,
-	MUTED = 0x80,
+	MUTED = 0x80
+};
+static bool built_in;		// the output last opened
+
+#if !HD2_FULL_BUILD
+enum {
 	CHANNELS = 7,
 	FIRST_CHANNEL = 3, // 162.475 MHz, the station received in spec 7.11
 	SAMPLE_MS = 100,
@@ -88,7 +113,7 @@ static uint32_t sampled_at;	// or tuned at, before the first sample
 static int32_t clicks_taken;
 static uint8_t agree;		// samples in a row asking for a squelch change
 static bool menu_down;
-static bool built_in;		// the output last opened
+#endif
 
 static void amplifiers_off(void)
 {
@@ -106,7 +131,7 @@ static void open_output(void)
 // Only while receiving: the value also carries the receive state.
 static bool mute(bool on)
 {
-	uint16_t receive = at1846s_state_value(AT1846S_BW_25K, AT1846S_STATE_RX);
+	uint16_t receive = at1846s_state_value(chip.bw, AT1846S_STATE_RX);
 	return at1846s_write(&chip, 0, CTRL, receive | (on ? MUTED : 0));
 }
 
@@ -124,6 +149,7 @@ static bool audio_values(void)
 	return true;
 }
 
+#if !HD2_FULL_BUILD
 static void stop_fault(hd2_startup_t *s)
 {
 	fail_closed();
@@ -247,3 +273,97 @@ void hd2_weather_stop(hd2_startup_t *s, bool bus_ok)
 	if (bus_ok)
 		silence(s);
 }
+
+#else // HD2_FULL_BUILD
+
+enum { CHIP_ID = 0x1846 };
+static bool tuned;		// receiving, so FM can be heard
+static hd2_sound_t playing;
+
+void hd2_sound_init(void)
+{
+	amplifiers_off();
+	hrc_pin_in(HD2_ACCESSORY_DETECT);
+	hrc_pin_out(HD2_FM_AUDIO, false);
+	hrc_pin_out(HD2_FM_RADIO, false);
+	hrc_pin_out(HD2_AUDIO_IDLE, false);
+	LINEOUT_CTRL = 0;
+	playing = HD2_SOUND_OFF;
+}
+
+// Amplifiers first, so neither the mute nor the source switch can click.
+static bool silence(void)
+{
+	amplifiers_off();
+	bool ok = playing != HD2_SOUND_FM || mute(true);
+	hrc_pin_out(HD2_FM_AUDIO, false);
+	LINEOUT_CTRL = 0;
+	playing = HD2_SOUND_OFF;
+	return ok;
+}
+
+bool hd2_rf_ok(void)
+{
+	return !fault;
+}
+
+bool hd2_rf_start(void)
+{
+	silence();
+	tuned = false;
+	fault = false;
+	hrc_pin_out(HD2_RX_EN, false);
+	hrc_pin_in(HD2_RF_SDA);
+	hrc_pin_out(HD2_RF_SCL, true);
+	hal_delay_us(hd2_rf_bus.half_us);
+	at1846s_attach(&chip, &bus);
+	uint16_t id = 0;
+	if (!hrc_pin_read(HD2_RF_SDA) || !at1846s_read(&chip, 0, 0, &id) || id != CHIP_ID)
+		return fail_closed();
+	return at1846s_init(&chip) && at1846s_init_finish(&chip) && !fault;
+}
+
+bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value)
+{
+	// The shared driver's state writes clear the mute bit. The amplifiers stay off
+	// throughout, and the chip is muted again until the squelch opens.
+	silence();
+	tuned = false;
+	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_FM, bw) || !mute(true) || !audio_values() ||
+	    !at1846s_set_rx_tone(&chip, tone, value) || fault) {
+		enable(false);
+		return false;
+	}
+	tuned = true;
+	return true;
+}
+
+bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags)
+{
+	return tuned && !fault && at1846s_read_signal(&chip, signal, noise) &&
+	       at1846s_read_flags(&chip, flags) && !fault;
+}
+
+bool hd2_sound(hd2_sound_t source)
+{
+	bool none = hrc_pin_read(HD2_ACCESSORY_DETECT);
+	if (source == HD2_SOUND_FM && (!tuned || fault))
+		source = HD2_SOUND_OFF;
+	if (source == playing && (source == HD2_SOUND_OFF || none == built_in))
+		return source != HD2_SOUND_OFF;
+	silence();
+	if (source == HD2_SOUND_OFF || (source == HD2_SOUND_FM && fault))
+		return false;
+	built_in = none;
+	if (source == HD2_SOUND_FM) {
+		hrc_pin_out(HD2_FM_AUDIO, true);
+		if (!mute(false))
+			return false;
+	} else {
+		LINEOUT_CTRL = 1;
+	}
+	open_output();
+	playing = source;
+	return true;
+}
+#endif

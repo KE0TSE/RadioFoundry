@@ -177,11 +177,15 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
    | Stage | Work | State |
    |---|---|---|
-   | A | Board registered in the build like the other HR_C7000 boards: board files, memory layout with the application at 0x0300D000 (flash offset 0xD000, chip 2 MiB), a full image that compiles and links | open |
-   | B | Tested parts joined to the shared interfaces under the scheduler: start-up order, power hold and switch-off, watchdog, screen, keys, knob, battery, backlight | open |
-   | C | FM receive in the shared radio task: tuning, squelch, both sound outputs, beeps | open |
-   | D | Settings and channels stored only in the 2 to 8 MiB area of the storage chip. Any write or erase elsewhere is refused in the driver, even if asked | open |
+   | A | Board registered in the build like the other HR_C7000 boards: board files, memory layout with the application at 0x0300D000 (flash offset 0xD000, chip 2 MiB), a full image that compiles and links | done: `make BOARD=hd2v3` links at 0x0300D000. In no registry list (`BOARD_UNLISTED`) |
+   | B | Tested parts joined to the shared interfaces under the scheduler: start-up order, power hold and switch-off, watchdog, screen, keys, knob, battery, backlight | partly: written in `full/`, compiles. Host tests to do |
+   | C | FM receive in the shared radio task: tuning, squelch, both sound outputs, beeps | partly: written (`weather.c`, `full/radio_full.c`, `full/tone_full.c`), compiles. Host tests to do |
+   | D | Settings and channels stored only in the 2 to 8 MiB area of the storage chip. Any write or erase elsewhere is refused in the driver, even if asked | partly: limits in the flash driver and the layout in `full/board_full.c`. Host tests to do |
    | E | Host tests, a check of the finished image, size and memory report, README | open |
+
+   Build: `make BOARD=hd2v3` with the C-SKY compiler on PATH, output in `build/hd2v3/`. The Makefile wants every
+   `third_party/` module present. Only FreeRTOS is used, so an `RFOUNDRY_THIRD_PARTY` directory with a dummy file
+   for each of the others is enough. The board files are in `full/`. They share the tested files in this directory.
 
    Rules for this build: transmit refused in the board code whatever the menus
    ask (PTT may only show a message), `locked_write` stays the only way to the
