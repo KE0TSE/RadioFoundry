@@ -15,12 +15,12 @@ and input diagnostic. The owner's extended V3.2.1 application file
 has been reproduced byte for byte. The later copy ending in `(1).bin`
 matches stock despite its patched label. Use content checks for identity.
 A private archive now preserves both application variants and the core
-snapshot. Installed bytes and failed-boot recovery remain unverified. Spec section 7 now
-holds the stock clock, screen, power and watchdog facts. All six review items for 87b5eb5 are resolved in aa27f2d and tested offline. The owner heard the ROM greeting over the cable. Step 1 passed.
-The RAM-only polling diagnostic links and passes offline checks.
-Next is separately approved step 2, the private read-only backup.
-Step 3 remains pending. The greeting alone does not prove recovery. No independent
-MM ComTech image has booted on this radio. No release or flash target exists.
+snapshot. KE0TSE confirmed the installed 32-channel application by
+readback. Recovery steps 1 and 2 passed on the real radio. The owner
+holds the private 2 MiB program backup. No restore has been tested.
+Step 3 source is ready for review. The RAM-only panel diagnostic links
+and passes offline checks. Only the universal stub has run in RAM on
+the HD2 so far. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -116,12 +116,12 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 1. **Passed · listen at power-on.** KE0TSE received `02 24 00 03` then
    `00 10 00 03` 52 ms later at 115200 baud over the programming cable.
    Nothing sent. This supersedes the "not yet seen" note in spec 7.8.
-2. **Full read of the 2 MiB program flash** through the ROM loader and the
-   repository's stub, which runs in RAM. The stub refuses writes while no
-   board is configured. Compare 0x0300D000 onward with the known
-   application, and keep the first 52 KiB (the bootloader) privately.
-3. **Run the panel diagnostic from RAM** through the same loader. Nothing is
-   written. A power cycle brings stock back.
+2. **Passed · full 2 MiB read.** The universal v8 stub ran at 0x10000.
+   CRC verified with zero repeats. The private backup includes the first
+   52 KiB and the installed extended application at flash offset 0xD000.
+3. **Pending hardware test · panel diagnostic from RAM.** Source and
+   offline checks complete. Confirm the separate bench run with KE0TSE.
+   Check that a power cycle returns to the installed extended application.
 4. Only then discuss writing flash, with the restore proven first.
 
 ## RAM-only build · completed offline in f22a0c0
@@ -150,14 +150,12 @@ uses a provisional 10 microseconds per edge. All five from 153cbe4 are answered 
 
 ## Next work in priority order
 
-1. Obtain owner approval for step 2 before any loader interaction.
-   Preserve the verified extended application, matching stock ZIP and
-   extended CPS snapshot privately. Check for a separate contacts export
-   and CPS project. The core snapshot cannot establish contact coverage,
-   bootloader backup or calibration recovery. No repeated IAP probe needed.
-2. Recovery is likely but not proven (spec 7.7). Still open: a recovery from
-   an application that does not boot, an interrupted download, and how far
-   the loader erases. The ROM loader plan above avoids all three.
+1. Step 3 is next. Review RF inhibition and prepare an isolated bench
+   check of the RAM panel, input response, battery reading, sustained
+   watchdog service and knob shutdown. No radio run as part of the build.
+2. Keep the full program backup private. Its CRC does not prove a restore,
+   external contacts coverage or calibration recovery. Check separately
+   for a contacts export and CPS project. No repeated IAP probe needed.
 3. The clock, watchdog time, power sense and hold, LCD settings and light
    are now read from stock V3.2.1 (spec section 7). None is measured on a
    radio. PTC0 is set high at start-up for an unknown reason. Preserve that level. Verify the loader rate, switch timing, PWM frequency
@@ -176,7 +174,7 @@ uses a provisional 10 microseconds per edge. All five from 153cbe4 are answered 
   ZHONGXINGYU ZXY1612U7M3LF GPS. The BN24.0 part beside the HR_C7000 agrees with the
   24 MHz reference. The 26.00AN can sits with the AT1846S. Broadcast FM part unverified.
 - GigaDevice 25Q16CSIG (2 MiB) and Winbond 25Q512JVEQ (64 MiB).
-  Boot and data roles unverified. Addressing beyond 16 MiB needs proof.
+  The 2 MiB part holds the program. The larger part remains unverified. Addressing beyond 16 MiB needs proof.
   The README records flex markings and A–D pad groups. No pad pinout proven.
 - 160 × 128 color panel, 1.77 inches. Stock drives it with ST7735S commands
   and has no other panel type (spec 7.2). The flex reads
@@ -401,6 +399,22 @@ uses a provisional 10 microseconds per edge. All five from 153cbe4 are answered 
   CK803S ram-check rejected five malformed layouts, including flash
   placement. Host suite, layout-check, v3-check and doc links passed.
   No hardware execution. No flashable output. Step 2 pending.
+
+- December 28 · KE0TSE hardware report, recovery steps 1 and 2 passed.
+  The ROM loader accepted the repository universal stub over the
+  programming cable at 115200 baud. Stub v8 executed at 0x10000.
+  Program flash ID `C8 40 15`, 2 MiB. Full read checked by CRC, zero
+  repeats. Application at offset 0xD000 matched the known extended
+  SHA-256 `322f634b…` exactly according to the owner. The owner reported
+  0xEB400 as the last used byte and everything above it blank. This
+  address is the aligned end of the 1 KiB YMODEM padding (exclusive
+  end by size calculation, final block byte 0xEB3FF). Preserve the
+  observation separately from that calculation. No erase range inferred.
+  Supply stayed on for at least 75 s in ROM and stub mode without our
+  code driving PTB13. Switch-off behavior remains untested. No flash
+  erase or write. The backup stays private with KE0TSE.
+  Step 3 source f22a0c0 links at the same RAM entry. The stub result
+  does not establish that the panel diagnostic boots. No binary published.
 
 ## Reproduce from the correct branch
 
