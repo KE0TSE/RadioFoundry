@@ -1,0 +1,391 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<!-- Copyright (c) 2026 MM ComTech -->
+
+# MM ComTech · Ailunce HD2 V3 engineering log
+
+Finished work, for reference. [HANDOFF.md](HANDOFF.md) has the current state and next work. Read that first; this file only when a
+past detail matters. Add new entries at the end.
+
+## Engineering log · earliest first
+
+- Established isolated CK803S board checks. Simulated DAC B, PTB22
+  and PTB3 shutdown, GPIO capture, raw side keys and encoder phase.
+  Physical TX inhibition, polarity and key names remain unverified.
+- Added offline package identification and MM-HD2-v4 snapshot checks.
+  Zone records tested at 48 and 80 bytes. The unit uses extended records.
+  Core JSON does not cover all contacts or prove calibration recovery.
+- Tested simulated AT1846S receive tuning and 45 bus failures, battery
+  interpolation, GPS power simulation and NMEA replay. No live RX or GPS.
+- Built 4-bit indexed panel fixture with MM COMTECH, TX OFF, key mask
+  and dial indication. Tested matrix decoding, invalid input shutdown
+  and a 10,272-byte workspace. No live key scan or PTT assignment.
+- efd2a89 · Temporary CK803S link, entry and section checks. Synthetic
+  budgets of 32 KiB flash and 16 KiB RAM with 4 KiB reserved stack.
+  Test stack top 0x14000 differs from older V3.1.9 draft 0x58000.
+- 246ae02 · Shared LCD controller byte capture, RGB/BGR and injected
+  faults. A service fault stopped a transfer after 64 pixel bytes.
+- 91d277a · Simulated power, clock and watchdog checks, keypad locking
+  and mux restoration. Rejected 255 unexpected mux patterns and tested
+  five mid-transfer faults. No physical provider configured.
+- f9db6f3 · December 28. Source replay of shared crt0.S reached main
+  after 2,616 word writes and caught six mutations. Integrated real board
+  shutdown hook with anonymous register pages. A forced loss of RF output
+  state on failed bus release initially reached the light callback too
+  early. Fixed by reasserting shutdown immediately after failed release.
+  Host suite and layout checks passed. 18,116 load bytes, 10,464 RAM
+  bytes and 1,824 bytes before reserved stack. No physical boot or CPU
+  emulation. The temporary main checks a sentinel only.
+
+- cf43f01 · December 28. Added hd2_guard_fault() for the first startup
+  or redraw guard failure. Tested shutdown, restart, validation, clock
+  fields, power, watchdog, locks, mux, LCD, reset and delay failures.
+  Restore readback failure remains untested. No on-radio reporting.
+  Host suite and CK803S layout passed with 2,618 RAM word writes,
+  18,444 load bytes, 10,472 RAM bytes and 1,816 bytes before the test
+  stack. Rechecked the stock ZIP and 32-channel core snapshot locally.
+  Exact extended build and separate contacts export still unconfirmed.
+
+- 25631bd · December 28. Simulated each of eight keypad lines failing
+  to return to GPIO mode with and without an earlier LCD failure.
+  All 16 cases passed. A failed retry exposed a shutdown ordering gap
+  when the simulated controls lost state at unlock. Reasserted RF
+  shutdown after failed acquisition before any light callback.
+  All 14 guard codes covered on host. Host suite, layout and doc links
+  passed. 18,452 load bytes, 10,472 RAM bytes and 1,816 bytes before
+  the synthetic stack. No radio writes. Stock ZIP and extended core
+  checks passed again. The CPS compatibility notes record a successful
+  V3.2.1 modification but do not establish recovery from a failed boot.
+  No exact extended image or separate contacts export found in the
+  available HD2 files.
+
+- December 28 · Recovery file identification, no firmware code changes.
+  The owner's 909,708-byte candidate matched the complete output of
+  [MM ComTech CPS 1.1.2](https://github.com/KE0TSE/ailunce-hd2-cps/tree/86a852472006a85659ede3c2b7dec76b769e29d4)
+  using the verified stock V3.2.1 BIN and only the 32-channel zone option.
+  The independent comparison found zero differing bytes against the
+  reproduced output and 157 against stock. The CPS zone check returned
+  false on stock and true on the candidate. This resolves the missing
+  extended file. No live readback, write or recovery attempt took place.
+
+- December 28 · Compared two further uploads byte for byte with the
+  verified files. Both the loose vendor BIN and the apparent patched
+  duplicate ending in `(1).bin` match the original stock ZIP application.
+  The earlier unsuffixed patched BIN still matches the recorded extended
+  digest and differs from stock at 157 bytes. All three are 909,708 bytes.
+  No files were flashed. This does not verify installed bytes or recovery.
+
+- 23a1304 · December 28. Added offline counts for active channels,
+  zone memberships, distinct referenced slots and use of positions
+  above 16. Tested ambiguous records, repeated references and boundary
+  sizes 16, 17 and 32. Host suite and documentation links passed.
+  No firmware code changed. The extended layout is in active use.
+  Type 31 contacts are outside the core snapshot. The private archive
+  checker accepted intact files and rejected a stock substitution and
+  a missing BIN. Keep the archive and all personal counts off GitHub.
+
+- 6bea7e0 · December 28. Replaced the sentinel-only main with a C
+  check of RAM code, initialized data and zeroed BSS. The host check
+  consumes the reset source replay and ELF load bytes. It rejected a
+  low-bit flip at each of 10,472 positions. All six reset mutations,
+  five invalid link layouts, host tests and doc links passed. Synthetic
+  link uses 18,604 load bytes, 10,472 RAM and a 1,816-byte stack gap.
+  No CK803S execution, hardware I/O or radio writes. Ailunce's V3
+  guide confirms normal update entry only. See README for the source.
+  Next, establish a bounded watchdog budget and independently verified
+  handoff state before adding board I/O. Do not infer safe timing from
+  host execution or assume an oscillator frequency from the RF can.
+
+- 54ce366 · December 28. Host and CK803S layout checks passed. The
+  source trace now passes PSR and SP to the host checker before main.
+  It rejected all 64 one-bit register changes and 10,472 RAM corruptions.
+  This describes post-reset state only. The standalone timing helper
+  linked with libgcc without unresolved symbols. The test used a synthetic
+  4000 ms budget. Display types 0/1 requested 281 ms of waits and 2/3
+  requested 181 ms. All stopped at 15 ms remaining and passed at 16 ms
+  for a 15 ms reserve. No CPU or bus costs included. No measured HD2
+  timings, panel identification, watchdog writes or flashable build.
+
+- e72d086 · December 28. The panel guard now checks the remaining
+  mandatory delays before the first reset and during startup. With the
+  synthetic 15 ms reserve, 296/196 ms fail before reset and 297/197 ms
+  pass for types 0–1/2–3 respectively. One extra millisecond in the
+  first wait at the passing boundary blocks the next reset edge. Tested
+  unsigned overflow and cleanup. Host and CK803S layout checks passed.
+  Test link now uses 18,656 load bytes and 10,472 RAM bytes. The older
+  V3.1.9 draft reports an 11 ms low reset pulse, while the shared driver
+  requests 20 ms. Verify the fitted panel and timing before binding it.
+  No hardware settings inferred, no device access or flash operation.
+
+- 50f4d48 · December 28. Explicit reset_low_ms required by the HD2
+  LCD adapter and guard. Both 11 and 20 ms passed for all four simulated
+  panel types. Matching writes through the initial frame numbered 82,017
+  each for types 0/1 and 82,003 each for 2/3. The 11 ms option reduces
+  requested waits by 9 ms, to 272 or 172 ms. No hardware default chosen.
+  Shared driver unchanged. Host and CK803S checks passed, 18,748 load
+  bytes, 10,480 RAM bytes, 1,808 before reserved stack in the test link.
+  Next seek panel controller identification and timing evidence for
+  HD2PD 202404 with LHD2PA 202212. Preserve the no-solder approach.
+  A matching simulation cannot establish physical reset or boot behavior.
+
+- 510b45a · December 28. The flex marking remains inconclusive.
+  ST7735S v1.3 section 9.17 note 7 (linked in README) separates reset
+  low time from the 120 ms minimum after release before Sleep Out.
+  HD2 types 0/1 now request 372 or 381 ms total for 11 or 20 ms pulses,
+  superseding 272/281. With the test reserve, minimum budgets are 388
+  and 397 ms. Types 2/3 retain experimental 172/181 ms waits.
+  All eight combinations passed. Interrupting any of the 12 recovery
+  slices prevented bus access. Host and CK803S layout tests passed,
+  18,876 load bytes, 10,488 RAM bytes and 1,800 before reserved stack.
+  No controller identification, measured timing or hardware binding.
+  Next seek a panel part number or supplier datasheet matching the boards.
+  Keep production drivers and the owner's installed firmware untouched.
+
+- December 28 · Claude, spec side. Studied stock V3.2.1 outside the
+  repository and added spec section 7: 168 MHz clock from a 24 MHz crystal,
+  ST7735S-class LCD at offset 0/0 in RGB, PWM backlight, power switch on
+  PTB12, power hold on PTB13, 10 second watchdog, battery on ADC 2 and the
+  update protocol. The LCD, clock, watchdog and power facts match V3.1.9.
+  Facts only: no vendor code, no board code changed, nothing sent to the
+  radio. Host suite, layout check and doc links passed with GCC 14.2.0.
+
+- December 28 · 87b5eb5 · Code side. Implemented the section 7 checklist
+  from 8ab3544. No stock image accessed. The V3 host test runs shared
+  clock, PWM, watchdog and LCD code against simulated registers. It tests
+  50 ms switch retry, loss of power, stuck LCD readiness, timer wrap,
+  expiration, dark transfers, RGB output and ADC errors. An initial test
+  checked pin ownership before acquisition on an intentionally invalid
+  mux. The integrated test now verifies the full mask on every actual
+  simulated bus write. All tests passed. V3 requests 382 ms of waits
+  plus CPU and bus costs. The 15 ms test reserve needs measurement.
+  The RAM-only fixture used 18,992 load bytes, 10,488 RAM bytes and
+  1,800 bytes before the reserved stack. The separate V3 relocatable
+  object still depends on nine IRQ and FreeRTOS symbols. No bootable
+  target, flash operation or physical test. Next resolve the questions
+  above and verify recovery before connecting any startup image.
+
+- December 28 · Claude, spec side. Answered the five questions, corrected
+  the start-up switch check in spec 7.4, added 7.6 (pin state at entry) and
+  reviewed 87b5eb5: six items to fix above. Added the 24 MHz crystal and
+  flex marking from the owner's photos. No board code changed, nothing
+  sent to the radio. Host suite, layout, v3-check and doc links passed.
+
+- December 28 · aa27f2d · Code side. Applied the updated section 7 from
+  3e351aa. All five earlier questions are answered. No new spec questions.
+  Added regression coverage in tests/test_v3.c for each review item.
+  1. Enabled shared PLL reconfiguration. Simulated a locked 72 MHz
+     loader reaching 168 MHz and rejection on lost lock. Loader rate unknown.
+  2. Started with shared mux bits clear and wrong pin directions. Checked
+     high rows, input columns, bits 9–18 and restoration after LCD use.
+  3. Removed the special-screen retry. Tested repeated samples, bounce,
+     tick wrap and the 509/510 ms boundary for PTB12 high.
+  4. Verified analog mux bits 19–21, ADC control pulse and timing, first
+     valid sample, ten-sample mean, both truncations and invalid samples.
+  5. Checked PTC0 high once before LCD reset. Its role remains unknown.
+  6. Updated the README bench plan. A stuck LCD leaves the watchdog
+     armed and unfed. Expect a restart about 4 s from arming, repeating
+     on repeated failure. A pre-arm clock rejection leaves it stopped.
+
+  Host suite, CK803S layout-check and v3-check, documentation links and
+  whitespace checks passed. All failures above were simulated. No stock
+  analysis, radio access, physical reset measurement or flashable output.
+
+- December 28 · Claude, spec side. Reviewed aa27f2d: six fixes correct, one
+  new item (a failed start can leave the power held). Added spec 7.8: stock
+  uses UART0 for the cable, the port the chip's ROM loader listens on. Wrote
+  the recovery and first boot plan above. The ROM loader hasn't been seen
+  on this radio yet. No board code changed, nothing sent to the radio.
+  Host suite, layout-check, v3-check and doc links passed.
+
+- December 28 · KE0TSE hardware observation. Step 1 passed at 115200 baud.
+  Passive programming cable capture was `02 24 00 03`, then `00 10 00 03`
+  52 ms later. No bytes sent. No backup, download or recovery attempted.
+- December 28 · f22a0c0 · Code side. Implemented the RAM diagnostic and
+  shutdown fix above. The first partial link dropped hd2_capture, fixed
+  by linking the full panel object list before garbage collection.
+  Host tests cover nine simulated seconds of polling, watchdog renewal,
+  matrix and direct keys, encoder, ADC, invalid mux and power release.
+  CK803S ram-check rejected five malformed layouts, including flash
+  placement. Host suite, layout-check, v3-check and doc links passed.
+  No hardware execution. No flashable output. Step 2 pending.
+
+- December 28 · KE0TSE hardware report, recovery steps 1 and 2 passed.
+  The ROM loader accepted the repository universal stub over the
+  programming cable at 115200 baud. Stub v8 executed at 0x10000.
+  Program flash ID `C8 40 15`, 2 MiB. Full read checked by CRC, zero
+  repeats. Application at offset 0xD000 matched the known extended
+  SHA-256 `322f634b…` exactly according to the owner. The owner reported
+  0xEB400 as the last used byte and everything above it blank. This
+  address is the aligned end of the 1 KiB YMODEM padding (exclusive
+  end by size calculation, final block byte 0xEB3FF). Preserve the
+  observation separately from that calculation. No erase range inferred.
+  Supply stayed on for at least 75 s in ROM and stub mode without our
+  code driving PTB13. Switch-off behavior remains untested. No flash
+  erase or write. The backup stays private with KE0TSE.
+  Step 3 source f22a0c0 links at the same RAM entry. The stub result
+  does not establish that the panel diagnostic boots. No binary published.
+
+- December 28 · Claude, spec side. Reviewed f22a0c0 for the step 3 run. The
+  only writes to PTB22, PTB3 and DAC B are the off states. Nothing sets up
+  the RF chip or the modem. The link stays in RAM. Nothing blocks the run.
+  Two notes for the code side, neither holds up step 3:
+  1. A failed start is silent. The clock, gate, watchdog and LCD checks all
+     end in the same dark screen. If step 3 stays dark, send a short fault
+     code on UART0 at 115200 so the cable shows which check failed.
+  2. The check that CLK_MGR 0x02C reads back as all ones is unproven on this
+     radio. A reserved bit that reads 0 would end the start before the
+     watchdog is armed: dark screen, no restart.
+  Built the image outside the repository (21,948 bytes, SHA-256 aee70461…)
+  and made a private page for KE0TSE that loads it through the ROM loader.
+  The page can send only the loader answer, blocks to 0x10000-0x57FFF and
+  the start at 0x10000. Tested against a simulated loader only. It records
+  whether the chip restarts within 15 s and any bytes on the cable.
+  Spec 7.6 and 7.8 updated. No board code changed. Step 3 is pending.
+
+- December 28 · KE0TSE hardware runs, reports read by Claude.
+  1. f22a0c0 unchanged (21,948 bytes, aee70461…): dark, no restart in 15 s.
+  2. The same objects with a reporting main (e0a1d092…): start_panel
+     returned false at the clock check, before the watchdog. CLK_MGR 0x004
+     read 0xC0000000 and 0x02C read 0x00FF07FF.
+  3. The same with only the two comparisons corrected (99f657a6…): picture
+     on the screen, watchdog fed, 47 good reports in 65 s, no restart.
+     PTT, upper side button, lower side button, key 5 and knob all seen.
+     The radio went off within 2 s of switching the knob off.
+  The reporting main also raised the backlight to full after 7 s. Bench
+  builds were made outside the repository. Nothing flashed, no TX.
+  Spec 7.9 holds the values. No board code changed in this commit.
+  The owner's photo shows the layout right way up, whole and in the right
+  colors, 8.42 V. The keypad was lit too, its pin is unknown.
+  The radio also has a top programmable key beside the volume/power knob
+  (KE0TSE). It wasn't pressed in this run. PTB7 is the likely pin, to test.
+  Open: keypad light pin, knob steps per click, top key, other keys.
+
+- December 28 · 85279d3 · Code side. Completed prior Next work 1a–e
+  from section 7.9. Shared entry and guard comparison checks control
+  under 0xC000000C against 0xC0000000 and gates against 0x00FF07FF.
+  Modeled ROM entry, lock, reset and gate readback. Temporarily reverting
+  either comparison separately failed the host regression as intended.
+  Named PTB11 PTT, PTB9 upper, PTC7 lower with all rows high, and key 5.
+  Added transition count and PTB7 indicator. Host checked 16 synthetic
+  positions, five seconds of DB0 hold without redraw, guarded feeds,
+  clock failure during hold and release recovery. A button pressed during
+  a transfer may still affect that frame. Added bounded UART0 fault digit
+  on failed RAM startup, including tests for ready and stalled FIFO.
+  Host suite, layout-check, v3-check, ram-check, five invalid layout
+  tests and documentation links passed. No radio access, binary export
+  or RF bus probe. Actual mapping and UART retest pending.
+
+- December 28 · Claude, spec side. Reviewed 85279d3: both clock fixes match
+  7.9, failure paths still release PTB13, and the only writes to PTB22, PTB3
+  and DAC B are the off states. No defect found.
+- December 28 · KE0TSE hardware run, report read by Claude. The unchanged
+  85279d3 objects with a reporting main (25,164 bytes, 4aeef7d7…) ran for
+  157 s from RAM with no restart. Every button gave its own signal. The top
+  key is PTB7. Knob: three clicks seen, one right and two left, two edges
+  each. The page's repeated knob prompts looked the same, so the other three
+  steps timed out. That was the page, not the radio. The table is in spec
+  7.9. Spec 7.10 is new, for the RF chip read. Nothing flashed, no TX.
+  Open: keypad light pin, PTC0, exact PWM rate.
+
+- December 28 · e041022 · Code side completed prior Next work 1a–d offline.
+  Named all 16 measured positions and active-low PTB7. Swapped decoder
+  inputs (A PTB6, B PTB5), two edges per click at equal rest states.
+  DIAL shows relative clicks. Tested list wrapping separately because
+  the diagnostic has no live channel list. Sampling port B between
+  indexed LCD chunks caught a whole click inside one simulated frame.
+  The one-shot AT1846S register 0x00 read uses address 0x71 on PTA7/8
+  with a 5 microsecond half-period delay. board_rf_safe brackets it.
+  No RX enable or band selection. Simulated 1846 and ABCD, both stuck
+  lines and all three NACK stages. Verified byte order, ACK then NACK,
+  repeated START, STOP, no retry, screen changes and both safety calls.
+  Host, layout-check, v3-check, ram-check, symbol and documentation
+  checks passed. No binary published. Actual chip response pending.
+
+- December 28 · Claude, spec side. Reviewed e041022: the ID read is one
+  register read bracketed by `board_rf_safe`, with no write to a chip register
+  beyond the pointer. No path sets a TX pin or DAC B. No defect found.
+- December 28 · KE0TSE hardware run, report read by Claude. The unchanged
+  e041022 objects with a reporting main (26,264 bytes, 619d9b4e…) ran for
+  50 s from RAM. The board code read RF ID 1846. The reporting main then
+  read it four more times with the same answer, 0x30 = 0x0000, and the
+  broadcast FM chip's 0x5804. Three clicks right counted +3 and three left
+  came back to 0, no missed samples. Nothing flashed, no TX. Spec 7.10 holds
+  the values, 7.11 is new for receive.
+  KE0TSE's photo shows RF 1846, TX OFF, 8.37 V and DIAL +000, all readable.
+  The strip above the top line is the text upside down, most likely a
+  reflection in the window's edge, not a row offset.
+  The radio starts its installed firmware as normal afterward (KE0TSE).
+
+- December 28 · ee15ddf · Code side completed prior item 1a–e offline.
+  The sole RF register writer refuses 0x30 bit 6 on every page, including
+  unknown. The receive tables never need it. A fault latches until restart.
+  board_rf_safe now also forces PTB4 low on shutdown and fault. Existing
+  PA, PTB22 and DAC B shutdown retained. No transmit setup or speaker pins.
+  ID 1846 gates the shared AT1846S driver on PTA7/8. Standard initialization
+  waits use 10 ms slices and guarded feeds. FM 25 kHz on VHF (PTB19 low),
+  PTB4 high only after tune, low before retune. Sample 0x1B at the first
+  poll after 100 ms. Keep all seven raw pairs and show the selected pair
+  for a one-second channel dwell. PTT remains display only.
+  Host checks passed for all 65,536 control words in three page conditions,
+  both driver TX requests, 151 transfer faults, 37 setup guard failures,
+  timing wrap, display changes and RX shutdown before releasing PTB13.
+  CK803S v3-check, ram-check and layout-check passed, including link
+  exclusions, five malformed layouts and 10,544 single-byte fault cases.
+  No RF measurements or hardware run for this revision. No published binary.
+
+- December 28 · Claude, spec side. Reviewed ee15ddf. `locked_write` is the
+  only register write path and refuses 0x30 with bit 6 on any page. Every
+  value the receive path writes to 0x30 has the bit clear. PTB4 goes low on
+  each fault and stop. No defect found.
+  Corrected spec 7.11: I had the FM and DMR tuning offsets swapped. Stock
+  offsets FM, not DMR. Corrected section 3: PTB17 picks the audio source.
+  New 7.12, FM sound.
+- December 28 · KE0TSE hardware run, report read by Claude. **First receive.**
+  The unchanged ee15ddf objects with a reporting main (32,664 bytes,
+  e8859462…) ran four rounds from RAM. 162.475 MHz read 79 on average with
+  noise 34. The other six read 49 to 53 with noise 64 to 65. The reporting
+  main read 0x30 back on every channel: 0x7026, transmit bit clear. The
+  owner's photo shows WX5, SIG 052, NOISE 065, TX OFF and 8.33 V. The knob
+  turned the radio off and the installed firmware starts as normal.
+  Nothing flashed, no TX.
+
+- December 28 · 6c113e3 · Code side, a separate clean Claude session without
+  access to the stock image or its analysis; ChatGPT was unavailable.
+  Completed prior item 1a–e offline. **Tested offline only. Nothing ran on
+  a radio and no sound has been heard.**
+  Sound path is pins only: PTB17, PTB2, PTB14, PTB10 and LINEOUT_CTRL = 0.
+  Mute is 0x30 bit 7 through the shared driver and the unchanged
+  locked_write (0x7026 and 0x70A6). The amplifier goes on last and off
+  first, and is off for every chip write, mute changes included.
+  board_rf_safe now holds amplifier off and PTB17 low. Shutdown mutes the
+  chip after that and before PTB13 is released, except on a clock fault.
+  Starts on 162.475 MHz without scanning. Knob, squelch and MENU as in the
+  README. New state fields: sound_on, squelch_open, speaker_open. The
+  workspace is at its 10,304-byte limit.
+  Host tests cover pin order at start, tune, open, shut, fault and stop,
+  every transfer and all 37 setup guards failing in a run with sound,
+  noise 49, 50, 55 and 56, the two-sample rule, tick and click count wrap,
+  and MENU with other keys and the knob. The V3 test runs the real board,
+  panel and receive code together: switch-off while playing (also with a
+  dead bus), display, clock, watchdog and input faults, and the lower side
+  key held for 5 s. All 65,536 control words are still checked in three
+  page conditions. 16 deliberate mutations each failed a test, among them
+  no amplifier-off before a tune and no shutdown on switch-off. Restored.
+  Host suite, layout-check, v3-check, ram-check and doc links passed.
+  v3-check now links the receive objects. The ram-check exclusions also
+  cover codec, modem, microphone and beep names. No image published.
+
+- December 28 · Claude, spec side. Reviewed 6c113e3. It follows the spec it was
+  given and keeps the transmit lock. No defect in the code. The spec was wrong.
+- December 28 · KE0TSE hardware runs, reports read by Claude. Three RAM runs
+  of the unchanged 6c113e3 objects with reporting mains.
+  1. Sound as written (33,500 bytes, bb3e9dca…): one click, no sound. All
+     pins and 0x30 read back as intended, WX4 signal 72, noise 37.
+  2. Eight sound setups (35,236 bytes, caa6fb65…): all silent, codec beeps too.
+     That pointed at the amplifier. Spec section 5 had the built-in speaker and
+     the accessory output swapped.
+  3. Six setups on the right output (35,220 bytes, b9f3a0e0…): **sound**. Beeps,
+     weather with the shared values and weather with stock's values were all
+     heard, and it went silent when closed. Stock's values sounded better, the
+     shared ones much louder. Results in spec 7.12.
+  Nothing flashed, no TX, 0x30 bit 6 never seen.

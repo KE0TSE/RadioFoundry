@@ -54,21 +54,21 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x0F | PTA15 | LCD backlight, PWM channel 0 | out | higher duty = brighter (7.3) | confirmed (role) |
 | 0x12 | PTA18 | Data flash chip select | out | low = selected | confirmed |
 | 0x20 / 0x21 | PTB0 / 1 | LEDs | out | high = on; driven by the TX-power and VFO code; colors to check | probable |
-| 0x22 | PTB2 | Speaker path control 1 | out | speaker on = 0, off = 1 | confirmed (role), exact part unknown |
+| 0x22 | PTB2 | Output select | out | 1 = built-in speaker, 0 = accessory output. Left alone when the sound closes (5) | confirmed (built-in speaker measured, 7.12) |
 | 0x23 | PTB3 | TX PA enable (both bands) | out | high = on; set at TX start, cleared at TX end | confirmed |
 | 0x24 | PTB4 | RX enable (receiver supply / LNA) | out | high = on | confirmed |
 | 0x25 / 0x26 | PTB5 / 6 | Rotary encoder A / B | in | both-edge interrupts in stock. Two steps a click, resting at 00 and 11 (7.9) | measured |
 | 0x27, 0x29, 0x2B | PTB7, 9, 11 | Direct key inputs (side keys, PTT) | in | low = pressed. **0x2B = PTT, 0x29 = the side button just below PTT** (measured, 7.9). 0x27 = the top programmable key beside the volume/power knob | measured |
 | 0x28 | PTB8 | Bluetooth module power | out | high = on | confirmed |
-| 0x2A | PTB10 | Speaker path control 2 | out | speaker on = 1, off = 0 | confirmed (role) |
+| 0x2A | PTB10 | **Built-in speaker amplifier** | out | **0 = on, 1 = off** (5) | confirmed (measured, 7.12) |
 | 0x2C | PTB12 | **Power switch sense** | in | **low = switch on, high = switch off** (7.4) | confirmed (role and level, from the image) |
 | 0x2D | PTB13 | **Power hold** | out | **high = stay on**, low = let the radio turn off (7.4) | confirmed (role and level, from the image) |
-| 0x2E | PTB14 | Speaker path control 3 | out | speaker on = 0, off = 1 | confirmed (role) |
-| 0x2F | PTB15 | Output switched on/off around RF shutdown | out | | unknown |
-| 0x30 | PTB16 | Input with interrupt (accessory / earphone detect?) | in | | unknown |
+| 0x2E | PTB14 | Accessory output amplifier | out | 0 = on, 1 = off (5) | probable (levels confirmed; heard by nobody yet) |
+| 0x2F | PTB15 | GPS power | out | 1 = on, 0 = off. Stock sets it from its GPS setting | probable (from the image) |
+| 0x30 | PTB16 | **Accessory detect** | in | 1 = nothing detected: use the built-in speaker. 0 = accessory: use the accessory output. Reads 1 with the programming cable in | confirmed (level measured), 0 not tried |
 | 0x31 | PTB17 | **FM audio path** | out | **1 = the RF chip's analog audio** (FM receive to the speaker, FM transmit from the microphone), 0 = the HR_C7000's codec (DMR, beeps) (7.12) | confirmed (levels, from the image) |
 | 0x33 | PTB19 | Band select for RX and TX | out | **1 = UHF**, 0 = VHF; split at 400 MHz (frequency > 399,999,999 Hz is UHF) | confirmed |
-| 0x34 | PTB20 | Broadcast FM receiver audio / power control | out | switched with RDA5807 power-up and mute | probable |
+| 0x34 | PTB20 | Broadcast FM receiver audio / power control | out | switched with RDA5807 power-up and mute. 0 for FM sound; reads 1 if left as an input | probable |
 | 0x35 | PTB21 | Output, 0 at audio start-up | out | | unknown |
 | 0x36 | PTB22 | TX on (T/R switch or TX supply) | out | high = TX; set after the PA and band select, cleared with 0x23 at TX end | confirmed (timing), part unknown |
 | 0x38 | PTB24 | Speaker audio to the Bluetooth module | out | high while a Bluetooth headset is connected and the speaker is open | confirmed |
@@ -99,7 +99,17 @@ Safe state for `board_rf_safe`: 0x23, 0x36 low and DAC channel 1 at 0.
 
 ## 5. Audio path
 
-Speaker open: 0x22 = 0, 0x2E = 0, 0x2A = 1. Speaker closed: 0x22 = 1, 0x2E = 1, 0x2A = 0. With a Bluetooth headset
+There are two sound outputs, each with its own amplifier control, both **on when low**. 0x30 picks between them.
+
+| State | 0x22 | 0x2A | 0x2E |
+|---|---|---|---|
+| Built-in speaker on (0x30 = 1) | 1 | **0** | 1 |
+| Accessory output on (0x30 = 0) | 0 | 1 | 0 |
+| Closed | unchanged | 1 | 1 |
+
+**Correction (December 28):** this section used to list the accessory row as "speaker open" and the built-in row as "closed". Code
+written from it turned the wrong output on, and left the built-in amplifier on whenever it meant to be silent. A safe state is
+0x2A = 1 and 0x2E = 1. With a Bluetooth headset
 connected (0x39), opening the speaker instead drives 0x38 = 1 and leaves the local speaker path alone.
 
 Audio start-up state: 0x35 = 0, 0x2E = 1, 0x2A = 1, 0x22 = 1, 0x31 = 0, 0x30 input.
@@ -108,7 +118,7 @@ Audio start-up state: 0x35 = 0, 0x2E = 1, 0x2A = 1, 0x22 = 1, 0x31 = 0, 0x30 inp
 
 - LED colors on 0x20 / 0x21.
 - The devices on I2C bus A (0x05 / 0x06) and on the 0x3C / 0x3D two-wire link.
-- What 0x2F, 0x30, 0x35 and 0x40 do.
+- What 0x35 and 0x40 do.
 - That the panel shows a picture with the section 7.2 settings, and the backlight brightness steps.
 - How far the bootloader erases, and whether it accepts an image of any size up to the end of the application area
   (its protocol and keys are in 7.7).
@@ -349,18 +359,31 @@ the frequency. Don't check a tune by comparing them.
 
 ### 7.12 FM sound
 
-From the V3.2.1 image. Not tried on a radio with our own code yet. FM sound is **analog all the way**: the RF chip's own audio output
-goes to the speaker amplifier, and the HR_C7000's modem and codec aren't in the path. So hearing FM needs no modem set-up.
+From the V3.2.1 image, then **heard on the radio** on December 28. FM sound is **analog all the way**: the RF chip's own audio
+output goes to the speaker amplifier. Setting the HR_C7000 up for FM as stock does made no difference anyone could hear, so
+hearing FM needs no modem set-up.
 
 | Step | Value |
 |---|---|
 | Audio source | 0x31 = **1** (RF chip). 0 while no FM channel is open |
 | Codec line out | LINEOUT_CTRL (0x11000088) = 0. Stock sets it to 1 only for codec sound: beeps and DMR voice |
-| Speaker amplifier on | 0x22 = 0, 0x2E = 0, 0x2A = 1 (section 5). Off: 0x22 = 1, 0x2E = 1, 0x2A = 0 |
+| Idle pins | 0x34 = 0 and 0x35 = 0, driven. Stock does this at audio start-up. Not tried without |
+| Speaker on / off | Section 5, by 0x30. For the built-in speaker: 0x22 = 1, 0x2E = 1, 0x2A = 0 on, 1 off |
 | RF chip mute | Register 0x30 **bit 7**: 1 = muted, 0 = sound. Never touch bit 6 with it |
 | Order when a channel opens | Unmute the chip and open the speaker. When it closes: mute, speaker off |
-| Volume | No volume setting was found on the FM path, so the volume knob probably works on the amplifier itself. Loudness at a given knob position is unknown: start low |
+| Volume | The knob works on the amplifier itself (measured: it set the loudness with no code reading it) |
+| RF chip audio values | **0x58 = 0x8005, 0x44 = 0x0AAF, 0x41 = 0x431E, 0x33 = 0x44A5, 0x0A = 0x4380, 0x39 = 0x0B24**, written after the FM table |
 
-Stock's other FM receive values, where the shared driver's differ or could matter for how it sounds: 0x58 = 0x8005 (audio filters; the shared
-FM table has 0xBC85, chosen for radios whose modem handles the audio), 0x41 = 0x431E, 0x44 = 0x0AAF, 0x33 = 0x44A5, 0x0A = 0x4380,
-0x39 = 0x0B24. If the sound is thin, boomy or hissy, try 0x58 first.
+Measured, built-in speaker, 162.475 MHz, KE0TSE listening:
+
+| Setting | Heard |
+|---|---|
+| Codec beeps: 0x31 = 0, LINEOUT_CTRL = 1, shared modem power-on set-up, prompt FIFO (modem-hrc7000.md 8.4) | Yes |
+| 0x31 = 1, the shared FM table's audio values (0x58 = 0xBC85, 0x44 = 0x06CC) | Yes, much louder |
+| 0x31 = 1, stock's six values above | Yes, sounds better. **Use these** |
+| The same with the modem in FM and AUDIO_CONTROL bit 6 set, as stock | Yes |
+| 0x31 = 0, LINEOUT_CTRL = 1, modem in FM, AUDIO_CONTROL bit 6 set | Silent. PHASE_OUT (0x128) stayed at 0x3B433B43, so no receive audio reached the modem. Open for DMR |
+| 0x2A = 1, 0x2E = 1, chip muted | Silent |
+
+Also measured: pins 0x22, 0x2A, 0x2E and 0x31 follow the level set with no IO mux change. Register 0x1B reads the same muted
+and unmuted.
