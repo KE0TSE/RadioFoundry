@@ -55,6 +55,8 @@ static volatile uint32_t *observe_reg(uintptr_t addr)
 #define DIR REG32(GPIOC_BASE + GPIO_DDR)
 #define DATA REG32(GPIOC_BASE + GPIO_DR)
 static unsigned ptc0;
+#define HOLD (REG32(GPIOB_BASE + GPIO_DR) & (1u << 13))
+#define PORT_C REG32(GPIOC_BASE + GPIO_EXT)
 #define EN REG32(LCDC_BASE + 0x28)
 static hd2_startup_t state;
 static unsigned stage, now, timeout, edges, release_time, cmd, frames, bytes, reads;
@@ -89,7 +91,11 @@ void hrc_pin_out(uint8_t pin, bool high)
 {
 	shared_pin_out(pin, high);
 	if (pin == 0x2d) {
-		assert(stage == 1 && high);
+		if (!high) {
+			assert(stage >= 2 && !REG32(PWM_BASE) && !state.active);
+			return;
+		}
+		assert(stage == 1);
 		stage = 2;
 	} else if (pin == 0x40) {
 		assert(stage == 5 && !edges && high && !ptc0);
@@ -121,12 +127,24 @@ void hrc_pin_in(uint8_t pin)
 		assert(stage == 5);
 		return;
 	}
+	if (pin == 0x25 || pin == 0x26 || pin == 0x27 || pin == 0x29 || pin == 0x2b) {
+		assert(stage == 4);
+		return;
+	}
 	assert(pin == 0x2c && stage == 3);
 	stage = 4;
 }
 
 void hal_delay_us(uint32_t us)
 {
+	if (REG32(PWM_BASE)) {
+		assert(us == 10 || us == 2000);
+		PORT_C = (DATA & 0x7800) | 0x780;
+		if (!(DATA & (1u << 11)))
+			PORT_C &= ~(1u << 7);
+		now += us / 1000;
+		return;
+	}
 	assert(us % 1000 == 0 && !REG32(PWM_BASE));
 	assert(stage == 5 && us <= 10000);
 	if (expired)
@@ -160,7 +178,7 @@ uint16_t hrc_adc_read(uint8_t ch)
 static void capture(unsigned reg, unsigned v)
 {
 	assert(IO_DIPLEX2 == (IDLE & ~0x7fff8u));
-	assert(!REG32(PWM_BASE) && edges == 3);
+	assert((frames >= 2 || !REG32(PWM_BASE)) && edges == 3);
 	if (!cmd)
 		assert(reg == 0 && v == 0x11 && now - release_time == 120);
 	if (!reg) {
@@ -210,20 +228,20 @@ int main(void)
 	prepare();
 	wrong_clock = true;
 	assert(!hd2_v3_start(&state) && stage == 2 && !REG32(PWM_BASE));
-	assert(!WDT_EN && !timeout);
+	assert(!HOLD && !WDT_EN && !timeout);
 	prepare();
 	EN = 0; // LCD never ready after arming.
 	assert(!hd2_v3_start(&state) && !edges && !REG32(PWM_BASE));
-	assert(WDT_EN == 1 && WDT_KNOCK == 0 && timeout == 4000 && remaining() == 3999);
+	assert(!HOLD && WDT_EN == 1 && WDT_KNOCK == 0 && timeout == 4000 && remaining() == 3999);
 	prepare();
 	expired = true;
 	assert(!hd2_v3_start(&state) && hd2_guard_fault() == HD2_GUARD_WATCHDOG);
-	assert(!cmd && !REG32(PWM_BASE));
+	assert(!HOLD && !cmd && !REG32(PWM_BASE));
 	prepare();
 	lose_power = true;
 	SENSE = 1u << 12;
 	assert(!hd2_v3_start(&state) && hd2_guard_fault() == HD2_GUARD_POWER);
-	assert(!cmd && !REG32(PWM_BASE));
+	assert(!HOLD && !cmd && !REG32(PWM_BASE));
 	prepare();
 	loader_72 = true;
 	SENSE = 1u << 12;
@@ -268,5 +286,32 @@ int main(void)
 	assert(!hd2_v3_battery(&mv) && !mv);
 	raw = 0;
 	assert(!hd2_v3_battery(&mv) && !mv);
+	// ROM entry on the oscillator. Poll past two watchdog periods.
+	prepare();
+	assert(hd2_v3_start(&state) && HOLD && !loader.changed);
+	PORT_C = 0x7f80;
+	raw = 825;
+	reads = 0;
+	assert(hd2_v3_poll(&state) && state.keys == 1 && state.battery_mv == 8000);
+	assert(reads == 1 && frames == 3 && WDT_KNOCK == WDT_FEED);
+	SENSE = (1u << 5) | (1u << 7);
+	WDT_KNOCK = 0;
+	assert(hd2_v3_poll(&state) && state.inputs.encoder.transitions == 1);
+	assert(state.inputs.changed_keys == 1 && !WDT_KNOCK);
+	raw = 619;
+	for (unsigned i = 0; i < 9; ++i) {
+		now += 1000;
+		assert(hd2_v3_poll(&state) && HOLD && remaining() == 3997);
+	}
+	assert(reads == 91 && state.battery_mv == 6000 && frames == 12);
+	SENSE |= 1u << 12;
+	assert(hd2_v3_poll(&state));
+	now += 508;
+	WDT_KNOCK = 0;
+	assert(!hd2_v3_poll(&state) && !HOLD && !state.active && !WDT_KNOCK);
+	prepare();
+	assert(hd2_v3_start(&state));
+	IO_DIPLEX2 &= ~(1u << 9);
+	assert(!hd2_v3_poll(&state) && !HOLD && !WDT_KNOCK && !(DATA & ~0x7805u));
 	puts("HD2 V3 clock, power, LCD, PWM, watchdog and ADC checks passed");
 }

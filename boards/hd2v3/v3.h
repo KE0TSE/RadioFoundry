@@ -8,6 +8,8 @@
 // Isolated diagnostic entry, before scheduling. No flash target calls it.
 // Caller must have initialized RAM including the RAM-resident clock code.
 bool hd2_v3_start(hd2_startup_t *state);
+// Poll until false. On failure the caller must park without feeding.
+bool hd2_v3_poll(hd2_startup_t *state);
 
 // Single caller after V3 startup. First valid reading uses one sample, then ten.
 bool hd2_v3_battery(uint16_t *mv);

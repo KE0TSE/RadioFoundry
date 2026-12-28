@@ -96,8 +96,19 @@ v3-check: target-check
 			-c $(HRC)/$$unit.c -o $(OUT)/v3-$$unit.o; \
 	done
 	$(CSKY_CC) $(CPUFLAGS) -nostdlib -r -Wl,--gc-sections,-u,hd2_v3_start,-u,hd2_v3_battery \
-		-o $(OUT)/v3-check.o $(OUT)/v3.o $(OUT)/panel-check.o \
+		-o $(OUT)/v3-check.o $(OUT)/v3.o $(PANEL_OBJS) \
 		$(addprefix $(OUT)/v3-,$(addsuffix .o,$(V3_PLATFORM))) -lgcc
 	$(CSKY_PREFIX)nm -u $(OUT)/v3-check.o > $(OUT)/v3-undefined.txt
 	! grep -Ev ' U (hrc_irq_enable|hrc_irq_register|hrc_irq_stack_check|vPortTickHandler|vTaskDelay|xQueueCreateMutex|xQueueGenericSend|xQueueSemaphoreTake|xTaskGetSchedulerState)$$' $(OUT)/v3-undefined.txt
 	$(CSKY_PREFIX)size $(OUT)/v3-check.o
+
+# Offline ROM-entry diagnostic. No conversion, upload or persistent ELF.
+.PHONY: ram-check
+ram-check: v3-check
+	$(CSKY_CC) $(TARGET_FLAGS) -c ram_main.c -o $(OUT)/ram_main.o
+	$(CSKY_CC) $(TARGET_FLAGS) -UHRC_LOADER_CPU_HZ -DHRC_LOADER_CPU_HZ=24000000u -c $(HRC)/clock.c -o $(OUT)/ram_clock.o
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(CSKY_CC) $(CPUFLAGS) -nostdlib -Wl,--gc-sections,-T,ram.ld -o "$$tmp/panel.elf" \
+		$(OUT)/crt0.o $(OUT)/ram_main.o $(OUT)/v3.o $(PANEL_OBJS) $(OUT)/ram_clock.o \
+		$(OUT)/v3-gpio.o $(OUT)/v3-time.o $(OUT)/v3-backlight.o $(OUT)/v3-watchdog.o -lgcc; \
+	python3 -B tests/check_ram.py "$$tmp/panel.elf"

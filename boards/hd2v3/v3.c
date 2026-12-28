@@ -92,10 +92,8 @@ static const st7735_t panel = {
 	.col_offset = 0, .row_offset = 0, .madctl_xor = 0, .force_rgb = true
 };
 
-bool hd2_v3_start(hd2_startup_t *state)
+static bool start_panel(hd2_startup_t *state)
 {
-	if (!state)
-		return false;
 	hrc_clock_init(); // Stops the inherited watchdog first.
 	hrc_pin_out(HD2_POWER_HOLD, true);
 	board_rf_safe();
@@ -108,6 +106,11 @@ bool hd2_v3_start(hd2_startup_t *state)
 	CLK_MGR_USB_SDIO = 0x00030006u;
 	hrc_time_init();
 	hrc_pin_in(HD2_POWER_SENSE);
+	hrc_pin_in(HD2_ENCODER_A);
+	hrc_pin_in(HD2_ENCODER_B);
+	hrc_pin_in(HD2_DIRECT_0);
+	hrc_pin_in(HD2_DIRECT_1);
+	hrc_pin_in(HD2_DIRECT_2);
 	off_pending = false;
 	armed_at = hal_millis();
 	hal_watchdog_start();
@@ -152,5 +155,75 @@ bool hd2_v3_battery(uint16_t *mv)
 	// Truncate first to a whole ADC count, then to a whole 10 mV unit.
 	*mv = (uint16_t)((sum / count * 993u / 1024u) * 10u);
 	battery_first = false;
+	return true;
+}
+
+static uint32_t last_draw, last_battery;
+
+static bool shutdown_panel(hd2_startup_t *state)
+{
+	hd2_stop(state);
+	hrc_pin_out(HD2_POWER_HOLD, false);
+	return false;
+}
+
+bool hd2_v3_start(hd2_startup_t *state)
+{
+	if (!state)
+		return false;
+	if (!start_panel(state))
+		return shutdown_panel(state);
+	last_draw = hal_millis() - 100u;
+	last_battery = last_draw - 1000u;
+	return true;
+}
+
+static hd2_scan_t sample_c(void)
+{
+	return (hd2_scan_t){IO_DIPLEX2, REG32(GPIOC_BASE + GPIO_DDR),
+			    REG32(GPIOC_BASE + GPIO_EXT)};
+}
+
+static bool redraw(hd2_startup_t *state, const hd2_sample_t *sample)
+{
+	const uint32_t mux = 0x3ffu << 9;
+	hd2_scan_t idle = sample_c(), rows[4];
+	if ((idle.mux & mux) != mux || (idle.direction & 0x7f80u) != 0x7800u ||
+	    (idle.levels & 0x7800u) != 0x7800u)
+		return false;
+	for (unsigned i = 0; i < 4; ++i) {
+		uint8_t pin = HD2_KEY_ROW_FIRST + i;
+		hrc_pin_write(pin, false);
+		hal_delay_us(10); // Provisional settle time, verify on the bench.
+		rows[i] = sample_c();
+		hrc_pin_write(pin, true);
+		hal_delay_us(10);
+	}
+	return hd2_lcd_observe(state, sample, &idle, rows);
+}
+
+bool hd2_v3_poll(hd2_startup_t *state)
+{
+	if (!state || !state->active)
+		return false;
+	hd2_sample_t sample;
+	hd2_capture(&sample);
+	if (!power_good() || remaining() <= profile.reserve_ms || !hd2_track(&state->inputs, &sample))
+		return shutdown_panel(state);
+	uint32_t now = hal_millis();
+	if (now - last_battery >= 1000u) {
+		last_battery = now;
+		// A failed conversion leaves the voltage field blank.
+		hd2_v3_battery(&state->battery_mv);
+	}
+	if (now - last_draw >= 100u) {
+		last_draw = now;
+		if (!redraw(state, &sample) || !power_good() || remaining() <= profile.reserve_ms)
+			return shutdown_panel(state);
+		// Only a complete guarded frame earns another watchdog period.
+		armed_at = hal_millis();
+		hal_watchdog_feed();
+	}
+	hal_delay_us(2000);
 	return true;
 }

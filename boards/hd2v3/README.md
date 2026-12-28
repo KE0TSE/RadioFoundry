@@ -95,11 +95,11 @@ Neither target produces an application for the updater.
 
 ## V3.2.1 diagnostic profile
 
-`hd2_v3_start` in v3.c is a single pre-scheduler diagnostic entry. No reset
-vector or production target calls it. It assumes RAM functions have been
-copied and IRQs are masked. The HD2 build specifies a 72 MHz loader
+`hd2_v3_start` in v3.c is a single pre-scheduler diagnostic entry. The RAM
+diagnostic calls it with interrupts masked and all functions resident.
+The separate IAP simulation specifies a 72 MHz loader
 clock to force PLL programming even if the loader left a locked PLL.
-The actual loader rate is unknown.
+The IAP rate is unknown. The ROM build assumes a 24 MHz oscillator.
 It runs the shared clock setup, raises PTB13, disables RF and darkens
 PTA15. It rejects a mismatched 168 MHz clock before using timer delays.
 Only PLL bits 23–0 and divider bits 3–0 participate in the field checks.
@@ -107,7 +107,7 @@ It applies the HD2 USB/SDIO word and leaves the second PLL alone.
 
 PTB12 low means on. Guard checks reject an observed high lasting 510 ms
 (three 170 ms intervals). A low cancels the timer. The special-screen
-50 ms retry does not apply here. Failure leaves power held and RF disabled.
+50 ms retry does not apply here. Failure disables RF, blanks the display and releases PTB13.
 After configuring sense, the diagnostic arms the shared 4 s watchdog.
 Its budget uses unsigned time since just before arming, less one tick
 for rounding. Microsecond waits avoid implicit feeds.
@@ -139,6 +139,32 @@ This compiles the platform clock, GPIO, PWM, watchdog, ADC and time
 drivers with the V3 entry. Only the listed IRQ and RTOS references may
 remain unresolved. The smaller layout fixture below excludes this entry.
 
+## RAM-only panel diagnostic
+
+With the same dependencies as v3-check, run
+`make -C boards/hd2v3 ram-check`. This links the actual polling diagnostic
+in a temporary directory, validates the ELF and deletes it. No upload
+or flash target exists. The independent XIP layout fixture below is
+excluded from this link. The shared clock setup configures the XIP
+controller and cache but no flash programming driver is linked.
+
+The ROM entry is 0x10000. The shared reset handler skips both copy loops,
+zeros BSS and sets the stack pointer to 0x19EC0. The checker requires
+identical RAM load and execution addresses, contiguous sections, an
+8 KiB stack inside the specified range and no section in flash.
+Five corrupted layouts exercise the checker. The current link uses
+21,948 load bytes, 10,500 BSS bytes and 8,192 reserved stack bytes,
+40,640 bytes in all. Stack space is a reservation, unmeasured on hardware.
+
+Poll the encoder and three direct inputs with a 2 ms delay between polls.
+SIDE shows their change mask since startup. KEYS shows matrix positions
+and DIAL shows phase or a missed transition. No key triggers an action.
+Attempt a redraw every 100 ms and read battery every second. Dashes
+indicate an invalid sample. Only a successful guarded redraw feeds the
+watchdog. Display transfers can delay sampling and miss fast turns.
+The 10 microsecond row settling delay is provisional. Confirm on hardware
+after backup. Verify the RF shutdown levels independently before an RF test.
+
 ## CK803S panel size check
 
 Run `make -C boards/hd2v3 target-check` with the project toolchain on
@@ -154,10 +180,10 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 18,631 |
+| Code and read-only data including the RAM function | 18,715 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,427 |
-| Workspace alone, already counted above | 10,272 |
+| Zero-initialized data including the workspace | 10,431 |
+| Workspace alone, already counted above | 10,276 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
 link must provide its execution space in RAM. These totals exclude final
@@ -177,7 +203,7 @@ The C check compares RAM code and initialized data against their load
 bytes and checks every byte of BSS for zero. It requires trusted, readable
 spans and has no check for corruption shared by both copies. Its host build
 receives the reset trace output and load bytes from the same temporary ELF.
-The host toggles the low bit of each of 10,488 RAM bytes individually,
+The host toggles the low bit of each of 10,496 RAM bytes individually,
 checking the returned error class and restoring the byte after each test.
 The 52 RAM code bytes include padding. Actual CK803S execution time and
 watchdog margin are unknown. No clock setup or panel startup is attempted.
@@ -193,8 +219,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,992 load bytes and 10,488 RAM bytes before the stack,
-leaving a 1,800-byte gap. Negative cases require rejection of an earlier
+fixture uses 19,076 load bytes and 10,496 RAM bytes before the stack,
+leaving a 1,792-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
 The reset trace follows the source instructions of the shared crt0.S up
@@ -405,11 +431,10 @@ assigns a position to a radio function.
 ## Startup panel bench test
 
 **V3 failure test.** Simulate LCD readiness stuck low. Expect a dark
-screen with the watchdog still armed and no further feed. On hardware
-a restart about 4 s after arming is expected. Repeating the failure can
-produce a reset loop without a crash. A clock rejection before arming
-leaves the watchdog stopped. Even success has no feed loop in this
-one-shot diagnostic. Keep it offline. The host checks register state
+screen with PTB13 released and the watchdog still armed. If power remains,
+expect a restart about 4 s after arming or the last successful feed.
+Repeated failures can cause a reset loop. A clock rejection before arming
+releases PTB13 with the watchdog stopped. The host checks register state
 and timeout only, with no physical reset measurement.
 
 After the Linux checks, run
@@ -419,7 +444,7 @@ before any UI framework. It has no reset vector, radio tuning, storage,
 live key scanning or transmit path.
 
 The caller keeps one startup workspace alive until shutdown. The host
-uses 10,272 bytes including the 10,240-byte indexed frame. A compile-time
+uses 10,276 bytes including the 10,240-byte indexed frame. A compile-time
 limit of 10,304 bytes covers this structure only. Font data, palette,
 adapter globals, call stack and the test harness are separate.
 

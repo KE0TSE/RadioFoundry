@@ -64,7 +64,15 @@ static void draw(hd2_startup_t *s)
 	}
 	label(s, 20, 61, &font_12x24, WHITE, "MM");
 	label(s, 56, 61, &font_12x24, ORANGE, "COMTECH");
-	label(s, 38, 86, small, CYAN, "PANEL TEST  01");
+	char status[] = "SIDE 0   -.-- V";
+	status[5] = '0' + s->inputs.changed_keys;
+	unsigned mv = s->battery_mv;
+	if (mv) {
+		status[9] = '0' + mv / 1000;
+		status[11] = '0' + mv / 100 % 10;
+		status[12] = '0' + mv / 10 % 10;
+	}
+	label(s, 35, 86, small, CYAN, status);
 	char bits[] = "0000";
 	const char *hex = "0123456789ABCDEF";
 	for (unsigned i = 0; i < 4; i++)
@@ -99,6 +107,7 @@ bool hd2_start(hd2_startup_t *s, const st7735_t *candidate, void (*light)(uint8_
 		return false;
 	s->inputs = (hd2_inputs_t){0};
 	s->keys = 0;
+	s->battery_mv = 0;
 	light(0);
 	hd2_display.init();
 	draw(s);

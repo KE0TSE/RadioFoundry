@@ -10,7 +10,7 @@
 typedef struct {
 	uint8_t frame[HD2_WIDTH * HD2_HEIGHT / 2];
 	hd2_inputs_t inputs;
-	uint16_t keys;
+	uint16_t keys, battery_mv;
 	bool active;
 } hd2_startup_t;
 
