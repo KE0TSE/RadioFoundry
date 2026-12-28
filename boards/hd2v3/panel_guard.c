@@ -111,12 +111,13 @@ bool hd2_guard_start(hd2_startup_t *state, const st7735_t *panel, const hd2_guar
 	fault = HD2_GUARD_OK;
 	if (!state || !panel || !p || !p->power_good || !p->budget_ms ||
 	    !p->try_lock || !p->unlock || !p->reset || !p->wait_ms || !p->light ||
-	    p->reserve_ms < 10 || !p->gates || !(p->pll & (63u << 18)) ||
+	    !hd2_reset_candidate(p->reset_low_ms) || p->reserve_ms < 10 || !p->gates || !(p->pll & (63u << 18)) ||
 	    !(p->pll & (4095u << 6)) || !(p->pll & 56u) || !(p->pll & 7u))
 		return fail(HD2_GUARD_PROFILE);
 	guard = *p;
-	// 1 + 20 + 20 reset sequence, table delay, then 120 after sleep-out.
-	waits_left = panel->type < 2 ? 281u : 181u;
-	const hd2_panel_io_t io = {healthy, acquire, finish, reset_pin, wait_slice, guard.light};
+	// 1 + low + 20 reset sequence, table delay, then 120 after sleep-out.
+	waits_left = guard.reset_low_ms + (panel->type < 2 ? 261u : 161u);
+	const hd2_panel_io_t io = {healthy, acquire, finish, reset_pin, wait_slice, guard.light,
+				   guard.reset_low_ms};
 	return hd2_lcd_start(state, panel, &io) || fail(HD2_GUARD_PANEL);
 }

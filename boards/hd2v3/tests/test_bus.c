@@ -15,6 +15,10 @@ static bool locked, bgr;
 static unsigned cmd, bytes, frames, starts, ends, level, resets, safe, lit;
 enum { FRAME_BYTES = HD2_WIDTH * HD2_HEIGHT * 2 };
 
+static uint16_t trace[2 * FRAME_BYTES + 1024];
+static unsigned pos, elapsed, low_ms;
+static bool record, compare;
+
 void board_rf_safe(void)
 {
 	safe++;
@@ -23,6 +27,15 @@ void board_rf_safe(void)
 static void capture(unsigned reg, unsigned v)
 {
 	assert(locked && resets == 3 && v <= 255);
+	if (record || compare) {
+		assert(pos < sizeof trace / sizeof *trace);
+		uint16_t event = (reg << 8) | v;
+		if (record)
+			trace[pos] = event;
+		else
+			assert(trace[pos] == event);
+		pos++;
+	}
 	if (reg == 0) {
 		if (cmd == 0x2c)
 			assert(bytes == FRAME_BYTES);
@@ -75,6 +88,10 @@ static bool finish(void)
 static bool reset_pin(bool high)
 {
 	assert(!locked && !level && high == (resets != 1));
+	if (record || compare) {
+		assert(resets < 3);
+		assert(elapsed == (resets == 0 ? 0 : resets == 1 ? 1 : 1 + low_ms));
+	}
 	resets++;
 	return fault != RESET;
 }
@@ -82,6 +99,7 @@ static bool reset_pin(bool high)
 static bool wait_slice(uint32_t ms)
 {
 	assert(!locked && ms && ms <= 10);
+	elapsed += ms;
 	return fault != WAIT;
 }
 
@@ -98,7 +116,7 @@ static void light(uint8_t percent)
 int main(void)
 {
 	static hd2_startup_t state;
-	hd2_panel_io_t io = {service, acquire, finish, reset_pin, wait_slice, light};
+	hd2_panel_io_t io = {service, acquire, finish, reset_pin, wait_slice, light, 20};
 	st7735_t panel = {.width = HD2_WIDTH, .height = HD2_HEIGHT};
 	hd2_panel_io_t broken = io;
 	broken.finish = NULL;
@@ -117,6 +135,29 @@ int main(void)
 		if (fault == BUSY || fault == POWER)
 			assert(!starts);
 	}
+	fault = OK;
+	for (unsigned type = 0; type < 4; type++) {
+		unsigned count = 0;
+		for (unsigned trial = 0; trial < 2; trial++) {
+			record = trial == 0;
+			compare = !record;
+			pos = elapsed = cmd = resets = bytes = frames = 0;
+			panel.type = type;
+			bgr = type == 3;
+			io.reset_low_ms = low_ms = record ? 20 : 11;
+			assert(hd2_lcd_start(&state, &panel, &io));
+			assert(frames == 2 && bytes == FRAME_BYTES);
+			assert(elapsed == low_ms + (type < 2 ? 261 : 161));
+			if (record)
+				count = pos;
+			else
+				assert(pos == count);
+			hd2_stop(&state);
+		}
+		printf("Panel %u matched %u command/data writes for both reset pulses\n", type, count);
+	}
+	record = compare = false;
+	io.reset_low_ms = 20;
 	hd2_sample_t sample = {0};
 	hd2_scan_t idle = {.mux = 0x1fe00, .levels = 0x7f80}, rows[4];
 	for (unsigned i = 0; i < 4; i++) {

@@ -105,9 +105,9 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 18,295 |
+| Code and read-only data including the RAM function | 18,387 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,408 |
+| Zero-initialized data including the workspace | 10,417 |
 | Workspace alone, already counted above | 10,272 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
@@ -128,7 +128,7 @@ The C check compares RAM code and initialized data against their load
 bytes and checks every byte of BSS for zero. It requires trusted, readable
 spans and has no check for corruption shared by both copies. Its host build
 receives the reset trace output and load bytes from the same temporary ELF.
-The host toggles the low bit of each of 10,472 RAM bytes individually,
+The host toggles the low bit of each of 10,480 RAM bytes individually,
 checking the returned error class and restoring the byte after each test.
 The 52 RAM code bytes include padding. Actual CK803S execution time and
 watchdog margin are unknown. No clock setup or panel startup is attempted.
@@ -144,8 +144,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,656 load bytes and 10,472 RAM bytes before the stack,
-leaving a 1,816-byte gap. Negative cases require rejection of an earlier
+fixture uses 18,748 load bytes and 10,480 RAM bytes before the stack,
+leaving a 1,808-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
 The reset trace follows the source instructions of the shared crt0.S up
@@ -173,13 +173,20 @@ The [watchdog model](../../docs/spec/watchdog.md) supplies a test case
 from another board. A 35-bit load of 0x7fa472800 at 24 MHz gives 4000 ms.
 The helper rounds down at the supplied upper clock bound and subtracts
 an upper bound on time since reload. Unknown or expired budgets return zero.
-The simulated panel sequences request 281 ms for types 0 and 1 and 181 ms
-for types 2 and 3. Before the first panel reset and at each service check, the guard
+
+Before the first panel reset and at each service check, the guard
 requires more than the remaining requested waits plus the reserve.
-It subtracts the reserve only after checking the available time to
-avoid unsigned wrap. With a synthetic 15 ms reserve, types 0/1 need
-at least 297 ms and types 2/3 need 197 ms to begin. At those limits,
-an extra millisecond in the first wait blocks the next reset edge.
+It checks available time before subtraction to avoid unsigned wrap.
+The minimum starting budgets below assume a synthetic 15 ms reserve.
+
+| Reset low | Panel types | Requested waits | Minimum starting budget |
+| --- | --- | --- | --- |
+| 11 ms | 0 and 1 | 272 ms | 288 ms |
+| 11 ms | 2 and 3 | 172 ms | 188 ms |
+| 20 ms | 0 and 1 | 281 ms | 297 ms |
+| 20 ms | 2 and 3 | 181 ms | 197 ms |
+
+At each limit, an extra millisecond in the first wait blocks the next reset edge.
 These thresholds exclude CPU and I/O costs. A real provider must
 bound those costs and refresh its lower bound at every check.
 Recheck the delay totals whenever the shared driver changes.
@@ -389,8 +396,15 @@ The host captures writes from the HR_C7000 LCD driver. It checks RGB565
 byte order, red/blue exchange, forced RGB, bus ownership, and failures
 during reset, waits, acquisition, drain, pixel output and observation.
 It cannot verify panel identity, physical timing or actual pin release.
-The shared reset sequence holds reset low for 20 ms. Verify this
-against the fitted panel before connecting a provider.
+
+The V3.1.9 draft describes an 11 ms active-low pulse on PTC2.
+The shared driver requests 20 ms. The HD2 adapter requires an explicit
+`reset_low_ms` of 11 or 20 and substitutes only the wait while reset is
+low. The host checks the three edges and compares every command and
+data write through the initial frame between both runs for each type.
+The shared driver stays unchanged. Neither candidate establishes the
+actual pulse on V3.2.1 or the fitted panel's electrical requirements.
+Verify these independently before connecting a hardware provider.
 
 ## Guarded keypad handoff
 

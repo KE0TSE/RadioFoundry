@@ -40,6 +40,7 @@ typedef struct {
 	bool (*reset)(bool);
 	bool (*wait_ms)(uint32_t);
 	void (*light)(uint8_t);
+	uint32_t reset_low_ms;
 } hd2_guard_t;
 
 bool hd2_guard_start(hd2_startup_t *state, const st7735_t *panel, const hd2_guard_t *profile);

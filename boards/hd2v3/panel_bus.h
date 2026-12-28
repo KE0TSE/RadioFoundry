@@ -16,7 +16,14 @@ typedef struct {
 	bool (*reset)(bool high);
 	bool (*wait_ms)(uint32_t ms);
 	void (*light)(uint8_t percent);
+	// Explicit simulation candidate. No board default.
+	uint32_t reset_low_ms;
 } hd2_panel_io_t;
+
+static inline bool hd2_reset_candidate(uint32_t ms)
+{
+	return ms == 11 || ms == 20;
+}
 
 // Single owner. Use these instead of the raw startup API for the LCDC.
 // The panel geometry is copied and its bus replaced by the HD2 adapter.

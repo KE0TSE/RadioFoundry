@@ -7,7 +7,7 @@
 #include <stddef.h>
 
 static hd2_panel_io_t io;
-static bool failed, held;
+static bool failed, held, reset_low;
 static hd2_startup_t *owner;
 
 static bool service(void)
@@ -74,12 +74,25 @@ static void pixels(const uint16_t *p, uint32_t n, bool swap)
 
 static void reset(bool high)
 {
-	if (service() && !io.reset(high))
+	if (!service())
+		return;
+	if (!io.reset(high))
 		failed = true;
+	else
+		reset_low = !high;
 }
 
 static void wait_ms(uint32_t ms)
 {
+	// Override only the shared driver's single low pulse. Reject a
+	// changed driver contract before interpreting a different delay.
+	if (reset_low) {
+		if (ms != 20) {
+			failed = true;
+			return;
+		}
+		ms = io.reset_low_ms;
+	}
 	while (ms && service()) {
 		uint32_t part = ms > 10 ? 10 : ms;
 		if (!io.wait_ms(part))
@@ -110,10 +123,11 @@ bool hd2_lcd_start(hd2_startup_t *s, const st7735_t *geometry, const hd2_panel_i
 	hd2_stop(s);
 	if (!s || !geometry || geometry->col_offset > HD2_WIDTH ||
 	    geometry->row_offset > HD2_HEIGHT || !provider || !provider->service || !provider->acquire ||
-	    !provider->finish || !provider->reset || !provider->wait_ms || !provider->light)
+	    !provider->finish || !provider->reset || !provider->wait_ms || !provider->light ||
+	    !hd2_reset_candidate(provider->reset_low_ms))
 		return false;
 	io = *provider;
-	failed = false;
+	failed = reset_low = false;
 	io.light(0);
 	st7735_t panel = *geometry;
 	panel.bus = &bus;

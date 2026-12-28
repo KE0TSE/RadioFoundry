@@ -109,7 +109,7 @@ static void light(uint8_t percent)
 
 static hd2_guard_t profile = {
 	.pll = (2u << 18) | (60u << 6) | (3u << 3) | 2u, .div = 2, .gates = 0x132,
-	.reserve_ms = 15, .power_good = power_good, .budget_ms = remaining,
+	.reset_low_ms = 20, .reserve_ms = 15, .power_good = power_good, .budget_ms = remaining,
 	.try_lock = take, .unlock = give, .reset = mock_reset_pin, .wait_ms = wait_ms, .light = light
 };
 static hd2_startup_t state;
@@ -177,10 +177,12 @@ static void timing_test(void)
 	reject(IDLE, HD2_GUARD_WATCHDOG);
 	assert(!resets);
 	timer.bounded = true;
-	for (unsigned type = 0; type < 4; type++) {
+	for (unsigned scenario = 0; scenario < 8; scenario++) {
+		unsigned type = scenario % 4;
+		profile.reset_low_ms = scenario < 4 ? 11 : 20;
 		st7735_t candidate = panel;
 		candidate.type = type;
-		unsigned delays = type < 2 ? 281 : 181;
+		unsigned delays = scenario < 4 ? (type < 2 ? 272 : 172) : (type < 2 ? 281 : 181);
 		for (unsigned extra = 0; extra <= 1; extra++) {
 			setup();
 			uint32_t age = 4000 - delays - profile.reserve_ms - extra;
@@ -206,7 +208,8 @@ static void timing_test(void)
 		assert(IO_DIPLEX2 == IDLE && sessions == releases);
 		check_rf();
 		hd2_stop(&state);
-		printf("Panel type %u requested %u ms of waits, reserve boundary passed\n", type, delays);
+		printf("Panel type %u, reset %u ms, waits %u ms, reserve boundary passed\n",
+		       type, profile.reset_low_ms, delays);
 	}
 	setup();
 	timer = longest;
@@ -225,6 +228,15 @@ int main(void)
 	page(DAC_BASE);
 	page(SYS_BASE);
 	page(LCDC_BASE);
+	for (unsigned i = 0; i <= 21; ++i) {
+		if (i == 11 || i == 20)
+			continue;
+		setup();
+		profile.reset_low_ms = i;
+		reject(IDLE, HD2_GUARD_PROFILE);
+		assert(!resets);
+	}
+	profile.reset_low_ms = 20;
 	timing_test();
 	setup();
 	assert(hd2_guard_start(&state, &panel, &profile));
