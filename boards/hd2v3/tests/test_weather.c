@@ -1,35 +1,116 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
+#define _GNU_SOURCE
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
 #include "../weather.c"
 
 const i2c_gpio_t hd2_rf_bus = {0};
-static unsigned safe, transfers, nack;
+static unsigned safe, transfers, nack, idles;
 static bool enabled;
 static uint16_t regs[128];
+
+// Speaker pins as the board sees them, and the log of every change.
+enum { AMP_ON = 0x0400, AMP_OFF = 0x4004, AMP_PINS = 0x4404 };
+static uint32_t pins_b, driven_b;
+static char trace[256];
+static unsigned traced;
+
+static void note(char c)
+{
+	if (traced < sizeof trace - 1)
+		trace[traced++] = c;
+	trace[traced] = 0;
+}
+
+static void clear_trace(void)
+{
+	traced = 0;
+	trace[0] = 0;
+}
+
+static bool amp_off(void)
+{
+	return (driven_b & AMP_PINS) == AMP_PINS && (pins_b & AMP_PINS) == AMP_OFF;
+}
+
+static bool amp_on(void)
+{
+	return (driven_b & AMP_PINS) == AMP_PINS && (pins_b & AMP_PINS) == AMP_ON;
+}
+
+static bool fm_path(void)
+{
+	return pins_b & (1u << 17);
+}
+
+static void set_b(uint8_t pin, bool high)
+{
+	uint32_t bit = 1u << (pin - 32);
+	driven_b |= bit;
+	pins_b = high ? pins_b | bit : pins_b & ~bit;
+}
 
 void board_rf_safe(void)
 {
 	safe++;
+	note('!');
 	enabled = false;
+	set_b(0x22, true);
+	set_b(0x2e, true);
+	set_b(0x2a, false);
+	set_b(0x31, false);
 }
 
+// Letters: 2 E A = amplifier controls going on, lowercase going off, S s = source.
 void hrc_pin_out(uint8_t pin, bool high)
 {
-	assert(pin == 0x24 || (pin == 0x33 && !high && !enabled));
-	if (pin == 0x24)
+	switch (pin) {
+	case 0x24:
+		assert(amp_off());
 		enabled = high;
+		return;
+	case 0x33:
+		assert(!high && !enabled && amp_off());
+		return;
+	case 0x31:
+		assert(amp_off()); // Never switch the source while it can be heard.
+		note(high ? 'S' : 's');
+		break;
+	case 0x22:
+	case 0x2e:
+	case 0x2a:
+		if (high == (pin == 0x2a))
+			// Something to hear, and nothing left to click.
+			assert(fm_path() && enabled && regs[48] == 0x7026);
+		note((pin == 0x22 ? "2w" : pin == 0x2e ? "Ee" : "Aa")[high != (pin == 0x2a)]);
+		break;
+	default:
+		assert(!"unexpected pin");
+	}
+	set_b(pin, high);
 }
 
 bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_t n)
 {
 	assert(bus == &hd2_rf_bus && addr == 0x71 && n == 3 && p[0] < 128);
 	assert(p[0] != 0x30 || !(p[2] & 64));
+	assert(amp_off()); // Every chip write, mute changes included.
 	if (++transfers == nack)
 		return false;
-	regs[p[0]] = p[1] * 256 + p[2];
+	uint16_t value = p[1] * 256 + p[2];
+	if (p[0] == 0x30) {
+		// The receiver never stops unmuted.
+		if ((regs[48] & 0x20) && !(value & 0x20)) {
+			assert(regs[48] & 0x80);
+			idles++;
+		}
+		note(value == 0x70a6 ? 'M' : value == 0x7026 ? 'U' : 'r');
+	}
+	regs[p[0]] = value;
 	return true;
 }
 
@@ -38,6 +119,7 @@ static void lock_test(void)
 	for (int page = -1; page <= 1; ++page) {
 		for (unsigned v = 0; v <= 65535; ++v) {
 			fault = false;
+			regs[48] = 0;
 			if (page >= 0)
 				assert(locked_write(NULL, 127, page));
 			unsigned before = transfers;
@@ -66,6 +148,7 @@ static void lock_test(void)
 
 static uint32_t now;
 static unsigned feeds, bad_feed, measurements;
+static uint8_t noise_now;
 
 uint32_t hal_millis(void)
 {
@@ -74,13 +157,20 @@ uint32_t hal_millis(void)
 
 void hal_delay_us(uint32_t us)
 {
-	assert(us == 10000 && !enabled);
+	assert(us == 10000 && !enabled && amp_off());
 	now += 10;
 }
 
 bool hd2_setup_feed(void)
 {
+	assert(amp_off());
 	return ++feeds != bad_feed;
+}
+
+// Linked from input_hd2v3.c on the target, tested in test_board.c.
+uint16_t hd2_wrap_channel(uint16_t index, uint16_t count, int32_t clicks)
+{
+	return (index + (clicks % count) + count) % count;
 }
 
 bool i2c_gpio_write_read(const i2c_gpio_t *b, uint8_t addr, const uint8_t *p,
@@ -90,9 +180,9 @@ bool i2c_gpio_write_read(const i2c_gpio_t *b, uint8_t addr, const uint8_t *p,
 	if (++transfers == nack)
 		return false;
 	if (*p == 0x1b) {
-		assert(enabled && now - tuned_at == 100 && regs[127] == 0);
-		r[0] = 200 + measurements;
-		r[1] = 50 - measurements++;
+		assert(enabled && now - sampled_at >= 100 && regs[127] == 0);
+		r[0] = 200 + measurements++ % 50;
+		r[1] = noise_now;
 	} else {
 		r[0] = regs[*p] >> 8;
 		r[1] = regs[*p] & 255;
@@ -100,64 +190,330 @@ bool i2c_gpio_write_read(const i2c_gpio_t *b, uint8_t addr, const uint8_t *p,
 	return true;
 }
 
-static void sweep(unsigned fail_transfer, unsigned fail_feed)
+static hd2_startup_t s;
+
+static void begin(unsigned fail_transfer, unsigned fail_feed)
 {
-	hd2_startup_t s = {.active = true, .rf_id_read = true, .rf_id_ok = true};
+	s = (hd2_startup_t){.active = true, .rf_id_read = true, .rf_id_ok = true};
+	memset(regs, 0, sizeof regs);
 	fault = enabled = false;
-	feeds = measurements = transfers = safe = 0;
+	feeds = measurements = transfers = safe = idles = 0;
 	nack = fail_transfer;
 	bad_feed = fail_feed;
+	noise_now = 65;
 	now = UINT32_MAX - 420;
+	LINEOUT_CTRL = 1;
+	pins_b = AMP_ON | 1u << 17; // Left on by whatever ran before.
+	driven_b = 0;
 	hd2_weather_start(&s);
-	assert(!transfers && !enabled);
+	assert(!transfers && !enabled && !safe && !driven_b);
 	s.rf_id = 0x1846;
+	clear_trace();
 	hd2_weather_start(&s);
-	if (!fault)
-		assert(feeds == 37 && now == UINT32_MAX - 60);
-	for (unsigned i = 0; i < 8 && !fault; i++) {
-		unsigned k = i % 7;
-		assert(s.listening && enabled && s.channel == k && !s.rx_failed);
-		assert(chip.mode == AT1846S_MODE_FM && chip.bw == AT1846S_BW_25K);
-		assert((regs[48] & 0x60) == 0x20);
-		assert(((uint32_t)regs[41] << 16 | regs[42]) == 2598400 + k * 400);
-		now += 99;
-		hd2_weather_poll(&s);
-		assert(measurements == i);
-		now++;
-		hd2_weather_poll(&s);
-		if (fault)
-			break;
-		assert(s.signal[k] == 200 + i && s.noise[k] == 50 - i);
-		if (i == 6) {
-			assert(s.valid == 127);
-			for (unsigned j = 0; j < 7; j++)
-				assert(s.signal[j] == 200 + j && s.noise[j] == 50 - j);
-		}
-		now += 900;
-		hd2_weather_poll(&s);
-	}
-	if (nack || bad_feed) {
-		assert(fault && !enabled && !s.listening && s.rx_failed && safe >= 2);
-		unsigned count = transfers;
-		hd2_weather_poll(&s);
-		hd2_weather_start(&s);
-		assert(transfers == count && (!nack || transfers == nack));
-		if (bad_feed)
-			assert(feeds == bad_feed);
+	assert(trace[0] == '!' && amp_off() && !fm_path() && !LINEOUT_CTRL);
+	assert(s.sound_on && !s.speaker_open && !s.squelch_open);
+}
+
+static void poll(uint32_t ms, uint8_t noise)
+{
+	now += ms;
+	noise_now = noise;
+	hd2_weather_poll(&s);
+	if (!fault && s.listening) {
+		assert(s.speaker_open ? amp_on() : amp_off());
+		assert(s.speaker_open == fm_path() && s.speaker_open == !(regs[48] & 0x80));
+		assert(s.speaker_open == (s.sound_on && s.squelch_open));
 	} else {
-		assert(measurements == 8 && !fault && enabled);
-		assert(hd2_receive_stop(&rx) && !enabled && !(regs[48] & 0x60));
+		assert(amp_off() && !fm_path() && !s.speaker_open && !s.squelch_open);
+	}
+}
+
+static void on_channel(unsigned k)
+{
+	assert(s.listening && enabled && s.channel == k && !s.rx_failed && !s.squelch_open);
+	assert(chip.mode == AT1846S_MODE_FM && chip.bw == AT1846S_BW_25K);
+	assert(regs[48] == 0x70a6); // receiving, muted
+	assert(((uint32_t)regs[41] << 16 | regs[42]) == 2598400 + k * 400);
+}
+
+static void open_sound(void)
+{
+	poll(100, 35);
+	poll(100, 35);
+	assert(s.speaker_open);
+}
+
+// Everything the diagnostic does in one run. Stops early on an injected fault.
+static bool scenario(unsigned fail_transfer, unsigned fail_feed)
+{
+	begin(fail_transfer, fail_feed);
+	if (!fault) {
+		assert(feeds == 37 && now == UINT32_MAX - 60);
+		on_channel(3);
+	}
+	for (unsigned step = 0; step < 22 && !fault; ++step) {
+		switch (step) {
+		case 6: s.keys = 0x1000; break;			// sound off
+		case 8: s.keys = 0; break;
+		case 9: s.keys = 0x1000; break;			// and on
+		case 11: s.inputs.encoder.detents += 1; break;	// while playing
+		case 15: s.inputs.encoder.detents -= 3; break;
+		}
+		poll(100, step == 4 || step == 5 ? 60 : 35); // crosses the time wrap at once
+	}
+	return !fault;
+}
+
+static void fault_test(void)
+{
+	assert(scenario(0, 0) && s.speaker_open && s.channel == 1);
+	unsigned count = transfers;
+	assert(feeds == 37); // The poll path never feeds the watchdog.
+	for (unsigned i = 1; i <= count + 37; i++) {
+		bool bus = i <= count;
+		assert(!scenario(bus ? i : 0, bus ? 0 : i - count));
+		// No partial state: silent, latched, and quiet on the bus from then on.
+		assert(fault && !enabled && !s.listening && s.rx_failed && safe >= 2);
+		assert(amp_off() && !fm_path() && !s.speaker_open && !s.squelch_open);
+		unsigned before = transfers;
+		s.keys = 0;
+		poll(100, 35);
+		s.keys = 0x1000;
+		s.inputs.encoder.detents++;
+		poll(100, 35);
+		hd2_weather_start(&s);
+		hd2_weather_stop(&s, true);
+		assert(transfers == before && (!bus || transfers == i));
+		assert(amp_off() && !enabled);
+	}
+	printf("HD2 weather: %u transfer and 37 guard faults silence the speaker\n", count);
+}
+
+static void order_test(void)
+{
+	begin(0, 0);
+	assert(strstr(trace, "!r") == trace && trace[traced - 2] == 'U' && trace[traced - 1] == 'M');
+	assert(!strpbrk(trace, "2EAS"));
+	clear_trace();
+	open_sound();
+	assert(!strcmp(trace, "SU2EA")); // source, unmute, amplifier
+	clear_trace();
+	poll(100, 60);
+	assert(!traced);
+	poll(100, 60);
+	assert(!strcmp(trace, "weaMs")); // amplifier, mute, source
+	open_sound();
+	clear_trace();
+	idles = 0;
+	s.inputs.encoder.detents++;
+	poll(1, 35);
+	// Amplifier and mute before the driver's idle, then receive and mute again.
+	assert(!strncmp(trace, "weaMsr", 6) && !strpbrk(trace, "2EAS") && idles == 1);
+	assert(!strcmp(trace + traced - 2, "UM"));
+	on_channel(4);
+	// Retuning a muted channel needs no second mute.
+	clear_trace();
+	s.inputs.encoder.detents--;
+	poll(1, 35);
+	assert(!strncmp(trace, "weasr", 5) && !strpbrk(trace, "2EAS"));
+	on_channel(3);
+}
+
+static void squelch_test(void)
+{
+	begin(0, 0);
+	noise_now = 35;
+	poll(99, 35);
+	assert(!measurements && !s.valid); // nothing before 100 ms
+	poll(1, 50);
+	assert(measurements == 1 && s.valid == 8 && s.signal[3] == 200 && s.noise[3] == 50);
+	poll(99, 35);
+	assert(measurements == 1);
+	poll(1, 50);
+	assert(measurements == 2);
+	for (unsigned i = 0; i < 5; ++i)
+		poll(100, 50); // 50 never opens
+	assert(!s.squelch_open);
+	poll(100, 49);
+	assert(!s.squelch_open && s.noise[3] == 49);
+	poll(100, 50); // breaks the run
+	poll(100, 49);
+	assert(!s.squelch_open);
+	poll(50, 49); // a poll without a sample doesn't count as one
+	assert(!s.squelch_open);
+	poll(50, 49);
+	assert(s.squelch_open && s.speaker_open);
+	for (unsigned i = 0; i < 5; ++i)
+		poll(100, 55); // 55 never shuts
+	assert(s.squelch_open);
+	poll(100, 56);
+	poll(100, 55);
+	poll(100, 56);
+	assert(s.squelch_open);
+	poll(100, 56);
+	assert(!s.squelch_open && !s.speaker_open);
+	for (unsigned i = 0; i < 20; ++i) {
+		poll(100, i & 1 ? 0 : 255); // alternating extremes never open it
+		assert(!s.squelch_open);
+	}
+	// A long gap between polls gives one sample, not a burst.
+	unsigned before = measurements;
+	poll(5000, 65);
+	poll(1, 65);
+	assert(measurements == before + 1);
+}
+
+static void wrap_test(void)
+{
+	begin(0, 0);
+	now = UINT32_MAX - 250; // Move the tune to just before the tick wrap.
+	sampled_at = now;
+	open_sound();
+	assert(now == UINT32_MAX - 50);
+	poll(99, 60);
+	assert(measurements == 2 && now == 48);
+	poll(1, 60);
+	assert(measurements == 3 && s.speaker_open);
+	poll(100, 60);
+	assert(!s.speaker_open);
+}
+
+static void knob_test(void)
+{
+	begin(0, 0);
+	const int turns[] = {1, 3, 1, -1, -7, 7, 6, -9, 700, -701, 2147483647, -2147483647};
+	unsigned k = 3;
+	for (unsigned i = 0; i < sizeof turns / sizeof turns[0]; ++i) {
+		open_sound();
+		s.inputs.encoder.detents = (int32_t)((uint32_t)s.inputs.encoder.detents + (uint32_t)turns[i]);
+		int next = ((int)k + turns[i] % 7 + 7) % 7;
+		unsigned before = transfers;
+		poll(1, 35);
+		if (next == (int)k) {
+			assert(s.speaker_open && transfers == before); // a full circle keeps playing
+			poll(100, 60);
+			poll(100, 60);
+		} else {
+			k = next;
+			on_channel(k);
+			// The new channel needs two samples of its own.
+			poll(99, 35);
+			assert(!s.squelch_open);
+			poll(1, 35);
+			assert(!s.squelch_open);
+		}
+		poll(100, 60);
+		poll(100, 60);
+		assert(!s.speaker_open);
+	}
+	// The count itself may wrap.
+	s.inputs.encoder.detents = INT32_MAX;
+	poll(1, 60);
+	k = s.channel;
+	s.inputs.encoder.detents = INT32_MIN + 1;
+	poll(1, 60);
+	on_channel((k + 2) % 7);
+	// Clicks before the start don't move the first channel.
+	s = (hd2_startup_t){.active = true, .rf_id_read = true, .rf_id_ok = true, .rf_id = 0x1846};
+	s.inputs.encoder.detents = 5;
+	hd2_weather_start(&s);
+	poll(1, 60);
+	on_channel(3);
+}
+
+static void menu_test(void)
+{
+	begin(0, 0);
+	s.keys = 0x1000; // held since power-on
+	open_sound();
+	assert(s.sound_on);
+	s.keys = 0;
+	poll(1, 35);
+	clear_trace();
+	s.keys = 0x1000;
+	poll(1, 35);
+	assert(!s.sound_on && s.squelch_open && !strcmp(trace, "weaMs"));
+	for (unsigned i = 0; i < 20; ++i)
+		poll(100, 35);
+	assert(!s.sound_on && amp_off() && s.noise[3] == 35); // still measuring
+	s.keys = 0;
+	poll(1, 35);
+	assert(!s.sound_on);
+	clear_trace();
+	s.keys = 0x1000;
+	poll(1, 35);
+	assert(s.sound_on && amp_on() && !strcmp(trace, "SU2EA"));
+	// A second key joining and leaving is not another press.
+	s.keys = 0x3000;
+	poll(1, 35);
+	s.keys = 0x1000;
+	poll(1, 35);
+	assert(s.sound_on);
+	// Nor is MENU joining another key, or outlasting it.
+	const uint16_t others[] = {0, 0x2000, 0x3000, 0x1000, 0, 0x8000, 1, 0};
+	for (unsigned i = 0; i < sizeof others / sizeof others[0]; ++i) {
+		s.keys = others[i];
+		poll(1, 35);
+		assert(s.sound_on);
+	}
+	// Knob turned with MENU held: one toggle, every click counts.
+	s.keys = 0x1000;
+	poll(1, 35);
+	for (unsigned i = 0; i < 3; ++i) {
+		s.inputs.encoder.detents++;
+		poll(1, 35);
+		assert(!s.sound_on && s.channel == (4 + i) % 7);
+	}
+	poll(100, 35);
+	poll(100, 35);
+	assert(s.squelch_open && !s.speaker_open); // sound stays off across channels
+	// Press and click seen by the same poll.
+	s.keys = 0;
+	poll(1, 35);
+	s.keys = 0x1000;
+	s.inputs.encoder.detents += 2;
+	poll(1, 35);
+	assert(s.sound_on);
+	on_channel(1);
+	open_sound();
+}
+
+static void stop_test(void)
+{
+	// v3.c calls this after board_rf_safe, with the amplifier already off.
+	for (unsigned mode = 0; mode < 4; ++mode) {
+		begin(0, 0);
+		open_sound();
+		board_rf_safe();
+		clear_trace();
+		unsigned before = transfers;
+		if (mode == 1)
+			nack = transfers + 1;
+		if (mode == 3) // Amplifier state found on must still go off first.
+			set_b(0x22, false);
+		hd2_weather_stop(&s, mode != 2);
+		assert(!s.listening && !s.squelch_open && amp_off() && !fm_path());
+		assert(transfers == before + (mode != 2));
+		assert(regs[48] == (mode == 1 || mode == 2 ? 0x7026 : 0x70a6));
+		hd2_weather_stop(&s, true);
+		poll(100, 35);
+		assert(transfers == before + (mode != 2));
 	}
 }
 
 int main(void)
 {
+	assert(mmap((void *)(uintptr_t)SYS_BASE, 4096, PROT_READ | PROT_WRITE,
+		    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) ==
+	       (void *)(uintptr_t)SYS_BASE);
+	board_rf_safe();
 	lock_test();
-	sweep(0, 0);
-	unsigned count = transfers - 1; // Exclude the explicit fixture stop.
-	for (unsigned i = 1; i <= count; i++)
-		sweep(i, 0);
-	for (unsigned i = 1; i <= 37; i++)
-		sweep(0, i);
-	printf("HD2 TX lock, NOAA wrap, %u transfer and 37 guard faults passed\n", count);
+	order_test();
+	squelch_test();
+	wrap_test();
+	knob_test();
+	menu_test();
+	stop_test();
+	fault_test();
+	puts("HD2 TX lock, speaker order, squelch, knob and MENU checks passed");
 }

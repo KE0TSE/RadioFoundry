@@ -14,6 +14,7 @@ typedef struct {
 	bool rf_id_read, rf_id_ok;
 	uint8_t signal[7], noise[7], valid, channel;
 	bool listening, rx_failed;
+	bool sound_on, squelch_open, speaker_open; // MENU, noise, amplifier
 	bool active, lower_seen; // DB0 press retained for display after release
 } hd2_startup_t;
 

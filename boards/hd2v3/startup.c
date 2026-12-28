@@ -80,8 +80,12 @@ static void draw(hd2_startup_t *s)
 			decimal3(level + 4, s->signal[i]);
 			decimal3(level + 15, s->noise[i]);
 		}
-		label(s, 14, 30, &font_12x24, WHITE, freq);
-		label(s, 26, 62, small, CYAN, level);
+		label(s, 14, 26, &font_12x24, WHITE, freq);
+		label(s, 26, 55, small, CYAN, level);
+		label(s, 23, 70, small, s->sound_on ? WHITE : ORANGE,
+		      s->sound_on ? "SOUND ON" : "SOUND OFF");
+		label(s, 89, 70, small, s->squelch_open ? WHITE : CYAN,
+		      s->squelch_open ? "SQL OPEN" : "SQL SHUT");
 	} else {
 		// Symmetric radio waveform.
 		static const uint8_t heights[] = {1, 3, 6, 3, 1, 4, 9, 15, 7, 3, 1};
@@ -142,10 +146,10 @@ void hd2_stop(hd2_startup_t *s)
 	hd2_display.set_backlight(0);
 	hd2_bind_panel(NULL, NULL);
 	if (owner)
-		owner->active = false;
+		owner->active = owner->speaker_open = false;
 	owner = NULL;
 	if (s)
-		s->active = false;
+		s->active = s->speaker_open = false;
 }
 
 bool hd2_start(hd2_startup_t *s, const st7735_t *candidate, void (*light)(uint8_t))
@@ -159,6 +163,7 @@ bool hd2_start(hd2_startup_t *s, const st7735_t *candidate, void (*light)(uint8_
 	s->rf_id_read = s->rf_id_ok = false;
 	s->valid = s->channel = 0;
 	s->listening = s->rx_failed = false;
+	s->sound_on = s->squelch_open = false;
 	s->lower_seen = false;
 	light(0);
 	hd2_display.init();

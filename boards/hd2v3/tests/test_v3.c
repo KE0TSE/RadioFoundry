@@ -5,12 +5,17 @@
 #include <assert.h>
 #include <stdio.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "v3.h"
 #include "pins.h"
 #include "platform.h"
 #include "hal_time.h"
 #include "hal_watchdog.h"
 #include "panel_guard.h"
+#include "bus/i2c_gpio/i2c_gpio.h"
+
+extern const i2c_gpio_t hd2_rf_bus;
 
 // Exercise the platform PWM and display drivers on anonymous pages.
 #define hrc_irq_save() 0u
@@ -70,15 +75,56 @@ static volatile uint32_t *observe_reg(uintptr_t addr)
 #define DIR REG32(GPIOC_BASE + GPIO_DDR)
 #define DATA REG32(GPIOC_BASE + GPIO_DR)
 static unsigned ptc0;
+static hd2_startup_t state;
 #define HOLD (REG32(GPIOB_BASE + GPIO_DR) & (1u << 13))
 #define PORT_C REG32(GPIOC_BASE + GPIO_EXT)
 #define EN REG32(LCDC_BASE + 0x28)
-static hd2_startup_t state;
 static unsigned stage, now, timeout, edges, release_time, cmd, frames, bytes, reads;
 static bool loader_72, expired, wrong_clock, inversion_off, lose_power;
 static uint16_t raw;
 static bool varying, lower, bad_gates;
-static unsigned matrix_key;
+static unsigned matrix_key; // 16 or more for no key
+
+// The real board and receive code run on a simulated RF chip. Section 5 levels.
+#define PORT_B REG32(GPIOB_BASE + GPIO_DR)
+#define DIR_B REG32(GPIOB_BASE + GPIO_DDR)
+static uint16_t rf_regs[128];
+static uint8_t noise;
+static unsigned rf_transfers, rf_nack, lcd_fault_at, bus_after_stop;
+
+static bool speaker_off(void)
+{
+	return (DIR_B & 0x24404) == 0x24404 && (PORT_B & 0x24404) == 0x4004;
+}
+
+static bool speaker_on(void)
+{
+	return (DIR_B & 0x24404) == 0x24404 && (PORT_B & 0x24404) == 0x20400;
+}
+
+bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_t n)
+{
+	assert(bus == &hd2_rf_bus && addr == 0x71 && n == 3 && p[0] < 128 && HOLD);
+	assert(p[0] != 0x30 || !(p[2] & 0x40));
+	assert((PORT_B & 0x4404) == 0x4004); // amplifier off
+	bus_after_stop += !state.active;
+	if (++rf_transfers == rf_nack)
+		return false;
+	rf_regs[p[0]] = p[1] * 256 + p[2];
+	return true;
+}
+
+bool i2c_gpio_write_read(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_t wn,
+			 uint8_t *out, size_t rn)
+{
+	assert(bus == &hd2_rf_bus && addr == 0x71 && wn == 1 && rn == 2 && HOLD);
+	if (++rf_transfers == rf_nack)
+		return false;
+	uint16_t v = *p == 0x1b ? 79 * 256 + noise : *p ? rf_regs[*p] : 0x1846;
+	out[0] = v >> 8;
+	out[1] = v & 255;
+	return true;
+}
 
 static void map_page(uintptr_t addr)
 {
@@ -116,6 +162,7 @@ void hrc_pin_out(uint8_t pin, bool high)
 	if (pin == 0x2d) {
 		if (!high) {
 			assert(!(REG32(GPIOB_BASE + GPIO_DR) & (1u << 4)));
+			assert(speaker_off()); // Before the supply may go.
 			assert(stage >= 2 && !REG32(PWM_BASE) && !state.active);
 			return;
 		}
@@ -133,6 +180,14 @@ void hrc_pin_out(uint8_t pin, bool high)
 		assert(now - armed_at == 11 * edges);
 		if (++edges == 3)
 			release_time = now;
+	} else if (pin == 0x07 || (pin == 0x08 && !high)) {
+		assert(state.active && !state.rf_id_read);
+	} else if (pin == 0x24 || pin == 0x33) {
+		assert(pin == 0x24 || !high);
+	} else if (pin == 0x22 || pin == 0x2e || pin == 0x2a || pin == 0x31) {
+		assert(stage == 5);
+		if (high == (pin == 0x2a || pin == 0x31))
+			assert(state.active && state.sound_on && state.squelch_open);
 	} else {
 		assert(pin == 0x0f && !high && !REG32(PWM_BASE));
 	}
@@ -147,6 +202,8 @@ void hrc_time_init(void)
 void hrc_pin_in(uint8_t pin)
 {
 	shared_pin_in(pin);
+	if (pin == 0x08)
+		return;
 	if (pin >= 0x47 && pin <= 0x4a) {
 		assert(stage == 5);
 		return;
@@ -162,11 +219,11 @@ void hrc_pin_in(uint8_t pin)
 void hal_delay_us(uint32_t us)
 {
 	if (REG32(PWM_BASE)) {
-		assert(us == 10 || us == 2000);
+		assert(us == 5 || us == 10 || us == 2000 || us == 10000);
 		PORT_C = (DATA & 0x7800) | 0x780;
 		if (lower)
 			PORT_C &= ~(1u << 7);
-		if (!(DATA & (1u << (11 + matrix_key / 4))))
+		if (matrix_key < 16 && !(DATA & (1u << (11 + matrix_key / 4))))
 			PORT_C &= ~(1u << (7 + matrix_key % 4));
 		now += us / 1000;
 		return;
@@ -214,7 +271,8 @@ static void capture(unsigned reg, unsigned v)
 		if (cmd == 0x2c)
 			frames++;
 	} else if (cmd == 0x2c) {
-		bytes++;
+		if (++bytes == lcd_fault_at)
+			EN = 0;
 		// Both edges occur during one redraw. Sampling just before/after
 		// the frame would see an illegal 11 -> 00 transition.
 		if (frames == 3 && bytes % 40960u == 320)
@@ -245,6 +303,167 @@ static void prepare(void)
 	IO_DIPLEX0 = UINT32_MAX;
 	REG32(PWM_BASE) = 1;
 	SENSE = 0;
+	matrix_key = rf_nack = rf_transfers = lcd_fault_at = bus_after_stop = 0;
+	noise = 65;
+	PORT_B = 0x20400; // Speaker left on by whatever ran before.
+	DIR_B = 0x24404;
+}
+
+static bool run(uint32_t ms)
+{
+	now += ms;
+	if (!hd2_v3_poll(&state))
+		return false;
+	hd2_weather_poll(&state);
+	assert(remaining() > 3700); // Tuning and sampling cost next to nothing.
+	assert(state.speaker_open ? speaker_on() : speaker_off());
+	return true;
+}
+
+// Same calls as ram_main.c, up to an open squelch.
+static void play(void)
+{
+	prepare();
+	SENSE = 0xa80;
+	matrix_key = 16;
+	assert(hd2_v3_start(&state) && speaker_off());
+	REG32(GPIOA_BASE + GPIO_EXT) = UINT32_MAX;
+	hd2_read_rf_id(&state);
+	assert(state.rf_id == 0x1846 && speaker_off());
+	hd2_weather_start(&state);
+	assert(state.listening && state.channel == 3 && rf_regs[48] == 0x70a6 && speaker_off());
+	noise = 35;
+	assert(run(0) && run(100) && !state.speaker_open && run(100) && speaker_on());
+	assert(rf_regs[48] == 0x7026 && (PORT_B & (1u << 4)) && state.valid == 8);
+}
+
+static void ended(void)
+{
+	assert(!HOLD && !state.active && !state.speaker_open && !state.listening);
+	assert(speaker_off() && !(PORT_B & (1u << 4)) && !REG32(PWM_BASE));
+	unsigned before = rf_transfers;
+	hd2_weather_poll(&state);
+	assert(!hd2_v3_poll(&state) && rf_transfers == before);
+}
+
+// A bus fault latches until a restart, so each one gets a process of its own.
+static void isolated(void (*test)(void))
+{
+	fflush(stdout);
+	pid_t child = fork();
+	assert(child >= 0);
+	if (!child) {
+		test();
+		_exit(0);
+	}
+	int status;
+	assert(waitpid(child, &status, 0) == child && !status);
+}
+
+static void switch_off(bool nack)
+{
+	play();
+	SENSE |= 1u << 12;
+	assert(run(0));
+	uint32_t opened = off_since;
+	while (now + 100 - opened < 510)
+		assert(run(98) && speaker_on());
+	if (nack)
+		rf_nack = rf_transfers + 1;
+	now = opened + 510;
+	assert(!hd2_v3_poll(&state));
+	ended();
+	assert(bus_after_stop == 1 && rf_regs[48] == (nack ? 0x7026 : 0x70a6));
+}
+
+static void switch_off_dead_bus(void)
+{
+	switch_off(true);
+}
+
+static void sample_dead_bus(void)
+{
+	play();
+	rf_nack = rf_transfers + 1;
+	assert(run(100) && state.rx_failed && !state.listening && speaker_off() && HOLD);
+	assert(!(PORT_B & (1u << 4)) && run(100) && run(100)); // screen and switch keep working
+	SENSE |= 1u << 12;
+	assert(run(0));
+	now += 510;
+	assert(!hd2_v3_poll(&state));
+	ended();
+	assert(rf_transfers == rf_nack);
+}
+
+static void sound_test(void)
+{
+	// Switched off while playing: heard until the switch counts, then silent and muted
+	// before the hold is released (hrc_pin_out and i2c_gpio_write check the order).
+	switch_off(false);
+	isolated(switch_off_dead_bus);
+	isolated(sample_dead_bus);
+	// The display fails while playing: between frames, at the start and mid-frame.
+	for (unsigned i = 0; i < 3; ++i) {
+		play();
+		if (i)
+			lcd_fault_at = bytes + (i == 1 ? 1 : 20001);
+		else
+			EN = 0;
+		now += 100;
+		assert(!hd2_v3_poll(&state));
+		ended();
+		assert(rf_regs[48] == 0x70a6 && hd2_guard_fault() == HD2_GUARD_LCD);
+	}
+	// A clock fault makes bus timing unknown. Pins only, and the hold still goes.
+	play();
+	CLK_MGR_CTRL &= ~(1u << 31);
+	unsigned before = rf_transfers;
+	now += 100;
+	assert(!hd2_v3_poll(&state) && rf_transfers == before && rf_regs[48] == 0x7026);
+	ended();
+	// Too little watchdog time left, then a lost input direction.
+	play();
+	now += 3990;
+	assert(!hd2_v3_poll(&state));
+	ended();
+	play();
+	DIR_B |= 1u << 11;
+	assert(!hd2_v3_poll(&state));
+	ended();
+	// The lower side key stops frames, not the squelch, the feeds or the switch.
+	play();
+	lower = true;
+	PORT_C &= ~(1u << 7);
+	unsigned held = frames;
+	for (unsigned i = 0; i < 50; ++i)
+		assert(run(100) && speaker_on());
+	noise = 65;
+	assert(run(100) && run(100) && speaker_off() && frames == held);
+	noise = 35;
+	assert(run(100) && run(100) && speaker_on());
+	SENSE |= 1u << 12;
+	assert(run(0));
+	now += 510;
+	assert(!hd2_v3_poll(&state));
+	ended();
+	// MENU through the real key scan, held across several of them.
+	play();
+	matrix_key = 12;
+	assert(run(100) && state.keys == 0x1000 && !state.sound_on && speaker_off());
+	assert(run(100) && run(100) && !state.sound_on && state.squelch_open);
+	// Knob with MENU still held. PTB5 first is a click to the right.
+	SENSE |= 1u << 5;
+	assert(run(5));
+	SENSE |= 1u << 6;
+	assert(run(5) && state.channel == 4 && !state.sound_on);
+	matrix_key = 16;
+	assert(run(100) && run(100) && !state.sound_on);
+	matrix_key = 12;
+	assert(run(100) && state.sound_on && speaker_on());
+	// PTT stays a lamp on the screen.
+	SENSE &= ~(1u << 11);
+	assert(run(100) && state.inputs.ptt && speaker_on() && !(PORT_B & ((1u << 22) | (1u << 3))));
+	puts("HD2 speaker silent before power, display, clock and bus shutdowns");
 }
 
 int main(void)
@@ -406,5 +625,6 @@ int main(void)
 	assert(hd2_v3_start(&state));
 	IO_DIPLEX2 &= ~(1u << 9);
 	assert(!hd2_v3_poll(&state) && !HOLD && !WDT_KNOCK && !(DATA & ~0x7805u));
+	sound_test();
 	puts("HD2 V3 clock, power, LCD, PWM, watchdog and ADC checks passed");
 }

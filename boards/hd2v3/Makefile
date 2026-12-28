@@ -35,7 +35,7 @@ test:
 	$(OUT)/test_bus
 	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) $(filter-out panel_guard.c,$(BUS)) handoff.c tests/test_guard.c -o $(OUT)/test_guard
 	$(OUT)/test_guard
-	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) panel_guard.c panel_bus.c $(ID_SRC) weather.c $(RX) tests/test_v3.c -o $(OUT)/test_v3
+	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) panel_guard.c panel_bus.c rf_id.c weather.c $(RX) tests/test_v3.c -o $(OUT)/test_v3
 	$(OUT)/test_v3
 	$(CC) $(FLAGS) tests/test_rf_id.c $(ROOT)/drivers/bus/i2c_gpio/i2c_gpio.c -o $(OUT)/test_rf_id
 	$(OUT)/test_rf_id
@@ -94,6 +94,8 @@ layout-check: target-check
 HRC := $(ROOT)/platform/hrc7000
 KERNEL := $(ROOT)/third_party/FreeRTOS-Kernel
 V3_PLATFORM := clock gpio backlight watchdog adc time
+# Shutdown mutes the RF chip, so the V3 entry needs the receive objects.
+RECEIVE_OBJS := $(addprefix $(OUT)/,weather.o rf_id.o i2c_gpio.o radio_hd2v3.o at1846s.o subaudio.o)
 .PHONY: v3-check
 v3-check: target-check
 	set -e; for unit in $(V3_PLATFORM); do \
@@ -101,7 +103,7 @@ v3-check: target-check
 			-c $(HRC)/$$unit.c -o $(OUT)/v3-$$unit.o; \
 	done
 	$(CSKY_CC) $(CPUFLAGS) -nostdlib -r -Wl,--gc-sections,-u,hd2_v3_start,-u,hd2_v3_battery \
-		-o $(OUT)/v3-check.o $(OUT)/v3.o $(PANEL_OBJS) \
+		-o $(OUT)/v3-check.o $(OUT)/v3.o $(PANEL_OBJS) $(RECEIVE_OBJS) \
 		$(addprefix $(OUT)/v3-,$(addsuffix .o,$(V3_PLATFORM))) -lgcc
 	$(CSKY_PREFIX)nm -u $(OUT)/v3-check.o > $(OUT)/v3-undefined.txt
 	! grep -Ev ' U (hrc_irq_enable|hrc_irq_register|hrc_irq_stack_check|vPortTickHandler|vTaskDelay|xQueueCreateMutex|xQueueGenericSend|xQueueSemaphoreTake|xTaskGetSchedulerState)$$' $(OUT)/v3-undefined.txt
@@ -114,11 +116,10 @@ ram-check: v3-check
 	$(CSKY_CC) $(TARGET_FLAGS) -UHRC_LOADER_CPU_HZ -DHRC_LOADER_CPU_HZ=24000000u -c $(HRC)/clock.c -o $(OUT)/ram_clock.o
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	$(CSKY_CC) $(CPUFLAGS) -nostdlib -Wl,--gc-sections,-T,ram.ld -o "$$tmp/panel.elf" \
-		$(OUT)/crt0.o $(OUT)/ram_main.o $(OUT)/rf_id.o $(OUT)/i2c_gpio.o $(OUT)/v3.o $(PANEL_OBJS) $(OUT)/ram_clock.o \
-		$(OUT)/weather.o $(OUT)/radio_hd2v3.o $(OUT)/at1846s.o $(OUT)/subaudio.o \
+		$(OUT)/crt0.o $(OUT)/ram_main.o $(OUT)/v3.o $(PANEL_OBJS) $(OUT)/ram_clock.o $(RECEIVE_OBJS) \
 		$(OUT)/v3-gpio.o $(OUT)/v3-time.o $(OUT)/v3-backlight.o $(OUT)/v3-watchdog.o -lgcc; \
 	$(CSKY_PREFIX)nm "$$tmp/panel.elf" > "$$tmp/symbols"; \
 	grep -q ' T i2c_gpio_write_read$$' "$$tmp/symbols"; \
-	for sym in locked_write i2c_gpio_write at1846s_init at1846s_read_signal board_rf_safe; do grep -Eq " [Tt] $$sym$$" "$$tmp/symbols"; done; \
-	if grep -Ei " [Tt] (i2c_gpio_recover|.*(tx_tone|tx_tail|set_tx|pa_enable|dac_|speaker|flash_|audio_init).*)" "$$tmp/symbols"; then exit 1; fi; \
+	for sym in locked_write i2c_gpio_write at1846s_init at1846s_read_signal hd2_weather_stop board_rf_safe; do grep -Eq " [Tt] $$sym$$" "$$tmp/symbols"; done; \
+	if grep -Ei " [Tt] (i2c_gpio_recover|.*(tx_tone|tx_tail|set_tx|pa_enable|dac_|speaker|flash_|audio_init|codec|modem|beep|mic_|vox|pcm|i2s|tone_play).*)" "$$tmp/symbols"; then exit 1; fi; \
 	python3 -B tests/check_ram.py "$$tmp/panel.elf"

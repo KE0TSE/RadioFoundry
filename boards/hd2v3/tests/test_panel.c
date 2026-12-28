@@ -188,7 +188,7 @@ int main(int argc, char **argv)
 	assert(hd2_start(&state, &panel, startup_light));
 	assert(level == 35 && state.active && safe_calls == 2);
 	assert(pixels[0] == 0x0863 && pixels[42*160+79] == 0xFC06);
-	if (argc == 2)
+	if (argc >= 2)
 		preview(argv[1]);
 	hd2_sample_t sample = {0};
 	hd2_scan_t idle = {.mux = 0x1FE00, .levels = 0x7F80}, rows[4];
@@ -223,6 +223,39 @@ int main(int argc, char **argv)
 		count = 0;
 		assert(hd2_observe(&state, &sample, &idle, rows));
 		assert(memcmp(header, pixels + pos, sizeof header));
+	}
+	// Sound and squelch each change their own half of one line and nothing else.
+	state.channel = 3;
+	state.valid = 8;
+	state.signal[3] = 79;
+	state.noise[3] = 34;
+	state.battery_mv = 8330;
+	static uint16_t base[HD2_WIDTH * HD2_HEIGHT];
+	for (unsigned i = 0; i < 4; ++i) {
+		state.sound_on = i & 1;
+		state.squelch_open = i & 2;
+		count = 0;
+		assert(hd2_observe(&state, &sample, &idle, rows));
+		if (!i)
+			memcpy(base, pixels, sizeof base);
+		unsigned left = 0, right = 0, outside = 0;
+		for (unsigned p = 0; p < count; ++p) {
+			if (pixels[p] == base[p])
+				continue;
+			unsigned x = p % HD2_WIDTH, y = p / HD2_WIDTH;
+			if (y < 70 || y >= 82)
+				outside++;
+			else if (x < 80)
+				left++;
+			else
+				right++;
+		}
+		assert(!outside && !left == !(i & 1) && !right == !(i & 2));
+		if (argc == 3) {
+			char name[256];
+			assert(snprintf(name, sizeof name, "%s%u.ppm", argv[2], i) < (int)sizeof name);
+			preview(name);
+		}
 	}
 	state.listening = false;
 	state.rx_failed = true;

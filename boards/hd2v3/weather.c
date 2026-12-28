@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
-// Spec 7.10-11. Single owner in the RAM diagnostic.
+// Spec 7.10-12. Single owner in the RAM diagnostic.
 #include "receive.h"
 #include "v3.h"
 #include "board.h"
@@ -71,24 +71,86 @@ static const at1846s_bus_t bus = {
 };
 static at1846s_t chip = {.bus = &bus};
 static const hd2_receiver_t rx = {.chip = &chip, .enable = enable, .band = band};
-static uint32_t tuned_at;
-static bool sampled;
+
+#define LINEOUT_CTRL REG32(SYS_BASE + 0x088u) // Codec line out, spec 7.12
+enum {
+	CTRL = 0x30,
+	MUTED = 0x80,
+	CHANNELS = 7,
+	FIRST_CHANNEL = 3, // 162.475 MHz, the station received in spec 7.11
+	SAMPLE_MS = 100,
+	NOISE_OPEN = 50, // Open below, shut above NOISE_SHUT. Between them nothing changes.
+	NOISE_SHUT = 55,
+	KEY_MENU = 0x1000
+};
+
+static uint32_t sampled_at;	// or tuned at, before the first sample
+static int32_t clicks_taken;
+static uint8_t agree;		// samples in a row asking for a squelch change
+static bool menu_down;
+
+static void amplifier(bool on)
+{
+	on = on && !fault;
+	hrc_pin_out(HD2_AMP_1, !on);
+	hrc_pin_out(HD2_AMP_3, !on);
+	hrc_pin_out(HD2_AMP_2, on);
+}
+
+// Only while receiving: the value also carries the receive state.
+static bool mute(bool on)
+{
+	uint16_t receive = at1846s_state_value(AT1846S_BW_25K, AT1846S_STATE_RX);
+	return at1846s_write(&chip, 0, CTRL, receive | (on ? MUTED : 0));
+}
 
 static void stop_fault(hd2_startup_t *s)
 {
 	fail_closed();
-	s->listening = false;
+	s->listening = s->squelch_open = s->speaker_open = false;
 	s->rx_failed = true;
+}
+
+// Amplifier first, so neither the mute nor the source switch can click in the speaker.
+static bool silence(hd2_startup_t *s)
+{
+	amplifier(false);
+	s->speaker_open = false;
+	bool ok = mute(true);
+	hrc_pin_out(HD2_FM_AUDIO, false);
+	return ok;
+}
+
+static void set_audio(hd2_startup_t *s, bool on)
+{
+	if (on == s->speaker_open)
+		return;
+	if (on) {
+		hrc_pin_out(HD2_FM_AUDIO, true);
+		if (mute(false)) {
+			amplifier(true);
+			s->speaker_open = true;
+			return;
+		}
+	} else if (silence(s)) {
+		return;
+	}
+	stop_fault(s);
 }
 
 static void tune(hd2_startup_t *s, unsigned i)
 {
-	if (!hd2_receive(&rx, 162400000u + i * 25000u, AT1846S_MODE_FM, AT1846S_BW_25K)) {
+	// The shared driver's state writes clear the mute bit. The amplifier stays off
+	// throughout, and the chip is muted again until the squelch opens.
+	if ((s->listening && !silence(s)) ||
+	    !hd2_receive(&rx, 162400000u + i * 25000u, AT1846S_MODE_FM, AT1846S_BW_25K) ||
+	    !mute(true)) {
 		stop_fault(s);
 		return;
 	}
-	tuned_at = hal_millis();
-	sampled = false;
+	sampled_at = hal_millis();
+	agree = 0;
+	s->squelch_open = false;
 	s->channel = i;
 	s->listening = true;
 }
@@ -98,27 +160,65 @@ void hd2_weather_start(hd2_startup_t *s)
 	if (!s->active || s->listening || !s->rf_id_read || !s->rf_id_ok || s->rf_id != 0x1846)
 		return;
 	board_rf_safe();
+	LINEOUT_CTRL = 0;
+	s->sound_on = true;
+	clicks_taken = s->inputs.encoder.detents;
+	menu_down = true; // A key held since power-on is not a press.
 	if (fault || !hd2_setup_feed() || !at1846s_init(&chip) || fault || !at1846s_init_finish(&chip)) {
 		stop_fault(s);
 		return;
 	}
-	tune(s, 0);
+	tune(s, FIRST_CHANNEL);
+}
+
+static void squelch(hd2_startup_t *s, uint8_t noise)
+{
+	bool change = s->squelch_open ? noise > NOISE_SHUT : noise < NOISE_OPEN;
+	agree = change ? agree + 1 : 0;
+	if (agree < 2)
+		return;
+	agree = 0;
+	s->squelch_open = !s->squelch_open;
 }
 
 void hd2_weather_poll(hd2_startup_t *s)
 {
 	if (!s->active || !s->listening)
 		return;
-	unsigned i = s->channel;
-	uint32_t elapsed = hal_millis() - tuned_at;
-	if (!sampled && elapsed >= 100) {
+	// Follow the MENU position itself, so letting go of a second key is not a new press.
+	bool menu = s->keys & KEY_MENU;
+	if (menu && !menu_down && s->keys == KEY_MENU)
+		s->sound_on = !s->sound_on;
+	menu_down = menu;
+
+	int32_t detents = s->inputs.encoder.detents;
+	int32_t clicks = (int32_t)((uint32_t)detents - (uint32_t)clicks_taken);
+	clicks_taken = detents;
+	unsigned next = hd2_wrap_channel(s->channel, CHANNELS, clicks);
+	if (next != s->channel) {
+		tune(s, next);
+		return;
+	}
+	uint32_t now = hal_millis();
+	if (now - sampled_at >= SAMPLE_MS) {
+		unsigned i = s->channel;
 		if (!at1846s_read_signal(&chip, &s->signal[i], &s->noise[i])) {
 			stop_fault(s);
 			return;
 		}
+		sampled_at = now;
 		s->valid |= 1u << i;
-		sampled = true;
-	} else if (elapsed >= 1000) {
-		tune(s, (i + 1) % 7);
+		squelch(s, s->noise[i]);
 	}
+	set_audio(s, s->sound_on && s->squelch_open);
+}
+
+void hd2_weather_stop(hd2_startup_t *s, bool bus_ok)
+{
+	if (!s->listening)
+		return;
+	s->listening = s->squelch_open = s->speaker_open = false;
+	// board_rf_safe already did the pins. A latched bus fault refuses the write.
+	if (bus_ok)
+		silence(s);
 }

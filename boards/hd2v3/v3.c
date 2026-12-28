@@ -197,7 +197,9 @@ bool hd2_setup_feed(void)
 
 static bool shutdown_panel(hd2_startup_t *state)
 {
-	hd2_stop(state);
+	hd2_stop(state); // The amplifier is off from here, before the hold goes.
+	// Bus timing needs a running delay timer. Never let a mute keep the power on.
+	hd2_weather_stop(state, hd2_clock_fault(&profile) == HD2_GUARD_OK);
 	hrc_pin_out(HD2_POWER_HOLD, false);
 	return false;
 }
@@ -207,6 +209,7 @@ bool hd2_v3_start(hd2_startup_t *state)
 	start_fault = HD2_GUARD_PROFILE;
 	if (!state)
 		return false;
+	state->listening = false; // Nothing to mute if this start fails.
 	if (!start_panel(state))
 		return shutdown_panel(state);
 	last_draw = hal_millis() - 100u;
