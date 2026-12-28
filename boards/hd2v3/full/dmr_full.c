@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "hd2_full.h"
 #include "platform.h"
+#include "rf_link.h"
 #include "ui/fmt.h"
 #if CONFIG_DMR
 #include "dmr_glue.h"
@@ -79,7 +80,7 @@ void hd2_dmr_watch(void)
 
 #if CONFIG_DIAG
 // The first lines answer the first question on a new radio: does the signal reach the RF chip, does its audio reach the
-// modem, does the modem sync. Then the glue's counters. All fit the page's 26 or so characters
+// modem, does the modem sync. Then the glue's counters, the first of them on the same page
 static void number(sbuf_t *b, const char *label, int32_t v)
 {
 	sb_str(b, label);
@@ -118,8 +119,14 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 		number(&b, " max", swing ? top : 0);
 		number(&b, " min", swing ? bottom : 0);
 		return true;
+	case 3:	// this build's choices (config.mk), for comparing builds from photos. The engine moves bit 12 of the word
+		sb_str(&b, "mode ");
+		for (int s = 28; s >= 0; s -= 4)
+			sb_chr(&b, "0123456789ABCDEF"[hrc7000_rd(&hd2_modem, C7_RF_MODE) >> s & 15]);
+		sb_str(&b, HD2_DMR_STOCK_WORDS ? " rf stock" : " rf shared");
+		return true;
 	default:
-		return i - 3 < HRC_DMR_DIAG_LINES && hrc_dmr_stats_line(i - 3, buf, len);
+		return i - 4 < HRC_DMR_DIAG_LINES && hrc_dmr_stats_line(i - 4, buf, len);
 	}
 #else
 	return false;

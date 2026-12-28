@@ -883,6 +883,7 @@ static void test_dmr(void)
 	diag_has("af hi10 lo-10");
 	diag_has("swing2365 max1216 min-1149");
 	diag_has("rf s85 n35 lost");
+	diag_has(HD2_DMR_STOCK_WORDS ? "mode 034C8860 rf stock" : "mode 034C8860 rf shared");	// any color code: bit 12 off
 
 	// Transmit: refused at every door, and nothing moves
 	unsigned writes = rf_writes;

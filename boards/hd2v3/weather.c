@@ -276,11 +276,6 @@ void hd2_weather_stop(hd2_startup_t *s, bool bus_ok)
 
 #else // HD2_FULL_BUILD
 
-// The RF chip's DMR registers: 0 the shared driver's table, 1 stock's words (make HD2_DMR_WORDS=stock, config.mk)
-#ifndef HD2_DMR_STOCK_WORDS
-#define HD2_DMR_STOCK_WORDS 0
-#endif
-
 enum { CHIP_ID = 0x1846 };
 static bool receiving;		// tuned, in FM or DMR
 static bool tuned;		// receiving FM, so it can be heard

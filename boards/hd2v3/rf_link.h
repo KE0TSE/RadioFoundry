@@ -9,6 +9,11 @@
 #include <stdint.h>
 #include "rf/at1846s/at1846s.h"
 
+// The RF chip's DMR registers: 0 the shared driver's table, 1 stock's words (make HD2_DMR_WORDS=stock, config.mk)
+#ifndef HD2_DMR_STOCK_WORDS
+#define HD2_DMR_STOCK_WORDS 0
+#endif
+
 typedef enum {
 	HD2_SOUND_OFF,
 	HD2_SOUND_FM,	// the RF chip's analog audio
