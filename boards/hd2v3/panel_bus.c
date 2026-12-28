@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 MM ComTech
+#include "panel_bus.h"
+#include "platform.h"
+#include <stddef.h>
+
+static hd2_panel_io_t io;
+static bool failed, held;
+static hd2_startup_t *owner;
+
+static bool service(void)
+{
+	if (!failed && !io.service())
+		failed = true;
+	return !failed;
+}
+
+static void begin(void)
+{
+	if (held || !service() || !io.acquire()) {
+		failed = true;
+		return;
+	}
+	held = true;
+}
+
+static void end(void)
+{
+	// Finish even after a service failure in the middle of a transfer.
+	if (held && !io.finish())
+		failed = true;
+	held = false;
+}
+
+static void command(uint8_t c)
+{
+	if (held && service())
+		hrc_lcdc_cmd(c);
+}
+
+static void data(const uint8_t *p, uint32_t n)
+{
+	if (held && service())
+		hrc_lcdc_data(p, n);
+}
+
+static void pixels(const uint16_t *p, uint32_t n, bool swap)
+{
+	if (!held || !service())
+		return;
+	if (!swap) {
+		hrc_lcdc_pixels(p, n);
+		return;
+	}
+	for (uint32_t i = 0; i < n; i++) {
+		uint16_t c = p[i];
+		uint16_t bgr = (c >> 11) | (c & 0x07e0u) | ((c & 31u) << 11);
+		hrc_lcdc_pixels(&bgr, 1);
+	}
+}
+
+static void reset(bool high)
+{
+	if (service() && !io.reset(high))
+		failed = true;
+}
+
+static void wait_ms(uint32_t ms)
+{
+	while (ms && service()) {
+		uint32_t part = ms > 10 ? 10 : ms;
+		if (!io.wait_ms(part))
+			failed = true;
+		ms -= part;
+	}
+}
+
+static void light(uint8_t percent)
+{
+	if (!percent)
+		owner = NULL;
+	io.light(percent && service() ? percent : 0);
+}
+
+static bool complete(hd2_startup_t *s)
+{
+	if (!held && service())
+		return true;
+	end();
+	hd2_stop(s);
+	return false;
+}
+
+bool hd2_lcd_start(hd2_startup_t *s, const st7735_t *geometry, const hd2_panel_io_t *provider)
+{
+	static const st7735_bus_t bus = {begin, end, command, data, pixels, reset, wait_ms};
+	hd2_stop(s);
+	if (!s || !geometry || geometry->col_offset > HD2_WIDTH ||
+	    geometry->row_offset > HD2_HEIGHT || !provider || !provider->service || !provider->acquire ||
+	    !provider->finish || !provider->reset || !provider->wait_ms || !provider->light)
+		return false;
+	io = *provider;
+	failed = false;
+	io.light(0);
+	st7735_t panel = *geometry;
+	panel.bus = &bus;
+	if (!service() || !hd2_start(s, &panel, light) || !complete(s))
+		return false;
+	owner = s;
+	return true;
+}
+
+bool hd2_lcd_observe(hd2_startup_t *s, const hd2_sample_t *sample,
+		     const hd2_scan_t *idle, const hd2_scan_t rows[4])
+{
+	if (!s || owner != s || !service()) {
+		hd2_stop(s);
+		return false;
+	}
+	return hd2_observe(s, sample, idle, rows) && complete(s);
+}

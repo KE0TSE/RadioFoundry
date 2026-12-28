@@ -85,7 +85,7 @@ Neither target produces an application for the updater.
 ## CK803S panel size check
 
 Run `make -C boards/hd2v3 target-check` with the project toolchain on
-PATH. The target builds the assembly check and 17 C objects including
+PATH. The target builds the assembly check and 19 C objects including
 the receive, GPS and power experiments. It separately links a relocatable
 panel object rooted at the three startup functions and one test workspace.
 The check requires the RF shutdown hook in `.ramfunc` and no undefined
@@ -97,9 +97,9 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 16,135 |
+| Code and read-only data including the RAM function | 17,307 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,325 |
+| Zero-initialized data including the workspace | 10,355 |
 | Workspace alone, already counted above | 10,272 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
@@ -125,8 +125,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 16,340 load bytes and 10,384 RAM bytes before the stack,
-leaving a 1,904-byte gap. Negative cases require rejection of an earlier
+fixture uses 17,516 load bytes and 10,416 RAM bytes before the stack,
+leaving a 1,872-byte gap. Negative cases require rejection of an earlier
 entry, overlap with a larger stack and a reduced flash budget.
 
 An actual reset test still needs independent evidence of the bootloader
@@ -307,6 +307,27 @@ KEYS is a hexadecimal matrix mask. DIAL shows the last AB edge or an
 illegal transition. These observations do not assign a keypad layout,
 knob direction or channel step. Invalid samples shut down the test.
 The TX OFF label describes the test design only.
+
+## LCD controller simulation
+
+Use `hd2_lcd_start` and `hd2_lcd_observe` together with one workspace.
+Call `hd2_stop` before releasing it. The adapter replaces the candidate
+bus and limits each hidden offset to one visible dimension to bound
+the clear time. No physical provider is installed.
+
+The provider must check power, clock readiness and watchdog budget even
+during transfers. Waits are split into at most 10 ms per call. Acquire
+must check controller readiness with a timeout and leave the keypad
+available on failure. Finish must drain pending writes and restore the
+keypad pins even on error. All hooks must return promptly. A failed
+check blocks further writes until restart and requests darkness.
+
+The host captures writes from the HR_C7000 LCD driver. It checks RGB565
+byte order, red/blue exchange, forced RGB, bus ownership, and failures
+during reset, waits, acquisition, drain, pixel output and observation.
+It cannot verify panel identity, physical timing or actual pin release.
+The shared reset sequence holds reset low for 20 ms. Verify this
+against the fitted panel before connecting a provider.
 
 ## Receive and power experiments
 
