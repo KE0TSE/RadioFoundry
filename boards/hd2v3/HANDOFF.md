@@ -148,6 +148,12 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    after a guarded redraw or validated idle check while DB0 is low. No TX actions or flash target.
    No diagnostic binary published. See README for limits and timings.
 
+## DMR bench result, December 28
+
+Both DMR test builds (shared and stock RF words): strong signal, `af` pinned at -2427, `swing` 130, `tk` 0. The RF chip's audio doesn't
+reach the modem because its bias, DAC channel C, was off (spec 7.14, corrected). To do on the code side: set the bias, keep channel B
+(PA drive) at 0 and powered down.
+
 ## Questions for the spec side
 
 Open, from the DMR receive code (December 28). The build uses the default in each line until there is an answer:

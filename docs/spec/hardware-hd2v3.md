@@ -424,7 +424,7 @@ masks, thresholds, 0x424 = 0x551010, RF_RECV_DELAY 0x36B0 and IF words as the sh
 | RF_CONTROL (0x110) | 0x00040A09, or 0x00040F09 in the mode that sets bit 11 |
 | ADC_CONTROL, DAC_CONTROL | ADC \|= 0x41C3. DAC: bit 31 set, bits 5 and 2 cleared |
 | WORK_MODE (0x100) | bit 7 clear for DMR; receive start-up writes 0x6E, 0x6A, 0x16E or 0x16A |
-| Modem ADC bias | Only DAC channel 1 (PA drive) is ever written with a level in this image, so there is no board DAC on the modem's AF input. SIG_CENTER from a stored calibration value, shared default until that is read |
+| **Modem AF bias** | **DAC channel C = 1825 (0x0721)**, written at every receive set-up. At start-up stock clears IO_DIPLEX2 bits 27 to 29 (all three DAC channels to their pins), DAC_PD_MODE_EN = 0, all levels 0, DAC_PD_CTRL = 0. As the RT10, whose bias is 1762 to 1850. An earlier version of this page said there was no board DAC here: that was wrong. Bench, December 28, without it: strong DMR signal (-51 dBm, noise 11), PHASE_OUT pinned at -2427 with both RF tables, no sync. SIG_CENTER from a stored calibration value, shared default until that is read |
 | Board pins | As FM receive: band select, RX enable 0x24 = 1. Audio source 0x31 = 0 (codec), LINEOUT_CTRL = 0 until voice plays, then 1. Speaker outputs as section 5 |
 
 RF chip registers for a DMR channel, 12.5 kHz, written after the tune with the receiver on. No tuning offset (7.11):
