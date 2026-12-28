@@ -152,17 +152,20 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 Open, from the DMR receive code (December 28). The build uses the default in each line until there is an answer:
 
-1. RF chip 0x40, 0x42 and 0x43 on a DMR channel in stock. Default with `HD2_DMR_WORDS=stock`: the shared table's 0x0031, 0x1052, 0x0100.
-2. RF chip 0x48 and 0x3A are in both of 7.14's lists with different values. Which is written last? Default: the DMR
-   list, 0x1F3D and 0x00C9.
-3. RF chip 0x0A and 0x39 with the shared table: the shared driver sets 0x0A = 0x7C20 once and never writes 0x39. Default: those,
-   with 0x39 as read after the chip's reset.
+1. Answered: stock sets 0x42 = 0x1036 and 0x43 = 0x00A9 once in set-up and its DMR branch leaves them. No immediate write of 0x40 was
+   found. Use the two values in the stock variant if the first bench try needs a third version.
+2. Answered: the bandwidth set comes first, then the DMR list, then the squelch write of 0x49 and 0x48 and 0x3A |= 0x00C0. The
+   default is right.
+3. Answered in part: stock writes 0x0A = 0x4381 and 0x39 = 0x0F24 on DMR, so the stock variant has them. Keep the default with the
+   shared table.
 4. Does the RF chip's mute bit (0x30 bit 7) also stop the audio to the modem? Default: assumed yes, so it stays clear on DMR.
    The speaker source is the codec and both amplifiers are off, so nothing should be heard.
 5. RF_CONTROL: is any field of stock's 0x00040A09 more than transmit timing? Default: the shared value.
 6. The codec (7.13): its length and table windows. The memory layout keeps the sizes of the other radios with this SoC.
 7. Does the bootloader take an image past stock's 909,708 bytes? One with the codec in its slot would end at 0x03100000
    (995,328 bytes). Not needed before voice.
+
+`image-check` builds the default choices again: copy a `HD2_DMR_WORDS=stock` image before running it.
 
 Answered for the first full image, December 28, from the V3.2.1 image and the bench runs:
 
