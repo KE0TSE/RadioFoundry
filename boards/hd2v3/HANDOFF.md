@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code f22a0c05273f4e3c23c898f387f42ba0e843cbe2
+Updated December 28, 2026 · Last tested code 85279d34f1c8b871181efb9011fc57f83e4aed8c
 
 ## Resume here
 
@@ -20,8 +20,9 @@ readback. Recovery steps 1 and 2 passed on the real radio. The owner
 holds the private 2 MiB program backup. No restore has been tested.
 Step 3 passed on the real radio on December 28, with two clock checks
 corrected in a bench build: MM COMTECH on the screen, buttons read, knob
-shutdown works. f22a0c0 itself stops with a dark screen. Make the two
-fixes under "Next work" first. No release or flash target exists.
+shutdown works. 85279d3 incorporates both comparisons and adds key
+and UART diagnostics. This revision passed offline checks only. Next
+is the RAM-only input mapping run in the README. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -125,16 +126,16 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    came up and ran over 65 s (spec 7.9). The source still needs the fixes.
 4. Only then discuss writing flash, with the restore proven first.
 
-## RAM-only build · completed offline in f22a0c0
+## RAM-only build · updated offline in 85279d3
 
 1. Failed hardware starts and sustained switch-off release PTB13. The
    pre-arm clock failure no longer strands the power latch.
 2. ROM build assumes 24 MHz oscillator entry. Reset_Handler starts at
-   0x10000. The link uses 21,948 load bytes, 10,500 BSS and 8,192 stack,
-   totaling 40,640 bytes. Stack spans 0x17EC0–0x19EBF. High-water use
+   0x10000. The link uses 22,608 load bytes, 10,512 BSS and 8,192 stack,
+   totaling 41,312 bytes. Stack spans 0x18160–0x1A15F. High-water use
    is unmeasured. The temporary ELF is deleted after checks.
 3. Poll direct keys and encoder, scan the matrix, display voltage, feed
-   only after a completed guarded redraw. No TX actions or flash target.
+   after a guarded redraw or validated idle check while DB0 is low. No TX actions or flash target.
    No diagnostic binary published. See README for limits and timings.
 
 ## Questions for the spec side
@@ -151,28 +152,19 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side, from the measurements in spec 7.9:
-   a. `v3.c` start_panel and `panel_guard.c` healthy both test
-      `(CLK_MGR_CTRL & 0xc000000e) == 0xc0000002`. Bit 1 always reads 0 on
-      the radio. The bench build used `(CLK_MGR_CTRL & 0xc000000c) == 0xc0000000`.
-   b. The v3.c profile expects CLK_MGR_GATES to read UINT32_MAX. It reads
-      0x00ff07ff. The bench build used that value in `.gates`.
-   c. Make the simulated registers read back the same way, so the host tests
-      fail on the old checks.
-   d. Name the keys: PTB11 PTT, PTB9 upper side button. The lower side button
-      is PTC7 low with all rows high. The matrix decoder hides it today, and
-      it holds LCD DB0 low while pressed.
-   e. Optional: send a short fault code on UART0 when a start fails.
-   Next RAM-only step, once a to d pass: map all 16 keys, the top key
-   (probably PTB7) and the knob, then
-   read the AT1846S ID over its bus with the transmitter lines held off.
+1. RAM-only input mapping with KE0TSE. Start with all buttons released.
+   Check all 16 front keys individually. Record KEYS masks (5 is 0020).
+   Check if the top key changes PTB7 (7 on screen). Record DIAL counts
+   and AB sign for single clicks each way. Verify PTT and U. Hold the
+   lower key for over 4 s, then release and check L and redraw recovery.
+   See README for fault digits. Only after mapping, plan the AT1846S
+   ID read with transmitter controls held off. No flash or TX.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
-3. The clock, watchdog time, power sense and hold, LCD settings and light
-   are now read from stock V3.2.1 (spec section 7). None is measured on a
-   radio. PTC0 is set high at start-up for an unknown reason. Preserve that level. Verify the loader rate, switch timing, PWM frequency
-   and panel appearance on hardware only after recovery planning.
+3. Section 7.9 records measured clock, screen, battery and switch results.
+   PTC0 function, keypad illumination control, exact PWM frequency and
+   row settling time remain open. Keep PTC0 high at startup.
 4. For any future file comparison use the pinned CPS revision below.
    Keep the stock and extended images separate. The extended zone
    records are incompatible with a stock 16-channel interpretation.
@@ -463,6 +455,21 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   The radio also has a top programmable key beside the volume/power knob
   (KE0TSE). It wasn't pressed in this run. PTB7 is the likely pin, to test.
   Open: keypad light pin, knob steps per click, top key, other keys.
+
+- December 28 · 85279d3 · Code side. Completed prior Next work 1a–e
+  from section 7.9. Shared entry and guard comparison checks control
+  under 0xC000000C against 0xC0000000 and gates against 0x00FF07FF.
+  Modeled ROM entry, lock, reset and gate readback. Temporarily reverting
+  either comparison separately failed the host regression as intended.
+  Named PTB11 PTT, PTB9 upper, PTC7 lower with all rows high, and key 5.
+  Added transition count and PTB7 indicator. Host checked 16 synthetic
+  positions, five seconds of DB0 hold without redraw, guarded feeds,
+  clock failure during hold and release recovery. A button pressed during
+  a transfer may still affect that frame. Added bounded UART0 fault digit
+  on failed RAM startup, including tests for ready and stalled FIFO.
+  Host suite, layout-check, v3-check, ram-check, five invalid layout
+  tests and documentation links passed. No radio access, binary export
+  or RF bus probe. Actual mapping and UART retest pending.
 
 ## Reproduce from the correct branch
 
