@@ -161,9 +161,8 @@ Open, from the DMR receive code (December 28). The build uses the default in eac
 4. Does the RF chip's mute bit (0x30 bit 7) also stop the audio to the modem? Default: assumed yes, so it stays clear on DMR.
    The speaker source is the codec and both amplifiers are off, so nothing should be heard.
 5. RF_CONTROL: is any field of stock's 0x00040A09 more than transmit timing? Default: the shared value.
-6. The codec (7.13): its length and table windows. The memory layout keeps the sizes of the other radios with this SoC.
-7. Does the bootloader take an image past stock's 909,708 bytes? One with the codec in its slot would end at 0x03100000
-   (995,328 bytes). Not needed before voice.
+6. Answered: spec 7.13.
+7. No longer needed: the slot now ends at 0x030EC000, inside the area written on the radio before.
 
 `image-check` builds the default choices again: copy a `HD2_DMR_WORDS=stock` image before running it.
 
@@ -210,10 +209,15 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    - `swing` over 2,000 but `tk` stands still or `V` and `H` stay 0: audio
      arrives without sync. Try the same, then `HD2_DMR_RF_MODE=0x034C9060`.
    - `V` counts but `crc` too: levels. Send the photo to the spec side.
-   P25, NXDN and YSF receive are left for later: the shared code keeps their
-   state in memory that the voice codec's host lends, and this board has none yet.
-   Then: voice, with the codec from the owner's stock firmware. After that, each
-   with the owner's OK: GPS, broadcast FM, transmit into a dummy load.
+   **1b. DMR receive with voice** (spec 7.13, codec mapped), code side, can start before 1's bench result:
+   - Move the codec slot to 0x030D6000..0x030EC000 and the RAM window to fit 0x1294C bytes. Keep the table window (0x180010B4 up).
+   - Link the shared host and give the board its vocoder and audio hooks. DMR voice plays through the PCM path and the
+     same speaker and accessory routing as FM (amplifier on only while there is sound). Move the beeps to that path if it needs them there.
+   - No valid slot: DMR shows calls and stays silent, as now. Transmit and encode stay refused.
+   - `check_image.py`: allow the host, still fail on codec bytes, and check that image and slot don't overlap.
+   - The merge from the owner's backup is done by the install page (spec side). P25, NXDN and YSF receive can follow, since the
+     host lends the memory they need.
+   After that, each with the owner's OK: GPS, broadcast FM, transmit into a dummy load.
    Rules of the first full build still hold: storage writes only in 2 to 8 MiB,
    bootloader and stock's data never written, no release, flasher or workflow
    entry. Still to try on the radio: the accessory output.

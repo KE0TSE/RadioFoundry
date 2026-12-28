@@ -391,11 +391,26 @@ and unmuted.
 
 ### 7.13 DMR voice codec
 
-From the V3.2.1 image, not tried. The image holds the same AMBE+2 library family as the other HR_C7000 radios
-([codec-dm32.md](codec-dm32.md)): one copy of its signature words, at flash 0x030CF72C. Start-up copies it to RAM, run address
-0x0001C344. One copy of the 64-byte table head, at flash 0x03093E1C. The code's hash matches none of the builds in
-`tools/hrc7000_codec.py` at their lengths, so its length, entry points and table windows still have to be mapped before it can be used. The
-rule stays: each radio runs the codec from its own stock firmware, and no codec bytes go in the repository or an image.
+From the V3.2.1 image, not run yet. The rule stays: each radio runs the codec from its own stock firmware, and no codec bytes go in the
+repository or an image. The numbers are in `boards/hd2v3/codec-3.2.1.json` (addresses, lengths, offsets and hashes only).
+
+| Item | Value |
+|---|---|
+| Code | Flash 0x030CF72C, length 0x1294C, stock run address 0x0001C344. Signature words as every build |
+| Tables | Flash 0x03093E1C, length 0x2CDC, stock run address 0x00010B4C: in SRAM, not the modem SRAM of the other radios |
+| Entry points | decode 0, encode 0x260, decoder init 0xB4, decoder set 0x84, encoder init 0x314, encoder set 0x2E4, FEC init 0x1BF8, ECC 0x1C60: as the DM-32UV 049 build |
+| Set-up and calls | Stock's own init writes the same parameters to the same state offsets and makes the same calls in the same order as [codec-dm32.md](codec-dm32.md) section C. `platform/hrc7000/vocoder.c` needs no change |
+| References | 3 words point into the code (`self_refs`), 81 into the tables (`table_refs`), one of them to the tables' end. No calls or literals outside the two windows. The tables hold no pointers |
+
+A different compile from every build in `tools/hrc7000_codec.py`. The V3.1.9 image has another code compile and the same tables.
+
+The tables can't stay at 0x10B4C, where our own RAM is. The merge on the owner's machine moves them: it adds (0x180010B4 - 0x00010B4C)
+to the 81 table words and writes a version 2 slot with table address 0x180010B4, the 3 self references in the relocation list and
+stock tag 321. The host in the firmware then needs no new relocation kind. The code in this radio's slot is therefore not byte for byte stock's.
+
+Slot: 0x156B4 bytes with header and list. Put it at **0x030D6000..0x030EC000**, inside the area the install page already writes and has
+restored on the radio (0xD000 to 0xEBFFF). The other radios' slot at 0x030E8000 would pass that area's end. That leaves 823,296 bytes
+for the application. RAM window: 0x1294C bytes at the top of SRAM (0x000456B4 or lower, 4 byte aligned). Tables end at 0x18003D90.
 
 ### 7.14 DMR receive
 
