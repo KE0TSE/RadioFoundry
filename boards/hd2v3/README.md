@@ -4,6 +4,8 @@
 
 # MM ComTech HD2 V3 board experiments
 
+[Running progress log and handoff](HANDOFF.md)
+
 This directory provides Linux host checks, CK803S objects and an offline test link.
 The owner confirmed a standard US-marked Retevis HD2 GPS with upgraded firmware.
 The Version screen shows **V3.2.1** and the date **2026-12-24**. The version
