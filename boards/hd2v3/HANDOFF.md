@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 510b45a9a6b28ac52c837428f3961c7e1e631a8d
+Updated December 28, 2026 · Last tested code 87b5eb50800a988c1549407e7212c5edb993f000
 
 ## Resume here
 
@@ -16,7 +16,7 @@ has been reproduced byte for byte. The later copy ending in `(1).bin`
 matches stock despite its patched label. Use content checks for identity.
 A private archive now preserves both application variants and the core
 snapshot. Installed bytes and failed-boot recovery remain unverified. Spec section 7 now
-holds the stock clock, screen, power and watchdog facts. The test main now checks RAM only. Current stage is offline bring-up. No independent
+holds the stock clock, screen, power and watchdog facts. The V3 driver profile is implemented and tested offline. The separate test main still checks RAM only. Current stage is offline bring-up. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Older hardware draft](../../docs/spec/hardware-hd2v3.md)
@@ -46,26 +46,33 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   this repository. It must not disassemble the stock image. If a fact is
   missing, add the question to "Questions for the spec side" below.
 
-## Code to write next, from spec section 7
+## Section 7 code checklist · completed offline
 
-1. `pins.h`: power sense 0x2C, power hold 0x2D, backlight on PWM channel 0.
-2. Power: drive 0x2D high early. Read 0x2C (low = on) as the guard's
-   `power_good`, with several matching reads before believing "off".
-3. Guard clock profile: 168 MHz. Compare only bits 23:0 of 0x010 and bits 3:0
-   of 0x024. The guard compares whole words today, which would fail on the
-   bits kept from the bootloader.
-4. LCD profile: `st7735` type 0, offsets 0 and 0, RGB, 11 ms reset. Keep the
-   120 ms wait before sleep out. Hand over the control pins as well as the
-   data pins: the guard only moves IO_DIPLEX2 bits 9-16 now.
-5. Backlight: PWM 0, 5 kHz, off until the first full frame is drawn.
-6. Watchdog: `hrc_clock_init` stops it first. Arm it later at 10,000 ms or
-   the shared 4,000 ms, and give the guard a real budget from that.
-7. Battery: ADC channel 2 with the scale in section 7.5.
-8. Host tests for each, then the CK803S build. Still no flashable file.
+1. pins.h names PTB12 sense, PTB13 hold, PWM0 on PTA15 and ADC2.
+2. v3.c asserts hold after clock setup, retries a high switch at 50 ms
+   and rejects three consecutive off samples while guarding the panel.
+3. The 168 MHz profile checks only PLL bits 23–0 and divider bits 3–0.
+4. Type 0 RGB at 0/0 uses 11 ms high and low, 120 ms recovery and
+   inversion off. Both timing words use 0x050505. Transfers save, clear
+   and restore IO_DIPLEX2 bits 3–18 including the read strobe.
+5. PWM0 stays off until the frame completes. The test requests step 4.
+6. The shared 4 s watchdog starts after switch validation. The budget
+   tracks elapsed milliseconds. No implicit feed during panel delays.
+7. ADC2 uses ten samples and the section 7.5 scale without trim.
+8. Host, CK803S layout and V3 relocatable checks passed. No image built.
 
 ## Questions for the spec side
 
-None open.
+- What interval and count does stock use for consecutive off samples
+  during operation? Three guard samples are a provisional choice.
+- Which PWM clock selector makes PWM0 run at 84 MHz? Section 7.3
+  gives 84 MHz while the platform header describes a 24 MHz period clock.
+- What are the signedness, units, application order and valid range of
+  the per-unit ADC2 trim? Is rounding before or after averaging?
+- Which pins, pulls and mux fields are already configured at entry for
+  PTB12/13, LCD reset, keypad idle and ADC2? Does the loader hold power?
+- Does the second PLL require an explicit setup step for this diagnostic?
+  What is the role of PTC0? Both remain untouched by the board profile.
 
 ## Next work in priority order
 
@@ -258,6 +265,21 @@ None open.
   Facts only: no vendor code, no board code changed, nothing sent to the
   radio. Host suite, layout check and doc links passed with GCC 14.2.0.
 
+- December 28 · 87b5eb5 · Code side. Implemented the section 7 checklist
+  from 8ab3544. No stock image accessed. The V3 host test runs shared
+  clock, PWM, watchdog and LCD code against simulated registers. It tests
+  50 ms switch retry, loss of power, stuck LCD readiness, timer wrap,
+  expiration, dark transfers, RGB output and ADC errors. An initial test
+  checked pin ownership before acquisition on an intentionally invalid
+  mux. The integrated test now verifies the full mask on every actual
+  simulated bus write. All tests passed. V3 requests 382 ms of waits
+  plus CPU and bus costs. The 15 ms test reserve needs measurement.
+  The RAM-only fixture used 18,992 load bytes, 10,488 RAM bytes and
+  1,800 bytes before the reserved stack. The separate V3 relocatable
+  object still depends on nine IRQ and FreeRTOS symbols. No bootable
+  target, flash operation or physical test. Next resolve the questions
+  above and verify recovery before connecting any startup image.
+
 ## Reproduce from the correct branch
 
 Linux host with GNU Binutils 2.43.1, C-SKY GCC 14.2.0 and Newlib 4.5.
@@ -269,6 +291,8 @@ git log -1 --oneline
 export PATH="$HOME/toolchains/csky-elf/bin:$PATH"
 make -C boards/hd2v3 test
 make -C boards/hd2v3 layout-check
+git submodule update --init third_party/FreeRTOS-Kernel
+make -C boards/hd2v3 v3-check
 python3 tools/check_doc_links.py
 ```
 
