@@ -66,7 +66,7 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x2E | PTB14 | Speaker path control 3 | out | speaker on = 0, off = 1 | confirmed (role) |
 | 0x2F | PTB15 | Output switched on/off around RF shutdown | out | | unknown |
 | 0x30 | PTB16 | Input with interrupt (accessory / earphone detect?) | in | | unknown |
-| 0x31 | PTB17 | Microphone path mute | out | toggled by the "Mic Path Mute" code | probable |
+| 0x31 | PTB17 | **FM audio path** | out | **1 = the RF chip's analog audio** (FM receive to the speaker, FM transmit from the microphone), 0 = the HR_C7000's codec (DMR, beeps) (7.12) | confirmed (levels, from the image) |
 | 0x33 | PTB19 | Band select for RX and TX | out | **1 = UHF**, 0 = VHF; split at 400 MHz (frequency > 399,999,999 Hz is UHF) | confirmed |
 | 0x34 | PTB20 | Broadcast FM receiver audio / power control | out | switched with RDA5807 power-up and mute | probable |
 | 0x35 | PTB21 | Output, 0 at audio start-up | out | | unknown |
@@ -311,7 +311,22 @@ read touches none of them.
 
 ### 7.11 Receiving
 
-From the V3.2.1 image, compared with the shared `at1846s` driver. Not tried on a radio yet.
+From the V3.2.1 image, compared with the shared `at1846s` driver.
+
+**Working on the owner's radio, 2026-12-28, from RAM** with the shared driver as it is (its shorter waits included): FM, 25 kHz,
+the seven NOAA weather channels, four rounds, standard antenna indoors.
+
+| Channel | Signal (0x1B high) | Noise (0x1B low) |
+|---|---|---|
+| 162.475 MHz | 77 to 81 | 32 to 38 |
+| 162.450 MHz | 51 to 55 | 64 to 66 |
+| The other five | 46 to 52 | 64 to 66 |
+
+162.475 MHz is the National Weather Service's Colorado Springs channel (WXM56), the owner's area. The chip's set-up took 410 ms. While
+receiving, 0x30 read back 0x7026 on every channel: receive on, transmit bit clear. RX enable 0x24 read high and 0x23, 0x36
+and 0x33 low. Registers 0x29 and 0x2A don't read back what was written: they give a larger number that goes up in step with
+the frequency. Don't check a tune by comparing them.
+
 
 | Item | Stock | Shared driver |
 |---|---|---|
@@ -320,14 +335,32 @@ From the V3.2.1 image, compared with the shared `at1846s` driver. Not tried on a
 | Calibration | 0x30 = 0x40A4, 100 ms, 0x40A6, 100 ms, 0x4006, 200 ms | 0x40A4 and 0x40A6 with no wait between, 100 ms, 0x4006 |
 | Frequency | Hz / 62.5, rounded: high part to 0x29, low 16 bits to 0x2A | Same |
 | 0x05 before the frequency | 0x8763, with other values for a few listed UHF frequencies | Same default |
-| Frequency offset, FM | None | None |
-| Frequency offset, DMR receive | Tunes 800 Hz above the channel under 400 MHz, 700 Hz above it from 400 MHz | Set by the board |
+| Frequency offset, FM receive | Tunes 800 Hz above the channel under 400 MHz, 700 Hz above it from 400 MHz | None. The run above worked without it |
+| Frequency offset, DMR receive | None | None |
 | Receive on | 0x30 bit 5 set, bit 6 clear | Same |
 | Transmit on | **0x30 bit 6 set** | Same |
 
-- The longer waits do no harm. If the first receive looks dead, use stock's.
+- An earlier version of this table had the FM and DMR offsets swapped. Stock's reason for the offset is unknown.
 - Board side for receive: band select 0x33 (0 = VHF, 1 = UHF), then RX enable 0x24 = 1 (section 4). No other pin was found in the
   receive path up to the chip. The speaker path isn't needed to read a signal level.
 - Signal level: register 0x1B, high byte signal, low byte noise.
 - **0x30 bit 6 is the chip's own transmit switch.** No receive step sets it, the calibration values included. A receive-only build can
   refuse any write to 0x30 with bit 6 set.
+
+### 7.12 FM sound
+
+From the V3.2.1 image. Not tried on a radio with our own code yet. FM sound is **analog all the way**: the RF chip's own audio output
+goes to the speaker amplifier, and the HR_C7000's modem and codec aren't in the path. So hearing FM needs no modem set-up.
+
+| Step | Value |
+|---|---|
+| Audio source | 0x31 = **1** (RF chip). 0 while no FM channel is open |
+| Codec line out | LINEOUT_CTRL (0x11000088) = 0. Stock sets it to 1 only for codec sound: beeps and DMR voice |
+| Speaker amplifier on | 0x22 = 0, 0x2E = 0, 0x2A = 1 (section 5). Off: 0x22 = 1, 0x2E = 1, 0x2A = 0 |
+| RF chip mute | Register 0x30 **bit 7**: 1 = muted, 0 = sound. Never touch bit 6 with it |
+| Order when a channel opens | Unmute the chip and open the speaker. When it closes: mute, speaker off |
+| Volume | No volume setting was found on the FM path, so the volume knob probably works on the amplifier itself. Loudness at a given knob position is unknown: start low |
+
+Stock's other FM receive values, where the shared driver's differ or could matter for how it sounds: 0x58 = 0x8005 (audio filters; the shared
+FM table has 0xBC85, chosen for radios whose modem handles the audio), 0x41 = 0x431E, 0x44 = 0x0AAF, 0x33 = 0x44A5, 0x0A = 0x4380,
+0x39 = 0x0B24. If the sound is thin, boomy or hissy, try 0x58 first.

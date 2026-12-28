@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Offline checks passed on ee15ddf02fed45628e72ab12d437e954e50d81ce. Last hardware run on e041022cfc57085fb46dc0f29deb1631e92bcab3.
+Updated December 28, 2026 · Last tested code ee15ddf02fed45628e72ab12d437e954e50d81ce, on the radio.
 
 ## Resume here
 
@@ -25,7 +25,9 @@ and UART diagnostics. It ran on the real radio: picture, all 16 front
 keys, the top key, PTT, both side buttons and the knob (spec 7.9).
 e041022 adds the measured input map and a single RF ID read. It passed
 on the radio: RF ID 1846, knob clicks counted right both ways. ee15ddf adds the TX lock and
-NOAA signal sweep from RAM. Both passed offline. Hardware receive is pending. No release or flash target exists.
+NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
+30 above the other channels. Next is FM sound from RAM. No release or
+flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -156,14 +158,21 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Spec side, prepare the private RAM test page for ee15ddf. Use the
-   ram-check object list and preserve the order in ram_main.c. Keep one
-   owner of the RF bus and the transmit lock. No flash or public binary.
-   Confirm RF 1846 and record SIG and NOISE for WX1–7 over two sweeps.
-   The seven frequencies ascend from 162.400 to 162.550 MHz. Look for
-   a local station standing out. Record RX FAIL or flat readings as seen.
-   Check knob shutdown. No audio is expected. If flat, consider the
-   longer waits in spec 7.11 before changing any other setting.
+1. Code side: hear the weather station from RAM (spec 7.12). Keep the
+   transmit lock exactly as it is, as the only write path.
+   a. Sound path with pins only: PTB17, PTB2, PTB14, PTB10 and LINEOUT_CTRL.
+      No modem, codec, DAC B or microphone set-up.
+   b. Mute the RF chip (0x30 bit 7) through the locked writer, never with a
+      value that has bit 6 set. Muted while tuning.
+   c. Speaker off, chip muted and PTB17 low on every fault, tune, switch-off
+      and at start. Test each, as for PTB4.
+   d. Start on 162.475 MHz. The knob steps through the seven channels.
+      Open the sound when noise is under 50, close it over 55. Measured:
+      32 to 38 on the station, 64 to 66 on empty channels.
+   e. MENU turns the sound off and on, so there's a quick way to silence
+      it. Show the channel, signal, noise and SOUND ON or OFF.
+   Hand back after a to e pass offline. The spec side then makes the page.
+   Tuning 800 Hz high, as stock does for FM, is optional: try without first.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
@@ -533,6 +542,22 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   CK803S v3-check, ram-check and layout-check passed, including link
   exclusions, five malformed layouts and 10,544 single-byte fault cases.
   No RF measurements or hardware run for this revision. No published binary.
+
+- December 28 · Claude, spec side. Reviewed ee15ddf. `locked_write` is the
+  only register write path and refuses 0x30 with bit 6 on any page. Every
+  value the receive path writes to 0x30 has the bit clear. PTB4 goes low on
+  each fault and stop. No defect found.
+  Corrected spec 7.11: I had the FM and DMR tuning offsets swapped. Stock
+  offsets FM, not DMR. Corrected section 3: PTB17 picks the audio source.
+  New 7.12, FM sound.
+- December 28 · KE0TSE hardware run, report read by Claude. **First receive.**
+  The unchanged ee15ddf objects with a reporting main (32,664 bytes,
+  e8859462…) ran four rounds from RAM. 162.475 MHz read 79 on average with
+  noise 34. The other six read 49 to 53 with noise 64 to 65. The reporting
+  main read 0x30 back on every channel: 0x7026, transmit bit clear. The
+  owner's photo shows WX5, SIG 052, NOISE 065, TX OFF and 8.33 V. The knob
+  turned the radio off and the installed firmware starts as normal.
+  Nothing flashed, no TX.
 
 ## Reproduce from the correct branch
 
