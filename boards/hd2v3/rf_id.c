@@ -27,22 +27,23 @@ static bool data_high(void)
 	return hrc_pin_read(HD2_RF_SDA);
 }
 
+const i2c_gpio_t hd2_rf_bus = {
+	.scl = scl, .sda = sda, .sda_in = data_high,
+	.delay_us = hal_delay_us, .half_us = 5
+};
+
 void hd2_read_rf_id(hd2_startup_t *state)
 {
-	static const i2c_gpio_t bus = {
-		.scl = scl, .sda = sda, .sda_in = data_high,
-		.delay_us = hal_delay_us, .half_us = 5
-	};
 	if (!state || !state->active || state->rf_id_read)
 		return;
 	board_rf_safe();
 	sda(true);
 	scl(true);
-	hal_delay_us(bus.half_us);
+	hal_delay_us(hd2_rf_bus.half_us);
 	const uint8_t reg = 0;
 	uint8_t reply[2];
 	bool ok = hrc_pin_read(HD2_RF_SCL) && data_high() &&
-		  i2c_gpio_write_read(&bus, 0x71, &reg, 1, reply, 2);
+		  i2c_gpio_write_read(&hd2_rf_bus, 0x71, &reg, 1, reply, 2);
 	board_rf_safe();
 	state->rf_id = ok ? ((uint16_t)reply[0] << 8) | reply[1] : 0;
 	state->rf_id_ok = ok;

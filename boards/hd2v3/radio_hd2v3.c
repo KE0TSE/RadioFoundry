@@ -3,7 +3,7 @@
 // Copyright (c) 2026 MM ComTech
 #include "receive.h"
 
-// Exercise the common AT1846S driver as a candidate for the RDA1846S.
+// Use the common AT1846S driver with board callbacks.
 // No TX state, power ramp, physical bus or guessed oscillator corrections.
 bool hd2_receive_stop(const hd2_receiver_t *rx)
 {

@@ -185,6 +185,16 @@ bool hd2_v3_battery(uint16_t *mv)
 
 static uint32_t last_draw, last_battery, lower_at;
 
+// Only during bounded RF initialization, between completed delay slices.
+bool hd2_setup_feed(void)
+{
+	if (!hd2_guard_idle())
+		return false;
+	armed_at = hal_millis();
+	hal_watchdog_feed();
+	return true;
+}
+
 static bool shutdown_panel(hd2_startup_t *state)
 {
 	hd2_stop(state);

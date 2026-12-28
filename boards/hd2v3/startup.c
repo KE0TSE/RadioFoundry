@@ -43,6 +43,14 @@ static void label(hd2_startup_t *s, unsigned x, unsigned y, const font_t *font,
 	}
 }
 
+static void decimal3(char *out, unsigned value)
+{
+	for (int k = 2; k >= 0; --k) {
+		out[k] = '0' + value % 10;
+		value /= 10;
+	}
+}
+
 static void draw(hd2_startup_t *s)
 {
 	for (unsigned i = 0; i < sizeof s->frame; i++)
@@ -60,16 +68,32 @@ static void draw(hd2_startup_t *s)
 		pixel(s, i, 21, LINE);
 		pixel(s, i, 104, LINE);
 	}
-	// Symmetric radio waveform.
-	static const uint8_t heights[] = {1, 3, 6, 3, 1, 4, 9, 15, 7, 3, 1};
-	for (int i = -10; i <= 10; i++) {
-		int h = heights[10 - (i < 0 ? -i : i)];
-		for (int y = 42-h; y <= 42+h; y++)
-			for (int x = 79+i*5; x <= 80+i*5; x++)
-				pixel(s, x, y, i < -4 || i > 4 ? CYAN+2 : ORANGE+2);
+	if (s->rx_failed) {
+		label(s, 38, 40, &font_12x24, ORANGE, "RX FAIL");
+	} else if (s->listening) {
+		unsigned i = s->channel;
+		char freq[] = "WX1 162.400";
+		char level[] = "SIG ---  NOISE ---";
+		freq[2] += i;
+		decimal3(freq + 8, 400 + 25 * i);
+		if (s->valid & (1u << i)) {
+			decimal3(level + 4, s->signal[i]);
+			decimal3(level + 15, s->noise[i]);
+		}
+		label(s, 14, 30, &font_12x24, WHITE, freq);
+		label(s, 26, 62, small, CYAN, level);
+	} else {
+		// Symmetric radio waveform.
+		static const uint8_t heights[] = {1, 3, 6, 3, 1, 4, 9, 15, 7, 3, 1};
+		for (int i = -10; i <= 10; i++) {
+			int h = heights[10 - (i < 0 ? -i : i)];
+			for (int y = 42-h; y <= 42+h; y++)
+				for (int x = 79+i*5; x <= 80+i*5; x++)
+					pixel(s, x, y, i < -4 || i > 4 ? CYAN+2 : ORANGE+2);
+		}
+		label(s, 20, 61, &font_12x24, WHITE, "MM");
+		label(s, 56, 61, &font_12x24, ORANGE, "COMTECH");
 	}
-	label(s, 20, 61, &font_12x24, WHITE, "MM");
-	label(s, 56, 61, &font_12x24, ORANGE, "COMTECH");
 	char status[] = "-------- -.-- V";
 	if (s->inputs.ptt) {
 		status[0] = 'P';
@@ -133,6 +157,8 @@ bool hd2_start(hd2_startup_t *s, const st7735_t *candidate, void (*light)(uint8_
 	s->keys = 0;
 	s->battery_mv = 0;
 	s->rf_id_read = s->rf_id_ok = false;
+	s->valid = s->channel = 0;
+	s->listening = s->rx_failed = false;
 	s->lower_seen = false;
 	light(0);
 	hd2_display.init();

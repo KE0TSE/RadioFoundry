@@ -14,6 +14,7 @@ HRC_RAMFUNC void board_rf_safe(void)
 	DAC_DATA_B = 0;
 	hrc_pin_force(HD2_TX_ON, false);
 	hrc_pin_force(HD2_PA_EN, false);
+	hrc_pin_force(HD2_RX_EN, false);
 	DAC_PD_CTRL |= DAC_B_OFF;
 }
 

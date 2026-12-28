@@ -5,8 +5,8 @@
 #define HD2_RECEIVE_H
 #include "rf/at1846s/at1846s.h"
 
-// A single owner supplies an initialized chip and simulated board paths.
-// No hardware bus or GPIO callbacks are registered for this target.
+// A single owner supplies an initialized chip and board paths.
+// weather.c provides the RAM-only hardware binding.
 typedef struct {
 	at1846s_t *chip;
 	void (*enable)(bool on);

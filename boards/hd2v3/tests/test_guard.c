@@ -39,9 +39,9 @@ static void seed_rf(void)
 
 static void check_rf(void)
 {
-	const uint32_t tx = (1u << 22) | (1u << 3);
-	assert(REG32(GPIOB_BASE + GPIO_DR) == ~tx);
-	assert(REG32(GPIOB_BASE + GPIO_DDR) == tx);
+	const uint32_t paths = (1u << 22) | (1u << 3) | (1u << 4);
+	assert(REG32(GPIOB_BASE + GPIO_DR) == ~paths);
+	assert(REG32(GPIOB_BASE + GPIO_DDR) == paths);
 	assert(DAC_DATA_B == 0 && DAC_PD_CTRL == DAC_B_OFF);
 }
 

@@ -152,12 +152,12 @@ excluded from this link. The shared clock setup configures the XIP
 controller and cache but no flash programming driver is linked.
 
 The ROM entry is 0x10000. The shared reset handler skips both copy loops,
-zeros BSS and sets the stack pointer to 0x1A5E8. The checker requires
+zeros BSS and sets the stack pointer to 0x1BDC0. The checker requires
 identical RAM load and execution addresses, contiguous sections, an
 8 KiB stack inside the specified range and no section in flash.
 Five corrupted layouts exercise the checker. The current link uses
-23,756 load bytes, 10,524 BSS bytes and 8,192 reserved stack bytes,
-42,472 bytes in all. Stack space is a reservation, unmeasured on hardware.
+29,828 load bytes, 10,556 BSS bytes and 8,192 reserved stack bytes,
+48,576 bytes in all. Stack space is a reservation, unmeasured on hardware.
 
 ### Input mapping on the RAM diagnostic
 
@@ -194,18 +194,36 @@ settling delay is 10 microseconds.
 
 After a successful start, ram_main.c calls `hd2_read_rf_id(&state)`
 once before polling. Keep that call if using a reporting main.
-Include rf_id.o and i2c_gpio.o as in ram-check. With the transmitter
-controls forced off before and after, the shared GPIO driver selects
-register 0x00 at address 0x71 and reads two bytes, high byte first,
-on PTA7 (clock) and PTA8 (data). The half-period delay is 5 microseconds.
-There is no reset, bank selection, tuning, RX enable or band change.
+The single ID transaction uses register 0 at address 0x71, repeated START,
+high byte first. PTA7 clocks, PTA8 releases for input, half-period delay
+5 microseconds. The screen starts at RF ----. RF FAIL means a busy line
+or missing ACK. Only RF 1846 (confirmed on hardware) permits setup.
+Other IDs stay visible without retries or tuning.
 
-The header starts at RF ----. On the next redraw record the actual
-hex value. RF 1846 is expected and remains unconfirmed on hardware.
-RF FAIL means a line was low at idle or the transaction lacked an ACK.
-It does not identify the cause. Preserve unexpected values. No retries
-or other RF commands are issued. The offline link test checks that the
-standalone I2C write, recovery and AT1846S driver symbols are absent.
+### NOAA receive from RAM
+
+Use the ram-check object list. After the ID read call
+`hd2_weather_start(&state)` once and `hd2_weather_poll(&state)` after each
+successful V3 poll. No second bus owner. Section 7.11 supplies the settings.
+The driver uses its standard waits, split into 10 ms slices with a guarded
+watchdog feed after each. During normal scanning the panel loop owns feeds.
+
+The only register writer rejects bit 6 of 0x30 even if the page is unknown
+or 1. No receive table needs that combination. A refusal, failed transfer
+or failed setup guard latches a fault and runs board_rf_safe. This lowers
+PTB4 as well as PTB22 and PTB3 and shuts down DAC B. A failed bus cannot
+guarantee chip idle. No retry until restart. The link checks exclude TX
+tone, tail and setup helpers. PTT remains an indicator only.
+
+WX1 through WX7 are scan positions in ascending frequency order, starting
+at 162.400 MHz and ending at 162.550 MHz. Each FM channel uses 25 kHz
+bandwidth. PTB19 selects VHF low. PTB4 rises only after a successful tune
+and drops before retuning. The first poll at least 100 ms after tuning
+reads 0x1B. SIG and NOISE are raw unsigned bytes. Dashes mean no sample
+yet. The screen shows the last pair for that position until refreshed.
+The dwell is one second. RX FAIL stops the sweep. No audio is expected.
+For the bench, record all seven pairs over two cycles and verify knob
+shutdown. If levels are flat, review the longer waits in section 7.11.
 
 ### RAM startup faults
 
@@ -225,7 +243,7 @@ The digit is the panel_guard.h enum value.
 ## CK803S panel size check
 
 Run `make -C boards/hd2v3 target-check` with the project toolchain on
-PATH. The target builds the assembly check and 24 C objects including
+PATH. The target builds the assembly check and 25 C objects including
 the receive, GPS and power experiments. It separately links a relocatable
 panel object rooted at the three startup functions and one test workspace.
 The check requires the RF shutdown hook in `.ramfunc` and no undefined
@@ -237,12 +255,12 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 19,311 |
+| Code and read-only data including the RAM function | 19,715 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,447 |
-| Workspace alone, already counted above | 10,284 |
+| Zero-initialized data including the workspace | 10,463 |
+| Workspace alone, already counted above | 10,300 |
 
-The shutdown hook occupies 50 bytes in the RAM function section. A final
+The shutdown hook occupies 66 bytes in the RAM function section. A final
 link must provide its execution space in RAM. These totals exclude final
 alignment, the CPU entry, stack, hardware bus callbacks, the RTOS and
 unrelated drivers. There is no physical panel binding, memory placement
@@ -260,9 +278,9 @@ The C check compares RAM code and initialized data against their load
 bytes and checks every byte of BSS for zero. It requires trusted, readable
 spans and has no check for corruption shared by both copies. Its host build
 receives the reset trace output and load bytes from the same temporary ELF.
-The host toggles the low bit of each of 10,512 RAM bytes individually,
+The host toggles the low bit of each of 10,544 RAM bytes individually,
 checking the returned error class and restoring the byte after each test.
-The 52 RAM code bytes include padding. Actual CK803S execution time and
+The 68 RAM code bytes include padding. Actual CK803S execution time and
 watchdog margin are unknown. No clock setup or panel startup is attempted.
 
 Do not use this test script as a radio memory map.
@@ -276,8 +294,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 19,676 load bytes and 10,512 RAM bytes before the stack,
-leaving a 1,776-byte gap. Negative cases require rejection of an earlier
+fixture uses 20,080 load bytes and 10,544 RAM bytes before the stack,
+leaving a 1,744-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
 The reset trace follows the source instructions of the shared crt0.S up
@@ -501,7 +519,7 @@ before any UI framework. It has no reset vector, radio tuning, storage,
 live key scanning or transmit path.
 
 The caller keeps one startup workspace alive until shutdown. The host
-uses 10,284 bytes including the 10,240-byte indexed frame. A compile-time
+uses 10,300 bytes including the 10,240-byte indexed frame. A compile-time
 limit of 10,304 bytes covers this structure only. Font data, palette,
 adapter globals, call stack and the test harness are separate.
 

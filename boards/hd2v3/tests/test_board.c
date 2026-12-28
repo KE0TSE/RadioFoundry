@@ -20,7 +20,7 @@ static void page(uintptr_t address)
 
 static void shutdown_test(void)
 {
-	const uint32_t tx = (1u << 22) | (1u << 3);
+	const uint32_t paths = (1u << 22) | (1u << 3) | (1u << 4);
 	for (unsigned i = 0; i < 256; i++) {
 		uint32_t dr = i * 0x01010101u;
 		uint32_t ddr = ~dr;
@@ -32,8 +32,8 @@ static void shutdown_test(void)
 		DAC_PD_CTRL = dr;
 		board_rf_safe();
 		board_rf_safe();
-		assert(REG32(GPIOB_BASE + GPIO_DR) == (dr & ~tx));
-		assert(REG32(GPIOB_BASE + GPIO_DDR) == (ddr | tx));
+		assert(REG32(GPIOB_BASE + GPIO_DR) == (dr & ~paths));
+		assert(REG32(GPIOB_BASE + GPIO_DDR) == (ddr | paths));
 		assert(DAC_DATA_A == 1 && DAC_DATA_B == 0 && DAC_DATA_C == 3);
 		assert(DAC_PD_CTRL == (dr | 2u));
 	}

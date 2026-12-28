@@ -115,6 +115,7 @@ void hrc_pin_out(uint8_t pin, bool high)
 	shared_pin_out(pin, high);
 	if (pin == 0x2d) {
 		if (!high) {
+			assert(!(REG32(GPIOB_BASE + GPIO_DR) & (1u << 4)));
 			assert(stage >= 2 && !REG32(PWM_BASE) && !state.active);
 			return;
 		}
@@ -341,6 +342,8 @@ int main(void)
 	assert(hd2_v3_start_fault() == HD2_GUARD_OK);
 	assert(CLK_MGR_CTRL == 0xc0000000 && CLK_MGR_PLL == 0xb1040712);
 	assert(CLK_MGR_DIV == 0x1808a2 && CLK_MGR_GATES == 0xff07ff);
+	assert(hd2_setup_feed() && WDT_KNOCK == WDT_FEED);
+	WDT_KNOCK = 0;
 	PORT_C = 0x7f80;
 	raw = 825;
 	reads = 0;
@@ -389,12 +392,14 @@ int main(void)
 	SENSE |= 1u << 12;
 	assert(hd2_v3_poll(&state));
 	now += 508;
+	REG32(GPIOB_BASE + GPIO_DR) |= 1u << 4;
 	WDT_KNOCK = 0;
 	assert(!hd2_v3_poll(&state) && !HOLD && !state.active && !WDT_KNOCK);
 	prepare();
 	assert(hd2_v3_start(&state));
 	PORT_C &= ~(1u << 7);
 	CLK_MGR_GATES ^= 1u;
+	assert(!hd2_setup_feed() && !WDT_KNOCK);
 	assert(!hd2_v3_poll(&state) && !WDT_KNOCK && !HOLD);
 	assert(hd2_guard_fault() == HD2_GUARD_GATES);
 	prepare();

@@ -211,6 +211,25 @@ int main(int argc, char **argv)
 		assert(hd2_observe(&state, &sample, &idle, rows));
 		assert(memcmp(header, pixels, sizeof header) != 0);
 	}
+	// Changes to channel, signal, noise and fault must each be visible.
+	state.listening = true;
+	for (unsigned i = 0; i < 5; ++i) {
+		if (i == 1) state.channel = 6;
+		if (i == 2) state.valid = 64;
+		if (i == 3) state.signal[6] = 255;
+		if (i == 4) state.noise[6] = 123;
+		unsigned pos = HD2_WIDTH * (i < 2 ? 34 : 61);
+		memcpy(header, pixels + pos, sizeof header);
+		count = 0;
+		assert(hd2_observe(&state, &sample, &idle, rows));
+		assert(memcmp(header, pixels + pos, sizeof header));
+	}
+	state.listening = false;
+	state.rx_failed = true;
+	count = 0;
+	assert(hd2_observe(&state, &sample, &idle, rows));
+	assert(memcmp(header, pixels + 61 * HD2_WIDTH, sizeof header));
+	state.rx_failed = false;
 	const char *names[] = {"1", "2", "3", "*", "4", "5", "6", "0",
 			       "7", "8", "9", "#", "MENU", "UP", "DOWN", "EXIT"};
 	for (unsigned i = 0; i < 16; i++)

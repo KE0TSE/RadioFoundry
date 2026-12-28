@@ -12,6 +12,8 @@ typedef struct {
 	hd2_inputs_t inputs;
 	uint16_t keys, battery_mv, rf_id;
 	bool rf_id_read, rf_id_ok;
+	uint8_t signal[7], noise[7], valid, channel;
+	bool listening, rx_failed;
 	bool active, lower_seen; // DB0 press retained for display after release
 } hd2_startup_t;
 

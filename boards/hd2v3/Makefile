@@ -35,10 +35,12 @@ test:
 	$(OUT)/test_bus
 	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) $(filter-out panel_guard.c,$(BUS)) handoff.c tests/test_guard.c -o $(OUT)/test_guard
 	$(OUT)/test_guard
-	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) panel_guard.c panel_bus.c $(ID_SRC) tests/test_v3.c -o $(OUT)/test_v3
+	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) panel_guard.c panel_bus.c $(ID_SRC) weather.c $(RX) tests/test_v3.c -o $(OUT)/test_v3
 	$(OUT)/test_v3
 	$(CC) $(FLAGS) tests/test_rf_id.c $(ROOT)/drivers/bus/i2c_gpio/i2c_gpio.c -o $(OUT)/test_rf_id
 	$(OUT)/test_rf_id
+	$(CC) $(FLAGS) $(RX) tests/test_weather.c -o $(OUT)/test_weather
+	$(OUT)/test_weather
 	$(CC) $(FLAGS) $(RX) tests/test_receive.c -o $(OUT)/test_receive
 	$(OUT)/test_receive
 	$(CC) $(FLAGS) $(GPS_RX) $(GPS)/gps_rx/gps_power.c tests/test_gps.c -o $(OUT)/test_gps
@@ -64,7 +66,7 @@ startup-check:
 
 objects:
 	mkdir -p $(OUT)
-	set -e; for src in $(ID_SRC) v3.c handoff.c board.c $(INPUT) $(PANEL) $(BUS) $(RX) $(GPS_RX) $(GPS)/gps_rx/gps_power.c $(ROOT)/core/position/nmea.c; do \
+	set -e; for src in weather.c $(ID_SRC) v3.c handoff.c board.c $(INPUT) $(PANEL) $(BUS) $(RX) $(GPS_RX) $(GPS)/gps_rx/gps_power.c $(ROOT)/core/position/nmea.c; do \
 		$(CSKY_CC) $(TARGET_FLAGS) -c $$src -o $(OUT)/$$(basename $$src .c).o; \
 	done
 
@@ -113,8 +115,10 @@ ram-check: v3-check
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	$(CSKY_CC) $(CPUFLAGS) -nostdlib -Wl,--gc-sections,-T,ram.ld -o "$$tmp/panel.elf" \
 		$(OUT)/crt0.o $(OUT)/ram_main.o $(OUT)/rf_id.o $(OUT)/i2c_gpio.o $(OUT)/v3.o $(PANEL_OBJS) $(OUT)/ram_clock.o \
+		$(OUT)/weather.o $(OUT)/radio_hd2v3.o $(OUT)/at1846s.o $(OUT)/subaudio.o \
 		$(OUT)/v3-gpio.o $(OUT)/v3-time.o $(OUT)/v3-backlight.o $(OUT)/v3-watchdog.o -lgcc; \
 	$(CSKY_PREFIX)nm "$$tmp/panel.elf" > "$$tmp/symbols"; \
 	grep -q ' T i2c_gpio_write_read$$' "$$tmp/symbols"; \
-	if grep -Eq ' [Tt] (i2c_gpio_write|i2c_gpio_recover|at1846s_.*)$$' "$$tmp/symbols"; then exit 1; fi; \
+	for sym in locked_write i2c_gpio_write at1846s_init at1846s_read_signal board_rf_safe; do grep -Eq " [Tt] $$sym$$" "$$tmp/symbols"; done; \
+	if grep -Ei " [Tt] (i2c_gpio_recover|.*(tx_tone|tx_tail|set_tx|pa_enable|dac_|speaker|flash_|audio_init).*)" "$$tmp/symbols"; then exit 1; fi; \
 	python3 -B tests/check_ram.py "$$tmp/panel.elf"
