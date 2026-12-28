@@ -152,12 +152,12 @@ excluded from this link. The shared clock setup configures the XIP
 controller and cache but no flash programming driver is linked.
 
 The ROM entry is 0x10000. The shared reset handler skips both copy loops,
-zeros BSS and sets the stack pointer to 0x1BDC0. The checker requires
+zeros BSS and sets the stack pointer to 0x1C138. The checker requires
 identical RAM load and execution addresses, contiguous sections, an
 8 KiB stack inside the specified range and no section in flash.
 Five corrupted layouts exercise the checker. The current link uses
-29,828 load bytes, 10,556 BSS bytes and 8,192 reserved stack bytes,
-48,576 bytes in all. Stack space is a reservation, unmeasured on hardware.
+30,712 load bytes, 10,560 BSS bytes and 8,192 reserved stack bytes,
+49,464 bytes in all. Stack space is a reservation, unmeasured on hardware.
 
 ### Input mapping on the RAM diagnostic
 
@@ -200,30 +200,59 @@ high byte first. PTA7 clocks, PTA8 releases for input, half-period delay
 or missing ACK. Only RF 1846 (confirmed on hardware) permits setup.
 Other IDs stay visible without retries or tuning.
 
-### NOAA receive from RAM
+### NOAA weather sound from RAM
 
 Use the ram-check object list. After the ID read call
 `hd2_weather_start(&state)` once and `hd2_weather_poll(&state)` after each
-successful V3 poll. No second bus owner. Section 7.11 supplies the settings.
+successful V3 poll. No second bus owner. Sections 7.11 and 7.12 supply the
+settings. The sound path has not been tried on a radio with this code.
 The driver uses its standard waits, split into 10 ms slices with a guarded
-watchdog feed after each. During normal scanning the panel loop owns feeds.
+watchdog feed after each. After that the panel loop owns the feeds.
 
 The only register writer rejects bit 6 of 0x30 even if the page is unknown
 or 1. No receive table needs that combination. A refusal, failed transfer
 or failed setup guard latches a fault and runs board_rf_safe. This lowers
-PTB4 as well as PTB22 and PTB3 and shuts down DAC B. A failed bus cannot
-guarantee chip idle. No retry until restart. The link checks exclude TX
-tone, tail and setup helpers. PTT remains an indicator only.
+PTB4 as well as PTB22 and PTB3, shuts down DAC B and switches the speaker
+amplifier off. A failed bus cannot guarantee chip idle or mute. No retry
+until restart. The link checks exclude TX tone, tail and setup helpers and
+any codec, modem, microphone or beep code. PTT remains an indicator only.
 
-WX1 through WX7 are scan positions in ascending frequency order, starting
-at 162.400 MHz and ending at 162.550 MHz. Each FM channel uses 25 kHz
+**Channels.** WX1 through WX7 are positions in ascending frequency order,
+starting at 162.400 MHz and ending at 162.550 MHz. The test starts on WX4,
+162.475 MHz, and stays there. Each knob click moves one channel, with wrap,
+and clicks between two polls all count. Each FM channel uses 25 kHz
 bandwidth. PTB19 selects VHF low. PTB4 rises only after a successful tune
-and drops before retuning. The first poll at least 100 ms after tuning
-reads 0x1B. SIG and NOISE are raw unsigned bytes. Dashes mean no sample
-yet. The screen shows the last pair for that position until refreshed.
-The dwell is one second. RX FAIL stops the sweep. No audio is expected.
-For the bench, record all seven pairs over two cycles and verify knob
-shutdown. If levels are flat, review the longer waits in section 7.11.
+and drops before retuning.
+
+**Levels and squelch.** Register 0x1B is read about 100 ms after a tune,
+then about every 100 ms. SIG and NOISE are raw unsigned bytes. Dashes mean
+no sample yet for that channel. After a return to a channel its old pair
+shows until the next sample. The squelch opens after two samples in a row
+with noise under 50 and shuts after two over 55. The screen shows SQL OPEN
+or SQL SHUT, also with the sound off.
+
+**Sound.** SOUND ON at start. One press of MENU alone toggles it. A key held
+since power-on, or MENU together with another key, does nothing. Keys are
+scanned with each redraw, about every 100 ms, so a very short tap can be
+missed. While the lower side key pauses the redraws, MENU has no effect.
+
+| Speaker | Order |
+| --- | --- |
+| On | PTB17 high (RF chip audio), 0x30 = 0x7026 (unmuted), then PTB2 low, PTB14 low, PTB10 high |
+| Off | PTB2 high, PTB14 high, PTB10 low, then 0x30 = 0x70A6 (muted), then PTB17 low |
+
+LINEOUT_CTRL is cleared once before the chip is set up. The shared driver's
+state writes have the mute bit clear, so the amplifier stays off during the
+whole tune and the chip is muted again at its end.
+
+board_rf_safe holds the amplifier-off pins and PTB17 low too. It runs at
+start, on every fault and in every stop. On a power switch-off, display
+fault or low watchdog budget the order is amplifier off, chip muted, PTB13
+released. A clock fault skips the mute because the bus timing is unknown.
+
+For the bench, start with the volume knob low. No volume control was found
+in the FM path, so the loudness is unknown. RX FAIL ends reception until a
+restart, with the speaker off.
 
 ### RAM startup faults
 
@@ -255,12 +284,12 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 19,715 |
+| Code and read-only data including the RAM function | 19,939 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,463 |
-| Workspace alone, already counted above | 10,300 |
+| Zero-initialized data including the workspace | 10,467 |
+| Workspace alone, already counted above | 10,304 |
 
-The shutdown hook occupies 66 bytes in the RAM function section. A final
+The shutdown hook occupies 126 bytes in the RAM function section. A final
 link must provide its execution space in RAM. These totals exclude final
 alignment, the CPU entry, stack, hardware bus callbacks, the RTOS and
 unrelated drivers. There is no physical panel binding, memory placement
@@ -278,9 +307,9 @@ The C check compares RAM code and initialized data against their load
 bytes and checks every byte of BSS for zero. It requires trusted, readable
 spans and has no check for corruption shared by both copies. Its host build
 receives the reset trace output and load bytes from the same temporary ELF.
-The host toggles the low bit of each of 10,544 RAM bytes individually,
+The host toggles the low bit of each of 10,608 RAM bytes individually,
 checking the returned error class and restoring the byte after each test.
-The 68 RAM code bytes include padding. Actual CK803S execution time and
+The 128 RAM code bytes include padding. Actual CK803S execution time and
 watchdog margin are unknown. No clock setup or panel startup is attempted.
 
 Do not use this test script as a radio memory map.
@@ -294,8 +323,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 20,080 load bytes and 10,544 RAM bytes before the stack,
-leaving a 1,744-byte gap. Negative cases require rejection of an earlier
+fixture uses 20,304 load bytes and 10,608 RAM bytes before the stack,
+leaving a 1,680-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
 The reset trace follows the source instructions of the shared crt0.S up
@@ -514,13 +543,15 @@ and timeout only, with no physical reset measurement.
 
 After the Linux checks, run
 `build/hd2v3-bringup/test_panel /tmp/hd2-panel.ppm` from the repository
-root to capture the simulated panel output. This board-only fixture runs
+root to capture the simulated panel output. A second argument is a file
+name prefix for the four listening screens (sound on or off, squelch open
+or shut). This board-only fixture runs
 before any UI framework. It has no reset vector, radio tuning, storage,
 live key scanning or transmit path.
 
 The caller keeps one startup workspace alive until shutdown. The host
-uses 10,300 bytes including the 10,240-byte indexed frame. A compile-time
-limit of 10,304 bytes covers this structure only. Font data, palette,
+uses 10,304 bytes including the 10,240-byte indexed frame. A compile-time
+limit of 10,304 bytes covers this structure only, so it is now full. Font data, palette,
 adapter globals, call stack and the test harness are separate.
 
 The fixture checks the RF shutdown call, dark backlight during setup,

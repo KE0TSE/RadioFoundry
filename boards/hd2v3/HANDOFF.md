@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code ee15ddf02fed45628e72ab12d437e954e50d81ce, on the radio.
+Updated December 28, 2026 · Last tested code 6c113e32c2ad632f3e07b57059de9dbb4e3596b6, offline only. Last on the radio: ee15ddf02fed45628e72ab12d437e954e50d81ce.
 
 ## Resume here
 
@@ -26,8 +26,10 @@ keys, the top key, PTT, both side buttons and the knob (spec 7.9).
 e041022 adds the measured input map and a single RF ID read. It passed
 on the radio: RF ID 1846, knob clicks counted right both ways. ee15ddf adds the TX lock and
 NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
-30 above the other channels. Next is FM sound from RAM. No release or
-flash target exists.
+30 above the other channels. 6c113e3 adds FM sound from RAM: squelch, knob
+channels and a MENU sound key. It passed offline and **has not run on the
+radio**. Next is the bench run, item 1 below. No release or flash target
+exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -132,13 +134,13 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    on the radio with every input mapped.
 4. Only then discuss writing flash, with the restore proven first.
 
-## RAM-only build · updated offline in ee15ddf
+## RAM-only build · updated offline in 6c113e3
 
 1. Failed hardware starts and sustained switch-off release PTB13. The
    pre-arm clock failure no longer strands the power latch.
 2. ROM build assumes 24 MHz oscillator entry. Reset_Handler starts at
-   0x10000. The link uses 29,828 load bytes, 10,556 BSS and 8,192 stack,
-   totaling 48,576 bytes. Stack spans 0x19DC0–0x1BDBF. High-water use
+   0x10000. The link uses 30,712 load bytes, 10,560 BSS and 8,192 stack,
+   totaling 49,464 bytes. Stack spans 0x1A138–0x1C137. High-water use
    is unmeasured. The temporary ELF is deleted after checks.
 3. Poll direct keys and encoder, scan the matrix, display voltage, feed
    after a guarded redraw or validated idle check while DB0 is low. No TX actions or flash target.
@@ -146,7 +148,15 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-None open. Keypad settling: stock waits about 2.3 to 4.5 microseconds after
+1. Pad mode of PTB2, PTB10, PTB14 and PTB17. The code only sets level and
+   direction. Are all four GPIO with the entry values in 7.9, where 0x038
+   has bit 20 clear and 0x03C bit 2? If not, which mux bits?
+2. Section 5 gives 0x2A = 1 in the audio start-up state, with 0x22 and 0x2E
+   at the off level. Its speaker-closed row gives 0x2A = 0. The code uses 0
+   for off everywhere. Is that right, and does 0x35 need to be driven low
+   for FM sound? The code leaves 0x35 alone.
+
+Earlier answers. Keypad settling: stock waits about 2.3 to 4.5 microseconds after
 a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec section 7.
 
 - Off samples: a change plus three matching reads, 170 ms apart (7.4).
@@ -158,21 +168,25 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side: hear the weather station from RAM (spec 7.12). Keep the
-   transmit lock exactly as it is, as the only write path.
-   a. Sound path with pins only: PTB17, PTB2, PTB14, PTB10 and LINEOUT_CTRL.
-      No modem, codec, DAC B or microphone set-up.
-   b. Mute the RF chip (0x30 bit 7) through the locked writer, never with a
-      value that has bit 6 set. Muted while tuning.
-   c. Speaker off, chip muted and PTB17 low on every fault, tune, switch-off
-      and at start. Test each, as for PTB4.
-   d. Start on 162.475 MHz. The knob steps through the seven channels.
-      Open the sound when noise is under 50, close it over 55. Measured:
-      32 to 38 on the station, 64 to 66 on empty channels.
-   e. MENU turns the sound off and on, so there's a quick way to silence
-      it. Show the channel, signal, noise and SOUND ON or OFF.
-   Hand back after a to e pass offline. The spec side then makes the page.
-   Tuning 800 Hz high, as stock does for FM, is optional: try without first.
+1. Spec side: bench run of 6c113e3, FM sound from RAM. Code side work a to e
+   is done and has only been tested offline. Entry points and call order
+   are those of ram_main.c. v3.o now needs weather.o in the link, which the
+   ram-check object list already has.
+   a. Review the pin sequences against spec 7.12 (table in README) and
+      answer the two questions above.
+   b. Volume knob low, antenna on. Expect WX4 162.475, SOUND ON and SQL
+      OPEN within about 0.3 s of the screen showing the channel, then speech.
+      `speaker_open` tells whether the code switched the amplifier on.
+   c. Read back 0x30 through the reporting main: 0x7026 while playing,
+      0x70A6 while shut. Bit 6 clear both times. Check that 0x1B reads the
+      same with the chip muted. The squelch depends on it.
+   d. Knob to an empty channel: silence, SQL SHUT, no click or burst of
+      noise. Back to WX4: sound within about 0.3 s. Two or three quick
+      clicks move two or three channels.
+   e. MENU: one press off, one press on. Hold it: one change only.
+   f. Switch off while it plays: silent after about 0.5 s, then off.
+   g. If the sound is thin, boomy or hissy try 0x58 = 0x8005 first (7.12),
+      then the 800 Hz offset. Neither is in this build.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
@@ -558,6 +572,32 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   owner's photo shows WX5, SIG 052, NOISE 065, TX OFF and 8.33 V. The knob
   turned the radio off and the installed firmware starts as normal.
   Nothing flashed, no TX.
+
+- December 28 · 6c113e3 · Code side, a separate clean Claude session without
+  access to the stock image or its analysis; ChatGPT was unavailable.
+  Completed prior item 1a–e offline. **Tested offline only. Nothing ran on
+  a radio and no sound has been heard.**
+  Sound path is pins only: PTB17, PTB2, PTB14, PTB10 and LINEOUT_CTRL = 0.
+  Mute is 0x30 bit 7 through the shared driver and the unchanged
+  locked_write (0x7026 and 0x70A6). The amplifier goes on last and off
+  first, and is off for every chip write, mute changes included.
+  board_rf_safe now holds amplifier off and PTB17 low. Shutdown mutes the
+  chip after that and before PTB13 is released, except on a clock fault.
+  Starts on 162.475 MHz without scanning. Knob, squelch and MENU as in the
+  README. New state fields: sound_on, squelch_open, speaker_open. The
+  workspace is at its 10,304-byte limit.
+  Host tests cover pin order at start, tune, open, shut, fault and stop,
+  every transfer and all 37 setup guards failing in a run with sound,
+  noise 49, 50, 55 and 56, the two-sample rule, tick and click count wrap,
+  and MENU with other keys and the knob. The V3 test runs the real board,
+  panel and receive code together: switch-off while playing (also with a
+  dead bus), display, clock, watchdog and input faults, and the lower side
+  key held for 5 s. All 65,536 control words are still checked in three
+  page conditions. 16 deliberate mutations each failed a test, among them
+  no amplifier-off before a tune and no shutdown on switch-off. Restored.
+  Host suite, layout-check, v3-check, ram-check and doc links passed.
+  v3-check now links the receive objects. The ram-check exclusions also
+  cover codec, modem, microphone and beep names. No image published.
 
 ## Reproduce from the correct branch
 
