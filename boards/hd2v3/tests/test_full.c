@@ -5,6 +5,7 @@
 // test on anything the hardware must never see, whichever test runs.
 #define _GNU_SOURCE
 #include <assert.h>
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,10 +13,13 @@
 #include "FreeRTOS.h"
 #include "board.h"
 #include "bus/i2c_gpio/i2c_gpio.h"
+#include "config.h"
+#include "dmr_glue.h"
 #include "full/hd2_full.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "pins.h"
 #include "rf_link.h"
+#include "ui/fmt.h"
 
 static uint32_t now_us;
 static unsigned lock_depth;
@@ -33,6 +37,20 @@ void test_lock(SemaphoreHandle_t lock, int by)
 }
 void hrc_chip_set_uid(const uint8_t *id, uint32_t len) { (void)id; (void)len; }
 void str_copy(char *dst, size_t cap, const char *src) { snprintf(dst, cap, "%s", src); }
+void sb_init(sbuf_t *b, char *buf, size_t len) { *b = (sbuf_t){buf, buf + len - 1}; *buf = 0; }
+void sb_str(sbuf_t *b, const char *s) { while (*s) sb_chr(b, *s++); }
+void sb_chr(sbuf_t *b, char c)
+{
+	assert(b->p < b->end);	// a diagnostics line that would be cut
+	*b->p++ = c;
+	*b->p = 0;
+}
+void sb_u32(sbuf_t *b, uint32_t v, int digits)
+{
+	char t[12];
+	snprintf(t, sizeof t, "%0*u", digits, v);
+	sb_str(b, t);
+}
 const hal_system_t hrc_system;
 const hal_stream_t hrc_host_uart_stream;
 
@@ -48,6 +66,7 @@ static void safe(void)
 	assert(output[HD2_TX_ON] && !level[HD2_TX_ON]);
 	assert(DAC_DATA_B == 0 && (DAC_PD_CTRL & DAC_B_OFF));
 	assert(REG32(HRC7000_REG_BASE + C7_FM_PTT) == 0);
+	assert(!(REG32(HRC7000_REG_BASE + C7_LAYER2_TXRX_CTRL) & 0x80)); // the modem's next slot is never a transmit slot
 }
 
 static bool bus_is_gpio(void)
@@ -125,7 +144,7 @@ void hrc_pin_in(uint8_t pin)
 	settle();
 }
 
-static hrc_irq_fn knob_isr, tone_isr;
+static hrc_irq_fn knob_isr, tone_isr, modem_isr[4];	// system, slot TX, slot RX, RF TX
 static bool tone_running;
 void hrc_pin_irq(uint8_t pin, bool on, bool both, bool rising)
 {
@@ -136,10 +155,70 @@ void hrc_gpio_ack(uint32_t bank, uint32_t bits) { (void)bank; (void)bits; }
 void hrc_gpio_watch_register(const hrc_gpio_watch_t *w) { knob_isr = w->isr; }
 void hrc_gpio_watch_scan(void) {}
 void hrc_gpio_watch_stats(hal_encoder_stats_t *st) { (void)st; }
-void hrc_irq_register(uint8_t source, hrc_irq_fn fn) { assert(source == IRQ_TIMER5); tone_isr = fn; }
-void hrc_irq_enable(uint8_t source, bool on) { (void)source; (void)on; }
+void hrc_irq_register(uint8_t source, hrc_irq_fn fn) 
+{
+	switch (source) {
+	case IRQ_TIMER5: tone_isr = fn; break;
+	case IRQ_MODEM_SYS: modem_isr[0] = fn; break;
+	case IRQ_MODEM_TS_TX: modem_isr[1] = fn; break;
+	case IRQ_MODEM_TS_RX: modem_isr[2] = fn; break;
+	case IRQ_MODEM_RF_TX: modem_isr[3] = fn; break;
+	default: assert(source == IRQ_TIMER3);	// the glue's PA one-shot: registered, never armed
+	}
+}
+static bool modem_on;
+void hrc_irq_enable(uint8_t source, bool on)
+{
+	if (source == IRQ_MODEM_SYS)
+		modem_on = on;
+}
+uint32_t hrc_modem_irqs_mask(void) { return modem_on; }
+void hrc_modem_irqs_restore(uint32_t saved) { modem_on = saved; }
+uint32_t hrc_micros(void) { return now_us; }
+void hrc_timer_oneshot(uint8_t n, uint32_t us) { (void)n; (void)us; assert(!"a PA one-shot"); }
+
+// What the glue would call to transmit. Its beep gate counters are never used here
+void hrc_audio_pcm_tx_gate(void) { assert(!"a transmission began"); }
+void hrc_rfburst_init(hrc7000_t *m, const hrc_rfburst_board_t *b) { (void)m; (void)b; assert(!"a burst hook"); }
+void hrc_rfburst_switch(bool tx, bool continuous, uint32_t us)
+{
+	(void)tx; (void)continuous; (void)us;
+	assert(!"a burst");
+}
+void hrc_audio_pcm_gate_reset(void) {}
+void hrc_audio_pcm_gate_stats(uint32_t *a, uint32_t *b, uint32_t *c) { *a = *b = *c = 0; }
+void hrc_audio_pcm_stats(uint32_t *a, uint32_t *b, uint32_t *c) { *a = *b = *c = 0; }
+
+static void (*dmr_task_fn)(void *);
+static jmp_buf dmr_task_end;
+static bool dmr_task_ran;
+void test_task_new(void (*fn)(void *), TaskHandle_t *task)
+{
+	assert(!dmr_task_fn);
+	dmr_task_fn = fn;
+	*task = (TaskHandle_t)1;
+}
+void test_task_wait(void)
+{
+	if (dmr_task_ran)
+		longjmp(dmr_task_end, 1);
+	dmr_task_ran = true;
+}
+// The chip clears the list when it is written back; memory can't
+void test_task_notify(void) { REG32(HRC7000_REG_BASE + C7_SYS_INTERP_LIST) = 0; }
+static void dmr_task_once(void)
+{
+	dmr_task_ran = false;
+	if (!setjmp(dmr_task_end))
+		dmr_task_fn(NULL);
+}
 void hrc_timer_periodic(uint8_t n, uint32_t us) { assert(n == TIMER_BOARD && us == 2000); tone_running = true; }
-void hrc_timer_stop(uint8_t n) { assert(n == TIMER_BOARD); tone_running = false; }
+void hrc_timer_stop(uint8_t n)
+{
+	assert(n == TIMER_BOARD || n == TIMER_PA);
+	if (n == TIMER_BOARD)
+		tone_running = false;
+}
 
 static uint16_t adc_raw = 825;
 void hrc_adc_init(void) {}
@@ -160,6 +239,8 @@ bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_
 	safe();
 	if (++rf_writes == rf_nack)
 		return false;
+	if (p[0] == 0x30 && p[2] == 1)
+		rf[0][0x39] = 0xa39;	// soft reset: a value of its own where the driver relies on the chip's
 	if (p[0] == 0x7f)
 		rf_page = p[2] & 1;
 	else
@@ -693,6 +774,215 @@ static void test_radio(void)
 	}
 }
 
+#define MODEM(reg) REG32(HRC7000_REG_BASE + (reg))
+static unsigned calls_seen, code_seen, lc_seen;
+
+static void on_dmr(const dmr_event_t *ev, void *ctx)
+{
+	assert(ctx == &calls_seen);
+	assert(ev->kind != DMR_EV_TX_SLOT_STARTED && ev->kind != DMR_EV_TX_SLOT_ENDED && ev->kind != DMR_EV_TX_DONE);
+	if (ev->kind == DMR_EV_BURST_RX && ev->burst->kind == DMR_BURST_VOICE_LC_HEADER) {
+		calls_seen++;
+		code_seen = ev->burst->cc;
+		lc_seen = ev->burst->lc_valid;
+	}
+}
+
+static void lc_header(unsigned color_code)
+{
+	MODEM(C7_RX_TYPE_INFO) = DMR_BURST_VOICE_LC_HEADER << 8 | color_code << 4 | 1u << 2 | 2u;
+	MODEM(C7_SYS_INTERP_LIST) = 1u << 3;	// a burst deframed
+	modem_isr[0]();
+	MODEM(C7_SYS_INTERP_LIST) = 0;
+	dmr_task_once();
+}
+
+static void diag_has(const char *text)
+{
+	char line[40];
+	for (uint8_t i = 0; board.diag_line(i, line, sizeof line); ++i) {
+		assert(strlen(line) < 40);
+		if (strstr(line, text))
+			return;
+	}
+	printf("no diagnostics line with %s\n", text);
+	assert(0);
+}
+
+// Receiving FM exactly as before DMR existed, whatever ran in between
+static void expect_fm(const uint16_t want[2][128])
+{
+	for (unsigned p = 0; p < 2; ++p)
+		for (unsigned i = 0; i < 128; ++i)
+			if (rf[p][i] != want[p][i]) {
+				printf("RF register %u:%02x is %04x, was %04x\n", p, i, rf[p][i], want[p][i]);
+				assert(0);
+			}
+	assert(level[HD2_RX_EN] && !modem_on && MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM);
+	safe();
+}
+
+static void test_dmr(void)
+{
+	const hal_radio_t *r = board.radio;
+	const subtone_t none = {TONE_NONE, 0};
+	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
+	radio_status_t st;
+	static uint16_t fm[2][2][128];
+	assert(board.caps & CAP_DMR && board.dmr && !board.vocoder && !board.audio && !board.air && !board.afsk);
+	assert(!r->dmr_tx_end);
+
+	for (int bw = RADIO_BW_12K5; bw <= RADIO_BW_25K; ++bw) {
+		assert(r->rx(446000000, bw, &none));
+		memcpy(fm[bw == RADIO_BW_25K], rf, sizeof rf);
+	}
+	r->audio(true);
+	assert(fm_heard());
+	assert(!board.dmr->start(&cfg, on_dmr, &calls_seen));	// not in DMR
+
+	// FM to DMR: silent, the RF chip's output open to the modem, the source on the codec
+	uint32_t dacs[64];
+	memcpy(dacs, (void *)(uintptr_t)DAC_BASE, sizeof dacs);
+	r->set_mode(RADIO_MODE_DMR);
+	assert(!amp_heard());
+	assert(r->rx(446000000, RADIO_BW_12K5, &none));
+	assert(rf[0][0x30] == 0x6026 && level[HD2_RX_EN] && level[HD2_UHF] && !level[HD2_FM_AUDIO]);
+	uint32_t word = (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a];
+	assert(word == at1846s_freq_word(446000000));
+#if HD2_DMR_STOCK_WORDS
+	assert(rf[0][0x58] == 0xbcfd && rf[0][0x44] == 0x0ad1 && rf[0][0x41] == 0x470f && rf[0][0x39] == 0x0f24);
+#else
+	assert(rf[0][0x58] == 0x9cdd && rf[0][0x44] == 0x07ef && rf[0][0x41] == 0x4122 && rf[0][0x40] == 0x0031);
+	assert(rf[0][0x33] == 0x44a5 && rf[0][0x0a] == 0x7c20 && rf[0][0x39] == 0xa39);
+#endif
+	assert(MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR && modem_on);
+	assert((MODEM(C7_RF_MODE) & ~(1u << 12)) == (0x034c9860u & ~(1u << 12)));	// bit 12: the engine's
+	r->status(&st);
+	assert(st.rssi_dbm == 80 + 5 - 151 && st.tone_ok); // the driver adds 5 at 12.5 kHz
+
+	// A call's header reaches the stack and the diagnostics. FM sound stays off, whoever asks
+	assert(board.dmr->start(&cfg, on_dmr, &calls_seen));
+	board.dmr->set_cc_filter(-1);
+	lc_header(5);
+	assert(calls_seen == 1 && code_seen == 5);
+	diag_has("cc5 ");
+	diag_has("H1 ");
+	r->audio(true);
+	for (unsigned i = 0; i < 10; ++i) {
+		r->rx_watch();
+		modem_isr[1]();
+		modem_isr[2]();
+		modem_isr[3]();
+		dmr_task_once();
+		assert(!amp_heard() && !level[HD2_FM_AUDIO]);
+	}
+	MODEM(0x128) = 0x04c0u << 16 | 0x3b83;	// +1216 and -1149
+	r->rx_watch();
+	MODEM(0x128) = 10u << 16 | 0x3ff6;
+	r->rx_watch();
+	diag_has("af hi10 lo-10");
+	diag_has("swing2365 max1216 min-1149");
+	diag_has("rf s85 n35 lost");
+
+	// Transmit: refused at every door, and nothing moves
+	unsigned writes = rf_writes;
+	bool before[96];
+	uint32_t modem[0x600 / 4];
+	memcpy(before, level, sizeof level);
+	memcpy(modem, (void *)(uintptr_t)HRC7000_REG_BASE, sizeof modem);
+	const dmr_tx_burst_t burst = {.kind = DMR_BURST_VOICE_LC_HEADER, .len = 12};
+	const uint8_t lc[9] = {0};
+	const hal_dmr_modem_t *m = board.dmr;
+	assert(!r->tx(446000000, RADIO_BW_12K5, 0, &none) && !r->tx(162475000, RADIO_BW_12K5, 0, NULL));
+	for (int timing = DMR_TIMING_OWN; timing <= DMR_TIMING_ASAP; ++timing)
+		for (int access = DMR_ACCESS_IMPOLITE; access <= DMR_ACCESS_POLITE_ALL; ++access)
+			for (int8_t ts = 0; ts <= 2; ++ts) {
+				assert(!m->tx_begin(timing, ts, access));
+				assert(!m->tx_queue(&burst) && m->tx_queue_space() == 0 && m->tx_fill(&burst) == -1);
+				m->set_embedded_lc(lc);
+				m->set_burst_f(NULL);
+				m->tx_listen();
+				assert(!m->tx_listen_split() && !m->is_transmitting());
+				m->tx_end();
+				m->tx_abort();
+			}
+	assert(!hrc_dmr_tx_end() && !hrc_dmr_tx_active());
+	r->tx_off();
+	assert(!memcmp(modem, (void *)(uintptr_t)HRC7000_REG_BASE, sizeof modem));
+	hrc_dmr_tx_drop();	// restarts the receiver, no more
+	for (unsigned i = 0; i < 200; ++i) {
+		now_us += 30000;
+		modem_isr[i % 4]();
+		dmr_task_once();
+		safe();
+	}
+	assert(!memcmp(before, level, sizeof level) && writes == rf_writes);
+	assert(!memcmp(dacs, (void *)(uintptr_t)DAC_BASE, sizeof dacs));
+
+	// A beep in DMR sounds, and leaves silence
+	r->beep_tone(1000, 100);
+	assert(codec_heard() && MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR);
+	r->beep_tone(0, 0);
+	now_us += 60000;
+	r->rx_watch();
+	assert(!amp_heard() && REG32(SYS_BASE + 0x88) == 0);
+
+	// Back to FM on either bandwidth: every register as it was, and FM is heard again
+	for (unsigned i = 0; i < 4; ++i) {
+		bool wide = i & 1;
+		board.dmr->stop();
+		r->set_mode(RADIO_MODE_FM);
+		assert(!amp_heard());
+		assert(r->rx(446000000, wide ? RADIO_BW_25K : RADIO_BW_12K5, &none));
+		fm[wide][0][0x49] = rf[0][0x49];	// written once, by the first tune ever
+		expect_fm(fm[wide]);
+		r->audio(true);
+		assert(fm_heard());
+		r->audio(false);
+		r->audio(true);
+		r->set_mode(RADIO_MODE_DMR);
+		assert(!amp_heard() && r->rx(446000000, RADIO_BW_12K5, &none));
+		r->rx_watch();
+		assert(!amp_heard() && rf[0][0x30] == 0x6026 && modem_on);
+	}
+
+	// Every bus failure during a DMR tune: receiver off, silent, then found again, still in DMR
+	rf_writes = 0;
+	assert(r->rx(162475000, RADIO_BW_12K5, &none));
+	unsigned all = rf_writes;
+	for (unsigned n = 1; n <= all; ++n) {
+		rf_writes = 0;
+		rf_nack = n;
+		bool ok = r->rx(n & 1 ? 446000000 : 162475000, RADIO_BW_12K5, &none);
+		sync_pins();
+		rf_nack = 0;
+		safe();
+		if (ok)
+			continue;
+		assert(!hd2_rf_ok() && !level[HD2_RX_EN]);
+		r->rx_watch();
+		lc_header(5);	// the modem runs on
+		assert(!amp_heard());
+		r->beep_tone(1000, 50);	// and so do beeps
+		assert(codec_heard());
+		r->beep_tone(0, 0);
+		now_us += 5000000;
+		r->status(&st);
+		r->rx_watch();
+		assert(hd2_rf_ok() && st.noise == noise_now && level[HD2_RX_EN] && !amp_heard());
+		assert(rf[0][0x30] == 0x6026 && MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR);
+	}
+	// A mode change that no tune follows is made good by the next status
+	r->set_mode(RADIO_MODE_FM);
+	r->status(&st);
+	assert(MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM && (rf[0][0x30] & 0x80) && level[HD2_RX_EN]);
+	assert(rf[0][0x58] == 0x8005);
+	board.diag_reset();
+	diag_has("V0 H0 ");
+	assert(r->rx(162475000, RADIO_BW_25K, &none));
+	safe();
+}
+
 static void test_off(void)
 {
 	board.radio->audio(true);
@@ -709,7 +999,7 @@ int main(void)
 {
 	const uint32_t pages[] = {
 		SYS_BASE, LCDC_BASE, GPIOA_BASE, GPIOB_BASE, GPIOC_BASE, PWM_BASE, ADC_BASE, DAC_BASE, TIMER_BASE,
-		HRC7000_BUF_BASE
+		HRC7000_BUF_BASE, PIC_BASE
 	};
 	for (unsigned i = 0; i < sizeof pages / sizeof pages[0]; ++i)
 		assert(mmap((void *)(uintptr_t)pages[i], 4096, PROT_READ | PROT_WRITE,
@@ -722,7 +1012,8 @@ int main(void)
 	test_display();
 	test_power();
 	test_radio();
+	test_dmr();
 	test_off();
-	puts("Full image board files: storage limits, keys, screen, power, receive, beeps, transmit refused");
+	puts("Full image board files: storage limits, keys, screen, power, receive, beeps, DMR receive, transmit refused");
 	return 0;
 }

@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
-# Ailunce HD2 V3: HR_C7000 SoC + RDA1846S (AT1846S driver) + ST7735S-class 160x128 on i8080. First full image: FM
-# receive only, not tried on a radio (HANDOFF.md). The bring-up checks stay in this directory's Makefile
+# Ailunce HD2 V3: HR_C7000 SoC + RDA1846S (AT1846S driver) + ST7735S-class 160x128 on i8080. FM and DMR
+# receive only; DMR not tried on a radio (HANDOFF.md). The bring-up checks stay in this directory's Makefile
 PLATFORM   := hrc7000
 # Outside the registry: no board.toml, so no release, flasher, site or CI list has this board (tools/boards.py board_dirs)
 BOARD_UNLISTED := y
+# No transmitter: the shared DMR glue refuses every transmission and its transmit code isn't linked
+MCU_DEFS   := -DHRC_DMR_RX_ONLY=1
 # Behind the stock bootloader (docs/spec/hardware-hd2v3.md 1), 2 MB program flash (7.8)
 APP_BASE   := 0x0300D000
-MCU_DEFS   := -DHRC_XIP_FLASH_SIZE=0x200000u
+MCU_DEFS   += -DHRC_XIP_FLASH_SIZE=0x200000u
 # The PLL is set up whatever the bootloader left: a rate other than ours takes that path in clock.c. The bootloader's
 # real rate is not known
 MCU_DEFS   += -DHRC_LOADER_CPU_HZ=72000000u

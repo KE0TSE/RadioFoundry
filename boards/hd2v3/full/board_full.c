@@ -11,6 +11,9 @@
 #include "pins.h"
 #include "platform.h"
 #include "ui/fmt.h"
+#if CONFIG_DMR
+#include "dmr_glue.h"
+#endif
 #include "rf_link.h"
 
 _Static_assert(HRC_CPU_HZ == 168000000u && HRC_APB_HZ == 84000000u, "HD2 clock profile");
@@ -58,7 +61,7 @@ static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
 
 const board_t board = {
 	.name = "HD2-V3",
-	.caps = CAP_KEYPAD | CAP_ENCODER,
+	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_DMR ? CAP_DMR : 0),
 	.bands = bands,
 	.band_count = sizeof bands / sizeof bands[0],
 	.power_count = 1,
@@ -78,6 +81,14 @@ const board_t board = {
 #endif
 	.system = &hrc_system,
 	.hw_line = hw_line,
+#if CONFIG_DIAG
+	.diag_line = hd2_diag_line,
+	.diag_reset = hd2_diag_reset,
+#endif
+#if CONFIG_DMR
+	// Receive only (HRC_DMR_RX_ONLY). No .vocoder and no .audio: calls show, the speaker stays off
+	.dmr = &hrc_dmr,
+#endif
 };
 
 static SemaphoreHandle_t lcdbus;

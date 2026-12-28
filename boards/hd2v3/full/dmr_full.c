@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 MM ComTech
+// DMR receive: the HR_C7000's modem on the shared glue (platform/hrc7000/dmr_glue.c), fed by the RF chip's demodulated
+// audio (docs/spec/hardware-hd2v3.md 7.14). Receive only: no RF, PA or burst hook is given to the glue, which is built
+// without its transmit half (HRC_DMR_RX_ONLY, board.mk).
+#include <stddef.h>
+#include "hd2_full.h"
+#include "platform.h"
+#include "ui/fmt.h"
+#if CONFIG_DMR
+#include "dmr_glue.h"
+#endif
+
+hrc7000_t hd2_modem;
+
+#if CONFIG_DMR
+_Static_assert(HRC_DMR_RX_ONLY == 1, "this board has no transmitter");
+
+// AF receive with averaging, AF gain 0x4C, RX IQ inverted, two-point, bit 7 clear: stock's word with bit 11 set. The other
+// one is 0x034C9060 (7.14)
+#ifndef HD2_DMR_RF_MODE
+#define HD2_DMR_RF_MODE 0x034C9860u
+#endif
+enum {
+	TX_CENTER = 0x80,	// the shared default. This radio's stored value isn't mapped (7.14)
+	PHASE_OUT = 0x128	// the largest and smallest AF phase, 14-bit signed (modem-hrc7000.md 2.1)
+};
+
+static const hrc_dmr_board_t receive_only = {0};
+static int16_t top, bottom;	// the widest AF swing since DMR was entered or the counters were reset
+static bool swing;		// they are set
+#endif
+
+void hd2_modem_init(void)
+{
+	hrc7000_attach(&hd2_modem, (volatile uint32_t *)HRC7000_REG_BASE, (volatile uint8_t *)HRC7000_BUF_BASE);
+	hrc7000_power_on_init(&hd2_modem, 0x80, 0); // registers only: DAC channel B stays as board_rf_safe left it
+	hrc7000_fm_idle(&hd2_modem);
+#if CONFIG_DMR
+	hrc_dmr_board_init(&hd2_modem, &receive_only);
+#endif
+}
+
+#if CONFIG_DMR
+void hd2_dmr_enter(void)
+{
+	swing = false;
+	hrc7000_dmr_enter(&hd2_modem, hrc7000_mod_bias(TX_CENTER, HRC7000_MODCAL_DEFAULT), 0);
+	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);
+	hrc_dmr_enter();
+}
+
+void hd2_dmr_leave(void)
+{
+	hrc_dmr_leave();
+	hrc7000_fm_idle(&hd2_modem);
+	hrc7000_wr(&hd2_modem, C7_WORK_MODE, C7_WORK_MODE_FM); // as hd2_modem_init left it
+}
+
+static void phase(int16_t *high, int16_t *low)
+{
+	uint32_t v = hrc7000_rd(&hd2_modem, PHASE_OUT);
+	*high = (int16_t)((int32_t)(v << 2) >> 18);
+	*low = (int16_t)((int32_t)(v << 18) >> 18);
+}
+
+void hd2_dmr_watch(void)
+{
+	int16_t high, low;
+	phase(&high, &low);
+	if (!swing || high > top)
+		top = high;
+	if (!swing || low < bottom)
+		bottom = low;
+	swing = true;
+}
+#endif
+
+#if CONFIG_DIAG
+// The first lines answer the first question on a new radio: does the signal reach the RF chip, does its audio reach the
+// modem, does the modem sync. Then the glue's counters. All fit the page's 26 or so characters
+static void number(sbuf_t *b, const char *label, int32_t v)
+{
+	sb_str(b, label);
+	if (v < 0) {
+		sb_chr(b, '-');
+		v = -v;
+	}
+	sb_u32(b, (uint32_t)v, 1);
+}
+
+bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
+{
+	sbuf_t b;
+	if (len == 0)
+		return false;
+	sb_init(&b, buf, len);
+	if (i == 0) {
+		uint8_t signal, noise;
+		uint16_t lost;
+		hd2_radio_diag(&signal, &noise, &lost);
+		number(&b, "rf s", signal);
+		number(&b, " n", noise);
+		number(&b, " lost", lost);
+		return true;
+	}
+#if CONFIG_DMR
+	int16_t high, low;
+	switch (i) {
+	case 1:	// a few counts apart: no audio reaches the modem. Over a thousand each way: a DMR signal does
+		phase(&high, &low);
+		number(&b, "af hi", high);
+		number(&b, " lo", low);
+		return true;
+	case 2:
+		number(&b, "swing", swing ? top - bottom : 0);
+		number(&b, " max", swing ? top : 0);
+		number(&b, " min", swing ? bottom : 0);
+		return true;
+	default:
+		return i - 3 < HRC_DMR_DIAG_LINES && hrc_dmr_stats_line(i - 3, buf, len);
+	}
+#else
+	return false;
+#endif
+}
+
+void hd2_diag_reset(void)
+{
+#if CONFIG_DMR
+	swing = false;
+	hrc_dmr_stats_reset();
+#endif
+}
+#endif

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
-// FM receive for the radio task (docs/spec/hardware-hd2v3.md 7.11, 7.12). There is no transmitter here: tx() refuses
-// every request without touching a pin, and weather.c refuses the RF chip's transmit bit.
+// FM and DMR receive for the radio task (docs/spec/hardware-hd2v3.md 7.11, 7.12, 7.14). There is no transmitter here: tx()
+// refuses every request in both modes without touching a pin, the DMR glue is built receive only (HRC_DMR_RX_ONLY), and
+// weather.c refuses the RF chip's transmit bit.
 #include "board.h"
 #include "hal_time.h"
 #include "hd2_full.h"
@@ -20,26 +21,53 @@ static struct {
 } want;
 static bool receiving;
 static uint32_t failed_at;
+static bool dmr;		// the core's mode is DMR
+static uint8_t last_signal, last_noise;
+static uint16_t faults;		// times the receiver was lost or couldn't be tuned
+
+static void lost(void)
+{
+	receiving = false;
+	failed_at = hal_millis();
+	if (faults < UINT16_MAX)
+		++faults;
+}
 
 static bool tune(void)
 {
-	receiving = want.set && hd2_rf_tune(want.hz, want.bw, want.tone, want.value);
+	receiving = want.set && (dmr ? hd2_rf_tune_dmr(want.hz) : hd2_rf_tune(want.hz, want.bw, want.tone, want.value));
 	// Sound stays off until the core's next audio(), or the next watch if it is still wanted.
 	if (!receiving)
-		failed_at = hal_millis();
+		lost();
 	return receiving;
 }
 
 static void init(void)
 {
 	hd2_sound_init();
+	hd2_modem_init();
+	hd2_sound_init();	// again: the modem's set-up left the codec's line out on
 	hd2_tone_init();
 	hd2_rf_start();
 }
 
 static void set_mode(radio_mode_t mode)
 {
-	(void)mode;	// FM only
+	// P25, NXDN and YSF aren't built: the core asks for FM or DMR
+	bool want_dmr = CONFIG_DMR && mode == RADIO_MODE_DMR;
+	if (want_dmr == dmr)
+		return;
+	dmr = want_dmr;
+	hd2_sound(HD2_SOUND_OFF);	// a beep comes back with the next poll
+#if CONFIG_DMR
+	if (dmr)
+		hd2_dmr_enter();
+	else
+		hd2_dmr_leave();
+#endif
+	// The core tunes next. If it didn't, status() would, in the new mode
+	receiving = false;
+	failed_at = hal_millis() - RETRY_MS;
 }
 
 static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
@@ -83,25 +111,37 @@ static void status(radio_status_t *st)
 	}
 	uint8_t signal, noise;
 	uint16_t flags;
-	*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX, .tone_ok = want.tone == AT1846S_TONE_NONE };
+	*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX, .tone_ok = dmr || want.tone == AT1846S_TONE_NONE };
 	if (!receiving)
 		return;
 	if (!hd2_rf_read(&signal, &noise, &flags)) {
-		receiving = false;
-		failed_at = hal_millis();
+		lost();
 		return;
 	}
+	last_signal = signal;
+	last_noise = noise;
 	// The other AT1846S radios' scale. Not calibrated on this one.
 	st->rssi_dbm = want.hz >= 400000000u ? (int16_t)(signal - 151) : (int16_t)(-164 + signal * 32 / 27);
 	st->noise = noise;
 	st->carrier = (flags & AT1846S_FLAG_SQ) != 0;
-	st->tone_ok = at1846s_tone_match(flags, want.tone);
+	st->tone_ok = dmr || at1846s_tone_match(flags, want.tone);
 }
 
 static uint8_t watch(void)
 {
 	hd2_audio_poll();
+#if CONFIG_DMR
+	if (dmr)
+		hd2_dmr_watch();
+#endif
 	return WATCH_MS;
+}
+
+void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *lost_count)
+{
+	*signal = last_signal;
+	*noise = last_noise;
+	*lost_count = faults;
 }
 
 const hal_radio_t hd2_radio = {

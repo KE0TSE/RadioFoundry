@@ -5,11 +5,28 @@
 #ifndef HD2_TEST_RTOS_H
 #define HD2_TEST_RTOS_H
 #include <stdint.h>
+#include <stdlib.h>
 typedef void *SemaphoreHandle_t;
 typedef void *TaskHandle_t;
 #define portMAX_DELAY 0xffffffffu
 #define taskSCHEDULER_RUNNING 2
 #define xTaskGetSchedulerState() taskSCHEDULER_RUNNING
+#define configMAX_PRIORITIES 8
+#define pdTRUE 1
+#define pdFALSE 0
+#define pdMS_TO_TICKS(ms) (ms)
+typedef int BaseType_t;
+// One task, the DMR glue's: run by the test for one round (test_task_wait ends it)
+void test_task_new(void (*fn)(void *), TaskHandle_t *task);
+void test_task_wait(void);
+void test_task_notify(void);
+#define xTaskCreate(fn, name, stack, arg, priority, task) test_task_new(fn, task)
+#define ulTaskNotifyTake(clear, wait) test_task_wait()
+#define vTaskNotifyGiveFromISR(task, woken) ((void)(woken), test_task_notify())
+#define xTaskNotifyGive(task) test_task_notify()
+#define portYIELD_FROM_ISR(woken) ((void)(woken))
+#define pvPortMalloc malloc
+#define vPortFree free
 #define xTaskGetCurrentTaskHandle() ((TaskHandle_t)1)
 #define pcTaskGetName(task) ((void)(task), "test")
 SemaphoreHandle_t test_lock_new(void);

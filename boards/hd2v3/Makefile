@@ -59,7 +59,8 @@ FULL_DEFS = $(shell $(MAKE) -s --no-print-directory -C $(ROOT) BOARD=hd2v3 print
 FULL_SRC := $(wildcard full/*.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3.c radio_hd2v3.c \
 	$(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c $(LCD)/st7735.c $(KEYS)/keymatrix.c \
 	$(ROOT)/drivers/modem/hrc7000/hrc7000.c $(wildcard $(ROOT)/drivers/flash/spi_nor/*.c) \
-	$(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
+	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c \
+	core/dmr/fec/dmrFec.c core/dmr/fec/dmrSoftComb.c) $(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
 .PHONY: full-test
 full-test:
 	mkdir -p $(OUT)

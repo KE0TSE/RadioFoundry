@@ -276,8 +276,15 @@ void hd2_weather_stop(hd2_startup_t *s, bool bus_ok)
 
 #else // HD2_FULL_BUILD
 
+// The RF chip's DMR registers: 0 the shared driver's table, 1 stock's words (make HD2_DMR_WORDS=stock, config.mk)
+#ifndef HD2_DMR_STOCK_WORDS
+#define HD2_DMR_STOCK_WORDS 0
+#endif
+
 enum { CHIP_ID = 0x1846 };
-static bool tuned;		// receiving, so FM can be heard
+static bool receiving;		// tuned, in FM or DMR
+static bool tuned;		// receiving FM, so it can be heard
+static uint16_t reset_r39;	// 0x39 as the chip's reset leaves it: the shared driver never writes it
 static hd2_sound_t playing;
 
 void hd2_sound_init(void)
@@ -310,7 +317,7 @@ bool hd2_rf_ok(void)
 bool hd2_rf_start(void)
 {
 	silence();
-	tuned = false;
+	receiving = tuned = false;
 	fault = false;
 	hrc_pin_out(HD2_RX_EN, false);
 	hrc_pin_in(HD2_RF_SDA);
@@ -320,7 +327,36 @@ bool hd2_rf_start(void)
 	uint16_t id = 0;
 	if (!hrc_pin_read(HD2_RF_SDA) || !at1846s_read(&chip, 0, 0, &id) || id != CHIP_ID)
 		return fail_closed();
-	return at1846s_init(&chip) && at1846s_init_finish(&chip) && !fault;
+	return at1846s_init(&chip) && at1846s_init_finish(&chip) && at1846s_read(&chip, 0, 0x39, &reset_r39) && !fault;
+}
+
+// What a DMR channel needs over the shared driver's DMR table. The values FM sound left (audio_values) go back first.
+static bool dmr_values(void)
+{
+	static const uint16_t values[][2] = {
+#if HD2_DMR_STOCK_WORDS
+		// Stock's words (spec 7.14): its 12.5 kHz set, then its DMR set, with the receiver on. Its values for 0x40, 0x42 and
+		// 0x43 aren't known: the shared table's stay
+		{0x15, 0x1100}, {0x32, 0x4495}, {0x3C, 0x0407}, {0x3F, 0x28D0}, {0x59, 0x0A50}, {0x60, 0x1BB7},
+		{0x62, 0x1425}, {0x65, 0x2494}, {0x66, 0xEB2E},
+		{0x49, 0x0B14}, {0x48, 0x1F3D}, {0x58, 0xBCFD}, {0x41, 0x470F}, {0x33, 0x45F5}, {0x3A, 0x00C9},
+		{0x0A, 0x4381}, {0x39, 0x0F24}, {0x44, 0x0AD1}
+#else
+		{0x33, 0x44A5}, {0x0A, 0x7C20}	// the shared driver's set-up values
+#endif
+	};
+	for (unsigned i = 0; i < sizeof values / sizeof values[0]; ++i)
+		if (!at1846s_write(&chip, 0, values[i][0], values[i][1]))
+			return false;
+	return HD2_DMR_STOCK_WORDS || at1846s_write(&chip, 0, 0x39, reset_r39);
+}
+
+// After DMR the next tune writes the whole bandwidth table again (what the chip already holds is skipped): the driver
+// puts back only the registers of its own DMR table
+static void leave_dmr(void)
+{
+	if (chip.mode == AT1846S_MODE_DMR)
+		chip.bw = -1;
 }
 
 bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value)
@@ -328,19 +364,33 @@ bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t val
 	// The shared driver's state writes clear the mute bit. The amplifiers stay off
 	// throughout, and the chip is muted again until the squelch opens.
 	silence();
-	tuned = false;
+	receiving = tuned = false;
+	leave_dmr();
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_FM, bw) || !mute(true) || !audio_values() ||
 	    !at1846s_set_rx_tone(&chip, tone, value) || fault) {
 		enable(false);
 		return false;
 	}
-	tuned = true;
+	receiving = tuned = true;
+	return true;
+}
+
+bool hd2_rf_tune_dmr(uint32_t hz)
+{
+	// Not muted: the modem listens to the output that the mute bit stops. The speaker's source stays the codec
+	silence();
+	receiving = tuned = false;
+	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_DMR, AT1846S_BW_12K5) || !dmr_values() || fault) {
+		enable(false);
+		return false;
+	}
+	receiving = true;
 	return true;
 }
 
 bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags)
 {
-	return tuned && !fault && at1846s_read_signal(&chip, signal, noise) &&
+	return receiving && !fault && at1846s_read_signal(&chip, signal, noise) &&
 	       at1846s_read_flags(&chip, flags) && !fault;
 }
 

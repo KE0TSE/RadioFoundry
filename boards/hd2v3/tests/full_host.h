@@ -7,4 +7,6 @@
 #include "platform.h"
 #define hrc_irq_save() 0u
 #define hrc_irq_restore(s) ((void)(s))
+#define hrc_in_isr() true
+#define hrc_barrier() ((void)0)
 #endif

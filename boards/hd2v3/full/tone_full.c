@@ -16,7 +16,6 @@ enum {
 	RAMP = 512		// amplitude change a sample: about 4 ms to full, no clicks
 };
 
-static hrc7000_t modem;
 static volatile uint32_t step;	// phase a sample, 2^32 a cycle
 static volatile int32_t target;
 static uint32_t phase;		// interrupt only, with the three below
@@ -48,7 +47,7 @@ static void tick(void)
 	for (unsigned n = 0; n < 2; ++n) {	// the FIFO holds two
 		if (!pending)
 			next_chunk();
-		pending = !hrc_prompt_push(&modem, chunk);
+		pending = !hrc_prompt_push(&hd2_modem, chunk);
 		if (pending)
 			return;
 	}
@@ -56,10 +55,6 @@ static void tick(void)
 
 void hd2_tone_init(void)
 {
-	hrc7000_attach(&modem, (volatile uint32_t *)HRC7000_REG_BASE, (volatile uint8_t *)HRC7000_BUF_BASE);
-	hrc7000_power_on_init(&modem, 0x80, 0);	// registers only: DAC channel B stays as board_rf_safe left it
-	hrc7000_fm_idle(&modem);
-	hd2_sound_init();			// the line above left the codec's line out on
 	hrc_irq_register(IRQ_TIMER5, tick);
 }
 
@@ -71,7 +66,7 @@ static void codec(bool on)
 	if (on) {
 		amplitude = 0;
 		pending = false;
-		hrc7000_audio_bits(&modem, C7_AUDIO_RING_PLAY, 0);
+		hrc7000_audio_bits(&hd2_modem, C7_AUDIO_RING_PLAY, 0);
 		hrc_irq_enable(IRQ_TIMER5, true);
 		hrc_timer_periodic(TIMER_BOARD, TICK_US);
 		hd2_sound(HD2_SOUND_CODEC);
@@ -80,7 +75,7 @@ static void codec(bool on)
 	hd2_sound(fm_wanted ? HD2_SOUND_FM : HD2_SOUND_OFF);
 	hrc_timer_stop(TIMER_BOARD);
 	hrc_irq_enable(IRQ_TIMER5, false);
-	hrc7000_audio_bits(&modem, 0, C7_AUDIO_RING_PLAY);
+	hrc7000_audio_bits(&hd2_modem, 0, C7_AUDIO_RING_PLAY);
 }
 
 void hd2_tone(uint16_t hz, uint8_t level)

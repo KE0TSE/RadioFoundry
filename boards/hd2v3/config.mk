@@ -1,9 +1,31 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
-# HD2 V3 feature defaults: FM receive, the menus, stored settings and channels, and the CPS on the programming cable.
-# No transmitter (radio_full.c refuses every key-up), no DMR and no codec in this build
-CONFIG_DMR ?= n
+# HD2 V3 feature defaults: FM and DMR receive, the menus, stored settings and channels, and the CPS on the programming
+# cable. No transmitter (radio_full.c and HRC_DMR_RX_ONLY refuse every transmission) and no voice codec in this build:
+# DMR calls show on the screen and stay silent
+CONFIG_DMR ?= y
+# DMR features that need a transmitter
+CONFIG_HOTSPOT ?= n
+CONFIG_SFR ?= n
+CONFIG_DMR_ARS ?= n
+CONFIG_DMR_LRRP ?= n
+CONFIG_DMR_TRUNK_TX ?= n
+CONFIG_ZONE_SHARE ?= n
+# The IP gateway, and the network services over it
+CONFIG_NET_PPP ?= n
+# These three receive on the shared soft modem. Later, once DMR receives on the radio
+CONFIG_P25 ?= n
+CONFIG_NXDN ?= n
+CONFIG_YSF ?= n
+# Bench choices (docs/spec/hardware-hd2v3.md 7.14). The modem's receive mode word: make HD2_DMR_RF_MODE=0x...
+# The RF chip's DMR registers: the shared driver's table, or stock's words with make HD2_DMR_WORDS=stock
+ifneq ($(HD2_DMR_RF_MODE),)
+MCU_DEFS += -DHD2_DMR_RF_MODE=$(HD2_DMR_RF_MODE)
+endif
+HD2_DMR_WORDS ?= shared
+$(if $(filter shared stock,$(HD2_DMR_WORDS)),,$(error HD2_DMR_WORDS is shared or stock, not $(HD2_DMR_WORDS)))
+MCU_DEFS += -DHD2_DMR_STOCK_WORDS=$(if $(filter stock,$(HD2_DMR_WORDS)),1,0)
 CONFIG_APRS ?= n
 # Neither the RAM stub, which can write the program flash, nor the debug link, whose register and pin commands could
 # reach the transmitter's pins
@@ -12,7 +34,7 @@ CONFIG_DEBUGLINK ?= n
 CONFIG_FM_TX_TONES ?= n
 CONFIG_DTMF ?= n
 CONFIG_REF_TRIM ?= n
-# Beeps go through the tone hook (tone_full.c): the platform's PCM stream is built with DMR only
+# Beeps go through the tone hook (tone_full.c): the platform's PCM stream comes with the voice codec
 BOARD_NO_PCM := y
 BOARD_UNSUPPORTED += FONT_XL	# the 160x128 panel is too small for the large font
 BOARD_UNSUPPORTED += FONT_BIG	# the 9x18 font is drawn only on panels 220 px and wider

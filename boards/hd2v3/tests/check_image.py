@@ -53,22 +53,35 @@ require(image[:4] != b'\xff' * 4, 'no code at the entry')
 require(RAM <= at('board_rf_safe') < RAM_END and RAM <= at('hrc_clock_init') < RAM_END, 'code that must run from RAM')
 require(at('__stack_top') < RAM_END, 'stack')
 
-# Nothing that transmits, drives DAC channel B, opens the program flash or takes register commands from the cable
-banned = re.compile(r'^(hrc7000_fm_tx|hrc7000_dmr_|hrc7000_codec_dac_to_tx|hrc_dac_b_power|hrc_modem_analog_init|'
-                    r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|hrc_vocoder|vocoder|'
-                    r'ambe|dmr_glue|hrc_rfburst|hrc_afsk|i2c_gpio_recover|hd2_weather|hd2_v3_)')
+# DMR receive is there. Nothing that transmits, drives DAC channel B, opens the program flash or takes register commands
+# from the cable, and no codec or host for one
+for name in ('hrc7000_dmr_isr_sys', 'hrc7000_dmr_isr_timeslot', 'hrc7000_dmr_enter', 'hrc_dmr', 'hd2_rf_tune_dmr', 'hd2_diag_line'):
+    at(name)
+banned = re.compile(r'^(hrc7000_fm_tx|hrc7000_dmr_(tx_|set_embedded|set_burst)|hrc7000_air_tx|hrc7000_bs_|'
+                    r'hrc7000_codec_dac_to_tx|hrc_dac_b_power|hrc_modem_analog_init|hrc_audio_pcm_(tx_gate|start|attach)|'
+                    r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|hrc_vocoder|codec_slot|'
+                    r'hrc_rfburst|hrc_afsk|hotspot_(init|task|poll)|i2c_gpio_recover|hd2_weather|hd2_v3_)')
 found = sorted(n for n in symbols if banned.match(n))
 require(not found, 'must not be in the image: ' + ', '.join(found))
+SLOT, SLOT_END, RUN, RUN_END = (at(f'__codec_{n}') for n in ('slot', 'slot_end', 'run_lo', 'run_hi'))
+require(ENTRY + len(image) <= SLOT < SLOT_END <= CHIP_END, 'the image reaches into the codec slot')
+require(at('__stack_top') <= RUN < RUN_END <= RAM_END, "memory reaches into the codec's window")
+CODEC_SIG = bytes.fromhex('d8142515cd76c774')  # how every build of this codec starts (tools/hrc7000_codec.py)
+require(CODEC_SIG not in image, 'codec bytes in the image')
+
 
 # One way to the RF chip: only locked_write sends to it, and only read_reg reads it
 callers = {'i2c_gpio_write': set(), 'i2c_gpio_write_read': set()}
 literals = {}
+dac_users = set()  # the DACs' block, 0x140F0000: named by the upper half of its address
 function = None
 for line in tool('objdump', '-d', '--no-show-raw-insn').splitlines():
     head = re.match(r'^[0-9a-f]+ <([^>]+)>:$', line)
     if head:
         function = head.group(1)
         continue
+    if re.search(r'\bmovih\s+\w+, 5135\b|0x140f[0-9a-f]{4}\b', line):
+        dac_users.add(function)
     for name in callers:
         if re.search(r'<%s>' % name, line) and function != name:
             callers[name].add(function)
@@ -85,7 +98,13 @@ for name, only in (('i2c_gpio_write', 'locked_write'), ('i2c_gpio_write_read', '
         owner = max((a[0], n) for n, a in symbols.items() if a[0] <= address and not n.startswith('$'))[1]
         require(owner == only, f'{name} is reachable from {owner}')
 
+# The PA drive is a DAC channel. Only the safe state touches the DACs, to switch them off
+require(dac_users == {'board_rf_safe'}, f'the DACs are used by {dac_users}')
+require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 for i in range(0, len(image) - 3, 4)),
+        "a DAC register's address in a table")
+
 ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
-      f'application, {CHIP_END - ENTRY - len(image)} free in the chip), {ram} of {RAM_END - RAM} bytes of RAM. '
-      'One RF write path, no transmitter, DMR, codec, stub or debug link')
+      f'application), {ram} of {RUN - RAM} bytes of RAM. '
+      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR receive, one RF write path, no transmitter, codec, '
+      'stub or debug link')

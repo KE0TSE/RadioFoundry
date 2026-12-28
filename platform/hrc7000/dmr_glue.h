@@ -16,6 +16,12 @@
 #include "hal_baseband.h"
 #endif
 
+// 1 (board.mk MCU_DEFS): a board that only receives. The glue refuses every transmission, DMR's and the air interface's,
+// and never calls the board's RF, PA and burst hooks, whatever hrc_dmr_board_t holds
+#ifndef HRC_DMR_RX_ONLY
+#define HRC_DMR_RX_ONLY	0
+#endif
+
 typedef struct {
 	// The board's per-burst TX on and TX off sequences (dmr_rfburst.h): the glue runs them on the RF-burst task, timed
 	// from the RF TX interrupt, and rf_switch and pa_on are not used. The board arms and disarms the task itself
