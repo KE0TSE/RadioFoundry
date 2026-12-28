@@ -7,8 +7,8 @@
 This directory builds Linux host checks and optional CK803S object files only.
 The owner confirmed a standard US-marked Retevis HD2 GPS with upgraded firmware.
 The Version screen shows **V3.2.1** and the date **2026-12-24**. The version
-identifies the installed software, not the PCB revision. The PCB revision and
-exact installed image remain unconfirmed. GPS wiring and operation under this
+identifies the installed software, not the PCB revision. The board markings are recorded below.
+The exact installed image remains unconfirmed. GPS wiring and operation under this
 port have not been tested.
 
 The [CPS V3.2.1 compatibility notes](https://github.com/KE0TSE/ailunce-hd2-cps/blob/86a852472006a85659ede3c2b7dec76b769e29d4/MASSIOS.md)
@@ -60,6 +60,33 @@ build/hd2v3-bringup/identify 0 0 A80 0 0 880 0 0 A80
 The example reports PTB9. This does not assign a key. A matching return to idle,
 stable mux and input directions are required. The program accepts no serial connection
 and cannot obtain samples from a CPS backup. Do not key a live transmitter to collect data.
+
+## Observations from the US GPS unit running V3.2.1
+
+The main board reads **HD2PD 202404** and the front board reads **LHD2PA 202212**.
+Treat these as printed identifiers. Their relationship to production dates
+and other V3 variants is unknown.
+
+- The front board carries a **ZHONGXINGYU ZXY1612U7M3LF** GPS module.
+  Trace the connection from this board before assigning a UART or power pin.
+- The soldered orange flex beside the GPS module has 20 contacts marked
+  1 through 20 at the ends. The marking appears to read `177A20F125SP CY`.
+  The middle characters are uncertain. This does not identify the LCD controller.
+- The small daughterboard at the lower left of the main board reads **BTA512**,
+  consistent with the Bluetooth candidate in the hardware draft.
+
+With the knobs at the top and the wide ribbon socket facing the viewer,
+use these local labels when comparing photos of HD2PD.
+
+| Labels | Location | Order |
+| --- | --- | --- |
+| A1–A7 | Vertical white outline to the left of the via array | Top to bottom |
+| B1–B6 | Horizontal row above the array | Left to right |
+| C1–C2 | White rings immediately above the wide socket | Left to right |
+| D1–D4 | Below the socket, above the HD2PD text | Left to right |
+
+These labels describe positions only. No ground, supply, serial or debug
+signal has been identified on these pads. Leave them disconnected.
 
 ## Front panel and radio hardware
 
@@ -127,7 +154,7 @@ The HD2 GPS UART, baud rate, supply control and its polarity remain unverified.
 
 ## Before integration
 
-Confirm the PCB revision and GPS wiring. Establish a recovery path and verify
+Check the target against the board markings above and confirm GPS wiring. Establish a recovery path and verify
 the application boundary, calibration locations, boot pin multiplexing, clock and power
 hold before building a bootable target. Verify the PA and TX switch stay inactive under
 reset and fault conditions on an isolated bench. Leave flash writes disabled.
