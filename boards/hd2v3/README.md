@@ -26,6 +26,27 @@ The tests use anonymous process memory for the register pages. They exercise the
 They cannot verify pad multiplexing, electrical levels or RF shutdown on the board.
 Use `make -C boards/hd2v3 objects` with the repository's C-SKY compiler to check the target objects.
 
+## V3.2.1 reference package
+
+The supplied December 24 archive contains a changelog and one application file,
+`AilunceHD2_Ver_3.2.1_2026_12_24App.bin` (909,708 bytes). The changelog lists
+December RTC and UTF-16 Talker Alias fixes. It does not identify a PCB revision.
+Keep the original package outside the repository.
+
+From the repository root run
+`python3 boards/hd2v3/tests/image_info.py /path/to/package.zip` or supply a local
+`.bin`. Exit codes are 0 for an exact reference match, 1 for an unknown file
+and 2 for input errors. Neither a filename nor an exact match establishes the
+image installed on a radio or permission to flash.
+
+The reference has 168 distinct aligned pointer values targeting the starts of
+NUL-bounded printable ASCII runs of at least 12 characters at a candidate base
+of `0x0300D000`. The next candidate, `0x0300E000`, has 39 across the same
+4 KiB grid in the first MiB of the program window. This supports the earlier
+base estimate. The implied exclusive file end is `0x030EB18C`. Neither address
+defines safe erase limits or establishes bootloader behavior. The classifier
+uses size and SHA-256 only. The address ranking is diagnostic.
+
 ## Read existing samples
 
 The offline tool compares three sets of hexadecimal register values, each in the order
