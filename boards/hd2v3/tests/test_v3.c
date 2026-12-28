@@ -16,6 +16,15 @@
 #define hrc_irq_save() 0u
 #define hrc_irq_restore(s) ((void)(s))
 #define hrc_barrier() ((void)0)
+// Model the lock/switch status after reset release at ROM startup.
+static volatile uint32_t *clock_control(void)
+{
+	if ((CLK_MGR_CTRL & 15u) == 15u)
+		CLK_MGR_CTRL |= 0xc0000000u;
+	return &CLK_MGR_CTRL;
+}
+#undef CLK_MGR_CTRL
+#define CLK_MGR_CTRL (*clock_control())
 #define hrc_clock_init shared_clock_init
 #include "clock.c"
 #undef hrc_clock_init
@@ -49,6 +58,12 @@ static volatile uint32_t *observe_reg(uintptr_t addr)
 #undef REG32
 #define REG32(a) (*(volatile uint32_t *)(uintptr_t)(a))
 
+#define main ram_entry
+#define hrc_adc_read ram_adc_read
+#include "../ram_main.c"
+#undef hrc_adc_read
+#undef main
+
 #define SENSE REG32(GPIOB_BASE + GPIO_EXT)
 #define ENTRY 0x85f80158u
 #define IDLE ((ENTRY & ~(7u << 19)) | (0x3ffu << 9))
@@ -62,7 +77,8 @@ static hd2_startup_t state;
 static unsigned stage, now, timeout, edges, release_time, cmd, frames, bytes, reads;
 static bool loader_72, expired, wrong_clock, inversion_off, lose_power;
 static uint16_t raw;
-static bool varying;
+static bool varying, lower, bad_gates;
+static unsigned matrix_key;
 
 static void map_page(uintptr_t addr)
 {
@@ -75,13 +91,20 @@ void hrc_clock_init(void)
 	assert(stage == 0);
 	stage = 1;
 	timeout = 0;
-	CLK_MGR_CTRL = loader_72 ? 0xc0000003 : 0xc000000f;
-	CLK_MGR_PLL = loader_72 ? hrc_pll_word(0xab000000u, 1, 12, 2, 2) : 0xab000000;
+	CLK_MGR_CTRL = loader_72 ? 0xc0000003 : 0x0c;
+	CLK_MGR_PLL = loader_72 ? hrc_pll_word(0xab000000u, 1, 12, 2, 2) : 0xb1080a12;
 	if (loader_72)
 		assert(hrc_pll_out_hz(CLK_MGR_PLL, HRC_XTAL_HZ) == 72000000u);
-	CLK_MGR_DIV = 0xabcdeff2;
+	CLK_MGR_DIV = loader_72 ? 0xabcdeff2 : 0x001808a2;
+	CLK_MGR_GATES = 0;
+	CLK_MGR_USB_SDIO = 0x20004;
 	WDT_EN = 1;
 	shared_clock_init();
+	assert(CLK_MGR_GATES == UINT32_MAX && (CLK_MGR_CTRL & 3u) == 3u);
+	CLK_MGR_CTRL &= ~3u;
+	CLK_MGR_GATES &= 0x00ff07ffu;
+	if (bad_gates)
+		CLK_MGR_GATES &= ~1u;
 	if (wrong_clock)
 		CLK_MGR_CTRL &= ~(1u << 31);
 	assert(!WDT_EN && LCSFC_BAUDR == 2);
@@ -140,8 +163,10 @@ void hal_delay_us(uint32_t us)
 	if (REG32(PWM_BASE)) {
 		assert(us == 10 || us == 2000);
 		PORT_C = (DATA & 0x7800) | 0x780;
-		if (!(DATA & (1u << 11)))
+		if (lower)
 			PORT_C &= ~(1u << 7);
+		if (!(DATA & (1u << (11 + matrix_key / 4))))
+			PORT_C &= ~(1u << (7 + matrix_key % 4));
 		now += us / 1000;
 		return;
 	}
@@ -200,6 +225,8 @@ static void prepare(void)
 {
 	stage = edges = cmd = frames = bytes = 0;
 	loader_72 = expired = wrong_clock = inversion_off = lose_power = false;
+	lower = bad_gates = false;
+	PORT_C = 0x7f80;
 	now = UINT32_MAX - 100;
 	EN = 2;
 	IO_DIPLEX2 = ENTRY;
@@ -219,6 +246,7 @@ int main(void)
 	map_page(GPIOC_BASE);
 	map_page(ADC_BASE);
 	map_page(GPIOB_BASE);
+	map_page(UART0_BASE);
 	map_page(CACHE_BASE);
 	map_page(WDT_BASE);
 	map_page(SYS_BASE);
@@ -229,6 +257,20 @@ int main(void)
 	wrong_clock = true;
 	assert(!hd2_v3_start(&state) && stage == 2 && !REG32(PWM_BASE));
 	assert(!HOLD && !WDT_EN && !timeout);
+	assert(hd2_v3_start_fault() == HD2_GUARD_CLOCK);
+	REG32(UART0_BASE + 0x7c) = 2;
+	report_start_fault();
+	assert(REG32(UART0_BASE) == '5');
+	prepare();
+	bad_gates = true;
+	assert(!hd2_v3_start(&state) && !HOLD && !WDT_EN);
+	assert(hd2_v3_start_fault() == HD2_GUARD_GATES);
+	REG32(UART0_BASE + 0x7c) = 0;
+	report_start_fault();
+	assert(REG32(UART0_BASE) == 46); // divisor only, FIFO stayed full
+	prepare();
+	PORT_C &= ~(1u << 7);
+	assert(!hd2_v3_start(&state) && !HOLD && !edges && !cmd);
 	prepare();
 	EN = 0; // LCD never ready after arming.
 	assert(!hd2_v3_start(&state) && !edges && !REG32(PWM_BASE));
@@ -288,13 +330,18 @@ int main(void)
 	assert(!hd2_v3_battery(&mv) && !mv);
 	// ROM entry on the oscillator. Poll past two watchdog periods.
 	prepare();
+	SENSE = 0xae0;
 	assert(hd2_v3_start(&state) && HOLD && !loader.changed);
+	assert(hd2_v3_start_fault() == HD2_GUARD_OK);
+	assert(CLK_MGR_CTRL == 0xc0000000 && CLK_MGR_PLL == 0xb1040712);
+	assert(CLK_MGR_DIV == 0x1808a2 && CLK_MGR_GATES == 0xff07ff);
 	PORT_C = 0x7f80;
 	raw = 825;
 	reads = 0;
 	assert(hd2_v3_poll(&state) && state.keys == 1 && state.battery_mv == 8000);
 	assert(reads == 1 && frames == 3 && WDT_KNOCK == WDT_FEED);
-	SENSE = (1u << 5) | (1u << 7);
+	assert(!state.inputs.ptt && !state.inputs.upper && !state.lower_seen);
+	SENSE &= ~((1u << 6) | (1u << 7));
 	WDT_KNOCK = 0;
 	assert(hd2_v3_poll(&state) && state.inputs.encoder.transitions == 1);
 	assert(state.inputs.changed_keys == 1 && !WDT_KNOCK);
@@ -304,11 +351,44 @@ int main(void)
 		assert(hd2_v3_poll(&state) && HOLD && remaining() == 3997);
 	}
 	assert(reads == 91 && state.battery_mv == 6000 && frames == 12);
+	for (matrix_key = 0; matrix_key < 16; ++matrix_key) {
+		now += 100;
+		assert(hd2_v3_poll(&state) && state.keys == (1u << matrix_key));
+		assert(!state.lower_seen);
+	}
+	matrix_key = 5;
+	unsigned before_hold = frames;
+	// A held lower button spans a watchdog period without sending frames.
+	lower = true;
+	PORT_C &= ~(1u << 7);
+	SENSE &= ~(1u << 11);
+	for (unsigned i = 0; i < 5; ++i) {
+		now += 1000;
+		WDT_KNOCK = 0;
+		assert(hd2_v3_poll(&state) && WDT_KNOCK == WDT_FEED);
+		assert(state.lower_seen && frames == before_hold && IO_DIPLEX2 == IDLE);
+		assert(state.inputs.ptt && !state.inputs.upper);
+		assert(!(REG32(GPIOB_BASE + GPIO_DR) & ((1u << 22) | (1u << 3))));
+	}
+	SENSE ^= (1u << 11) | (1u << 9);
+	lower = false;
+	PORT_C |= 1u << 7;
+	now += 100;
+	assert(hd2_v3_poll(&state) && frames == before_hold + 1 && state.lower_seen && state.keys == 0x20);
+	assert(!state.inputs.ptt && state.inputs.upper);
+	now += 1000;
+	assert(hd2_v3_poll(&state) && !state.lower_seen);
 	SENSE |= 1u << 12;
 	assert(hd2_v3_poll(&state));
 	now += 508;
 	WDT_KNOCK = 0;
 	assert(!hd2_v3_poll(&state) && !HOLD && !state.active && !WDT_KNOCK);
+	prepare();
+	assert(hd2_v3_start(&state));
+	PORT_C &= ~(1u << 7);
+	CLK_MGR_GATES ^= 1u;
+	assert(!hd2_v3_poll(&state) && !WDT_KNOCK && !HOLD);
+	assert(hd2_guard_fault() == HD2_GUARD_GATES);
 	prepare();
 	assert(hd2_v3_start(&state));
 	IO_DIPLEX2 &= ~(1u << 9);

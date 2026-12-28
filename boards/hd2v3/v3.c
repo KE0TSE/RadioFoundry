@@ -81,7 +81,7 @@ static void light(uint8_t percent)
 }
 
 static const hd2_guard_t profile = {
-	.pll = 0x040712, .div = 2, .gates = UINT32_MAX, .reserve_ms = 15,
+	.pll = 0x040712, .div = 2, .gates = 0x00ff07ffu, .reserve_ms = 15,
 	.power_good = power_good, .budget_ms = remaining,
 	.try_lock = acquire, .unlock = release, .reset = reset,
 	.wait_ms = wait_ms, .light = light, .reset_low_ms = 11
@@ -92,6 +92,13 @@ static const st7735_t panel = {
 	.col_offset = 0, .row_offset = 0, .madctl_xor = 0, .force_rgb = true
 };
 
+static hd2_guard_fault_t start_fault;
+
+unsigned hd2_v3_start_fault(void)
+{
+	return start_fault;
+}
+
 static bool start_panel(hd2_startup_t *state)
 {
 	hrc_clock_init(); // Stops the inherited watchdog first.
@@ -99,21 +106,21 @@ static bool start_panel(hd2_startup_t *state)
 	board_rf_safe();
 	light(0);
 	hd2_stop(state);
-	if ((CLK_MGR_CTRL & 0xc000000eu) != 0xc0000002u ||
-	    (CLK_MGR_PLL & HRC_PLL_FIELDS) != profile.pll ||
-	    (CLK_MGR_DIV & 15u) != profile.div || CLK_MGR_GATES != profile.gates)
+	start_fault = hd2_clock_fault(&profile);
+	if (start_fault != HD2_GUARD_OK)
 		return false;
 	CLK_MGR_USB_SDIO = 0x00030006u;
 	hrc_time_init();
 	hrc_pin_in(HD2_POWER_SENSE);
 	hrc_pin_in(HD2_ENCODER_A);
 	hrc_pin_in(HD2_ENCODER_B);
-	hrc_pin_in(HD2_DIRECT_0);
-	hrc_pin_in(HD2_DIRECT_1);
-	hrc_pin_in(HD2_DIRECT_2);
+	hrc_pin_in(HD2_PTB7);
+	hrc_pin_in(HD2_SIDE_UPPER);
+	hrc_pin_in(HD2_PTT);
 	off_pending = false;
 	armed_at = hal_millis();
 	hal_watchdog_start();
+	start_fault = HD2_GUARD_WATCHDOG;
 	if (hal_watchdog_timeout_ms() != 4000u)
 		return false;
 	// Establish GPIO idle before the first guard saves the shared mux.
@@ -130,12 +137,21 @@ static bool start_panel(hd2_startup_t *state)
 	REG32(ADC_BASE + 0x28) = 0xa20;
 	battery_first = true;
 
+	// Never start an LCD transaction with the lower key already pulling DB0 low.
+	start_fault = HD2_GUARD_MUX;
+	if (!hrc_pin_read(HD2_SIDE_LOWER))
+		return false;
 	REG32(LCDC_BASE + 0x10) = 0x050505;
 	REG32(LCDC_BASE + 0x14) = 0x050505;
 	REG32(LCDC_BASE + 0x28) |= 1u;
-	for (unsigned i = 0; i < 100000; ++i)
-		if (REG32(LCDC_BASE + 0x28) & 2u)
-			return hd2_guard_start(state, &panel, &profile);
+	start_fault = HD2_GUARD_LCD;
+	for (unsigned i = 0; i < 100000; ++i) {
+		if (REG32(LCDC_BASE + 0x28) & 2u) {
+			bool ok = hd2_guard_start(state, &panel, &profile);
+			start_fault = hd2_guard_fault();
+			return ok;
+		}
+	}
 	return false;
 }
 
@@ -158,7 +174,7 @@ bool hd2_v3_battery(uint16_t *mv)
 	return true;
 }
 
-static uint32_t last_draw, last_battery;
+static uint32_t last_draw, last_battery, lower_at;
 
 static bool shutdown_panel(hd2_startup_t *state)
 {
@@ -169,6 +185,7 @@ static bool shutdown_panel(hd2_startup_t *state)
 
 bool hd2_v3_start(hd2_startup_t *state)
 {
+	start_fault = HD2_GUARD_PROFILE;
 	if (!state)
 		return false;
 	if (!start_panel(state))
@@ -184,6 +201,15 @@ static hd2_scan_t sample_c(void)
 			    REG32(GPIOC_BASE + GPIO_EXT)};
 }
 
+static bool lower_held(hd2_startup_t *state)
+{
+	if (hrc_pin_read(HD2_SIDE_LOWER))
+		return false;
+	state->lower_seen = true;
+	lower_at = hal_millis();
+	return true;
+}
+
 static bool redraw(hd2_startup_t *state, const hd2_sample_t *sample)
 {
 	const uint32_t mux = 0x3ffu << 9;
@@ -191,6 +217,8 @@ static bool redraw(hd2_startup_t *state, const hd2_sample_t *sample)
 	if ((idle.mux & mux) != mux || (idle.direction & 0x7f80u) != 0x7800u ||
 	    (idle.levels & 0x7800u) != 0x7800u)
 		return false;
+	if (lower_held(state))
+		return hd2_guard_idle();
 	for (unsigned i = 0; i < 4; ++i) {
 		uint8_t pin = HD2_KEY_ROW_FIRST + i;
 		hrc_pin_write(pin, false);
@@ -199,6 +227,11 @@ static bool redraw(hd2_startup_t *state, const hd2_sample_t *sample)
 		hrc_pin_write(pin, true);
 		hal_delay_us(10);
 	}
+	// Check again after restoring the last row. A row-low sample can be a matrix key.
+	if (lower_held(state))
+		return hd2_guard_idle();
+	if (state->lower_seen && hal_millis() - lower_at >= 1000u)
+		state->lower_seen = false;
 	return hd2_lcd_observe(state, sample, &idle, rows);
 }
 
@@ -211,6 +244,9 @@ bool hd2_v3_poll(hd2_startup_t *state)
 	if (!power_good() || remaining() <= profile.reserve_ms || !hd2_track(&state->inputs, &sample))
 		return shutdown_panel(state);
 	uint32_t now = hal_millis();
+	// Catch short presses between frames, only with all four rows high.
+	if ((REG32(GPIOC_BASE + GPIO_EXT) & 0x7800u) == 0x7800u)
+		lower_held(state);
 	if (now - last_battery >= 1000u) {
 		last_battery = now;
 		// A failed conversion leaves the voltage field blank.
@@ -220,7 +256,7 @@ bool hd2_v3_poll(hd2_startup_t *state)
 		last_draw = now;
 		if (!redraw(state, &sample) || !power_good() || remaining() <= profile.reserve_ms)
 			return shutdown_panel(state);
-		// Only a complete guarded frame earns another watchdog period.
+		// Feed after a guarded frame or a healthy idle check while DB0 is held.
 		armed_at = hal_millis();
 		hal_watchdog_feed();
 	}

@@ -27,12 +27,32 @@ uint16_t hrc_adc_read(uint8_t ch)
 	return result;
 }
 
+#define UART_FMT_RD(base, off) REG32((base) + (off))
+#define UART_FMT_WR(base, off, v) (REG32((base) + (off)) = (v))
+#include "uart_format.h"
+
+// Best effort after shutdown. A failed PLL may leave the baud rate wrong.
+static void report_start_fault(void)
+{
+	if (!hrc_uart_format(UART0_BASE, hrc_uart_div(HRC_APB_HZ, 115200u)))
+		return;
+	for (unsigned i = 0; i < 200000; ++i) {
+		if (REG32(UART0_BASE + 0x7c) & 2u) {
+			REG32(UART0_BASE) = "0123456789ABCDEF"[hd2_v3_start_fault() & 15u];
+			return;
+		}
+	}
+}
+
 int main(void)
 {
 	static hd2_startup_t state;
-	if (hd2_v3_start(&state))
+	if (hd2_v3_start(&state)) {
 		while (hd2_v3_poll(&state)) {
 		}
+	} else {
+		report_start_fault();
+	}
 	// Hold has been released. Never feed or restart from here.
 	for (;;) {
 	}

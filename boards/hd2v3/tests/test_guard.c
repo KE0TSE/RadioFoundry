@@ -120,7 +120,7 @@ static void setup(void)
 	stuck = 0;
 	stuck_seen = restoring = false;
 	seed_rf();
-	CLK_MGR_CTRL = 0xc0000003u;
+	CLK_MGR_CTRL = 0xc0000000u;
 	CLK_MGR_PLL = profile.pll | 0xab000000u;
 	CLK_MGR_DIV = profile.div | 0xabcdef00u;
 	CLK_MGR_GATES = profile.gates;
@@ -297,13 +297,13 @@ int main(void)
 	budget = 16;
 	reject(IDLE, HD2_GUARD_POWER);
 	assert(!resets);
-	volatile uint32_t *regs[] = {&CLK_MGR_CTRL, &CLK_MGR_CTRL, &CLK_MGR_CTRL,
+	volatile uint32_t *regs[] = {&CLK_MGR_CTRL, &CLK_MGR_CTRL, &CLK_MGR_CTRL, &CLK_MGR_CTRL,
 				     &CLK_MGR_PLL, &CLK_MGR_DIV, &CLK_MGR_GATES};
 	const hd2_guard_fault_t clock_faults[] = {
-		HD2_GUARD_CLOCK, HD2_GUARD_CLOCK, HD2_GUARD_CLOCK,
+		HD2_GUARD_CLOCK, HD2_GUARD_CLOCK, HD2_GUARD_CLOCK, HD2_GUARD_CLOCK,
 		HD2_GUARD_PLL, HD2_GUARD_DIVIDER, HD2_GUARD_GATES
 	};
-	unsigned bits[] = {31, 30, 3, 8, 1, 4};
+	unsigned bits[] = {31, 30, 3, 2, 8, 1, 4};
 	for (unsigned i = 0; i < sizeof bits / sizeof bits[0]; i++) {
 		setup();
 		*regs[i] ^= 1u << bits[i];

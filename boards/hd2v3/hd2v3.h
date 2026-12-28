@@ -17,6 +17,7 @@ typedef struct {
 
 typedef struct {
 	quad_dec_t encoder;
+	bool ptt, upper; // Measured active-low inputs. No TX action.
 	uint8_t idle_keys;
 	uint8_t changed_keys;	// XOR vs idle, bit 0/1/2 = PTB7/9/11. No polarity assumed.
 	bool tracking;

@@ -36,6 +36,18 @@ static bool bus_ready(uint32_t expected)
 	return (LCD_STATUS & 3u) == 3u || fail(HD2_GUARD_LCD);
 }
 
+hd2_guard_fault_t hd2_clock_fault(const hd2_guard_t *p)
+{
+	// HD2 spec 7.9: reset bits 1:0 read zero even after release.
+	if ((CLK_MGR_CTRL & 0xc000000cu) != 0xc0000000u)
+		return HD2_GUARD_CLOCK;
+	if (((CLK_MGR_PLL ^ p->pll) & HRC_PLL_FIELDS) != 0)
+		return HD2_GUARD_PLL;
+	if (((CLK_MGR_DIV ^ p->div) & 0xfu) != 0)
+		return HD2_GUARD_DIVIDER;
+	return CLK_MGR_GATES == p->gates ? HD2_GUARD_OK : HD2_GUARD_GATES;
+}
+
 static bool healthy(void)
 {
 	if (fault != HD2_GUARD_OK)
@@ -45,16 +57,16 @@ static bool healthy(void)
 	uint32_t available = guard.budget_ms();
 	if (available <= guard.reserve_ms || available - guard.reserve_ms <= waits_left)
 		return fail(HD2_GUARD_WATCHDOG);
-	// Require PLL lock, switch complete, system on PLL and BPLL out of reset.
-	if ((CLK_MGR_CTRL & 0xc000000eu) != 0xc0000002u)
-		return fail(HD2_GUARD_CLOCK);
-	if (((CLK_MGR_PLL ^ guard.pll) & HRC_PLL_FIELDS) != 0)
-		return fail(HD2_GUARD_PLL);
-	if (((CLK_MGR_DIV ^ guard.div) & 0xfu) != 0)
-		return fail(HD2_GUARD_DIVIDER);
-	if (CLK_MGR_GATES != guard.gates)
-		return fail(HD2_GUARD_GATES);
+	hd2_guard_fault_t clock = hd2_clock_fault(&guard);
+	if (clock != HD2_GUARD_OK)
+		return fail(clock);
 	return !locked || bus_ready(0);
+}
+
+bool hd2_guard_idle(void)
+{
+	return guard.power_good && !locked && healthy() &&
+	       bus_ready((IO_DIPLEX2 & LCD_MUX) | DATA_MUX);
 }
 
 static bool release(void)

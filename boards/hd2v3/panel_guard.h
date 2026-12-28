@@ -43,5 +43,9 @@ typedef struct {
 	uint32_t reset_low_ms;
 } hd2_guard_t;
 
+// Reuse the measured clock checks at entry and during transfers.
+hd2_guard_fault_t hd2_clock_fault(const hd2_guard_t *p);
+// Validate idle hardware before feeding when DB0 is held by the lower key.
+bool hd2_guard_idle(void);
 bool hd2_guard_start(hd2_startup_t *state, const st7735_t *panel, const hd2_guard_t *profile);
 #endif

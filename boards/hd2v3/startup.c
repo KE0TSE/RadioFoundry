@@ -64,8 +64,17 @@ static void draw(hd2_startup_t *s)
 	}
 	label(s, 20, 61, &font_12x24, WHITE, "MM");
 	label(s, 56, 61, &font_12x24, ORANGE, "COMTECH");
-	char status[] = "SIDE 0   -.-- V";
-	status[5] = '0' + s->inputs.changed_keys;
+	char status[] = "-------- -.-- V";
+	if (s->inputs.ptt) {
+		status[0] = 'P';
+		status[1] = status[2] = 'T';
+	}
+	if (s->inputs.upper)
+		status[4] = 'U';
+	if (s->lower_seen)
+		status[5] = 'L';
+	if (s->inputs.changed_keys & 1u)
+		status[7] = '7';
 	unsigned mv = s->battery_mv;
 	if (mv) {
 		status[9] = '0' + mv / 1000;
@@ -77,10 +86,18 @@ static void draw(hd2_startup_t *s)
 	const char *hex = "0123456789ABCDEF";
 	for (unsigned i = 0; i < 4; i++)
 		bits[3-i] = hex[(s->keys >> (4*i)) & 15];
-	label(s, 8, 110, small, WHITE, "KEYS");
+	// Only key 5 has a measured physical position (row 1, column 1).
+	label(s, 8, 110, small, WHITE, s->keys == (1u << 5) ? "5" : "KEYS");
 	label(s, 38, 110, small, CYAN, bits);
-	label(s, 98, 110, small, WHITE, "DIAL");
 	const quad_dec_t *q = &s->inputs.encoder;
+	char edges[] = "000";
+	unsigned count = q->transitions % 1000u;
+	for (int i = 2; i >= 0; i--) {
+		edges[i] = '0' + count % 10u;
+		count /= 10u;
+	}
+	label(s, 76, 110, small, WHITE, "DIAL");
+	label(s, 104, 110, small, CYAN, edges);
 	label(s, 130, 110, small, CYAN, q->illegal ? "ERR" :
 	      q->last_step > 0 ? "AB+" : q->last_step < 0 ? "AB-" : "---");
 	hd2_display.flush_indexed(s->frame, palette, 0, HD2_HEIGHT);
@@ -108,6 +125,7 @@ bool hd2_start(hd2_startup_t *s, const st7735_t *candidate, void (*light)(uint8_
 	s->inputs = (hd2_inputs_t){0};
 	s->keys = 0;
 	s->battery_mv = 0;
+	s->lower_seen = false;
 	light(0);
 	hd2_display.init();
 	draw(s);

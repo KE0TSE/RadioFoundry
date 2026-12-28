@@ -11,7 +11,7 @@ typedef struct {
 	uint8_t frame[HD2_WIDTH * HD2_HEIGHT / 2];
 	hd2_inputs_t inputs;
 	uint16_t keys, battery_mv;
-	bool active;
+	bool active, lower_seen; // DB0 press retained for display after release
 } hd2_startup_t;
 
 bool hd2_start(hd2_startup_t *state, const st7735_t *candidate, void (*light)(uint8_t));

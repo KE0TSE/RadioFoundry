@@ -17,9 +17,9 @@ enum {
 	HD2_RX_EN = 0x24,
 	HD2_ENCODER_A = 0x25,
 	HD2_ENCODER_B = 0x26,
-	HD2_DIRECT_0 = 0x27,
-	HD2_DIRECT_1 = 0x29,
-	HD2_DIRECT_2 = 0x2B,
+	HD2_PTB7 = 0x27,
+	HD2_SIDE_UPPER = 0x29,
+	HD2_PTT = 0x2B,
 	HD2_POWER_SENSE = 0x2C,
 	HD2_POWER_HOLD = 0x2D,
 	HD2_UHF = 0x33,
@@ -27,6 +27,7 @@ enum {
 	HD2_PTC0 = 0x40,
 	HD2_LCD_RESET = 0x42,
 	HD2_KEY_COL_FIRST = 0x47,
+	HD2_SIDE_LOWER = HD2_KEY_COL_FIRST, // active low only with rows high
 	HD2_KEY_ROW_FIRST = 0x4B
 };
 #endif

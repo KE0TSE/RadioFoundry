@@ -10,7 +10,7 @@ This directory provides Linux host checks, CK803S objects and an offline test li
 The owner confirmed a standard US-marked Retevis HD2 GPS with upgraded firmware.
 The Version screen shows **V3.2.1** and the date **2026-12-24**. The version
 identifies the installed software, not the PCB revision. The board markings are recorded below.
-The exact installed image remains unconfirmed. GPS wiring and operation under this
+Owner readback confirmed the extended 32-channel application. GPS wiring and operation under this
 port have not been tested.
 
 The [CPS V3.2.1 compatibility notes](https://github.com/KE0TSE/ailunce-hd2-cps/blob/86a852472006a85659ede3c2b7dec76b769e29d4/MASSIOS.md)
@@ -18,8 +18,8 @@ report a working 32-channel modification on one unit. A stock-based patch retain
 the vendor startup and drivers, so that test does not establish that an independent
 image will boot. Keep V3.1.9 and V3.2.1 image layouts separate.
 
-The [V3.1.9 hardware draft](../../docs/spec/hardware-hd2v3.md) supplies the pin candidates.
-They are unverified. Its [section 7](../../docs/spec/hardware-hd2v3.md#7-stock-v321) adds the
+The [hardware spec](../../docs/spec/hardware-hd2v3.md) supplies the pin candidates.
+Section 7.9 identifies the inputs measured on the US GPS unit. Its [section 7](../../docs/spec/hardware-hd2v3.md#7-stock-v321) adds the
 clock, LCD, backlight, power hold, watchdog, battery and update facts read from
 stock V3.2.1. Where this file still calls one of those unknown, section 7 is newer.
 The offline V3 profile uses section 7. The board has no release registry entry, flash target or transmit path.
@@ -102,7 +102,10 @@ clock to force PLL programming even if the loader left a locked PLL.
 The IAP rate is unknown. The ROM build assumes a 24 MHz oscillator.
 It runs the shared clock setup, raises PTB13, disables RF and darkens
 PTA15. It rejects a mismatched 168 MHz clock before using timer delays.
-Only PLL bits 23–0 and divider bits 3–0 participate in the field checks.
+Entry and the live guard check PLL bits 23–0 and divider bits 3–0.
+Section 7.9 measured clock control 0xC0000000 under mask 0xC000000C.
+Reset release bits 1–0 read zero. The shared setup writes all gate bits
+and the board expects the measured readback 0x00FF07FF.
 It applies the HD2 USB/SDIO word and leaves the second PLL alone.
 
 PTB12 low means on. Guard checks reject an observed high lasting 510 ms
@@ -149,21 +152,48 @@ excluded from this link. The shared clock setup configures the XIP
 controller and cache but no flash programming driver is linked.
 
 The ROM entry is 0x10000. The shared reset handler skips both copy loops,
-zeros BSS and sets the stack pointer to 0x19EC0. The checker requires
+zeros BSS and sets the stack pointer to 0x1A160. The checker requires
 identical RAM load and execution addresses, contiguous sections, an
 8 KiB stack inside the specified range and no section in flash.
 Five corrupted layouts exercise the checker. The current link uses
-21,948 load bytes, 10,500 BSS bytes and 8,192 reserved stack bytes,
-40,640 bytes in all. Stack space is a reservation, unmeasured on hardware.
+22,608 load bytes, 10,512 BSS bytes and 8,192 reserved stack bytes,
+41,312 bytes in all. Stack space is a reservation, unmeasured on hardware.
 
-Poll the encoder and three direct inputs with a 2 ms delay between polls.
-SIDE shows their change mask since startup. KEYS shows matrix positions
-and DIAL shows phase or a missed transition. No key triggers an action.
-Attempt a redraw every 100 ms and read battery every second. Dashes
-indicate an invalid sample. Only a successful guarded redraw feeds the
-watchdog. Display transfers can delay sampling and miss fast turns.
-The 10 microsecond row settling delay is provisional. Confirm on hardware
-after backup. Verify the RF shutdown levels independently before an RF test.
+### Input mapping on the RAM diagnostic
+
+Start with the buttons released. PTB11 shows PTT and PTB9 shows U when
+low. Neither triggers an action. A 7 indicates PTB7 changed since startup.
+Check whether the top programmable key produces it. The knob display
+counts valid transitions modulo 1000 and shows the last phase direction.
+Turn one click at a time and record the change in each direction. ERR
+indicates a missed transition. The 2 ms polling delay excludes redraw time.
+
+KEYS gives a hexadecimal mask. Press each front key separately and record
+the mask. Only 5 is named so far (0020, row PTC12 and column PTC8).
+With the rows high, PTC7 low indicates the lower side button. It shares
+LCD DB0. A detected hold pauses redraws and L appears for about one second
+after release. An already active transfer may still be affected. Holding
+it at startup prevents the initial LCD transfer. Release it and restart.
+
+The loop checks the display every 100 ms and battery every second.
+Dashes indicate an invalid sample. A completed redraw or validated
+idle check while DB0 is held permits feeding the watchdog. Verify
+the provisional 10 microsecond row settling time on hardware.
+
+### RAM startup faults
+
+After shutdown on a failed start, the RAM main attempts one ASCII hex
+digit on UART0 at 115200 8N1. It gives up on a busy port. A clock fault
+may prevent reception. This is separate from the earlier bench reporter.
+The digit is the panel_guard.h enum value.
+
+| Digit | Meaning |
+| --- | --- |
+| 1–4 | Profile, panel, power, watchdog respectively |
+| 5–8 | Clock control, PLL, divider, gates respectively |
+| 9 | Lock |
+| A | Shared mux or DB0 low before startup |
+| B–E | LCD, mux restoration, reset, wait respectively |
 
 ## CK803S panel size check
 
@@ -180,10 +210,10 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 18,715 |
+| Code and read-only data including the RAM function | 18,903 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,431 |
-| Workspace alone, already counted above | 10,276 |
+| Zero-initialized data including the workspace | 10,435 |
+| Workspace alone, already counted above | 10,280 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
 link must provide its execution space in RAM. These totals exclude final
@@ -219,7 +249,7 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 19,076 load bytes and 10,496 RAM bytes before the stack,
+fixture uses 19,264 load bytes and 10,496 RAM bytes before the stack,
 leaving a 1,792-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
@@ -444,7 +474,7 @@ before any UI framework. It has no reset vector, radio tuning, storage,
 live key scanning or transmit path.
 
 The caller keeps one startup workspace alive until shutdown. The host
-uses 10,276 bytes including the 10,240-byte indexed frame. A compile-time
+uses 10,280 bytes including the 10,240-byte indexed frame. A compile-time
 limit of 10,304 bytes covers this structure only. Font data, palette,
 adapter globals, call stack and the test harness are separate.
 
