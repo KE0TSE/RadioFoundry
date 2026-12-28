@@ -7,7 +7,7 @@ OUT := $(ROOT)/build/hd2v3-bringup
 QUAD := $(ROOT)/drivers/input/quadrature
 LCD := $(ROOT)/drivers/display/st7735
 KEYS := $(ROOT)/drivers/input/keymatrix
-PANEL := display_hd2v3.c matrix_hd2v3.c $(LCD)/st7735.c $(KEYS)/keymatrix.c
+PANEL := startup.c $(ROOT)/core/ui/fonts.c display_hd2v3.c matrix_hd2v3.c $(LCD)/st7735.c $(KEYS)/keymatrix.c
 RF := $(ROOT)/drivers/rf
 GPS := $(ROOT)/drivers/gps
 RX := radio_hd2v3.c power_hd2v3.c $(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c
@@ -23,7 +23,7 @@ test:
 	mkdir -p $(OUT)
 	$(CC) $(FLAGS) board.c $(INPUT) tests/test_board.c -o $(OUT)/test_board
 	$(OUT)/test_board
-	$(CC) $(FLAGS) $(PANEL) tests/test_panel.c -o $(OUT)/test_panel
+	$(CC) $(FLAGS) $(PANEL) $(INPUT) tests/test_panel.c -o $(OUT)/test_panel
 	$(OUT)/test_panel
 	$(CC) $(FLAGS) $(RX) tests/test_receive.c -o $(OUT)/test_receive
 	$(OUT)/test_receive

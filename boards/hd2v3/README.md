@@ -218,6 +218,31 @@ The decoder masks columns already low at idle and rejects duplicate rows,
 mixed display data and invalid drive directions. It never drives a pin or
 assigns a position to a radio function.
 
+## Startup panel bench test
+
+After the Linux checks, run
+`build/hd2v3-bringup/test_panel /tmp/hd2-panel.ppm` from the repository
+root to capture the simulated panel output. This board-only fixture runs
+before any UI framework. It has no reset vector, radio tuning, storage,
+live key scanning or transmit path.
+
+The caller keeps one startup workspace alive until shutdown. The host
+uses 10,272 bytes including the 10,240-byte indexed frame. A compile-time
+limit of 10,304 bytes covers this structure only. Font data, palette,
+adapter globals, call stack and the test harness are separate.
+
+The fixture checks the RF shutdown call, dark backlight during setup,
+panel clear and first full frame before requesting 35 percent brightness.
+The panel test substitutes a counter for RF shutdown. The board test
+separately exercises the real hook against simulated registers. Neither
+test measures an electrical signal. The backlight callback must work
+before panel initialization. Panel writes have no acknowledgement.
+
+KEYS is a hexadecimal matrix mask. DIAL shows the last AB edge or an
+illegal transition. These observations do not assign a keypad layout,
+knob direction or channel step. Invalid samples shut down the test.
+The TX OFF label describes the test design only.
+
 ## Receive and power experiments
 
 The host checks run the shared AT1846S driver against a simulated register bus.

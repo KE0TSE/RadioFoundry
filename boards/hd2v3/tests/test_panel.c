@@ -2,6 +2,8 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
 #include <assert.h>
+#include <stdio.h>
+#include "startup.h"
 #include <stddef.h>
 #include "front_panel.h"
 
@@ -26,6 +28,8 @@ static void end(void)
 static void cmd(uint8_t c)
 {
 	assert(selected);
+	if (c == 0x2C)
+		count = 0;
 	command = c;
 }
 
@@ -143,9 +147,77 @@ static void matrix_test(void)
 	assert(!hd2_matrix(&idle, rows, &keys));
 }
 
-int main(void)
+static unsigned safe_calls;
+void board_rf_safe(void)
+{
+	safe_calls++;
+}
+
+static void startup_light(uint8_t percent)
+{
+	assert(safe_calls && !selected);
+	if (percent)
+		assert(count == HD2_WIDTH * HD2_HEIGHT);
+	level = percent;
+}
+
+static void preview(const char *file)
+{
+	FILE *f = fopen(file, "wb");
+	assert(f);
+	fprintf(f, "P6\n160 128\n255\n");
+	for (unsigned i = 0; i < count; i++) {
+		unsigned p = pixels[i];
+		fputc((p >> 11) * 255 / 31, f);
+		fputc(((p >> 5) & 63) * 255 / 63, f);
+		fputc((p & 31) * 255 / 31, f);
+	}
+	assert(!fclose(f));
+}
+
+int main(int argc, char **argv)
 {
 	display_test();
 	matrix_test();
+	static hd2_startup_t state;
+	st7735_bus_t bus = {begin, end, cmd, data, send, reset, delay};
+	st7735_t panel = {.bus = &bus, .width = 160, .height = 128};
+	assert(!hd2_start(&state, NULL, startup_light) && !state.active);
+	count = 0;
+	assert(hd2_start(&state, &panel, startup_light));
+	assert(level == 35 && state.active && safe_calls == 2);
+	assert(pixels[0] == 0x0863 && pixels[42*160+79] == 0xFC06);
+	if (argc == 2)
+		preview(argv[1]);
+	hd2_sample_t sample = {0};
+	hd2_scan_t idle = {.mux = 0x1FE00, .levels = 0x7F80}, rows[4];
+	for (unsigned i = 0; i < 4; i++) {
+		rows[i] = idle;
+		rows[i].direction = 1u << (11+i);
+		rows[i].levels &= ~rows[i].direction;
+	}
+	count = 0;
+	assert(hd2_observe(&state, &sample, &idle, rows));
+	assert(!state.keys && count == 20480);
+	rows[0].levels &= ~(1u << 7);
+	sample.levels_b = 1u << 6;
+	count = 0;
+	assert(hd2_observe(&state, &sample, &idle, rows));
+	assert(state.keys == 1 && state.inputs.encoder.last_step == 1);
+	rows[0].mux = 0;
+	assert(!hd2_observe(&state, &sample, &idle, rows));
+	assert(!level && !state.active && safe_calls == 3);
+	static hd2_startup_t second;
+	assert(hd2_start(&state, &panel, startup_light));
+	assert(hd2_start(&second, &panel, startup_light));
+	assert(!state.active && second.active);
+	assert(!hd2_observe(&state, &sample, &idle, rows));
+	assert(!second.active && !level);
+	rows[0].mux = idle.mux;
+	assert(hd2_start(&state, &panel, startup_light));
+	sample.direction_b = 1u << 6;
+	assert(!hd2_observe(&state, &sample, &idle, rows));
+	assert(!level && !state.active);
+	printf("HD2 startup workspace %zu bytes\n", sizeof state);
 	return 0;
 }
