@@ -417,3 +417,11 @@ past detail matters. Add new entries at the end.
   addresses agreed. ID EF 40 20, status 1 = 0x00, status 3 = 0x60. The owner
   holds the private file. 500000 and 375000 baud failed on his CH340 cable and
   fell back by themselves. Nothing stored was erased or written.
+
+- December 28 · KE0TSE hardware run with his OK, report read by Claude. **First
+  writes from our own page, both chips.** Through the ROM loader and the shared RAM
+  loader, one blank 4 KB sector on each chip was programmed, read back, erased
+  and read back: 0x1FF000 on the program chip, 0x3FFF000 on the storage chip
+  (full 4-byte address commands 0x12, 0x21, 0x13). CRCs of the whole program
+  chip and the first 2 MiB of storage were the same before and after. The
+  installed firmware started as normal. Restore of real contents is still untested.
