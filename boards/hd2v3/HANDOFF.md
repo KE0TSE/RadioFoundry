@@ -12,7 +12,9 @@ Port MM ComTech to the Retevis / Ailunce HD2 GPS. Owner KE0TSE
 prefers the existing programming cable, no soldering, minimal steps and
 brief milestone updates. The first hardware goal is a TX-disabled panel
 and input diagnostic. The owner's extended V3.2.1 application file
-has been reproduced byte for byte. Installed bytes and failed-boot
+has been reproduced byte for byte. The later copy ending in `(1).bin`
+matches stock despite its patched label. Use content checks for identity.
+Installed bytes and failed-boot
 recovery remain unverified. Current stage is offline bring-up. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
@@ -134,6 +136,13 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   reproduced output and 157 against stock. The CPS zone check returned
   false on stock and true on the candidate. This resolves the missing
   extended file. No live readback, write or recovery attempt took place.
+
+- December 28 · Compared two further uploads byte for byte with the
+  verified files. Both the loose vendor BIN and the apparent patched
+  duplicate ending in `(1).bin` match the original stock ZIP application.
+  The earlier unsuffixed patched BIN still matches the recorded extended
+  digest and differs from stock at 157 bytes. All three are 909,708 bytes.
+  No files were flashed. This does not verify installed bytes or recovery.
 
 ## Reproduce from the correct branch
 
