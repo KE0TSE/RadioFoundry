@@ -4,7 +4,7 @@
 
 # MM ComTech HD2 V3 board experiments
 
-This directory builds Linux host checks and optional CK803S object files only.
+This directory provides Linux host checks, CK803S objects and an offline test link.
 The owner confirmed a standard US-marked Retevis HD2 GPS with upgraded firmware.
 The Version screen shows **V3.2.1** and the date **2026-12-24**. The version
 identifies the installed software, not the PCB revision. The board markings are recorded below.
@@ -107,6 +107,31 @@ link must provide its execution space in RAM. These totals exclude final
 alignment, the CPU entry, stack, hardware bus callbacks, the RTOS and
 unrelated drivers. There is no physical panel binding, memory placement
 or hardware boot result in this test.
+
+## Offline startup layout test
+
+Run `make -C boards/hd2v3 layout-check` with the same toolchain. The test
+links the shared CPU entry, the panel object and a placeholder main that
+only checks an initialized word. It inspects the temporary ELF on the host
+and removes it without running it or exporting a binary. The placeholder
+never starts a display. Do not use this test script as a radio memory map.
+
+The fixture models a 32 KiB XIP budget from the inferred 0x0300D000 entry
+and a 16 KiB RAM budget from 0x00010000 with the top 4 KiB reserved for
+the stack. Both sizes are test choices. The test stack top 0x00014000
+differs from the older V3.1.9 application. These choices establish no
+physical memory sizes, erase boundaries or actual stack requirements.
+
+The host checks separate executable code and writable data segments,
+matches the ELF load addresses to the shared startup copy symbols and
+models the RAM initialization against a prefilled buffer. The CK803S
+fixture uses 16,340 load bytes and 10,384 RAM bytes before the stack,
+leaving a 1,904-byte gap. Negative cases require rejection of an earlier
+entry, overlap with a larger stack and a reduced flash budget.
+
+An actual reset test still needs independent evidence of the bootloader
+handoff, RAM reservations, clock source, watchdog, power latch and panel
+bus. No clock or power configuration from another radio is applied here.
 
 ## V3.2.1 reference package
 

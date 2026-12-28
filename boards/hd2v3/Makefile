@@ -67,3 +67,8 @@ target-check: startup-check objects
 	$(CSKY_PREFIX)nm -u $(OUT)/panel-check.o > $(OUT)/panel-undefined.txt
 	test ! -s $(OUT)/panel-undefined.txt || { cat $(OUT)/panel-undefined.txt; exit 1; }
 	$(CSKY_PREFIX)size $(OUT)/panel-check.o
+
+.PHONY: layout-check
+layout-check: target-check
+	$(CSKY_CC) $(TARGET_FLAGS) -c tests/link_fixture.c -o $(OUT)/link_fixture.o
+	python3 -B tests/test_layout.py $(CSKY_PREFIX) $(OUT)
