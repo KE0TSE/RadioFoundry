@@ -23,8 +23,14 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   the remote head and any newer log entries before editing. A local base
   checkout may be stale. Preserve unrelated edits and production builds.
 - Read root AGENTS.md and docs/CLEANROOM.md. Follow MIT attribution rules.
-  No foreign firmware source, disassembly, private firmware, serial numbers,
-  backups, keys or dumps in commits. Do not upload user files to others.
+- KE0TSE has approved studying the stock HD2 V3 firmware for this port.
+  Keep firmware analysis separate from implementation. Record only hardware
+  facts about pins, registers and timings. Implementers use those facts.
+  Never include vendor code, disassembly or vendor files in the repository
+  or handoff. Keep serial numbers, backups, keys and dumps out of commits.
+  Do not upload user files to others.
+- Keep this work in the KE0TSE fork on `mmcomtech-hd2v3`. Do not send
+  findings, documentation or code upstream or open an upstream pull request.
 - Keep the working extended application intact. No writes, erase, IAP
   selection, RF transmission or substitute image from another model.
 
