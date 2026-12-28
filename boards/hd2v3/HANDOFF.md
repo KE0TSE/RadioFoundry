@@ -11,7 +11,9 @@ Updated December 28, 2026 · Last tested code 25631bd5995f42a63c3cf9d3cffcea5ba1
 Port MM ComTech to the Retevis / Ailunce HD2 GPS. Owner KE0TSE
 prefers the existing programming cable, no soldering, minimal steps and
 brief milestone updates. The first hardware goal is a TX-disabled panel
-and input diagnostic. Current stage is offline bring-up. No independent
+and input diagnostic. The owner's extended V3.2.1 application file
+has been reproduced byte for byte. Installed bytes and failed-boot
+recovery remain unverified. Current stage is offline bring-up. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Older hardware draft](../../docs/spec/hardware-hd2v3.md)
@@ -26,10 +28,10 @@ MM ComTech image has booted on this radio. No release or flash target exists.
 
 ## Next work in priority order
 
-1. Locate the exact extended V3.2.1 build or reproducible inputs and
-   separate contacts export. The available stock ZIP and CPS core snapshot
-   passed recovery_check.py. Neither item proves full recovery. Keep all
-   originals private. No repeated IAP probe needed.
+1. Preserve the verified extended application, matching stock ZIP and
+   extended CPS snapshot privately. Check for a separate contacts export
+   and CPS project. The core snapshot cannot establish contact coverage,
+   bootloader backup or calibration recovery. No repeated IAP probe needed.
 2. Seek independent, revision-specific evidence for application entry,
    accepted package format, erase boundaries, reserved RAM and recovery
    if the application fails. A menu and a successful stock update cannot
@@ -38,10 +40,9 @@ MM ComTech image has booted on this radio. No release or flash target exists.
    and hold, LCD control pins, reset timing, offsets, color order and light.
    Obtain measurements or permitted documentation before selecting defaults.
    PTC0 high at startup has unknown purpose. Keep it untouched.
-4. If a candidate extended build becomes available, record its provenance,
-   size and digest privately. Compare against an independently known
-   matching build. A digest difference from stock by itself cannot prove
-   compatibility. No need to repeat the completed mux fault campaign.
+4. For any future file comparison use the pinned CPS revision below.
+   Keep the stock and extended images separate. The extended zone
+   records are incompatible with a stock 16-channel interpretation.
 
 ## Owner observations and hardware inventory
 
@@ -124,6 +125,15 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   V3.2.1 modification but do not establish recovery from a failed boot.
   No exact extended image or separate contacts export found in the
   available HD2 files.
+
+- December 28 · Recovery file identification, no firmware code changes.
+  The owner's 909,708-byte candidate matched the complete output of
+  [MM ComTech CPS 1.1.2](https://github.com/KE0TSE/ailunce-hd2-cps/tree/86a852472006a85659ede3c2b7dec76b769e29d4)
+  using the verified stock V3.2.1 BIN and only the 32-channel zone option.
+  The independent comparison found zero differing bytes against the
+  reproduced output and 157 against stock. The CPS zone check returned
+  false on stock and true on the candidate. This resolves the missing
+  extended file. No live readback, write or recovery attempt took place.
 
 ## Reproduce from the correct branch
 
