@@ -31,28 +31,55 @@ The tests use anonymous process memory for the register pages. They exercise the
 They cannot verify pad multiplexing, electrical levels or RF shutdown on the board.
 Use `make -C boards/hd2v3 objects` with the repository's C-SKY compiler to check the target objects.
 
-## First full image
+## Full image
 
-`make BOARD=hd2v3` from the repository root builds the first complete firmware for this radio. **It has never run on a radio.** It
-receives FM and has no transmitter. Installing it is a separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
+`make BOARD=hd2v3` from the repository root builds the complete firmware for this radio. It receives FM and DMR and has no
+transmitter. The FM-only builds before it ran on the owner's radio. **DMR receive has never run on a radio.** Installing it is a
+separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
 
 | Part | State |
 |---|---|
 | Receive | FM, 12.5 and 25 kHz, 136-174 and 400-480 MHz, CTCSS and DCS, squelch, scan, both sound outputs |
-| Transmit | Refused in `full/radio_full.c`. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
+| DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. **Silent**: no voice codec yet, and the screen says so |
+| Transmit | Refused in `full/radio_full.c` in both modes. The shared DMR glue is built receive only (`HRC_DMR_RX_ONLY`), so its transmit code isn't in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
 | Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
-| Left out | DMR, the codec, GPS, broadcast FM, Bluetooth, the LEDs |
+| Left out | The codec, P25, NXDN and YSF, GPS, broadcast FM, Bluetooth, the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
 
 | Memory | Used | Limit |
 |---|---|---|
-| Program flash | About 225,600 bytes from 0x0300D000 | 2,043,904 to the end of the chip. Stock uses 909,708 |
-| RAM | 83,576 bytes, 40 KB of it the RTOS heap | 294,912 |
+| Program flash | About 393,100 bytes from 0x0300D000 | 897,024 to the slot kept for the codec, 0x030E8000 to 0x030FFFFF. Stock uses 909,708 |
+| RAM | 114,280 bytes, 40 KB of it the RTOS heap | 216,576 to the window kept for the codec, 0x44E00 to 0x57FFF |
 
 | Check | What it covers |
 |---|---|
 | `make -C boards/hd2v3 full-test` | The board files on a model of the pins, RF chip, storage chip and panel. Part of `test` |
 | `make -C boards/hd2v3 image-check` | Builds the image, then checks its place, stacks, sizes, the one RF write path, and that nothing left out is in it |
+
+### DMR on the bench
+
+Two choices are open until DMR is tried on the radio ([spec 7.14](../../docs/spec/hardware-hd2v3.md#714-dmr-receive)).
+
+| Choice | Default | Other |
+|---|---|---|
+| The modem's receive mode word | 0x034C9860 | `make BOARD=hd2v3 HD2_DMR_RF_MODE=0x034C9060` |
+| The RF chip's DMR registers | The shared driver's table | `make BOARD=hd2v3 HD2_DMR_WORDS=stock` |
+
+Open **Diagnostics** with MENU, 6 (Tools), 7. `*` shows the next page, EXIT leaves. Do this on a DMR channel. The page keeps
+updating. These lines are on the first page, under the keys and the signal level:
+
+| Line | Meaning |
+|---|---|
+| `rf s85 n35 lost0` | The RF chip's signal and noise, and how often the receiver was lost |
+| `af hi1216 lo-1149` | PHASE_OUT now, the audio's highest and lowest value at the modem. A few counts apart: no audio reaches the modem. Over a thousand each way: a DMR signal does |
+| `swing2365 max1216 min-1149` | The widest PHASE_OUT values since the radio entered DMR |
+| `mode 034C8860 rf shared` | This build's two choices. The engine clears bit 12 (0x1000) while it listens for any color code |
+| `DMR on+cb tk` | The modem runs. `tk` counts timeslots and climbs by 33 a second once it has sync |
+| `ts`, `si` | Its timeslot and system interrupts |
+| `V H T I` | Voice bursts, call headers, call ends, idle bursts |
+| `C D crc u` | Control and data bursts, CRC errors, unusable bursts |
+| `le ab rs` | Late entries, abnormal slots, receiver restarts |
+| `cc1 ts2` | Color code and time slot of the last burst. 0 until one is heard |
 
 `board.mk` sets `BOARD_UNLISTED := y` and there is no `board.toml`, so no release, site, flasher or CI list has the board.
 

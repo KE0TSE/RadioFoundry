@@ -29,7 +29,9 @@ NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
 30 above the other channels. 24109c20 adds sound from RAM.
 **56193c9e, the first full firmware, is installed on the owner's radio and
 works**, FM receive only (December 28). Both chips are backed up and the
-program chip restore passed. Next is item 1 below. No release exists.
+program chip restore passed. The owner's channels are on the radio.
+**DMR receive without voice is written and passes every offline check. It has
+not run on the radio.** Next is that run, item 1 below. No release exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -148,6 +150,20 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
+Open, from the DMR receive code (December 28). The build uses the default in each line until there is an answer:
+
+1. RF chip 0x40, 0x42 and 0x43 on a DMR channel in stock. Default with `HD2_DMR_WORDS=stock`: the shared table's 0x0031, 0x1052, 0x0100.
+2. RF chip 0x48 and 0x3A are in both of 7.14's lists with different values. Which is written last? Default: the DMR
+   list, 0x1F3D and 0x00C9.
+3. RF chip 0x0A and 0x39 with the shared table: the shared driver sets 0x0A = 0x7C20 once and never writes 0x39. Default: those,
+   with 0x39 as read after the chip's reset.
+4. Does the RF chip's mute bit (0x30 bit 7) also stop the audio to the modem? Default: assumed yes, so it stays clear on DMR.
+   The speaker source is the codec and both amplifiers are off, so nothing should be heard.
+5. RF_CONTROL: is any field of stock's 0x00040A09 more than transmit timing? Default: the shared value.
+6. The codec (7.13): its length and table windows. The memory layout keeps the sizes of the other radios with this SoC.
+7. Does the bootloader take an image past stock's 909,708 bytes? One with the codec in its slot would end at 0x03100000
+   (995,328 bytes). Not needed before voice.
+
 Answered for the first full image, December 28, from the V3.2.1 image and the bench runs:
 
 1. Quad mode: stock writes the same 0x01000001 to 0x1100005C and the same divider 2 at 168 MHz. It first reads status register 2
@@ -181,21 +197,18 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side: **DMR receive without voice** (hardware spec 7.14). The owner's own
-   channels are on the radio and FM works on his current firmware base.
-   a. Turn on DMR for this board through the shared glue
-      (platform/hrc7000/dmr_glue.c), as boards/rt10 and boards/db25d do. Calls,
-      IDs, talkgroup, color code and time slot on the screen. No codec: speaker
-      stays silent on DMR, FM sound unchanged. Beeps may move to the platform's
-      PCM path if that is simpler.
-   b. Transmit stays refused in the board code in every mode, burst hooks
-      included: no pin, DAC B or RF chip transmit step anywhere.
-      `locked_write` unchanged and the only path to the RF chip.
-   c. Show PHASE_OUT's low and high, sync count and errors on the radio's own
-      diagnostics page, so a failed first try can be judged from a photo.
-   d. Leave room for the codec (7.13) in the memory layout.
-   e. P25, NXDN and YSF receive only if the shared code gives them without more
-      board work, marked untested. Otherwise leave them for later.
+1. **DMR receive without voice** (hardware spec 7.14): written, offline only.
+   To do, with the owner's OK: install the default build and check that FM, sound
+   and beeps are as before. Then a DMR channel with traffic: the call on the
+   screen, no sound, and a photo of Diagnostics (MENU, 6, 7) during the call.
+   README "DMR on the bench" explains each line and has the two build choices.
+   - `swing` stays at a few counts: the RF chip's audio doesn't reach the modem.
+     Try `HD2_DMR_WORDS=stock`.
+   - `swing` over 2,000 but `tk` stands still or `V` and `H` stay 0: audio
+     arrives without sync. Try the same, then `HD2_DMR_RF_MODE=0x034C9060`.
+   - `V` counts but `crc` too: levels. Send the photo to the spec side.
+   P25, NXDN and YSF receive are left for later: the shared code keeps their
+   state in memory that the voice codec's host lends, and this board has none yet.
    Then: voice, with the codec from the owner's stock firmware. After that, each
    with the owner's OK: GPS, broadcast FM, transmit into a dummy load.
    Rules of the first full build still hold: storage writes only in 2 to 8 MiB,

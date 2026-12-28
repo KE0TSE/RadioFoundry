@@ -473,3 +473,14 @@ past detail matters. Add new entries at the end.
   passed its check. He reports FM receive working as it should, DMR channels
   receiving a signal but not decoding, as expected without DMR in the build.
   Spec 7.14 is new: DMR receive.
+
+- December 28 · clean code session, offline only. **DMR receive without voice** (next work item 1 a to e). The shared glue has a
+  receive-only build, `HRC_DMR_RX_ONLY`: every transmit step returns before the engine, and its transmit code isn't linked. The glue's
+  object for the DB25-D, DM-32UV and RT10 is identical before and after. `locked_write` is unchanged. The board tunes the RF chip for
+  DMR with the shared table (stock's words by a build choice), sets RF_MODE 0x034C9860, and puts every RF register back for FM.
+  Beeps keep the path heard on the radio. No codec or host for one: DMR is silent. Diagnostics shows PHASE_OUT, its widest swing,
+  the build's choices, bursts, color code and errors. The codec's flash slot and RAM window are kept free. P25, NXDN and YSF stay off:
+  they need memory the codec's host lends. 393,104 bytes, 114,280 of 216,576 bytes of RAM. The host test runs the real glue and
+  engine: a call header to the stack, transmit refused in the radio interface and every modem call, no TX pin, DAC or RF transmit bit in
+  any path, FM to DMR to FM on both bandwidths and both register sets, and each bus failure during a DMR tune. The image check also
+  requires that only `board_rf_safe` names the DACs and that no codec signature is present. Not run on a radio.
