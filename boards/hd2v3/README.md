@@ -74,6 +74,11 @@ and other V3 variants is unknown.
   The middle characters are uncertain. This does not identify the LCD controller.
 - The small daughterboard at the lower left of the main board reads **BTA512**,
   consistent with the Bluetooth candidate in the hardware draft.
+- The device between the two mounting holes beneath the metal plate reads
+  **RENESAS RQA0011**. The [Renesas RQA0011DNS datasheet](https://www.renesas.com/en/document/dst/rqa0011dns-datasheet)
+  lists this marking for an RF power MOSFET. This is evidence for the transmit
+  power stage. The bias control, enable polarity and output calibration remain
+  unknown. Keep TX disabled and restore the plate before any powered tests.
 
 With the knobs at the top and the wide ribbon socket facing the viewer,
 use these local labels when comparing photos of HD2PD.
