@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code aa27f2dd28a7032d21079a2d749cd2984d269da0
+Updated December 28, 2026 · Last tested code f22a0c05273f4e3c23c898f387f42ba0e843cbe2
 
 ## Resume here
 
@@ -16,7 +16,10 @@ has been reproduced byte for byte. The later copy ending in `(1).bin`
 matches stock despite its patched label. Use content checks for identity.
 A private archive now preserves both application variants and the core
 snapshot. Installed bytes and failed-boot recovery remain unverified. Spec section 7 now
-holds the stock clock, screen, power and watchdog facts. All six review items for 87b5eb5 are resolved in aa27f2d and tested offline. The separate test main still checks RAM only. Current stage is offline bring-up. No independent
+holds the stock clock, screen, power and watchdog facts. All six review items for 87b5eb5 are resolved in aa27f2d and tested offline. The owner heard the ROM greeting over the cable. Step 1 passed.
+The RAM-only polling diagnostic links and passes offline checks.
+Next is separately approved step 2, the private read-only backup.
+Step 3 remains pending. The greeting alone does not prove recovery. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
@@ -92,7 +95,7 @@ Checked against the facts and correct: hold pin, PLL and divider masks,
 LCD timing words, type 0 at 0/0, reset times, mux bits 3-18 and their
 restore, PWM set-up, watchdog order and battery scale.
 
-## Review of aa27f2d by the spec side
+## Review of aa27f2d by the spec side · addressed offline in f22a0c0
 
 All six fixes match the facts. Checked against spec section 7: the PLL path
 from a locked loader clock, mux and pin set-up, the 510 ms switch timer, the
@@ -110,8 +113,9 @@ ADC set-up, both truncations and PTC0 before the LCD reset. Two new items:
 The chip's ROM loader (spec 7.8) replaces the old plan of trusting the IAP
 menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
-1. **Listen at power-on.** Receive only. Look for `02 24 00 03`. Changes
-   nothing. The owner has a page for it ("HD2 Power-On Listen").
+1. **Passed · listen at power-on.** KE0TSE received `02 24 00 03` then
+   `00 10 00 03` 52 ms later at 115200 baud over the programming cable.
+   Nothing sent. This supersedes the "not yet seen" note in spec 7.8.
 2. **Full read of the 2 MiB program flash** through the ROM loader and the
    repository's stub, which runs in RAM. The stub refuses writes while no
    board is configured. Compare 0x0300D000 onward with the known
@@ -120,23 +124,22 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    written. A power cycle brings stock back.
 4. Only then discuss writing flash, with the restore proven first.
 
-If step 1 hears nothing, go back to the IAP route and its open questions (7.7).
+## RAM-only build · completed offline in f22a0c0
 
-## Code to write next · offline, no radio
-
-1. Fix item 1 of the review above, with host tests.
-2. A **RAM-only build** of the diagnostic for the ROM loader: linked at
-   0x10000, no flash sections, stack inside 0x10000-0x57FFF. Entry state is
-   the 24 MHz oscillator with no PLL. It must stop with an error if any
-   section lands at 0x03000000 or above.
-3. A feed loop so it can stay up: redraw, keys, knob, battery, watchdog feed,
-   and release PTB13 when the switch goes off. TX stays shut down.
-4. Report the size of the image and its RAM use here.
-5. Don't publish a binary and don't add a flash target.
+1. Failed hardware starts and sustained switch-off release PTB13. The
+   pre-arm clock failure no longer strands the power latch.
+2. ROM build assumes 24 MHz oscillator entry. Reset_Handler starts at
+   0x10000. The link uses 21,948 load bytes, 10,500 BSS and 8,192 stack,
+   totaling 40,640 bytes. Stack spans 0x17EC0–0x19EBF. High-water use
+   is unmeasured. The temporary ELF is deleted after checks.
+3. Poll direct keys and encoder, scan the matrix, display voltage, feed
+   only after a completed guarded redraw. No TX actions or flash target.
+   No diagnostic binary published. See README for limits and timings.
 
 ## Questions for the spec side
 
-None open. All five from 153cbe4 are answered in spec section 7.
+Can the spec side confirm keypad row settling time? The RAM diagnostic
+uses a provisional 10 microseconds per edge. All five from 153cbe4 are answered in spec section 7.
 
 - Off samples: a change plus three matching reads, 170 ms apart (7.4).
 - PWM clock: stock assumes 84 MHz, the image can't prove it. Keep the
@@ -147,7 +150,8 @@ None open. All five from 153cbe4 are answered in spec section 7.
 
 ## Next work in priority order
 
-1. Preserve the verified extended application, matching stock ZIP and
+1. Obtain owner approval for step 2 before any loader interaction.
+   Preserve the verified extended application, matching stock ZIP and
    extended CPS snapshot privately. Check for a separate contacts export
    and CPS project. The core snapshot cannot establish contact coverage,
    bootloader backup or calibration recovery. No repeated IAP probe needed.
@@ -386,6 +390,18 @@ None open. All five from 153cbe4 are answered in spec section 7.
   on this radio yet. No board code changed, nothing sent to the radio.
   Host suite, layout-check, v3-check and doc links passed.
 
+- December 28 · KE0TSE hardware observation. Step 1 passed at 115200 baud.
+  Passive programming cable capture was `02 24 00 03`, then `00 10 00 03`
+  52 ms later. No bytes sent. No backup, download or recovery attempted.
+- December 28 · f22a0c0 · Code side. Implemented the RAM diagnostic and
+  shutdown fix above. The first partial link dropped hd2_capture, fixed
+  by linking the full panel object list before garbage collection.
+  Host tests cover nine simulated seconds of polling, watchdog renewal,
+  matrix and direct keys, encoder, ADC, invalid mux and power release.
+  CK803S ram-check rejected five malformed layouts, including flash
+  placement. Host suite, layout-check, v3-check and doc links passed.
+  No hardware execution. No flashable output. Step 2 pending.
+
 ## Reproduce from the correct branch
 
 Linux host with GNU Binutils 2.43.1, C-SKY GCC 14.2.0 and Newlib 4.5.
@@ -399,6 +415,7 @@ make -C boards/hd2v3 test
 make -C boards/hd2v3 layout-check
 git submodule update --init third_party/FreeRTOS-Kernel
 make -C boards/hd2v3 v3-check
+make -C boards/hd2v3 ram-check
 python3 tools/check_doc_links.py
 ```
 
