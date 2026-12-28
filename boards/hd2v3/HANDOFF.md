@@ -151,8 +151,9 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-One open, not needed for the next run. How does stock debounce the accessory detect pin 0x30? The code follows
-each change at once, about every 2 ms, so a bouncing plug can switch the outputs a few times.
+None open. Accessory detect 0x30: stock polls it from a slow task with an 85 ms wait per pass and acts on a single
+reading, with no matching-reads rule found. Reading it with the 100 ms signal sample instead of every poll
+is close to that. Do this with the next code change.
 
 Answered December 28: the four sound pins follow the level set with no mux change. 0x2A = 1 is off
 for the built-in speaker, so the code's 0 was the wrong way round (section 5). Drive 0x34 and 0x35 low.
