@@ -66,12 +66,13 @@ sets the loudness. An FM only build (`CONFIG_DMR=n`) keeps the beeps' own path (
 
 ### DMR on the bench
 
-Two choices are open until DMR is tried on the radio ([spec 7.14](../../docs/spec/hardware-hd2v3.md#714-dmr-receive)).
+Three choices are open until DMR is tried on the radio ([spec 7.14](../../docs/spec/hardware-hd2v3.md#714-dmr-receive)).
 
 | Choice | Default | Other |
 |---|---|---|
 | The modem's receive mode word | 0x034C9860 | `make BOARD=hd2v3 HD2_DMR_RF_MODE=0x034C9060` |
 | The RF chip's DMR registers | The shared driver's table | `make BOARD=hd2v3 HD2_DMR_WORDS=stock` |
+| The bias on the modem's audio input, DAC channel C | 1825 | `make BOARD=hd2v3 HD2_DMR_AF_BIAS=N` |
 
 Open **Diagnostics** with MENU, 6 (Tools), 7. `*` shows the next page, EXIT leaves. Do this on a DMR channel. The page keeps
 updating. These lines are on the first page, under the keys and the signal level:
@@ -81,7 +82,7 @@ updating. These lines are on the first page, under the keys and the signal level
 | `rf s85 n35 lost0` | The RF chip's signal and noise, and how often the receiver was lost |
 | `af hi1216 lo-1149` | PHASE_OUT now, the audio's highest and lowest value at the modem. A few counts apart: no audio reaches the modem. Over a thousand each way: a DMR signal does |
 | `swing2365 max1216 min-1149` | The widest PHASE_OUT values since the radio entered DMR |
-| `mode 034C8860 rf shared` | This build's two choices. The engine clears bit 12 (0x1000) while it listens for any color code |
+| `mode 034C8860 rf shared bias1825` | This build's choices, and the bias read back from the DAC (0 outside DMR). The engine clears bit 12 (0x1000) while it listens for any color code |
 | `DMR on+cb tk` | The modem runs. `tk` counts timeslots and climbs by 33 a second once it has sync |
 | `ts`, `si` | Its timeslot and system interrupts |
 | `V H T I` | Voice bursts, call headers, call ends, idle bursts |

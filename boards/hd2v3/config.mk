@@ -24,6 +24,10 @@ CONFIG_YSF ?= n
 ifneq ($(HD2_DMR_RF_MODE),)
 MCU_DEFS += -DHD2_DMR_RF_MODE=$(HD2_DMR_RF_MODE)
 endif
+# The bias on the modem's audio input, DAC channel C, 0 to 4095: make HD2_DMR_AF_BIAS=N
+ifneq ($(HD2_DMR_AF_BIAS),)
+MCU_DEFS += -DHD2_DMR_AF_BIAS=$(HD2_DMR_AF_BIAS)
+endif
 HD2_DMR_WORDS ?= shared
 $(if $(filter shared stock,$(HD2_DMR_WORDS)),,$(error HD2_DMR_WORDS is shared or stock, not $(HD2_DMR_WORDS)))
 MCU_DEFS += -DHD2_DMR_STOCK_WORDS=$(if $(filter stock,$(HD2_DMR_WORDS)),1,0)

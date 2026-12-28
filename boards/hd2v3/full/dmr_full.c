@@ -25,6 +25,11 @@ _Static_assert(HRC_DMR_RX_ONLY == 1, "this board has no transmitter");
 #ifndef HD2_DMR_RF_MODE
 #define HD2_DMR_RF_MODE 0x034C9860u
 #endif
+// The modem's audio input bias, DAC channel C: stock's level (7.14)
+#ifndef HD2_DMR_AF_BIAS
+#define HD2_DMR_AF_BIAS 1825
+#endif
+_Static_assert(HD2_DMR_AF_BIAS > 0 && HD2_DMR_AF_BIAS <= DAC_MAX, "HD2_DMR_AF_BIAS is a 12-bit level");
 enum {
 	TX_CENTER = 0x80,	// the shared default. This radio's stored value isn't mapped (7.14)
 	PHASE_OUT = 0x128	// the largest and smallest AF phase, 14-bit signed (modem-hrc7000.md 2.1)
@@ -33,6 +38,7 @@ enum {
 static const hrc_dmr_board_t receive_only = {0};
 static int16_t top, bottom;	// the widest AF swing since DMR was entered or the counters were reset
 static bool swing;		// they are set
+static uint16_t bias;		// channel C as read back, 0 off
 static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio task
 #endif
 
@@ -47,9 +53,32 @@ void hd2_modem_init(void)
 }
 
 #if CONFIG_DMR
+// The only users of the DACs, but for board_rf_safe. Channel B is the PA drive: its level is never written here and its
+// power-down bit is set again with every change. No branches, so tests/check_image.py can follow every store in the image
+static __attribute__((noinline)) void af_bias_on(void)
+{
+	uint32_t s = hrc_irq_save();
+	DAC_DATA_C = HD2_DMR_AF_BIAS;
+	DAC_PD_MODE_EN = 0;	// as stock
+	DAC_PD_CTRL = DAC_A_OFF | DAC_B_OFF;
+	IO_DIPLEX2 &= ~IO_DIPLEX2_DAC_C;
+	bias = (uint16_t)DAC_DATA_C;
+	hrc_irq_restore(s);
+}
+
+static __attribute__((noinline)) void af_bias_off(void)
+{
+	uint32_t s = hrc_irq_save();
+	DAC_PD_CTRL = DAC_A_OFF | DAC_B_OFF | DAC_C_OFF;
+	DAC_DATA_C = 0;
+	bias = 0;
+	hrc_irq_restore(s);
+}
+
 void hd2_dmr_enter(void)
 {
 	swing = false;
+	af_bias_on();
 	hrc7000_dmr_enter(&hd2_modem, hrc7000_mod_bias(TX_CENTER, HRC7000_MODCAL_DEFAULT), 0);
 	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);
 	hrc_dmr_enter();
@@ -60,6 +89,7 @@ void hd2_dmr_leave(void)
 	hrc_dmr_leave();
 	hrc7000_fm_idle(&hd2_modem);
 	hrc7000_wr(&hd2_modem, C7_WORK_MODE, C7_WORK_MODE_FM); // as hd2_modem_init left it
+	af_bias_off();
 }
 
 // The shared codec host (platform/hrc7000/vocoder.c), but for its encoder
@@ -151,6 +181,7 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 		for (int s = 28; s >= 0; s -= 4)
 			sb_chr(&b, "0123456789ABCDEF"[hrc7000_rd(&hd2_modem, C7_RF_MODE) >> s & 15]);
 		sb_str(&b, HD2_DMR_STOCK_WORDS ? " rf stock" : " rf shared");
+		number(&b, " bias", bias);
 		return true;
 	case 4 + HRC_DMR_DIAG_LINES:	// on the second page: the codec's stock version (321), and that it runs
 		sb_str(&b, "codec ");

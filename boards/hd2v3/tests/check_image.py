@@ -81,6 +81,7 @@ require(bytes.fromhex('4444524302000000') not in image, 'a codec slot in the ima
 # One way to the RF chip: only locked_write sends to it, and only read_reg reads it
 callers = {'i2c_gpio_write': set(), 'i2c_gpio_write_read': set()}
 literals = {}
+bias_code = {'af_bias_on': [], 'af_bias_off': []}
 dac_users = set()  # the DACs' block, 0x140F0000: named by the upper half of its address
 function = None
 for line in tool('objdump', '-d', '--no-show-raw-insn').splitlines():
@@ -90,6 +91,8 @@ for line in tool('objdump', '-d', '--no-show-raw-insn').splitlines():
         continue
     if re.search(r'\bmovih\s+\w+, 5135\b|0x140f[0-9a-f]{4}\b', line):
         dac_users.add(function)
+    if function in bias_code and '\t' in line:
+        bias_code[function].append(line.split('\t', 1)[1].split('//')[0].strip().replace('\t', ' '))
     for name in callers:
         if re.search(r'<%s>' % name, line) and function != name:
             callers[name].add(function)
@@ -106,8 +109,32 @@ for name, only in (('i2c_gpio_write', 'locked_write'), ('i2c_gpio_write_read', '
         owner = max((a[0], n) for n, a in symbols.items() if a[0] <= address and not n.startswith('$'))[1]
         require(owner == only, f'{name} is reachable from {owner}')
 
-# The PA drive is a DAC channel. Only the safe state touches the DACs, to switch them off
-require(dac_users == {'board_rf_safe'}, f'the DACs are used by {dac_users}')
+# The PA drive is DAC channel B. Only the safe state, which switches it off, and the modem's bias on channel C touch the DACs
+require(dac_users == {'board_rf_safe', 'af_bias_on', 'af_bias_off'}, f'the DACs are used by {dac_users}')
+# Follow the constants in the bias code's registers: every store to the DACs is a known one. PD_CTRL (0) always with channel B's
+# power-down bit, PD_MODE_EN (4), channel C's level (0x10). Channel B's level (0xc) never
+for function, code in bias_code.items():
+    known, stores = {}, []
+    for op in code:
+        m = re.match(r'([a-z][\w.]*)(?:\s+(\w+)(?:, \(?(\w+)(?:, (\w+)\))?)?)?', op)
+        if not m or m[1] in ('rts', 'psrclr', 'mtcr'):
+            continue
+        name, reg, source, offset = m.groups()
+        require(re.match(r'(b|j)', name) is None or name in ('bclri', 'bseti', 'bic'), f'{function} branches: {op}')
+        if name.startswith('st'):
+            base = known.get(source)
+            require(name.startswith('st.') and offset is not None and base is not None, f'{function}: {op}')
+            if base >> 16 == 0x140F:
+                stores.append(base + int(offset, 16) - 0x140F0000)
+                require(name == 'st.w' and stores[-1] in (0, 4, 0x10), f'{function} writes DAC register {stores[-1]:#x}')
+                require(stores[-1] != 0 or (known.get(reg) or 0) & 2, f'{function} powers channel B')
+        elif name in ('movi', 'movih', 'lrw') and re.match(r'(0x[0-9a-f]+|\d+)$', source):
+            known[reg] = int(source, 0) << (16 if name == 'movih' else 0)
+        elif name == 'lsli' and known.get(source) is not None:
+            known[reg] = known[source] << int(op.split(',')[2], 0)
+        else:
+            known[reg] = None
+    require(sorted(stores) == ([0, 4, 0x10] if function == 'af_bias_on' else [0, 0x10]), f'{function}: DAC stores {stores}')
 require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 for i in range(0, len(image) - 3, 4)),
         "a DAC register's address in a table")
 

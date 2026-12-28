@@ -492,3 +492,8 @@ past detail matters. Add new entries at the end.
   with a synthetic slot of the real sizes: relocation, table copy, frames to the FIFO, amplifier at call start and end, both
   outputs, FM to DMR to FM during a call, an RF bus fault during a call, and empty, bad CRC, unmoved table, too long and old version
   slots. The image check refuses a codec signature outside the host's own comparison. P25, NXDN and YSF stay off (item 1b). Not run on a radio.
+
+- December 28 · clean code session, offline only. **The modem's audio bias**: DAC channel C at 1825 while in DMR (`HD2_DMR_AF_BIAS`), off in
+  FM. Its two functions in full/dmr_full.c are the only users of the DACs besides `board_rf_safe`. The image check follows every store in them: never
+  channel B's level, always its power-down bit. The host test checks the same in every path. Diagnostics shows the level read
+  back. Not run on a radio.

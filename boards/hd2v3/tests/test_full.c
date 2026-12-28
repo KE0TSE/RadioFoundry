@@ -886,6 +886,14 @@ static void diag_has(const char *text)
 	assert(0);
 }
 
+// The modem's audio bias on channel C alone. safe() holds channel B at 0 and off everywhere
+static void expect_bias(bool on)
+{
+	safe();
+	assert(DAC_DATA_A == 0 && DAC_DATA_C == (on ? 1825 : 0) && DAC_PD_MODE_EN == 0);
+	assert(DAC_PD_CTRL == (DAC_A_OFF | DAC_B_OFF | (on ? 0 : DAC_C_OFF)));
+}
+
 // Receiving FM exactly as before DMR existed, whatever ran in between
 static void expect_fm(const uint16_t want[2][128])
 {
@@ -895,6 +903,7 @@ static void expect_fm(const uint16_t want[2][128])
 				printf("RF register %u:%02x is %04x, was %04x\n", p, i, rf[p][i], want[p][i]);
 				assert(0);
 			}
+	expect_bias(false);
 	assert(level[HD2_RX_EN] && !modem_on && MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM);
 	safe();
 }
@@ -1012,8 +1021,12 @@ static void test_dmr(bool codec)
 
 	// FM to DMR: silent, the RF chip's output open to the modem, the source on the codec
 	uint32_t dacs[64];
-	memcpy(dacs, (void *)(uintptr_t)DAC_BASE, sizeof dacs);
+	IO_DIPLEX2 |= 7u << 27;
+	uint32_t mux = IO_DIPLEX2;
 	r->set_mode(RADIO_MODE_DMR);
+	expect_bias(true);
+	assert(IO_DIPLEX2 == (mux & ~IO_DIPLEX2_DAC_C));	// channel B's pin isn't routed
+	memcpy(dacs, (void *)(uintptr_t)DAC_BASE, sizeof dacs);
 	assert(!amp_heard());
 	assert(r->rx(446000000, RADIO_BW_12K5, &none));
 	assert(rf[0][0x30] == 0x6026 && level[HD2_RX_EN] && level[HD2_UHF] && !level[HD2_FM_AUDIO]);
@@ -1053,7 +1066,7 @@ static void test_dmr(bool codec)
 	diag_has("af hi10 lo-10");
 	diag_has("swing2365 max1216 min-1149");
 	diag_has("rf s85 n35 lost");
-	diag_has(HD2_DMR_STOCK_WORDS ? "mode 034C8860 rf stock" : "mode 034C8860 rf shared");	// any color code: bit 12 off
+	diag_has(HD2_DMR_STOCK_WORDS ? "mode 034C8860 rf stock bias1825" : "mode 034C8860 rf shared bias1825");	// any color code: bit 12 off
 
 	// Transmit: refused at every door, and nothing moves
 	unsigned writes = rf_writes;
@@ -1147,6 +1160,7 @@ static void test_dmr(bool codec)
 		assert(hd2_rf_ok() && st.noise == noise_now && level[HD2_RX_EN] && !amp_heard());
 		assert(rf[0][0x30] == 0x6026 && MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR);
 	}
+	expect_bias(true);
 	// A mode change that no tune follows is made good by the next status
 	r->set_mode(RADIO_MODE_FM);
 	r->status(&st);

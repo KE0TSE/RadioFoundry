@@ -151,8 +151,8 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 ## DMR bench result, December 28
 
 Both DMR test builds (shared and stock RF words): strong signal, `af` pinned at -2427, `swing` 130, `tk` 0. The RF chip's audio doesn't
-reach the modem because its bias, DAC channel C, was off (spec 7.14, corrected). To do on the code side: set the bias, keep channel B
-(PA drive) at 0 and powered down.
+reach the modem because its bias, DAC channel C, was off (spec 7.14, corrected). Fixed in the code, offline only: entering DMR sets the bias
+and leaving it switches the channel off. Channel B (PA drive) stays at 0 and powered down. Next: the same DMR test with this build.
 
 ## Questions for the spec side
 
