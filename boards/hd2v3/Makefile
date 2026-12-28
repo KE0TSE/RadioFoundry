@@ -50,7 +50,22 @@ test:
 	$(CC) $(FLAGS) $(INPUT) tests/identify.c -o $(OUT)/identify
 	$(OUT)/identify 0 0 A80 0 0 880 0 0 A80 | grep 'PTB9, held low'
 	rc=0; $(OUT)/identify 0 0 A80 0 0 800 0 0 A80 || rc=$$?; test $$rc = 1
+	$(MAKE) --no-print-directory full-test
 	rc=0; $(OUT)/identify 0 0 A80 0 0 100000000 0 0 A80 || rc=$$?; test $$rc = 2
+
+# The full image's board files (full/) with the switches its build has, on a model of the radio.
+FULL_DEFS = $(shell $(MAKE) -s --no-print-directory -C $(ROOT) BOARD=hd2v3 print-vars \
+	VARS="MCU_DEFS FEATURE_DEFS" | sed 's/^[A-Z_]*DEFS=//')
+FULL_SRC := $(wildcard full/*.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3.c radio_hd2v3.c \
+	$(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c $(LCD)/st7735.c $(KEYS)/keymatrix.c \
+	$(ROOT)/drivers/modem/hrc7000/hrc7000.c $(wildcard $(ROOT)/drivers/flash/spi_nor/*.c) \
+	$(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
+.PHONY: full-test
+full-test:
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -UHRC_LOADER_CPU_HZ $(FULL_DEFS) -Itests/rtos -include tests/full_host.h $(FULL_SRC) \
+		tests/test_full.c -o $(OUT)/test_full
+	$(OUT)/test_full
 
 # Check the shared CPU entry without choosing an HD2 memory map or producing a binary.
 startup-check:
@@ -123,3 +138,12 @@ ram-check: v3-check
 	for sym in locked_write i2c_gpio_write at1846s_init at1846s_read_signal hd2_weather_stop board_rf_safe; do grep -Eq " [Tt] $$sym$$" "$$tmp/symbols"; done; \
 	if grep -Ei " [Tt] (i2c_gpio_recover|.*(tx_tone|tx_tail|set_tx|pa_enable|dac_|speaker|flash_|audio_init|codec|modem|beep|mic_|vox|pcm|i2s|tone_play).*)" "$$tmp/symbols"; then exit 1; fi; \
 	python3 -B tests/check_ram.py "$$tmp/panel.elf"
+
+# The full image, built and checked. Not in any release or flasher list, and nothing here sends it to a radio.
+FULL_IMAGE := $(ROOT)/build/hd2v3/rfoundry_hd2v3
+.PHONY: image-check
+image-check:
+	$(MAKE) -C $(ROOT) BOARD=hd2v3 all stack-check > $(OUT)/image.log 2>&1 || { tail -n 20 $(OUT)/image.log; exit 1; }
+	! grep -E 'warning:' $(OUT)/image.log
+	tail -n 1 $(OUT)/image.log
+	python3 -B tests/check_image.py $(CSKY_PREFIX) $(FULL_IMAGE).elf $(FULL_IMAGE).bin

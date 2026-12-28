@@ -31,8 +31,10 @@ channels and a MENU sound key. It was silent on the radio because the spec had
 the two sound outputs swapped. With the right pins a bench build **played the
 weather station through the speaker** (spec 7.12). 24109c20 puts that fix in
 the board code: both outputs, the safe state and stock's audio values. It
-**passed on the radio**: weather, MENU, squelch and channel change. Next is
-item 1 below. No release or flash target exists.
+**passed on the radio**: weather, MENU, squelch and channel change. The first
+full image (item 1 below, stages A to E) builds and passes its offline checks.
+It has never run on a radio. Next: questions 1 to 3 below, then a decision by
+KE0TSE on installing it. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -151,7 +153,23 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-None open. Accessory detect 0x30: stock polls it from a slow task with an 85 ms wait per pass and acts on a single
+Open, from the first full image (December 28). The first three should be answered before it is installed.
+
+1. **Program flash quad mode.** `hrc_clock_init` sets 0x1100005C to 0x01000001 and the divider to 2, so code then runs from
+   flash with quad reads. The RAM tests made the same writes but ran no code from flash. What does stock write to 0x1100005C,
+   and is the quad enable bit set in the GD25Q16's status register?
+2. **Pad mux at the application's entry.** The bootloader's 0x034, 0x038 and 0x03C are unknown. This image sets only the bits
+   it knows: PTA7/8, SPI0, PTB2 to PTB4, the ADC, LCD and keypad pads. Which bits hold PTB22 (TX on) and the other port B
+   pads used here, and does stock ever write them? If a pad were left on a peripheral, a low level on its GPIO wouldn't count.
+3. **What the bootloader needs from an image:** a check on the first bytes, a smallest size, and whether it erases the rest of a
+   longer application before it. This one is about a quarter of stock's size.
+4. Beeps use the shared modem power-on set-up with a mid-scale TX center (0x80) and 0 dB microphone gain. Which values did the
+   bench build use, and does the bias reach the RF chip's 26 MHz reference on this board?
+5. Time from 0x2A or 0x2E low to sound. Beeps now allow 20 ms.
+6. Is PTT (0x2B) also the programming cable's serial line, as on another radio with this SoC? Here a false press can only show a message.
+7. LED colors on 0x20 and 0x21 (also in spec section 6).
+
+Accessory detect 0x30: stock polls it from a slow task with an 85 ms wait per pass and acts on a single
 reading, with no matching-reads rule found. Reading it with the 100 ms signal sample instead of every poll
 is close to that. Do this with the next code change.
 
@@ -178,10 +196,10 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    | Stage | Work | State |
    |---|---|---|
    | A | Board registered in the build like the other HR_C7000 boards: board files, memory layout with the application at 0x0300D000 (flash offset 0xD000, chip 2 MiB), a full image that compiles and links | done: `make BOARD=hd2v3` links at 0x0300D000. In no registry list (`BOARD_UNLISTED`) |
-   | B | Tested parts joined to the shared interfaces under the scheduler: start-up order, power hold and switch-off, watchdog, screen, keys, knob, battery, backlight | partly: written in `full/`, compiles. Host tests to do |
-   | C | FM receive in the shared radio task: tuning, squelch, both sound outputs, beeps | partly: written (`weather.c`, `full/radio_full.c`, `full/tone_full.c`), compiles. Host tests to do |
-   | D | Settings and channels stored only in the 2 to 8 MiB area of the storage chip. Any write or erase elsewhere is refused in the driver, even if asked | partly: limits in the flash driver and the layout in `full/board_full.c`. Host tests to do |
-   | E | Host tests, a check of the finished image, size and memory report, README | open |
+   | B | Tested parts joined to the shared interfaces under the scheduler: start-up order, power hold and switch-off, watchdog, screen, keys, knob, battery, backlight | done offline: `full/board_full.c`, `power_full.c`, `display_full.c`, `input_full.c`, tested on a model of the radio. The LEDs are not driven (colors unknown) |
+   | C | FM receive in the shared radio task: tuning, squelch, both sound outputs, beeps | done offline: `weather.c` (part `HD2_FULL_BUILD`), `full/radio_full.c`, `full/tone_full.c`. The signal strength in dBm is not calibrated |
+   | D | Settings and channels stored only in the 2 to 8 MiB area of the storage chip. Any write or erase elsewhere is refused in the driver, even if asked | done offline: limits in `platform/hrc7000/flash_spi0.c` (floor 0x200000, `HRC_FLASH_WRITE_END` 0x800000), layout in `full/board_full.c` |
+   | E | Host tests, a check of the finished image, size and memory report, README | done: `make -C boards/hd2v3 test` (includes `full-test`) and `image-check`, README "First full image". Never run on a radio |
 
    Build: `make BOARD=hd2v3` with the C-SKY compiler on PATH, output in `build/hd2v3/`. The Makefile wants every
    `third_party/` module present. Only FreeRTOS is used, so an `RFOUNDRY_THIRD_PARTY` directory with a dummy file
@@ -260,6 +278,7 @@ make -C boards/hd2v3 layout-check
 git submodule update --init third_party/FreeRTOS-Kernel
 make -C boards/hd2v3 v3-check
 make -C boards/hd2v3 ram-check
+make -C boards/hd2v3 image-check
 python3 tools/check_doc_links.py
 ```
 

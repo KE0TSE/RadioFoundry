@@ -19,12 +19,14 @@ enum {
 	HD2_ENCODER_B = 0x25, // B changes first on a right click
 	HD2_ENCODER_A = 0x26,
 	HD2_TOP = 0x27,
+	HD2_BT_POWER = 0x28, // 1 = on
 	HD2_SIDE_UPPER = 0x29,
 	HD2_SPEAKER_AMP = 0x2A, // built-in speaker, 0 = on
 	HD2_PTT = 0x2B,
 	HD2_POWER_SENSE = 0x2C,
 	HD2_POWER_HOLD = 0x2D,
 	HD2_ACCESSORY_AMP = 0x2E, // 0 = on
+	HD2_GPS_POWER = 0x2F, // 1 = on
 	HD2_ACCESSORY_DETECT = 0x30, // input, 1 = nothing detected
 	HD2_FM_AUDIO = 0x31, // 1 = RF chip's analog audio, 0 = codec
 	HD2_UHF = 0x33,

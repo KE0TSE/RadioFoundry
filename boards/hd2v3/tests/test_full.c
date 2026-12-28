@@ -1,0 +1,728 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 MM ComTech
+// The full image's board files against a model of the radio: pins, RF chip, storage chip and panel. The models fail the
+// test on anything the hardware must never see, whichever test runs.
+#define _GNU_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include "FreeRTOS.h"
+#include "board.h"
+#include "bus/i2c_gpio/i2c_gpio.h"
+#include "full/hd2_full.h"
+#include "modem/hrc7000/hrc7000.h"
+#include "pins.h"
+#include "rf_link.h"
+
+static uint32_t now_us;
+static unsigned lock_depth;
+
+uint32_t hal_millis(void) { return now_us / 1000; }
+uint32_t hal_micros(void) { return now_us; }
+void hal_delay_us(uint32_t us) { now_us += us; }
+void hal_delay_ms(uint32_t ms) { now_us += ms * 1000; }
+SemaphoreHandle_t test_lock_new(void) { return calloc(1, sizeof(int)); }
+void test_lock(SemaphoreHandle_t lock, int by)
+{
+	*(int *)lock += by;
+	assert(*(int *)lock >= 0);
+	lock_depth += by;
+}
+void hrc_chip_set_uid(const uint8_t *id, uint32_t len) { (void)id; (void)len; }
+void str_copy(char *dst, size_t cap, const char *src) { snprintf(dst, cap, "%s", src); }
+const hal_system_t hrc_system;
+const hal_stream_t hrc_host_uart_stream;
+
+// --- Pins -------------------------------------------------------------------------------------------------------------
+
+static bool level[96], output[96];
+static bool key_down[KEY_COUNT];
+#define LCDC_TIMING REG32(LCDC_BASE + 0x10)
+
+static void safe(void)
+{
+	assert(output[HD2_PA_EN] && !level[HD2_PA_EN]);
+	assert(output[HD2_TX_ON] && !level[HD2_TX_ON]);
+	assert(DAC_DATA_B == 0 && (DAC_PD_CTRL & DAC_B_OFF));
+	assert(REG32(HRC7000_REG_BASE + C7_FM_PTT) == 0);
+}
+
+static bool bus_is_gpio(void)
+{
+	return (IO_DIPLEX2 & (0x3ffu << 9)) == 0x3ffu << 9;
+}
+
+// The levels a read sees, from the outputs and the keys.
+static void settle(void)
+{
+	static const uint8_t direct[][2] = {{KEY_PTT, HD2_PTT}, {KEY_SK1, HD2_SIDE_UPPER}, {KEY_TOP, HD2_TOP}};
+	for (unsigned i = 0; i < 3; ++i)
+		level[direct[i][1]] = !key_down[direct[i][0]];
+	for (unsigned c = 0; c < 4; ++c) {
+		bool low = c == 0 && key_down[KEY_SK2];
+		for (unsigned r = 0; r < 4; ++r)
+			low |= key_down[r * 4 + c] && !level[HD2_KEY_ROW_FIRST + r];
+		level[HD2_KEY_COL_FIRST + c] = !low;
+	}
+	uint32_t ext[3] = {0}, ddr[3] = {0};
+	for (unsigned p = 0; p < 96; ++p) {
+		ext[p / 32] |= (uint32_t)level[p] << p % 32;
+		ddr[p / 32] |= (uint32_t)output[p] << p % 32;
+	}
+	static const uint32_t banks[] = {GPIOA_BASE, GPIOB_BASE, GPIOC_BASE};
+	for (unsigned b = 0; b < 3; ++b) {
+		REG32(banks[b] + GPIO_EXT) = REG32(banks[b] + GPIO_DR) = ext[b];
+		REG32(banks[b] + GPIO_DDR) = ddr[b];
+	}
+}
+
+static bool amp_heard(void)
+{
+	return !level[HD2_SPEAKER_AMP] || !level[HD2_ACCESSORY_AMP];
+}
+
+// board_rf_safe writes the bank registers itself. Take its levels over into the model.
+static void sync_pins(void)
+{
+	for (unsigned p = 32; p < 64; ++p)
+		if (output[p] || REG32(GPIOB_BASE + GPIO_DDR) >> p % 32 & 1) {
+			output[p] = true;
+			level[p] = REG32(GPIOB_BASE + GPIO_DR) >> p % 32 & 1;
+		}
+	settle();
+}
+
+void hrc_pin_write(uint8_t pin, bool high)
+{
+	sync_pins();
+	assert(pin != HD2_PA_EN && pin != HD2_TX_ON); // only board_rf_safe touches these
+	if (pin == HD2_FM_AUDIO || pin == HD2_OUTPUT_SELECT)
+		assert(high == level[pin] || !amp_heard());
+	if ((pin == HD2_SPEAKER_AMP || pin == HD2_ACCESSORY_AMP) && !high) {
+		assert(!amp_heard()); // one output at a time, the one the detect pin asks for
+		assert((pin == HD2_SPEAKER_AMP) == level[HD2_ACCESSORY_DETECT]);
+		assert(level[HD2_OUTPUT_SELECT] == level[HD2_ACCESSORY_DETECT]);
+	}
+	level[pin] = high;
+	settle();
+}
+
+void hrc_pin_out(uint8_t pin, bool high)
+{
+	hrc_pin_write(pin, high);
+	output[pin] = true;
+	settle();
+}
+
+void hrc_pin_in(uint8_t pin)
+{
+	sync_pins();
+	assert(pin != HD2_PA_EN && pin != HD2_TX_ON);
+	output[pin] = false;
+	settle();
+}
+
+static hrc_irq_fn knob_isr, tone_isr;
+static bool tone_running;
+void hrc_pin_irq(uint8_t pin, bool on, bool both, bool rising)
+{
+	assert((pin == HD2_ENCODER_A || pin == HD2_ENCODER_B) && on && both && !rising);
+}
+uint32_t hrc_gpio_pending(uint32_t bank) { (void)bank; return 0; }
+void hrc_gpio_ack(uint32_t bank, uint32_t bits) { (void)bank; (void)bits; }
+void hrc_gpio_watch_register(const hrc_gpio_watch_t *w) { knob_isr = w->isr; }
+void hrc_gpio_watch_scan(void) {}
+void hrc_gpio_watch_stats(hal_encoder_stats_t *st) { (void)st; }
+void hrc_irq_register(uint8_t source, hrc_irq_fn fn) { assert(source == IRQ_TIMER5); tone_isr = fn; }
+void hrc_irq_enable(uint8_t source, bool on) { (void)source; (void)on; }
+void hrc_timer_periodic(uint8_t n, uint32_t us) { assert(n == TIMER_BOARD && us == 2000); tone_running = true; }
+void hrc_timer_stop(uint8_t n) { assert(n == TIMER_BOARD); tone_running = false; }
+
+static uint16_t adc_raw = 825;
+void hrc_adc_init(void) {}
+uint16_t hrc_adc_read(uint8_t ch) { assert(ch == HD2_BATTERY_ADC); return adc_raw; }
+
+// --- RF chip ----------------------------------------------------------------------------------------------------------
+
+static uint16_t rf[2][128];
+static unsigned rf_page, rf_writes, rf_nack;
+static uint8_t signal_now = 80, noise_now = 35;
+static uint16_t flags_now;
+
+extern const i2c_gpio_t hd2_rf_bus;
+bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_t n)
+{
+	assert(bus == &hd2_rf_bus && addr == 0x71 && n == 3 && p[0] < 128 && !amp_heard());
+	assert(p[0] != 0x30 || !(p[2] & 0x40)); // the chip's transmit bit
+	safe();
+	if (++rf_writes == rf_nack)
+		return false;
+	if (p[0] == 0x7f)
+		rf_page = p[2] & 1;
+	else
+		rf[rf_page][p[0]] = p[1] << 8 | p[2];
+	return true;
+}
+
+bool i2c_gpio_write_read(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn)
+{
+	assert(bus == &hd2_rf_bus && addr == 0x71 && wn == 1 && rn == 2 && *w < 128);
+	uint16_t v = *w == 0 ? 0x1846 : *w == 0x1b ? signal_now << 8 | noise_now : *w == 0x1c ? flags_now : rf[rf_page][*w];
+	r[0] = v >> 8;
+	r[1] = v & 255;
+	return true;
+}
+
+static bool fm_heard(void)
+{
+	return amp_heard() && level[HD2_FM_AUDIO] && level[HD2_RX_EN] && (rf[0][0x30] & 0xa0) == 0x20 &&
+	       REG32(SYS_BASE + 0x88) == 0;
+}
+
+static bool codec_heard(void)
+{
+	return amp_heard() && !level[HD2_FM_AUDIO] && REG32(SYS_BASE + 0x88) == 1 && tone_running;
+}
+
+// --- Storage chip: a W25Q512, 64 MiB, whole sectors of it kept only when touched -----------------------------------------
+
+enum { CHIP_SIZE = 64 << 20, OURS = 0x200000, OURS_END = 0x800000 };
+static uint8_t *chip;
+static bool chip_4byte, chip_wel, chip_deaf;
+static uint8_t chip_high;	// extended address register
+static uint8_t cmd[300];
+static unsigned cmd_len, erases, programs;
+static bool selected;
+
+void hrc_ssi_init(uint32_t base, uint16_t baud) { assert(base == SPI0_BASE && baud >= 4); }
+
+static uint32_t chip_addr(void)
+{
+	return chip_4byte ? (uint32_t)cmd[1] << 24 | cmd[2] << 16 | cmd[3] << 8 | cmd[4]
+			  : (uint32_t)chip_high << 24 | cmd[1] << 16 | cmd[2] << 8 | cmd[3];
+}
+
+void hrc_ssi_select(uint32_t base, bool active)
+{
+	assert(base == SPI0_BASE);
+	if (active) {
+		cmd_len = 0;
+		selected = true;
+		return;
+	}
+	if (!selected || !cmd_len)
+		return;
+	selected = false;
+	unsigned head = chip_4byte ? 5 : 4;
+	switch (cmd[0]) {
+	case 0x06: chip_wel = true; break;
+	case 0xe9: chip_4byte = chip_deaf; break;
+	case 0xc5: assert(chip_wel); chip_high = cmd[1]; chip_wel = false; break;
+	case 0x20:
+		assert(chip_wel && cmd_len == head && !(chip_addr() & 4095));
+		assert(chip_addr() >= OURS && chip_addr() < OURS_END);
+		memset(chip + chip_addr(), 0xff, 4096);
+		erases++;
+		chip_wel = false;
+		break;
+	case 0x02:
+		assert(chip_wel && cmd_len > head && cmd_len <= head + 256);
+		for (unsigned i = head; i < cmd_len; ++i) {
+			uint32_t a = chip_addr() + i - head;
+			assert(a >= OURS && a < OURS_END);
+			chip[a] &= cmd[i];
+		}
+		programs++;
+		chip_wel = false;
+		break;
+	case 0x03: case 0x05: case 0x15: case 0x35: case 0x4b: case 0x9f: case 0xc8: break;
+	default: assert(!"unexpected storage command");
+	}
+}
+
+bool hrc_ssi_xfer(uint32_t base, const uint8_t *tx, uint8_t *rx, uint32_t len)
+{
+	static const uint8_t id[] = {0xef, 0x40, 0x20};
+	assert(base == SPI0_BASE && selected && !level[HD2_FLASH_CS]);
+	for (uint32_t i = 0; i < len; ++i) {
+		unsigned at = cmd_len;
+		if (cmd_len < sizeof cmd)
+			cmd[cmd_len] = tx ? tx[i] : 0xff;
+		cmd_len++;
+		uint8_t out = 0xff;
+		if (at) {
+			switch (cmd[0]) {
+			case 0x9f: out = id[(at - 1) % 3]; break;
+			case 0x05: out = chip_wel ? 2 : 0; break;
+			case 0x15: out = chip_4byte; break;
+			case 0xc8: out = chip_high; break;
+			case 0x4b: out = (uint8_t)at; break;
+			case 0x03: out = at >= 4 ? chip[(chip_addr() + at - 4) % CHIP_SIZE] : 0xff; break;
+			}
+		}
+		if (rx)
+			rx[i] = out;
+	}
+	return true;
+}
+
+// --- Panel ------------------------------------------------------------------------------------------------------------
+
+static uint16_t screen[128][160];
+static uint8_t lcd_cmd, lcd_args[4];
+static unsigned lcd_n, x0, x1, y0, y1, px, py, sent;
+static bool half;
+static uint8_t high_byte;
+
+static void lcd_owned(void)
+{
+	assert(lock_depth && !(IO_DIPLEX2 & 0xffffu << 3));
+}
+
+void hrc_lcdc_start(void) { LCDC_TIMING = 0x010303; }
+void hrc_lcdc_drain(void) { lcd_owned(); }
+
+static void lcd_byte(uint8_t v)
+{
+	sent++;
+	if (key_down[KEY_SK2])
+		v &= ~1u; // the key holds data line 0
+	if (lcd_cmd == 0x2a || lcd_cmd == 0x2b) {
+		if (lcd_n < 4)
+			lcd_args[lcd_n++] = v;
+		if (lcd_n == 4) {
+			unsigned from = lcd_args[0] << 8 | lcd_args[1], to = lcd_args[2] << 8 | lcd_args[3];
+			if (lcd_cmd == 0x2a) {
+				x0 = from;
+				x1 = to;
+			} else {
+				y0 = from;
+				y1 = to;
+			}
+		}
+	} else if (lcd_cmd == 0x2c) {
+		if (!half) {
+			high_byte = v;
+		} else {
+			if (py < 128 && px < 160)
+				screen[py][px] = high_byte << 8 | v;
+			if (++px > x1) {
+				px = x0;
+				py++;
+			}
+		}
+		half = !half;
+	}
+}
+
+void hrc_lcdc_cmd(uint8_t c)
+{
+	lcd_owned();
+	if (key_down[KEY_SK2])
+		c &= ~1u;
+	lcd_cmd = c;
+	lcd_n = 0;
+	half = false;
+	px = x0;
+	py = y0;
+	sent++;
+}
+
+void hrc_lcdc_data(const uint8_t *d, uint32_t n)
+{
+	lcd_owned();
+	while (n--)
+		lcd_byte(*d++);
+}
+
+static void hold(bool down)
+{
+	key_down[KEY_SK2] = down;
+	settle();
+}
+
+static unsigned press_after; // pixels until the lower side key goes down
+void hrc_lcdc_pixels(const uint16_t *p, uint32_t n)
+{
+	lcd_owned();
+	while (n--) {
+		if (press_after && !--press_after)
+			hold(true);
+		lcd_byte(*p >> 8);
+		lcd_byte(*p++ & 255);
+	}
+}
+
+// --- Tests ------------------------------------------------------------------------------------------------------------
+
+static void start_up(void)
+{
+	level[HD2_ACCESSORY_DETECT] = level[HD2_RF_SDA] = true;
+	IO_DIPLEX0 = IO_DIPLEX1 = 0;	// a bootloader that left every pad on its peripheral
+	IO_DIPLEX2 = 0;
+	board_rf_safe();
+	sync_pins();
+	safe();
+	board_early_init();
+	safe();
+	assert(output[HD2_POWER_HOLD] && level[HD2_POWER_HOLD]);
+	assert(output[HD2_PTC0] && level[HD2_PTC0] && level[HD2_FLASH_CS] && bus_is_gpio());
+	assert((IO_DIPLEX0 & 3u << 7) == 3u << 7 && !(IO_DIPLEX1 & 0x3fu << 3) && (IO_DIPLEX1 & 7u << 27) == 7u << 27);
+	board_init();
+	safe();
+}
+
+static void test_storage(void)
+{
+	const hal_flash_t *f = board.flash;
+	uint8_t buf[600], back[600];
+	assert(f->size == 16u << 20 && f->map && f->jedec() == 0xef4020);
+	const hal_flash_map_t *m = f->map;
+	const uint32_t areas[][2] = {
+		{m->openfw_eeprom, 0x10000}, {m->settings_addr, m->settings_size}, {m->journal_addr, 0x2000},
+		{m->openfw_flash, m->openfw_end - m->openfw_flash}, {m->native_addr, m->native_size}
+	};
+	for (unsigned i = 0; i < 5; ++i) {
+		assert(areas[i][1] && areas[i][0] >= OURS && areas[i][0] + areas[i][1] <= OURS_END);
+		assert(!(areas[i][0] & 4095) && !(areas[i][1] & 4095));
+		for (unsigned j = 0; j < i; ++j)
+			assert(areas[i][0] >= areas[j][0] + areas[j][1] || areas[j][0] >= areas[i][0] + areas[i][1]);
+	}
+	assert(!m->calibration_size && !m->staging_size && !m->satellite_size);
+
+	for (unsigned i = 0; i < sizeof buf; ++i)
+		buf[i] = i * 7;
+	const uint32_t good[] = {OURS, OURS + 200, OURS_END - 600, m->settings_addr + 4000};
+	for (unsigned i = 0; i < 4; ++i) {
+		assert(f->erase(good[i]) && f->erase(good[i] + 599) && f->write(good[i], buf, 600));
+		assert(f->read(good[i], back, 600) && !memcmp(buf, back, 600));
+	}
+	// Refused in the driver, before a single command reaches the chip (the chip model would stop the test too).
+	unsigned e = erases, p = programs;
+	const uint32_t bad[] = {0, 1, 0x1000, OURS - 4096, OURS - 1, OURS_END, OURS_END + 1, 0x900000, 0xffffff,
+				0x1000000, 0x1200000, 0x3ffffff, 0x4200000, 0xffffffff, 0x80200000};
+	for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+		assert(!f->erase(bad[i]));
+		assert(!f->write(bad[i], buf, 1) && !f->write(bad[i], buf, 600));
+	}
+	assert(!f->write(OURS - 1, buf, 2) && !f->write(OURS_END - 599, buf, 600));
+	assert(!f->write(OURS, buf, 0xffffffff) && !f->write(OURS_END - 1, buf, 0xffffffff));
+	assert(e == erases && p == programs);
+	assert(f->read(0, back, 600) && f->read(0xffff00, back, 256) && !f->read(0xffff00, back, 257));
+
+	// A chip other firmware left in 4-byte mode, or on another 16 MB, is brought back before use.
+	chip_4byte = true;
+	chip_high = 2;
+	assert(f->init() && !chip_4byte && !chip_high && f->write(OURS + 0x5000, buf, 4));
+	// One that won't come back is not used at all.
+	chip_4byte = chip_deaf = true;
+	assert(!f->init() && !f->write(OURS, buf, 1) && !f->erase(OURS) && !f->read(OURS, back, 1));
+	chip_4byte = chip_deaf = false;
+	assert(f->init());
+}
+
+static uint32_t press(unsigned key)
+{
+	key_down[key] = true;
+	settle();
+	board.input->scan();
+	uint32_t held = board.input->scan();
+	key_down[key] = false;
+	settle();
+	board.input->scan();
+	assert(board.input->scan() == 0);
+	return held;
+}
+
+static void knob(bool a, bool b)
+{
+	level[HD2_ENCODER_A] = a;
+	level[HD2_ENCODER_B] = b;
+	settle();
+	knob_isr();
+}
+
+static void test_input(void)
+{
+	board.input->init();
+	assert(board.input->scan() == 0);
+	for (unsigned k = 0; k < KEY_COUNT; ++k) {
+		assert(press(k) == 1u << k);
+		assert(!(IO_DIPLEX2 & 0x3ffu << 9) && !lock_depth);
+	}
+	unsigned mapped = 0;
+	for (unsigned i = 0; i < board.keymap_len; ++i)
+		mapped |= 1u << board.keymap[i].bit;
+	assert(mapped == (1u << KEY_COUNT) - 1);
+	// B first is a click to the right (spec 7.9), two steps a click.
+	knob(false, true);
+	assert(board.input->encoder() == 0);
+	knob(true, true);
+	assert(board.input->encoder() == 1);
+	knob(false, true);
+	knob(false, false);
+	assert(board.input->encoder() == -1);
+}
+
+static uint8_t fb[10240];
+static uint16_t palette[16];
+
+static void expect_screen(unsigned from, unsigned to)
+{
+	for (unsigned y = from; y < to; ++y)
+		for (unsigned x = 0; x < 160; ++x) {
+			uint8_t b = fb[(y * 160 + x) / 2];
+			assert(screen[y][x] == palette[x & 1 ? b & 15 : b >> 4]);
+		}
+}
+
+static void fill(unsigned seed)
+{
+	srand(seed);
+	for (unsigned i = 0; i < sizeof fb; ++i)
+		fb[i] = rand();
+	for (unsigned i = 0; i < 16; ++i)
+		palette[i] = rand() | 1; // bit 0 set: a held data line shows
+}
+
+static void test_display(void)
+{
+	const hal_display_t *d = board.display;
+	assert(d->width * d->height / 2 == GFX_FB_BYTES);
+	fill(1);
+	d->flush_indexed(fb, palette, 0, 128);
+	assert(!sent);			// not before init
+	hold(true);	// held while switching on
+	d->init();
+	assert(!sent && !lock_depth);
+	assert(LCDC_TIMING == 0x050505 && REG32(LCDC_BASE + 0x14) == 0x050505);
+	d->flush_indexed(fb, palette, 0, 128);
+	board.input->scan();
+	assert(!sent);
+	hold(false);
+	board.input->scan();
+	expect_screen(0, 128);
+
+	fill(2);
+	d->flush_indexed(fb, palette, 0, 128);
+	expect_screen(0, 128);
+	unsigned was = sent;
+	board.input->scan();
+	assert(sent == was);
+
+	fill(3);
+	hold(true);
+	d->flush_indexed(fb, palette, 10, 20);
+	d->flush_indexed(fb, palette, 60, 70);
+	assert(sent == was);
+	hold(false);
+	board.input->scan();
+	expect_screen(10, 70);
+
+	fill(4);
+	press_after = 5000;		// goes down in the middle of a frame
+	d->flush_indexed(fb, palette, 0, 128);
+	assert(key_down[KEY_SK2]);
+	board.input->scan();
+	hold(false);
+	board.input->scan();
+	expect_screen(0, 128);
+	assert(!lock_depth);
+
+	d->set_backlight(40);
+	assert(REG32(PWM_BASE + 8) == 16800 && REG32(PWM_BASE + 12) == 6720 && !(IO_DIPLEX0 & 1u << 17));
+	d->set_backlight(0);
+	assert(REG32(PWM_BASE) == 0 && !level[HD2_BACKLIGHT_PIN]);
+}
+
+static void test_power(void)
+{
+	const hal_power_t *p = board.power;
+	assert(p->battery_mv() == 8000 && p->battery_pct() == 100); // raw 825 (spec 7.5)
+	adc_raw = 619;
+	for (unsigned i = 0; i < 100; ++i) {
+		now_us += 600000;
+		p->battery_mv();
+	}
+	assert(p->battery_mv() <= 6010 && p->battery_pct() <= 1);
+	adc_raw = 825;
+	assert(p->volume() == -1 && p->switch_on());
+	level[HD2_POWER_SENSE] = true;
+	settle();
+	assert(p->switch_on());
+	now_us += 509000;
+	assert(p->switch_on());
+	level[HD2_POWER_SENSE] = false; // a bounce starts again
+	settle();
+	assert(p->switch_on());
+	level[HD2_POWER_SENSE] = true;
+	settle();
+	assert(p->switch_on());
+	now_us += 510000;
+	assert(!p->switch_on());
+	level[HD2_POWER_SENSE] = false;
+	settle();
+}
+
+static void test_radio(void)
+{
+	const hal_radio_t *r = board.radio;
+	const subtone_t none = {TONE_NONE, 0}, ctcss = {TONE_CTCSS, 1000};
+	radio_status_t st;
+	r->init();
+	safe();
+	assert(hd2_rf_ok() && !amp_heard() && !level[HD2_RX_EN]);
+	r->status(&st);
+	assert(st.noise == UINT8_MAX);
+
+	assert(!r->rx(135999999, RADIO_BW_25K, &none) && !r->rx(300000000, RADIO_BW_25K, &none));
+	const struct {
+		uint32_t hz;
+		bool uhf;
+	} at[] = {{136000000, false}, {162475000, false}, {174000000, false}, {400000000, true}, {480000000, true}};
+	for (unsigned i = 0; i < 5; ++i)
+		for (int bw = RADIO_BW_12K5; bw <= RADIO_BW_25K; ++bw) {
+			assert(r->rx(at[i].hz, bw, &none));
+			uint32_t word = (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a];
+			assert(word == at1846s_freq_word(at[i].hz));
+			assert(rf[0][0x30] == (bw == RADIO_BW_25K ? 0x70a6 : 0x60a6)); // receiving, muted
+			assert(level[HD2_RX_EN] && level[HD2_UHF] == at[i].uhf && !amp_heard());
+			assert(rf[0][0x58] == 0x8005 && rf[0][0x44] == 0x0aaf && rf[0][0x41] == 0x431e &&
+			       rf[0][0x33] == 0x44a5 && rf[0][0x0a] == 0x4380 && rf[0][0x39] == 0x0b24);
+			safe();
+		}
+	r->status(&st);
+	assert(st.noise == 35 && st.rssi_dbm == 80 - 151 && st.tone_ok);
+
+	// Transmit: refused for every request, and nothing moves.
+	bool before[96];
+	memcpy(before, level, sizeof level);
+	unsigned writes = rf_writes;
+	for (uint32_t hz = 0; hz < 1000000000; hz += 12500 * 101)
+		for (int power = 0; power < 256; power += 51)
+			assert(!r->tx(hz, RADIO_BW_25K, power, &ctcss) && !r->tx(hz, RADIO_BW_12K5, power, NULL));
+	r->tx_off();
+	assert(!memcmp(before, level, sizeof level) && writes == rf_writes);
+	assert(!board_can_tx() && !r->tx_tone && !r->tx_dtmf && !r->tx_tail && !r->tx_drive && !r->tx_drive_now);
+	safe();
+
+	// Sub-audio
+	assert(r->rx(162475000, RADIO_BW_25K, &ctcss));
+	assert(rf[0][0x4d] == 10000);
+	r->status(&st);
+	assert(!st.tone_ok);
+	flags_now = AT1846S_FLAG_CTCSS2 | AT1846S_FLAG_SQ;
+	r->status(&st);
+	assert(st.tone_ok && st.carrier);
+
+	// Sound: both outputs, and a change of output while it plays
+	r->audio(true);
+	assert(fm_heard() && !level[HD2_SPEAKER_AMP] && rf[0][0x30] == 0x7026);
+	level[HD2_ACCESSORY_DETECT] = false;
+	settle();
+	r->rx_watch();
+	assert(fm_heard() && !level[HD2_ACCESSORY_AMP] && level[HD2_SPEAKER_AMP]);
+	level[HD2_ACCESSORY_DETECT] = true;
+	settle();
+	r->rx_watch();
+	assert(fm_heard() && !level[HD2_SPEAKER_AMP]);
+
+	// A beep over it, then back to FM once it is over
+	REG32(HRC7000_REG_BASE + C7_AUDIO_CONTROL) &= ~C7_AUDIO_RING_FULL;
+	r->beep_tone(1000, 100);
+	assert(codec_heard() && (rf[0][0x30] & 0x80));
+	int peak = 0;
+	for (unsigned i = 0; i < 20; ++i) {
+		tone_isr();
+		const uint8_t *fifo = (const uint8_t *)(uintptr_t)(HRC7000_BUF_BASE + C7_PROMPT_FIFO);
+		for (unsigned k = 0; k < C7_PROMPT_CHUNK; ++k) {
+			int v = (int16_t)(fifo[2 * k] | fifo[2 * k + 1] << 8);
+			peak = abs(v) > peak ? abs(v) : peak;
+		}
+	}
+	assert(peak > 15000 && peak <= 16000);
+	r->beep_tone(0, 0);
+	r->rx_watch();
+	assert(codec_heard());
+	now_us += 60000;
+	r->rx_watch();
+	assert(fm_heard() && !tone_running);
+	r->audio(false);
+	assert(!amp_heard() && (rf[0][0x30] & 0x80));
+	r->beep_tone(800, 30);
+	assert(codec_heard());
+	assert(r->rx(162400000, RADIO_BW_25K, &none)); // a tune cuts it, the watch brings it back
+	assert(!amp_heard());
+	r->rx_watch();
+	assert(codec_heard());
+	r->beep_tone(0, 0);
+	now_us += 60000;
+	r->rx_watch();
+	assert(!amp_heard());
+
+	// Every bus failure during a tune ends silent and off, and the radio finds its way back.
+	r->audio(true);
+	rf_writes = 0;
+	assert(r->rx(162475000, RADIO_BW_25K, &none));
+	unsigned all = rf_writes;
+	assert(all > 10);
+	for (unsigned n = 1; n <= all; ++n) {
+		now_us += 100000;
+		r->rx_watch();
+		rf_writes = 0;
+		rf_nack = n;
+		bool ok = r->rx(n & 1 ? 162475000 : 162400000, RADIO_BW_25K, &none);
+		sync_pins();
+		rf_nack = 0;
+		safe();
+		if (ok)
+			continue;	// fewer writes than the first time
+		assert(!amp_heard() && !level[HD2_RX_EN] && !hd2_rf_ok());
+		r->rx_watch();
+		assert(!amp_heard());
+		r->status(&st);
+		assert(st.noise == UINT8_MAX && !level[HD2_RX_EN]);
+		now_us += 5000000;
+		r->status(&st);
+		assert(hd2_rf_ok() && st.noise == noise_now && level[HD2_RX_EN]);
+		r->rx_watch();
+		assert(fm_heard());
+	}
+}
+
+static void test_off(void)
+{
+	board.radio->audio(true);
+	assert(amp_heard());
+	board.power->latch(false);
+	sync_pins();
+	safe();
+	assert(!level[HD2_POWER_HOLD] && !amp_heard() && !level[HD2_RX_EN]);
+	board.power->latch(true);
+	assert(level[HD2_POWER_HOLD]);
+}
+
+int main(void)
+{
+	const uint32_t pages[] = {
+		SYS_BASE, LCDC_BASE, GPIOA_BASE, GPIOB_BASE, GPIOC_BASE, PWM_BASE, ADC_BASE, DAC_BASE, TIMER_BASE,
+		HRC7000_BUF_BASE
+	};
+	for (unsigned i = 0; i < sizeof pages / sizeof pages[0]; ++i)
+		assert(mmap((void *)(uintptr_t)pages[i], 4096, PROT_READ | PROT_WRITE,
+			    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == (void *)(uintptr_t)pages[i]);
+	chip = mmap(NULL, CHIP_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	assert(chip != MAP_FAILED);
+	start_up();
+	test_storage();
+	test_input();
+	test_display();
+	test_power();
+	test_radio();
+	test_off();
+	puts("Full image board files: storage limits, keys, screen, power, receive, beeps, transmit refused");
+	return 0;
+}

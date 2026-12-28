@@ -22,7 +22,7 @@ The [hardware spec](../../docs/spec/hardware-hd2v3.md) supplies the pin candidat
 Section 7.9 identifies the inputs measured on the US GPS unit. Its [section 7](../../docs/spec/hardware-hd2v3.md#7-stock-v321) adds the
 clock, LCD, backlight, power hold, watchdog, battery and update facts read from
 stock V3.2.1. Where this file still calls one of those unknown, section 7 is newer.
-The offline V3 profile uses section 7. The board has no release registry entry, flash target or transmit path.
+The offline V3 profile uses section 7. The board has no release registry entry, flash tool or transmit path.
 Never load another board's image to test these pins.
 
 From the repository root run `make -C boards/hd2v3 test` on Linux.
@@ -30,6 +30,31 @@ The tests use anonymous process memory for the register pages. They exercise the
 [reset hook](../../docs/spec/crash-log.md) and check raw inputs with the shared quadrature decoder.
 They cannot verify pad multiplexing, electrical levels or RF shutdown on the board.
 Use `make -C boards/hd2v3 objects` with the repository's C-SKY compiler to check the target objects.
+
+## First full image
+
+`make BOARD=hd2v3` from the repository root builds the first complete firmware for this radio. **It has never run on a radio.** It
+receives FM and has no transmitter. Installing it is a separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
+
+| Part | State |
+|---|---|
+| Receive | FM, 12.5 and 25 kHz, 136-174 and 400-480 MHz, CTCSS and DCS, squelch, scan, both sound outputs |
+| Transmit | Refused in `full/radio_full.c`. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
+| Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
+| Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
+| Left out | DMR, the codec, GPS, broadcast FM, Bluetooth, the LEDs |
+
+| Memory | Used | Limit |
+|---|---|---|
+| Program flash | About 225,600 bytes from 0x0300D000 | 2,043,904 to the end of the chip. Stock uses 909,708 |
+| RAM | 83,576 bytes, 40 KB of it the RTOS heap | 294,912 |
+
+| Check | What it covers |
+|---|---|
+| `make -C boards/hd2v3 full-test` | The board files on a model of the pins, RF chip, storage chip and panel. Part of `test` |
+| `make -C boards/hd2v3 image-check` | Builds the image, then checks its place, stacks, sizes, the one RF write path, and that nothing left out is in it |
+
+`board.mk` sets `BOARD_UNLISTED := y` and there is no `board.toml`, so no release, site, flasher or CI list has the board.
 
 ## Verified cable read on the US GPS unit
 

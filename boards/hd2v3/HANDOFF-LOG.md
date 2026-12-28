@@ -433,3 +433,11 @@ past detail matters. Add new entries at the end.
   before and after. He reports normal start, receive, channels, zones and
   settings intact. The bytes were the same as before, so recovering a radio
   whose application is broken has only been simulated. No storage restore yet.
+
+- December 28 · clean code session, offline only. **First full image, stages A to E.** `make BOARD=hd2v3`: FM receive, menus,
+  stored settings and channels, CPS on the cable. About 225,600 bytes at 0x0300D000, 83,576 of 294,912 bytes of RAM.
+  No transmitter, DMR, codec, debug link or stub. `locked_write` is unchanged, byte for byte. Shared code touched: a write limit
+  and an address mode check in the SPI0 flash driver (compiled in for this board only), one guard in the menus, and
+  `BOARD_UNLISTED`, which keeps a board out of the registry, site, flasher and CI. Three other images on this SoC, the closest board
+  included, are byte identical before and after. The host test fails when a storage limit, the transmit refusal, a sound step or the screen
+  repair is broken on purpose. Not run on a radio.

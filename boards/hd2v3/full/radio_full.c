@@ -24,7 +24,7 @@ static uint32_t failed_at;
 static bool tune(void)
 {
 	receiving = want.set && hd2_rf_tune(want.hz, want.bw, want.tone, want.value);
-	hd2_audio_poll();
+	// Sound stays off until the core's next audio(), or the next watch if it is still wanted.
 	if (!receiving)
 		failed_at = hal_millis();
 	return receiving;
