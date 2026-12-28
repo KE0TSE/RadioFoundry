@@ -9,6 +9,9 @@
 #define LCD_STATUS REG32(LCDC_BASE + 0x28u)
 static hd2_guard_t guard;
 static bool locked;
+// Remaining explicit delays in the candidate ST7735 sequence.
+// The provider must still account for elapsed CPU and bus time.
+static uint32_t waits_left;
 
 static hd2_guard_fault_t fault;
 
@@ -37,7 +40,8 @@ static bool healthy(void)
 		return false;
 	if (!guard.power_good())
 		return fail(HD2_GUARD_POWER);
-	if (guard.budget_ms() <= guard.reserve_ms)
+	uint32_t available = guard.budget_ms();
+	if (available <= guard.reserve_ms || available - guard.reserve_ms <= waits_left)
 		return fail(HD2_GUARD_WATCHDOG);
 	// Require PLL lock, switch complete, system on PLL and BPLL out of reset.
 	if ((CLK_MGR_CTRL & 0xc000000eu) != 0xc0000002u)
@@ -89,7 +93,10 @@ static bool finish(void)
 
 static bool wait_slice(uint32_t ms)
 {
-	return (!locked && ms <= 10 && guard.wait_ms(ms)) || fail(HD2_GUARD_WAIT);
+	if (locked || ms > 10 || ms > waits_left || !guard.wait_ms(ms))
+		return fail(HD2_GUARD_WAIT);
+	waits_left -= ms;
+	return true;
 }
 
 static bool reset_pin(bool high)
@@ -108,6 +115,8 @@ bool hd2_guard_start(hd2_startup_t *state, const st7735_t *panel, const hd2_guar
 	    !(p->pll & (4095u << 6)) || !(p->pll & 56u) || !(p->pll & 7u))
 		return fail(HD2_GUARD_PROFILE);
 	guard = *p;
+	// 1 + 20 + 20 reset sequence, table delay, then 120 after sleep-out.
+	waits_left = panel->type < 2 ? 281u : 181u;
 	const hd2_panel_io_t io = {healthy, acquire, finish, reset_pin, wait_slice, guard.light};
 	return hd2_lcd_start(state, panel, &io) || fail(HD2_GUARD_PANEL);
 }

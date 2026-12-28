@@ -105,9 +105,9 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 18,243 |
+| Code and read-only data including the RAM function | 18,295 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,404 |
+| Zero-initialized data including the workspace | 10,408 |
 | Workspace alone, already counted above | 10,272 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
@@ -144,7 +144,7 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,604 load bytes and 10,472 RAM bytes before the stack,
+fixture uses 18,656 load bytes and 10,472 RAM bytes before the stack,
 leaving a 1,816-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
@@ -174,8 +174,15 @@ from another board. A 35-bit load of 0x7fa472800 at 24 MHz gives 4000 ms.
 The helper rounds down at the supplied upper clock bound and subtracts
 an upper bound on time since reload. Unknown or expired budgets return zero.
 The simulated panel sequences request 281 ms for types 0 and 1 and 181 ms
-for types 2 and 3. The test excludes I/O and CPU time. It stops at 15 ms
-remaining and accepts 16 ms with a synthetic 15 ms reserve.
+for types 2 and 3. Before the first panel reset and at each service check, the guard
+requires more than the remaining requested waits plus the reserve.
+It subtracts the reserve only after checking the available time to
+avoid unsigned wrap. With a synthetic 15 ms reserve, types 0/1 need
+at least 297 ms and types 2/3 need 197 ms to begin. At those limits,
+an extra millisecond in the first wait blocks the next reset edge.
+These thresholds exclude CPU and I/O costs. A real provider must
+bound those costs and refresh its lower bound at every check.
+Recheck the delay totals whenever the shared driver changes.
 
 No HD2 clock, reload value, elapsed time or panel type has been established.
 The helper never accesses the watchdog. The separate relocatable link with

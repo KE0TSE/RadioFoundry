@@ -14,6 +14,7 @@
 #define IDLE (0xa5080041u | DATA_MASK)
 static unsigned level, sessions, releases, checks, budget, resets;
 static hd2_watchdog_sample_t timer;
+static unsigned overhead;
 static bool power, busy, held, bad_reset, bad_wait;
 enum failure { NONE, CLOCK, MUX, LCD, POWER, WATCHDOG };
 static enum failure inject;
@@ -95,7 +96,7 @@ static bool wait_ms(uint32_t ms)
 {
 	assert(!held && ms && ms <= 10);
 	if (timer.bounded)
-		timer.age_ms += ms;
+		timer.age_ms += ms + overhead;
 	return !bad_wait;
 }
 
@@ -128,7 +129,7 @@ static void setup(void)
 	checks = resets = 0;
 	power = true;
 	busy = false;
-	budget = 16;
+	budget = 4000;
 }
 
 static void reject(uint32_t expected, hd2_guard_fault_t cause)
@@ -185,17 +186,37 @@ static void timing_test(void)
 			uint32_t age = 4000 - delays - profile.reserve_ms - extra;
 			timer.age_ms = age;
 			bool ok = hd2_guard_start(&state, &candidate, &profile);
-			assert(timer.age_ms == age + delays && ok == (extra == 1));
+			assert(ok == (extra == 1));
+			assert(timer.age_ms == age + (ok ? delays : 0));
+			assert(resets == (ok ? 3u : 0u));
 			assert(hd2_guard_fault() == (ok ? HD2_GUARD_OK : HD2_GUARD_WATCHDOG));
 			assert(level == (ok ? 35u : 0u) && state.active == ok);
 			assert(!held && sessions == releases && IO_DIPLEX2 == IDLE);
 			check_rf();
 			hd2_stop(&state);
 		}
+		// One unplanned millisecond consumes the only spare millisecond.
+		setup();
+		timer.age_ms = 4000 - delays - profile.reserve_ms - 1;
+		overhead = 1;
+		assert(!hd2_guard_start(&state, &candidate, &profile));
+		overhead = 0;
+		assert(hd2_guard_fault() == HD2_GUARD_WATCHDOG);
+		assert(resets == 1 && !level && !state.active && !held);
+		assert(IO_DIPLEX2 == IDLE && sessions == releases);
+		check_rf();
+		hd2_stop(&state);
 		printf("Panel type %u requested %u ms of waits, reserve boundary passed\n", type, delays);
 	}
+	setup();
+	timer = longest;
+	profile.reserve_ms = UINT32_MAX - 1;
+	reject(IDLE, HD2_GUARD_WATCHDOG);
+	assert(!resets);
+	profile.reserve_ms = 15;
 	timer.bounded = false;
 	profile.budget_ms = remaining;
+	puts("HD2 pre-reset, elapsed overhead and overflow checks passed");
 }
 
 int main(void)
