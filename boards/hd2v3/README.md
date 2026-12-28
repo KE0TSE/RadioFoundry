@@ -89,6 +89,37 @@ base estimate. The implied exclusive file end is `0x030EB18C`. Neither address
 defines safe erase limits or establishes bootloader behavior. The classifier
 uses size and SHA-256 only. The address ranking is diagnostic.
 
+## Offline recovery file check
+
+Run from the repository root with local files only.
+
+```sh
+python3 -B boards/hd2v3/tests/recovery_check.py reference.zip core-snapshot.json
+```
+
+The application comparison accepts the reference ZIP or extracted BIN.
+The inferred V3.2.1 file interval is [0x0300D000, 0x030EB18C). Treat the
+52 KiB preceding it as reserved. The end of the file does not define
+the partition end, erase alignment or available space. Leave the linker
+and flasher disabled until those limits are independently verified.
+
+The second input is the MM-HD2-v4 core export. The check verifies the
+embedded SHA-256 against the compact snapshot object, page lengths, block
+order, version fields and zone membership against channel slots. It tests
+both 48-byte and 80-byte records after the 130-byte zone header. A single
+consistent format returns 0, ambiguity returns 1 and invalid or unsupported
+inputs return 2. The checksum detects accidental changes only.
+
+The tested unit uses extended records. Preserve its working application,
+the exact extended firmware build or reproducible build inputs, the CPS
+project and separate contacts export. The stock reference digest cannot
+identify the installed build or establish 32-channel support. Never load
+the diagnostic JSON into a flasher. No exit code authorizes flashing.
+
+A silent listen-only session was also reported on IAP 1.0.03. Silence
+alone is inconclusive. The menu observation above does not prove that a
+failed application can be restored with the cable.
+
 ## Read existing samples
 
 The offline tool compares three sets of hexadecimal register values, each in the order

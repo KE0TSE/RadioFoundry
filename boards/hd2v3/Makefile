@@ -19,6 +19,7 @@ CPUFLAGS := -mcpu=ck803s -mlittle-endian -mno-high-registers -msoft-float
 .PHONY: test objects
 test:
 	python3 -B tests/test_image_info.py
+	python3 -B tests/test_recovery_check.py
 	mkdir -p $(OUT)
 	$(CC) $(FLAGS) board.c $(INPUT) tests/test_board.c -o $(OUT)/test_board
 	$(OUT)/test_board
