@@ -425,3 +425,11 @@ past detail matters. Add new entries at the end.
   (full 4-byte address commands 0x12, 0x21, 0x13). CRCs of the whole program
   chip and the first 2 MiB of storage were the same before and after. The
   installed firmware started as normal. Restore of real contents is still untested.
+
+- December 28 · KE0TSE hardware run with his OK, report read by Claude. **Restore
+  proven for the program chip.** Our page wrote all 223 application sectors
+  (0xD000 to 0xEBFFF) back from the owner's own backup through the ROM loader in
+  108 s, no repeats, each checked by CRC. The whole 2 MiB matched the backup
+  before and after. He reports normal start, receive, channels, zones and
+  settings intact. The bytes were the same as before, so recovering a radio
+  whose application is broken has only been simulated. No storage restore yet.

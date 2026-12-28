@@ -170,11 +170,12 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Spec side: prove a restore, step by step, each with KE0TSE's OK. A blank
-   sector on each chip was written, checked and erased (passed). Next, with a new
-   OK, write the owner's application back from his own backup. Both chips
-   are backed up (2 MiB and 64 MiB, private files held by the owner). Still to
-   try on 24109c2: the accessory output, and switching off while it plays.
+1. Code side, after KE0TSE's OK: first full MM ComTech firmware for the HD2,
+   receive only. Both chips are backed up (private files held by the owner) and
+   the program chip restore passed. The bootloader below 0xD000 stays. Keep
+   stock's data: use only storage that was blank, 2 to 8 MiB (hardware spec 6),
+   and leave everything else on that chip read only. Still to try: the
+   accessory output, and switching off while sound plays.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
