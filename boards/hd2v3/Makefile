@@ -14,9 +14,10 @@ RX := radio_hd2v3.c power_hd2v3.c $(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudi
 GPS_RX := $(GPS)/gps_rx/gps_rx.c $(GPS)/nmea_line/nmea_line.c
 FLAGS := -I$(ROOT)/drivers -I$(LCD) -I$(KEYS) -std=c11 -O2 -Wall -Wextra -Werror -I. -I$(ROOT)/hal -I$(ROOT)/core -I$(ROOT)/platform/hrc7000 -I$(QUAD)
 INPUT := input_hd2v3.c $(QUAD)/quadrature.c
-CSKY_CC ?= csky-elf-gcc
+CSKY_PREFIX ?= csky-elf-
+CSKY_CC ?= $(CSKY_PREFIX)gcc
 CPUFLAGS := -mcpu=ck803s -mlittle-endian -mno-high-registers -msoft-float
-.PHONY: test objects
+.PHONY: test startup-check objects
 test:
 	python3 -B tests/test_image_info.py
 	python3 -B tests/test_recovery_check.py
@@ -35,6 +36,18 @@ test:
 	$(OUT)/identify 0 0 A80 0 0 880 0 0 A80 | grep 'PTB9, held low'
 	rc=0; $(OUT)/identify 0 0 A80 0 0 800 0 0 A80 || rc=$$?; test $$rc = 1
 	rc=0; $(OUT)/identify 0 0 A80 0 0 100000000 0 0 A80 || rc=$$?; test $$rc = 2
+
+# Check the shared CPU entry without choosing an HD2 memory map or producing a binary.
+startup-check:
+	mkdir -p $(OUT)
+	$(CSKY_PREFIX)as --fatal-warnings -mcpu=ck803s -mlittle-endian -mfloat-abi=soft \
+		-o $(OUT)/crt0.o $(ROOT)/platform/hrc7000/crt0.S
+	$(CSKY_PREFIX)ld -r -o $(OUT)/entry-check.o $(OUT)/crt0.o
+	$(CSKY_PREFIX)objdump -f $(OUT)/entry-check.o | grep -F 'elf32-csky-little'
+	$(CSKY_PREFIX)objdump -t $(OUT)/entry-check.o | grep -E '^0+[[:space:]]+g[[:space:]]+F[[:space:]]+[.]entry[[:space:]].*Reset_Handler$$'
+	$(CSKY_PREFIX)nm -u $(OUT)/entry-check.o | grep -E 'U __stack_top$$'
+	$(CSKY_PREFIX)nm -u $(OUT)/entry-check.o | grep -E 'U main$$'
+	$(CSKY_PREFIX)size -A $(OUT)/entry-check.o
 
 objects:
 	mkdir -p $(OUT)

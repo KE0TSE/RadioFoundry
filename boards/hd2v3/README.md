@@ -68,6 +68,20 @@ calibration export. Menu access alone does not establish a recovery path.
 There is no need to repeat the request on this unit. Keep the known
 working application in place and verify normal startup after leaving IAP.
 
+## CPU startup assembly check
+
+From the repository root, run `make -C boards/hd2v3 startup-check` with
+GNU Binutils for csky-elf on PATH. To use a local installation, append
+`CSKY_PREFIX="$HOME/toolchains/csky-elf/bin/csky-elf-"`. This target
+assembles the shared HR_C7000 entry for CK803S and performs a relocatable
+link. It checks the little-endian object format and the reset handler
+at offset zero in the entry section. The stack top and main remain
+unresolved by design. No HD2 load address is assigned.
+
+This check cannot verify the bootloader handoff or RAM placement.
+The separate `objects` target needs the C-SKY GCC toolchain and headers.
+Neither target produces an application for the updater.
+
 ## V3.2.1 reference package
 
 The supplied December 24 archive contains a changelog and one application file,
