@@ -12,7 +12,7 @@
 #define STATUS REG32(LCDC_BASE + 0x28u)
 #define IDLE (0xa5080041u | DATA_MASK)
 static unsigned level, sessions, releases, checks, budget, resets;
-static bool power, busy, held;
+static bool power, busy, held, bad_reset, bad_wait;
 enum failure { NONE, CLOCK, MUX, LCD, POWER, WATCHDOG };
 static enum failure inject;
 
@@ -83,13 +83,13 @@ static bool reset_pin(bool high)
 	check_rf();
 	assert(!held && !level && high == (resets % 3 != 1));
 	resets++;
-	return true;
+	return !bad_reset;
 }
 
 static bool wait_ms(uint32_t ms)
 {
 	assert(!held && ms && ms <= 10);
-	return true;
+	return !bad_wait;
 }
 
 static void light(uint8_t percent)
@@ -122,12 +122,15 @@ static void setup(void)
 	budget = 16;
 }
 
-static void reject(uint32_t expected)
+static void reject(uint32_t expected, hd2_guard_fault_t cause)
 {
 	assert(!hd2_guard_start(&state, &panel, &profile));
 	assert(!state.active && !level && !held && sessions == releases);
 	check_rf();
 	assert(IO_DIPLEX2 == expected);
+	assert(hd2_guard_fault() == cause);
+	hd2_stop(&state);
+	assert(hd2_guard_fault() == cause);
 }
 
 int main(void)
@@ -138,45 +141,88 @@ int main(void)
 	page(LCDC_BASE);
 	setup();
 	assert(hd2_guard_start(&state, &panel, &profile));
+	assert(hd2_guard_fault() == HD2_GUARD_OK);
 	assert(state.active && level == 35 && checks > 100 && sessions == releases);
 	assert(IO_DIPLEX2 == IDLE && !held);
+	hd2_sample_t sample = {0};
+	hd2_scan_t idle = {.mux = IDLE, .levels = 0x7f80}, rows[4];
+	for (unsigned i = 0; i < 4; i++) {
+		rows[i] = idle;
+		rows[i].direction = 1u << (11+i);
+		rows[i].levels &= ~rows[i].direction;
+	}
+	assert(hd2_lcd_observe(&state, &sample, &idle, rows));
+	checks = 0;
+	inject = LCD;
+	assert(!hd2_lcd_observe(&state, &sample, &idle, rows));
+	assert(!state.active && !level && !held && sessions == releases);
+	assert(IO_DIPLEX2 == IDLE && hd2_guard_fault() == HD2_GUARD_LCD);
+	power = false;
+	hd2_stop(&state);
+	assert(hd2_guard_fault() == HD2_GUARD_LCD);
+	inject = NONE;
+	setup();
 	budget = 0;
-	reject(IDLE);
+	reject(IDLE, HD2_GUARD_WATCHDOG);
 	setup();
 	budget = 15;
-	reject(IDLE);
+	reject(IDLE, HD2_GUARD_WATCHDOG);
 	power = false;
 	budget = 16;
-	reject(IDLE);
+	reject(IDLE, HD2_GUARD_POWER);
 	assert(!resets);
 	volatile uint32_t *regs[] = {&CLK_MGR_CTRL, &CLK_MGR_CTRL, &CLK_MGR_CTRL,
 				     &CLK_MGR_PLL, &CLK_MGR_DIV, &CLK_MGR_GATES};
+	const hd2_guard_fault_t clock_faults[] = {
+		HD2_GUARD_CLOCK, HD2_GUARD_CLOCK, HD2_GUARD_CLOCK,
+		HD2_GUARD_PLL, HD2_GUARD_DIVIDER, HD2_GUARD_GATES
+	};
 	unsigned bits[] = {31, 30, 3, 8, 1, 4};
 	for (unsigned i = 0; i < sizeof bits / sizeof bits[0]; i++) {
 		setup();
 		*regs[i] ^= 1u << bits[i];
-		reject(IDLE);
+		reject(IDLE, clock_faults[i]);
 		assert(!resets);
 	}
 	setup();
+	profile.reserve_ms = 1;
+	reject(IDLE, HD2_GUARD_PROFILE);
+	profile.reserve_ms = 15;
+	st7735_t invalid = panel;
+	invalid.height = 0;
+	assert(!hd2_guard_start(&state, &invalid, &profile));
+	assert(hd2_guard_fault() == HD2_GUARD_PANEL);
+	bad_reset = true;
+	reject(IDLE, HD2_GUARD_RESET);
+	bad_reset = false;
+	setup();
+	bad_wait = true;
+	reject(IDLE, HD2_GUARD_WAIT);
+	bad_wait = false;
+	setup();
 	busy = true;
-	reject(IDLE);
+	reject(IDLE, HD2_GUARD_LOCK);
 	setup();
 	STATUS = 1;
-	reject(IDLE);
+	reject(IDLE, HD2_GUARD_LCD);
 	for (unsigned i = 0; i < 255; i++) {
 		setup();
 		uint32_t pattern = (IDLE & ~DATA_MASK) | (i << 9);
 		IO_DIPLEX2 = pattern;
-		reject(pattern);
+		reject(pattern, HD2_GUARD_MUX);
 	}
+	const hd2_guard_fault_t faults[] = {
+		[CLOCK] = HD2_GUARD_CLOCK, [MUX] = HD2_GUARD_MUX, [LCD] = HD2_GUARD_LCD,
+		[POWER] = HD2_GUARD_POWER, [WATCHDOG] = HD2_GUARD_WATCHDOG
+	};
 	for (inject = CLOCK; inject <= WATCHDOG; inject++) {
 		setup();
-		reject(IDLE);
+		reject(IDLE, faults[inject]);
 		assert(checks >= 100);
 	}
 	setup();
 	assert(hd2_guard_start(&state, &panel, &profile));
+	assert(hd2_guard_fault() == HD2_GUARD_OK);
 	seed_rf();
 	hd2_stop(&state);
 	check_rf();

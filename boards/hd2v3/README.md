@@ -99,9 +99,9 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 17,907 |
+| Code and read-only data including the RAM function | 18,235 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,400 |
+| Zero-initialized data including the workspace | 10,404 |
 | Workspace alone, already counted above | 10,272 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
@@ -127,8 +127,8 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,116 load bytes and 10,464 RAM bytes before the stack,
-leaving a 1,824-byte gap. Negative cases require rejection of an earlier
+fixture uses 18,444 load bytes and 10,472 RAM bytes before the stack,
+leaving a 1,816-byte gap. Negative cases require rejection of an earlier
 entry, overlap with a larger stack and a reduced flash budget.
 
 The reset trace follows the source instructions of the shared crt0.S up
@@ -354,6 +354,14 @@ The caller must independently establish the oscillator frequency, power
 sense, LCD timing and control pins before using these checks. The guard
 never programs a PLL, changes a power latch or feeds a watchdog. PTC0
 going high during startup in the older draft does not identify its role.
+
+Read `hd2_guard_fault()` after a failed guarded start or redraw. It
+keeps the first guard failure through bus cleanup and shutdown. A new
+guarded start clears the prior code. See panel_guard.h for the enum.
+Invalid input samples can stop a redraw with no guard fault. The host
+suite exercises each diagnostic except physical mux restore readback
+failure, which ordinary writable memory cannot reproduce directly.
+No fault data is sent over the cable.
 
 Each power and budget sample must be fresh. Reserve enough milliseconds
 for the longest uninterrupted step (including a wait of up to 10 ms),

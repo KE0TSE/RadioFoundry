@@ -5,6 +5,28 @@
 #define HD2_PANEL_GUARD_H
 #include "panel_bus.h"
 
+// First fault since the last guarded start. Shutdown preserves it.
+// A clear result says nothing about input validation outside this guard.
+typedef enum {
+	HD2_GUARD_OK,
+	HD2_GUARD_PROFILE,
+	HD2_GUARD_PANEL,
+	HD2_GUARD_POWER,
+	HD2_GUARD_WATCHDOG,
+	HD2_GUARD_CLOCK,
+	HD2_GUARD_PLL,
+	HD2_GUARD_DIVIDER,
+	HD2_GUARD_GATES,
+	HD2_GUARD_LOCK,
+	HD2_GUARD_MUX,
+	HD2_GUARD_LCD,
+	HD2_GUARD_RESTORE,
+	HD2_GUARD_RESET,
+	HD2_GUARD_WAIT
+} hd2_guard_fault_t;
+
+hd2_guard_fault_t hd2_guard_fault(void);
+
 // Single caller before scheduling. All callbacks must be bounded. The
 // board supplies a validated clock profile and already configured LCDC.
 // budget_ms returns a fresh conservative lower bound, zero if unknown.
