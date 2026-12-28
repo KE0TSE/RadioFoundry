@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code f9db6f39afb40e417af501e74c9e4afe988ad285
+Updated December 28, 2026 · Last tested code cf43f013896d63250690580428297ae63d82e70c
 
 ## Resume here
 
@@ -26,11 +26,10 @@ MM ComTech image has booted on this radio. No release or flash target exists.
 
 ## Next work in priority order
 
-1. Establish recovery evidence. Check for an existing exact extended
-   V3.2.1 build or reproducible build inputs and local CPS plus separate
-   contact backups. Compare available files privately using the README
-   recovery procedure. Record missing items without exposing data. Ask
-   for missing evidence only if needed. No repeated IAP probe needed.
+1. Locate the exact extended V3.2.1 build or reproducible inputs and
+   separate contacts export. The available stock ZIP and CPS core snapshot
+   passed recovery_check.py. Neither item proves full recovery. Keep all
+   originals private. No repeated IAP probe needed.
 2. Seek independent, revision-specific evidence for application entry,
    accepted package format, erase boundaries, reserved RAM and recovery
    if the application fails. A menu and a successful stock update cannot
@@ -39,10 +38,10 @@ MM ComTech image has booted on this radio. No release or flash target exists.
    and hold, LCD control pins, reset timing, offsets, color order and light.
    Obtain measurements or permitted documentation before selecting defaults.
    PTC0 high at startup has unknown purpose. Keep it untouched.
-4. Until those gaps close, a useful offline task is to add precise
-   failure codes to the guard for power, watchdog, PLL, keypad and LCD
-   readiness. Verify each injected fault reports its first cause through
-   cleanup. Keep this separate from any flasher integration.
+4. Next offline test candidate: simulate a stuck mux readback after
+   restoring keypad pins. Check that the lock releases, light goes dark,
+   RF shutdown runs and an earlier fault still wins over a restore error.
+   Keep any injected register behavior in the host tests.
 
 ## Owner observations and hardware inventory
 
@@ -103,6 +102,15 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   Host suite and layout checks passed. 18,116 load bytes, 10,464 RAM
   bytes and 1,824 bytes before reserved stack. No physical boot or CPU
   emulation. The temporary main checks a sentinel only.
+
+- cf43f01 · December 28. Added hd2_guard_fault() for the first startup
+  or redraw guard failure. Tested shutdown, restart, validation, clock
+  fields, power, watchdog, locks, mux, LCD, reset and delay failures.
+  Restore readback failure remains untested. No on-radio reporting.
+  Host suite and CK803S layout passed with 2,618 RAM word writes,
+  18,444 load bytes, 10,472 RAM bytes and 1,816 bytes before the test
+  stack. Rechecked the stock ZIP and 32-channel core snapshot locally.
+  Exact extended build and separate contacts export still unconfirmed.
 
 ## Reproduce from the correct branch
 
