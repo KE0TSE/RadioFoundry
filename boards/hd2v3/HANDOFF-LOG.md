@@ -401,3 +401,12 @@ past detail matters. Add new entries at the end.
   failed the suite. Host suite, layout-check, v3-check, ram-check and doc links
   passed. RAM build 30,816 load bytes, 49,568 in all. Simulated only, nothing
   run on a radio. Open: debounce of PTB16.
+
+- December 28 · Claude, spec side. Reviewed 24109c2: outputs, safe state and the
+  six values match spec 5 and 7.12, `locked_write` unchanged. No defect found.
+- December 28 · KE0TSE hardware run, report read by Claude. **The board code's
+  own sound works.** The unchanged 24109c2 objects with a reporting main
+  (33,712 bytes, f87aeae2...) passed all six steps: weather heard, MENU off
+  and on, quiet on an empty channel, sound back, clear. 0x30 = 0x7026 open and
+  0x70A6 shut. 0x2A and 0x2E read 1 when shut, 0x2A 0 when open. Accessory
+  output and switch-off while playing were not reported. Nothing flashed, no TX.

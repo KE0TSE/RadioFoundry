@@ -30,9 +30,9 @@ NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
 channels and a MENU sound key. It was silent on the radio because the spec had
 the two sound outputs swapped. With the right pins a bench build **played the
 weather station through the speaker** (spec 7.12). 24109c20 puts that fix in
-the board code: both outputs, the safe state and stock's audio values. It is
-**tested offline only**. Next is item 1 below, the run on the radio. No release
-or flash target exists.
+the board code: both outputs, the safe state and stock's audio values. It
+**passed on the radio**: weather, MENU, squelch and channel change. Next is
+item 1 below. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -170,13 +170,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Spec side: run 24109c20 on the radio, from RAM, volume knob low at first.
-   a. The weather station through the built-in speaker on WX4, by itself.
-   b. MENU off and on. Quiet on an empty channel. Sound back on WX4.
-   c. Silent switch-off while playing, with no thump.
-   d. 0x2A and 0x2E read 1 whenever the sound is closed. 0x34 and 0x35 read 0.
-   e. If KE0TSE has a speaker-mic or earpiece: plug it in and out while
-      playing. The sound should move over and back. Never tried so far.
+1. Spec side: read and back up the 64 MiB storage chip (read only, bench page).
+   FM receive with sound passed on the radio in 24109c2. Still to try: the
+   accessory output, and switching off while it plays.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
