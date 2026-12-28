@@ -22,18 +22,43 @@
 #define hal_watchdog_start shared_watchdog_start
 #include "watchdog.c"
 #undef hal_watchdog_start
+#define hrc_pin_in shared_pin_in
+#define hrc_pin_out shared_pin_out
+#include "gpio.c"
+#undef hrc_pin_in
+#undef hrc_pin_out
 #include "backlight.c"
 static void capture(unsigned reg, unsigned v);
 #define LCDC_WRITE(reg,v) capture(reg,v)
 #include "lcdc.c"
+
+// Observe the previous value at each control access to check the ADC pulse.
+static unsigned adc_accesses;
+static volatile uint32_t *observe_reg(uintptr_t addr)
+{
+	if (addr == ADC_BASE) {
+		assert(adc_accesses < 2);
+		assert(REG32(ADC_BASE) == (adc_accesses ? 8u : UINT32_MAX));
+		adc_accesses++;
+	}
+	return &REG32(addr);
+}
+#undef REG32
+#define REG32(a) (*observe_reg(a))
 #include "../v3.c"
+#undef REG32
+#define REG32(a) (*(volatile uint32_t *)(uintptr_t)(a))
 
 #define SENSE REG32(GPIOB_BASE + GPIO_EXT)
-#define IDLE 0x85fffff8u
+#define ENTRY 0x85f80158u
+#define IDLE ((ENTRY & ~(7u << 19)) | (0x3ffu << 9))
+#define DIR REG32(GPIOC_BASE + GPIO_DDR)
+#define DATA REG32(GPIOC_BASE + GPIO_DR)
+static unsigned ptc0;
 #define EN REG32(LCDC_BASE + 0x28)
 static hd2_startup_t state;
 static unsigned stage, now, timeout, edges, release_time, cmd, frames, bytes, reads;
-static bool bounce, expired, wrong_clock, inversion_off, lose_power;
+static bool loader_72, expired, wrong_clock, inversion_off, lose_power;
 static uint16_t raw;
 static bool varying;
 
@@ -48,20 +73,32 @@ void hrc_clock_init(void)
 	assert(stage == 0);
 	stage = 1;
 	timeout = 0;
-	CLK_MGR_CTRL = wrong_clock ? 0xc0000003 : 0xc000000f;
-	CLK_MGR_PLL = wrong_clock ? 0xab040713 : 0xab000000;
+	CLK_MGR_CTRL = loader_72 ? 0xc0000003 : 0xc000000f;
+	CLK_MGR_PLL = loader_72 ? hrc_pll_word(0xab000000u, 1, 12, 2, 2) : 0xab000000;
+	if (loader_72)
+		assert(hrc_pll_out_hz(CLK_MGR_PLL, HRC_XTAL_HZ) == 72000000u);
 	CLK_MGR_DIV = 0xabcdeff2;
 	WDT_EN = 1;
 	shared_clock_init();
+	if (wrong_clock)
+		CLK_MGR_CTRL &= ~(1u << 31);
 	assert(!WDT_EN && LCSFC_BAUDR == 2);
 }
 
 void hrc_pin_out(uint8_t pin, bool high)
 {
+	shared_pin_out(pin, high);
 	if (pin == 0x2d) {
 		assert(stage == 1 && high);
 		stage = 2;
+	} else if (pin == 0x40) {
+		assert(stage == 5 && !edges && high && !ptc0);
+		ptc0++;
+	} else if (pin >= 0x4b && pin <= 0x4e) {
+		assert(stage == 5 && high);
 	} else if (pin == 0x42) {
+		assert(ptc0 == 1 && (DIR & DATA & 1u));
+		assert((DIR & 0x7f80) == 0x7800 && (DATA & 0x7800) == 0x7800);
 		assert(stage == 5 && high == (edges != 1));
 		assert(now - armed_at == 11 * edges);
 		if (++edges == 3)
@@ -79,6 +116,11 @@ void hrc_time_init(void)
 
 void hrc_pin_in(uint8_t pin)
 {
+	shared_pin_in(pin);
+	if (pin >= 0x47 && pin <= 0x4a) {
+		assert(stage == 5);
+		return;
+	}
 	assert(pin == 0x2c && stage == 3);
 	stage = 4;
 }
@@ -86,25 +128,20 @@ void hrc_pin_in(uint8_t pin)
 void hal_delay_us(uint32_t us)
 {
 	assert(us % 1000 == 0 && !REG32(PWM_BASE));
-	if (stage == 4) {
-		assert(us == 50000 && SENSE);
-		if (bounce)
-			SENSE = 0;
-	} else {
-		assert(stage == 5 && us <= 10000);
-		if (expired)
-			now += timeout;
-		if (lose_power)
-			SENSE = 1u << 12;
-	}
+	assert(stage == 5 && us <= 10000);
+	if (expired)
+		now += timeout;
+	if (lose_power)
+		now += 510;
 	now += us / 1000;
 }
 
 void hal_watchdog_start(void)
 {
-	assert(stage == 4 && !SENSE && !timeout);
+	assert(stage == 4 && !timeout);
 	shared_watchdog_start();
 	assert(WDT_EN == 1 && WDT_OT_LOAD_H == 7 && WDT_OT_LOAD_L == 0xfa472800u);
+	WDT_KNOCK = 0; // Detect a later feed in the mock register page.
 	timeout = hal_watchdog_timeout_ms();
 	assert(timeout == 4000);
 	stage = 5;
@@ -117,7 +154,7 @@ uint16_t hrc_adc_read(uint8_t ch)
 {
 	assert(ch == 2);
 	reads++;
-	return raw + (varying && (reads & 1u) ? 100 : 0);
+	return raw + (varying && (reads & 1u) ? 1 : 0);
 }
 
 static void capture(unsigned reg, unsigned v)
@@ -144,10 +181,15 @@ static void capture(unsigned reg, unsigned v)
 static void prepare(void)
 {
 	stage = edges = cmd = frames = bytes = 0;
-	bounce = expired = wrong_clock = inversion_off = lose_power = false;
+	loader_72 = expired = wrong_clock = inversion_off = lose_power = false;
 	now = UINT32_MAX - 100;
 	EN = 2;
-	IO_DIPLEX2 = IDLE;
+	IO_DIPLEX2 = ENTRY;
+	adc_accesses = ptc0 = 0;
+	DIR = 0x780;
+	DATA = 0;
+	REG32(ADC_BASE) = UINT32_MAX;
+	REG32(ADC_BASE + 0x28) = 0;
 	IO_DIPLEX0 = UINT32_MAX;
 	REG32(PWM_BASE) = 1;
 	SENSE = 0;
@@ -155,6 +197,9 @@ static void prepare(void)
 
 int main(void)
 {
+	map_page(GPIOA_BASE);
+	map_page(GPIOC_BASE);
+	map_page(ADC_BASE);
 	map_page(GPIOB_BASE);
 	map_page(CACHE_BASE);
 	map_page(WDT_BASE);
@@ -165,24 +210,26 @@ int main(void)
 	prepare();
 	wrong_clock = true;
 	assert(!hd2_v3_start(&state) && stage == 2 && !REG32(PWM_BASE));
+	assert(!WDT_EN && !timeout);
 	prepare();
-	SENSE = 1u << 12;
-	assert(!hd2_v3_start(&state) && stage == 4 && !timeout && !edges);
-	prepare();
-	EN = 0;
+	EN = 0; // LCD never ready after arming.
 	assert(!hd2_v3_start(&state) && !edges && !REG32(PWM_BASE));
+	assert(WDT_EN == 1 && WDT_KNOCK == 0 && timeout == 4000 && remaining() == 3999);
 	prepare();
 	expired = true;
 	assert(!hd2_v3_start(&state) && hd2_guard_fault() == HD2_GUARD_WATCHDOG);
 	assert(!cmd && !REG32(PWM_BASE));
 	prepare();
 	lose_power = true;
+	SENSE = 1u << 12;
 	assert(!hd2_v3_start(&state) && hd2_guard_fault() == HD2_GUARD_POWER);
 	assert(!cmd && !REG32(PWM_BASE));
 	prepare();
-	bounce = true;
+	loader_72 = true;
 	SENSE = 1u << 12;
 	assert(hd2_v3_start(&state) && state.active);
+	assert(loader.changed && hrc_pll_out_hz(CLK_MGR_PLL, HRC_XTAL_HZ) == 168000000u);
+	assert(ptc0 == 1 && adc_accesses == 2 && !REG32(ADC_BASE) && REG32(ADC_BASE + 0x28) == 0xa20);
 	assert(now - armed_at == 382 && remaining() == 3617);
 	assert(IO_DIPLEX2 == IDLE && CLK_MGR_PLL == 0xab040712 && CLK_MGR_DIV == 0xabcdeff2);
 	assert(REG32(LCDC_BASE + 16) == 0x50505 && REG32(LCDC_BASE + 20) == 0x50505);
@@ -191,21 +238,31 @@ int main(void)
 	assert(REG32(PWM_BASE + 8) == 16800 && REG32(PWM_BASE + 12) == 6720);
 	assert(IO_DIPLEX0 == (UINT32_MAX ^ (1u << 17)));
 	SENSE = 1u << 12;
-	assert(power_good() && power_good());
+	assert(power_good() && power_good() && power_good());
+	assert(off_since == armed_at);
+	now += 127;
+	assert(power_good()); // 509 ms since entry, including tick wrap.
 	SENSE = 0;
 	assert(power_good());
 	SENSE = 1u << 12;
-	assert(power_good() && power_good() && !power_good());
+	assert(power_good());
+	now += 509;
+	assert(power_good());
+	now++;
+	assert(!power_good());
 	hd2_stop(&state);
 	assert(!REG32(PWM_BASE) && !state.active);
 	uint16_t mv;
+	assert(!hd2_v3_battery(&mv) && !mv);
+	reads = 0;
 	raw = 825;
-	assert(hd2_v3_battery(&mv) && reads == 10 && mv == 8000);
+	assert(hd2_v3_battery(&mv) && reads == 1 && mv == 8000);
 	raw = 619;
-	assert(hd2_v3_battery(&mv) && reads == 20 && mv == 6003);
+	assert(hd2_v3_battery(&mv) && reads == 11 && mv == 6000);
+	// 700.5 must truncate before scaling (otherwise 6790 mV).
 	raw = 700;
 	varying = true;
-	assert(hd2_v3_battery(&mv) && reads == 30 && mv == 7273);
+	assert(hd2_v3_battery(&mv) && reads == 21 && mv == 6780);
 	varying = false;
 	raw = 1023;
 	assert(!hd2_v3_battery(&mv) && !mv);

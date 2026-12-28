@@ -13,7 +13,8 @@ RF := $(ROOT)/drivers/rf
 GPS := $(ROOT)/drivers/gps
 RX := radio_hd2v3.c power_hd2v3.c $(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c
 GPS_RX := $(GPS)/gps_rx/gps_rx.c $(GPS)/nmea_line/nmea_line.c
-FLAGS := -I$(ROOT)/drivers -I$(LCD) -I$(KEYS) -std=c11 -O2 -Wall -Wextra -Werror -I. -I$(ROOT)/hal -I$(ROOT)/core -I$(ROOT)/platform/hrc7000 -I$(QUAD)
+# Force PLL setup even on a locked loader clock. Actual loader rate unknown.
+FLAGS := -DHRC_LOADER_CPU_HZ=72000000u -I$(ROOT)/drivers -I$(LCD) -I$(KEYS) -std=c11 -O2 -Wall -Wextra -Werror -I. -I$(ROOT)/hal -I$(ROOT)/core -I$(ROOT)/platform/hrc7000 -I$(QUAD)
 INPUT := input_hd2v3.c $(QUAD)/quadrature.c
 CSKY_PREFIX ?= csky-elf-
 CSKY_CC ?= $(CSKY_PREFIX)gcc

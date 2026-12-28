@@ -97,29 +97,36 @@ Neither target produces an application for the updater.
 
 `hd2_v3_start` in v3.c is a single pre-scheduler diagnostic entry. No reset
 vector or production target calls it. It assumes RAM functions have been
-copied, IRQs are masked and keypad data pins are parked in GPIO mode.
+copied and IRQs are masked. The HD2 build specifies a 72 MHz loader
+clock to force PLL programming even if the loader left a locked PLL.
+The actual loader rate is unknown.
 It runs the shared clock setup, raises PTB13, disables RF and darkens
 PTA15. It rejects a mismatched 168 MHz clock before using timer delays.
 Only PLL bits 23–0 and divider bits 3–0 participate in the field checks.
 It applies the HD2 USB/SDIO word and leaves the second PLL alone.
 
-PTB12 low means on. An initial high gets one retry after 50 ms. During
-display operation three consecutive high samples fail the guard. That
-count is a test choice. Failure leaves power held and RF disabled.
-The shared 4 s watchdog starts after switch validation. Its budget uses
-unsigned time since just before arming, less one tick for rounding.
-Microsecond waits avoid implicit feeds. This one-shot diagnostic has no
-idle task or feed loop. It must not run as a standalone application.
+PTB12 low means on. Guard checks reject an observed high lasting 510 ms
+(three 170 ms intervals). A low cancels the timer. The special-screen
+50 ms retry does not apply here. Failure leaves power held and RF disabled.
+After configuring sense, the diagnostic arms the shared 4 s watchdog.
+Its budget uses unsigned time since just before arming, less one tick
+for rounding. Microsecond waits avoid implicit feeds.
+
+Before LCD reset, drive PTC0 high once (function unknown), set PTC7–10
+as inputs and PTC11–14 as high outputs. Park bits 9–18 of IO_DIPLEX2 in
+GPIO mode so the guard can save and restore them around each transfer.
 
 The type 0 profile uses RGB, zero offsets, 160 × 128, inversion off and
 0x050505 on both LCD timing registers. It retains the shared analog and
 gamma table. The first full frame precedes illumination. The 35% test
 request rounds to step 4 of 10 on PWM0 with repeat 5 and period 16,800
-for 5 kHz at the specified 84 MHz. Confirm the source clock on hardware.
+for 5 kHz at the assumed 84 MHz. Confirm the source clock on hardware.
 
-After platform ADC initialization, `hd2_v3_battery` averages ten channel
-2 readings using 993/1024 in 10 mV units, rounding once to millivolts.
-A zero or saturated sample invalidates the batch. No trim is assumed.
+Startup clears IO_DIPLEX2 bits 19–21, pulses ADC control to 8 then 0
+and writes 0xA20 at offset 0x28. The first valid ADC2 reading uses one
+sample. Subsequent calls to `hd2_v3_battery` truncate a ten-sample mean,
+multiply by 993/1024, truncate to whole 10 mV units and return mV.
+Zero or saturation invalidates the batch. No trim is applied.
 
 For a separate relocatable driver check, run these from the repository root.
 
@@ -397,6 +404,14 @@ assigns a position to a radio function.
 
 ## Startup panel bench test
 
+**V3 failure test.** Simulate LCD readiness stuck low. Expect a dark
+screen with the watchdog still armed and no further feed. On hardware
+a restart about 4 s after arming is expected. Repeating the failure can
+produce a reset loop without a crash. A clock rejection before arming
+leaves the watchdog stopped. Even success has no feed loop in this
+one-shot diagnostic. Keep it offline. The host checks register state
+and timeout only, with no physical reset measurement.
+
 After the Linux checks, run
 `build/hd2v3-bringup/test_panel /tmp/hd2-panel.ppm` from the repository
 root to capture the simulated panel output. This board-only fixture runs
@@ -467,8 +482,8 @@ The guard checks for a locked PLL and a completed clock switch, then
 compares the PLL, divider and clock gates with the supplied profile.
 The caller must independently establish the oscillator frequency, power
 sense, LCD timing and control pins before using these checks. The guard
-never programs a PLL, changes a power latch or feeds a watchdog. PTC0
-going high during startup in the older draft does not identify its role.
+never programs a PLL, changes a power latch or feeds a watchdog. The V3
+entry sets PTC0 high once before starting the guard.
 
 Read `hd2_guard_fault()` after a failed guarded start or redraw. It
 keeps the first guard failure through bus cleanup and shutdown. A new

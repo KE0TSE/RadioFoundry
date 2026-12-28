@@ -9,6 +9,6 @@
 // Caller must have initialized RAM including the RAM-resident clock code.
 bool hd2_v3_start(hd2_startup_t *state);
 
-// Read only after shared ADC initialization. No per-unit trim applied.
+// Single caller after V3 startup. First valid reading uses one sample, then ten.
 bool hd2_v3_battery(uint16_t *mv);
 #endif

@@ -16,15 +16,22 @@ _Static_assert(HD2_BACKLIGHT_PIN == 0x0f + HD2_BACKLIGHT_PWM, "PWM pin");
 
 static uint32_t armed_at;
 static bool owned;
-static unsigned off_reads;
+static bool off_pending, battery_first;
+static uint32_t off_since;
 
 static bool power_good(void)
 {
-	if (!hrc_pin_read(HD2_POWER_SENSE))
-		off_reads = 0;
-	else if (off_reads < 3)
-		off_reads++;
-	return off_reads < 3;
+	if (!hrc_pin_read(HD2_POWER_SENSE)) {
+		off_pending = false;
+		return true;
+	}
+	uint32_t now = hal_millis();
+	if (!off_pending) {
+		off_since = now;
+		off_pending = true;
+	}
+	// Section 7.4: three intervals after the first observed change.
+	return now - off_since < 3u * 170u;
 }
 
 static uint32_t remaining(void)
@@ -101,18 +108,25 @@ bool hd2_v3_start(hd2_startup_t *state)
 	CLK_MGR_USB_SDIO = 0x00030006u;
 	hrc_time_init();
 	hrc_pin_in(HD2_POWER_SENSE);
-	off_reads = 0;
-	if (hrc_pin_read(HD2_POWER_SENSE)) {
-		hal_delay_us(50000);
-		if (hrc_pin_read(HD2_POWER_SENSE))
-			return false;
-	}
+	off_pending = false;
 	armed_at = hal_millis();
 	hal_watchdog_start();
 	if (hal_watchdog_timeout_ms() != 4000u)
 		return false;
-	// The caller must supply idle keypad data pins. The guard checks
-	// readiness and takes ownership of control and data for each transfer.
+	// Establish GPIO idle before the first guard saves the shared mux.
+	hrc_pin_out(HD2_PTC0, true);
+	for (unsigned i = 0; i < 4; ++i)
+		hrc_pin_in(HD2_KEY_COL_FIRST + i);
+	for (unsigned i = 0; i < 4; ++i)
+		hrc_pin_out(HD2_KEY_ROW_FIRST + i, true);
+	IO_DIPLEX2 = (IO_DIPLEX2 | (0x3ffu << 9)) & ~(7u << 19);
+
+	// ADC0..2 analog. Single caller before scheduling, no RTOS mutex needed.
+	REG32(ADC_BASE) = 8;
+	REG32(ADC_BASE) = 0;
+	REG32(ADC_BASE + 0x28) = 0xa20;
+	battery_first = true;
+
 	REG32(LCDC_BASE + 0x10) = 0x050505;
 	REG32(LCDC_BASE + 0x14) = 0x050505;
 	REG32(LCDC_BASE + 0x28) |= 1u;
@@ -127,14 +141,16 @@ bool hd2_v3_battery(uint16_t *mv)
 	if (!mv)
 		return false;
 	*mv = 0;
+	unsigned count = battery_first ? 1 : 10;
 	uint32_t sum = 0;
-	for (unsigned i = 0; i < 10; ++i) {
+	for (unsigned i = 0; i < count; ++i) {
 		uint16_t raw = hrc_adc_read(HD2_BATTERY_ADC);
 		if (!raw || raw >= 1023)
 			return false;
 		sum += raw;
 	}
-	// Ten samples and 10 mV per scaled unit cancel. Round only once.
-	*mv = (uint16_t)((sum * 993u + 512u) / 1024u);
+	// Truncate first to a whole ADC count, then to a whole 10 mV unit.
+	*mv = (uint16_t)((sum / count * 993u / 1024u) * 10u);
+	battery_first = false;
 	return true;
 }
