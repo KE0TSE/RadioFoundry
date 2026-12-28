@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 25631bd5995f42a63c3cf9d3cffcea5ba1ac985d
+Updated December 28, 2026 · Last tested code 23a1304018e5898eb472559e232dc8abd00b892f
 
 ## Resume here
 
@@ -14,8 +14,8 @@ brief milestone updates. The first hardware goal is a TX-disabled panel
 and input diagnostic. The owner's extended V3.2.1 application file
 has been reproduced byte for byte. The later copy ending in `(1).bin`
 matches stock despite its patched label. Use content checks for identity.
-Installed bytes and failed-boot
-recovery remain unverified. Current stage is offline bring-up. No independent
+A private archive now preserves both application variants and the core
+snapshot. Installed bytes and failed-boot recovery remain unverified. Current stage is offline bring-up. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Older hardware draft](../../docs/spec/hardware-hd2v3.md)
@@ -143,6 +143,15 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   The earlier unsuffixed patched BIN still matches the recorded extended
   digest and differs from stock at 157 bytes. All three are 909,708 bytes.
   No files were flashed. This does not verify installed bytes or recovery.
+
+- 23a1304 · December 28. Added offline counts for active channels,
+  zone memberships, distinct referenced slots and use of positions
+  above 16. Tested ambiguous records, repeated references and boundary
+  sizes 16, 17 and 32. Host suite and documentation links passed.
+  No firmware code changed. The extended layout is in active use.
+  Type 31 contacts are outside the core snapshot. The private archive
+  checker accepted intact files and rejected a stock substitution and
+  a missing BIN. Keep the archive and all personal counts off GitHub.
 
 ## Reproduce from the correct branch
 
