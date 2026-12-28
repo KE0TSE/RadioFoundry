@@ -188,6 +188,14 @@ both 48-byte and 80-byte records after the 130-byte zone header. A single
 consistent format returns 0, ambiguity returns 1 and invalid or unsupported
 inputs return 2. The checksum detects accidental changes only.
 
+The report counts active channels and zones. For an unambiguous layout it
+also counts zone memberships and distinct channel slots referenced by zones.
+A channel in two zones contributes two memberships but only one distinct
+slot. The extended report counts zones using more than 16 positions and
+memberships past position 16. These counts cannot predict how an incompatible
+reader will interpret the different record stride. The core profile excludes
+the type 31 address book. The report does not print names, IDs or frequencies.
+
 The tested unit uses extended records. Preserve its working application,
 the exact extended firmware build or reproducible build inputs, the CPS
 project and separate contacts export. The stock reference digest cannot

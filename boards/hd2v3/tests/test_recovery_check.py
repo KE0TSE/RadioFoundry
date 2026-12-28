@@ -41,6 +41,27 @@ class RecoveryTests(unittest.TestCase):
             blocks[7][0] = 1
             self.assertIsNone(check.zone_layout(blocks))
 
+    def test_inventory(self):
+        for width in (16, 32):
+            blocks = check.decode(fixture(width))
+            self.assertEqual(check.inventory(blocks), dict(
+                channels=2, zones=2, width=width, memberships=4,
+                distinct=2, wide_zones=0, beyond_16=0))
+            blocks[7][0] = 1
+            self.assertEqual(check.inventory(blocks), dict(channels=2, zones=1, width=None))
+
+    def test_extended_memberships(self):
+        blocks = check.decode(fixture(32))
+        struct.pack_into("<33H", blocks[8], 0, 32, *range(32))
+        for size in (16, 17, 32):
+            struct.pack_into("<33H", blocks[7], 144, size,
+                             *range(size), *([65535] * (32 - size)))
+            stats = check.inventory(blocks)
+            self.assertEqual(stats["wide_zones"], int(size > 16))
+            self.assertEqual(stats["beyond_16"], size - 16)
+            self.assertEqual(stats["memberships"], size + 2)
+            self.assertEqual(stats["distinct"], size)
+
     def test_invalid_membership(self):
         blocks = check.decode(fixture(32))
         blocks[7][146] = 5

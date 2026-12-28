@@ -83,6 +83,23 @@ def zone_layout(blocks):
     return choices[0] if len(choices) == 1 else None
 
 
+def inventory(blocks):
+    """Count references only when the observed record width is unambiguous."""
+    width = zone_layout(blocks)
+    zones = blocks[7]
+    result = dict(channels=u16(blocks[8]), zones=u16(zones), width=width)
+    if width is None:
+        return result
+    starts = [130 + i * (16 + 2 * width) for i in range(result["zones"])]
+    sizes = [u16(zones, start + 14) for start in starts]
+    referenced = {u16(zones, start + 16 + j * 2)
+                  for start, size in zip(starts, sizes) for j in range(size)}
+    result.update(memberships=sum(sizes), distinct=len(referenced),
+                  wide_zones=sum(size > 16 for size in sizes),
+                  beyond_16=sum(max(0, size - 16) for size in sizes))
+    return result
+
+
 def reference_end(data):
     require(len(data) == image_info.SIZE and
             hashlib.sha256(data).hexdigest() == image_info.DIGEST,
@@ -101,13 +118,18 @@ def main():
         with args.snapshot.open("rb") as stream:
             raw = stream.read(2_000_001)
         require(len(raw) <= 2_000_000, "Oversized snapshot")
-        width = zone_layout(decode(json.loads(raw)))
+        stats = inventory(decode(json.loads(raw)))
+        width = stats["width"]
         print("Core snapshot checksum, geometry and version fields matched.")
+        print(f"Channels {stats['channels']}, zones {stats['zones']}.")
+        print("Core only. Separate type 31 address book absent.")
         if width is None:
             print("Ambiguous zone layout. Preserve the existing application.")
         else:
             print(f"Consistent with {width} channels per zone.")
+            print(f"Memberships {stats['memberships']}, distinct slots {stats['distinct']}.")
         if width == 32:
+            print(f"Zones over 16 slots {stats['wide_zones']}, entries beyond 16 {stats['beyond_16']}.")
             print("Extended zone layout. A 16-channel reader can misinterpret records.")
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, zipfile.BadZipFile):
         print("Check failed. Verify both local files and their profile.")
