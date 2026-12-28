@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 6c113e32c2ad632f3e07b57059de9dbb4e3596b6, which is also the last on the radio.
+Updated December 28, 2026 · Last tested code 24109c20e430fc507090567a822903e742bc6cf0 (offline only). Last run on the radio: 6c113e32.
 
 ## Resume here
 
@@ -29,8 +29,10 @@ NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
 30 above the other channels. 6c113e3 adds FM sound from RAM: squelch, knob
 channels and a MENU sound key. It was silent on the radio because the spec had
 the two sound outputs swapped. With the right pins a bench build **played the
-weather station through the speaker** (spec 7.12). Next is item 1 below, that
-fix in the board code. No release or flash target exists.
+weather station through the speaker** (spec 7.12). 24109c20 puts that fix in
+the board code: both outputs, the safe state and stock's audio values. It is
+**tested offline only**. Next is item 1 below, the run on the radio. No release
+or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -135,13 +137,13 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    on the radio with every input mapped.
 4. Only then discuss writing flash, with the restore proven first.
 
-## RAM-only build · updated offline in 6c113e3
+## RAM-only build · updated offline in 24109c20
 
 1. Failed hardware starts and sustained switch-off release PTB13. The
    pre-arm clock failure no longer strands the power latch.
 2. ROM build assumes 24 MHz oscillator entry. Reset_Handler starts at
-   0x10000. The link uses 30,712 load bytes, 10,560 BSS and 8,192 stack,
-   totaling 49,464 bytes. Stack spans 0x1A138–0x1C137. High-water use
+   0x10000. The link uses 30,816 load bytes, 10,560 BSS and 8,192 stack,
+   totaling 49,568 bytes. Stack spans 0x1A1A0–0x1C19F. High-water use
    is unmeasured. The temporary ELF is deleted after checks.
 3. Poll direct keys and encoder, scan the matrix, display voltage, feed
    after a guarded redraw or validated idle check while DB0 is low. No TX actions or flash target.
@@ -149,7 +151,10 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-None open. Answered December 28: the four sound pins follow the level set with no mux change. 0x2A = 1 is off
+One open, not needed for the next run. How does stock debounce the accessory detect pin 0x30? The code follows
+each change at once, about every 2 ms, so a bouncing plug can switch the outputs a few times.
+
+Answered December 28: the four sound pins follow the level set with no mux change. 0x2A = 1 is off
 for the built-in speaker, so the code's 0 was the wrong way round (section 5). Drive 0x34 and 0x35 low.
 
 Earlier answers. Keypad settling: stock waits about 2.3 to 4.5 microseconds after
@@ -164,19 +169,13 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side: correct the sound output, from spec sections 5 and 7.12.
-   a. Two outputs, picked by accessory detect 0x30 (input): built-in speaker
-      0x22 = 1, 0x2E = 1, 0x2A = 0. Accessory 0x22 = 0, 0x2A = 1, 0x2E = 0. If it
-      changes while sound is open, close first, then open the other.
-   b. Off everywhere, board_rf_safe included: 0x2A = 1 and 0x2E = 1. The current
-      code leaves the built-in amplifier on in its safe state.
-   c. Drive 0x34 and 0x35 low before the first sound.
-   d. Write stock's six audio values after the FM table, on each tune, through
-      locked_write.
-   e. Keep the transmit lock, squelch, knob and MENU as they are. Update the
-      names in pins.h, the README table and the tests.
-   Then the spec side runs it on the radio: sound, MENU, quiet on an empty
-   channel, sound back on WX4, silent switch-off.
+1. Spec side: run 24109c20 on the radio, from RAM, volume knob low at first.
+   a. The weather station through the built-in speaker on WX4, by itself.
+   b. MENU off and on. Quiet on an empty channel. Sound back on WX4.
+   c. Silent switch-off while playing, with no thump.
+   d. 0x2A and 0x2E read 1 whenever the sound is closed. 0x34 and 0x35 read 0.
+   e. If KE0TSE has a speaker-mic or earpiece: plug it in and out while
+      playing. The sound should move over and back. Never tried so far.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.

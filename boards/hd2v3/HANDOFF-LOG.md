@@ -389,3 +389,15 @@ past detail matters. Add new entries at the end.
      heard, and it went silent when closed. Stock's values sounded better, the
      shared ones much louder. Results in spec 7.12.
   Nothing flashed, no TX, 0x30 bit 6 never seen.
+- December 28 · Clean Claude session, code side. 24109c20 corrects the sound
+  output from spec sections 5 and 7.12. Built-in speaker or accessory by PTB16,
+  with a change while open closing the first output before the other opens.
+  board_rf_safe holds both amplifiers off and leaves the select alone. PTB20
+  and PTB21 low before the first sound. Stock's six audio values on every
+  tune, muted, through locked_write, which is unchanged. Shared driver unchanged.
+  Host tests cover the pin order for both outputs, a detect change while open,
+  shut, closing and tuning, the safe state, all six values after each tune, and
+  a fault at each of 159 transfers and 37 guards. 13 deliberate mutations each
+  failed the suite. Host suite, layout-check, v3-check, ram-check and doc links
+  passed. RAM build 30,816 load bytes, 49,568 in all. Simulated only, nothing
+  run on a radio. Open: debounce of PTB16.
