@@ -92,12 +92,17 @@ static uint16_t rf_regs[128];
 static uint8_t noise;
 static unsigned rf_transfers, rf_nack, lcd_fault_at, bus_after_stop;
 
-static bool speaker_off(void)
+static bool speaker_off(void) // either output, whatever the select says
 {
-	return (DIR_B & 0x24404) == 0x24404 && (PORT_B & 0x24404) == 0x4004;
+	return (DIR_B & 0x24400) == 0x24400 && (PORT_B & 0x24400) == 0x4400;
 }
 
 static bool speaker_on(void)
+{
+	return (DIR_B & 0x24404) == 0x24404 && (PORT_B & 0x24404) == 0x24004;
+}
+
+static bool accessory_on(void)
 {
 	return (DIR_B & 0x24404) == 0x24404 && (PORT_B & 0x24404) == 0x20400;
 }
@@ -106,7 +111,7 @@ bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_
 {
 	assert(bus == &hd2_rf_bus && addr == 0x71 && n == 3 && p[0] < 128 && HOLD);
 	assert(p[0] != 0x30 || !(p[2] & 0x40));
-	assert((PORT_B & 0x4404) == 0x4004); // amplifier off
+	assert((PORT_B & 0x4400) == 0x4400); // both amplifiers off
 	bus_after_stop += !state.active;
 	if (++rf_transfers == rf_nack)
 		return false;
@@ -184,9 +189,11 @@ void hrc_pin_out(uint8_t pin, bool high)
 		assert(state.active && !state.rf_id_read);
 	} else if (pin == 0x24 || pin == 0x33) {
 		assert(pin == 0x24 || !high);
+	} else if (pin == 0x34 || pin == 0x35) {
+		assert(stage == 5 && !high && speaker_off());
 	} else if (pin == 0x22 || pin == 0x2e || pin == 0x2a || pin == 0x31) {
 		assert(stage == 5);
-		if (high == (pin == 0x2a || pin == 0x31))
+		if (pin == 0x22 || high == (pin == 0x31))
 			assert(state.active && state.sound_on && state.squelch_open);
 	} else {
 		assert(pin == 0x0f && !high && !REG32(PWM_BASE));
@@ -204,6 +211,10 @@ void hrc_pin_in(uint8_t pin)
 	shared_pin_in(pin);
 	if (pin == 0x08)
 		return;
+	if (pin == 0x30) {
+		assert(stage == 5 && speaker_off());
+		return;
+	}
 	if (pin >= 0x47 && pin <= 0x4a) {
 		assert(stage == 5);
 		return;
@@ -305,8 +316,8 @@ static void prepare(void)
 	SENSE = 0;
 	matrix_key = rf_nack = rf_transfers = lcd_fault_at = bus_after_stop = 0;
 	noise = 65;
-	PORT_B = 0x20400; // Speaker left on by whatever ran before.
-	DIR_B = 0x24404;
+	PORT_B = 0x320004; // Both amplifiers left on by whatever ran before.
+	DIR_B = 0x334404;
 }
 
 static bool run(uint32_t ms)
@@ -316,7 +327,7 @@ static bool run(uint32_t ms)
 		return false;
 	hd2_weather_poll(&state);
 	assert(remaining() > 3700); // Tuning and sampling cost next to nothing.
-	assert(state.speaker_open ? speaker_on() : speaker_off());
+	assert(state.speaker_open ? SENSE & (1u << 16) ? speaker_on() : accessory_on() : speaker_off());
 	return true;
 }
 
@@ -324,7 +335,7 @@ static bool run(uint32_t ms)
 static void play(void)
 {
 	prepare();
-	SENSE = 0xa80;
+	SENSE = 0x10a80; // PTB16 high, no accessory
 	matrix_key = 16;
 	assert(hd2_v3_start(&state) && speaker_off());
 	REG32(GPIOA_BASE + GPIO_EXT) = UINT32_MAX;
@@ -332,6 +343,8 @@ static void play(void)
 	assert(state.rf_id == 0x1846 && speaker_off());
 	hd2_weather_start(&state);
 	assert(state.listening && state.channel == 3 && rf_regs[48] == 0x70a6 && speaker_off());
+	assert(!(DIR_B & (1u << 16)) && (DIR_B & (3u << 20)) == 3u << 20 && !(PORT_B & (3u << 20)));
+	assert(rf_regs[0x58] == 0x8005 && rf_regs[0x0a] == 0x4380);
 	noise = 35;
 	assert(run(0) && run(100) && !state.speaker_open && run(100) && speaker_on());
 	assert(rf_regs[48] == 0x7026 && (PORT_B & (1u << 4)) && state.valid == 8);
@@ -460,9 +473,21 @@ static void sound_test(void)
 	assert(run(100) && run(100) && !state.sound_on);
 	matrix_key = 12;
 	assert(run(100) && state.sound_on && speaker_on());
+	// An accessory plugged in and out while playing, then a switch-off through it.
+	SENSE &= ~(1u << 16);
+	assert(run(5) && accessory_on() && rf_regs[48] == 0x7026);
+	SENSE |= 1u << 16;
+	assert(run(5) && speaker_on());
 	// PTT stays a lamp on the screen.
 	SENSE &= ~(1u << 11);
 	assert(run(100) && state.inputs.ptt && speaker_on() && !(PORT_B & ((1u << 22) | (1u << 3))));
+	SENSE &= ~(1u << 16);
+	assert(run(5) && accessory_on());
+	SENSE |= 1u << 12;
+	assert(run(0));
+	now += 510;
+	assert(!hd2_v3_poll(&state) && rf_regs[48] == 0x70a6);
+	ended();
 	puts("HD2 speaker silent before power, display, clock and bus shutdowns");
 }
 

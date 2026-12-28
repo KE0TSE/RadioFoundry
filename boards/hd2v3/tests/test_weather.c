@@ -14,7 +14,9 @@ static bool enabled;
 static uint16_t regs[128];
 
 // Speaker pins as the board sees them, and the log of every change.
-enum { AMP_ON = 0x0400, AMP_OFF = 0x4004, AMP_PINS = 0x4404 };
+enum { SELECT = 1u << 2, SPEAKER = 1u << 10, ACCESSORY = 1u << 14, AMP_PINS = SPEAKER | ACCESSORY };
+#define DETECT REG32(GPIOB_BASE + GPIO_EXT)
+enum { NOTHING = 1u << 16 }; // accessory detect
 static uint32_t pins_b, driven_b;
 static char trace[256];
 static unsigned traced;
@@ -34,12 +36,14 @@ static void clear_trace(void)
 
 static bool amp_off(void)
 {
-	return (driven_b & AMP_PINS) == AMP_PINS && (pins_b & AMP_PINS) == AMP_OFF;
+	return (driven_b & AMP_PINS) == AMP_PINS && (pins_b & AMP_PINS) == AMP_PINS;
 }
 
+// Only the output the detect pin asks for.
 static bool amp_on(void)
 {
-	return (driven_b & AMP_PINS) == AMP_PINS && (pins_b & AMP_PINS) == AMP_ON;
+	return (driven_b & (AMP_PINS | SELECT)) == (AMP_PINS | SELECT) &&
+	       (pins_b & (AMP_PINS | SELECT)) == (DETECT & NOTHING ? SELECT | ACCESSORY : SPEAKER);
 }
 
 static bool fm_path(void)
@@ -59,13 +63,18 @@ void board_rf_safe(void)
 	safe++;
 	note('!');
 	enabled = false;
-	set_b(0x22, true);
+	set_b(0x2a, true);
 	set_b(0x2e, true);
-	set_b(0x2a, false);
 	set_b(0x31, false);
 }
 
-// Letters: 2 E A = amplifier controls going on, lowercase going off, S s = source.
+void hrc_pin_in(uint8_t pin)
+{
+	assert(pin == 0x30 && amp_off());
+	driven_b &= ~(1u << 16);
+}
+
+// Letters: B A = built-in and accessory amplifier on, lowercase off, 1 0 = select, S s = source.
 void hrc_pin_out(uint8_t pin, bool high)
 {
 	switch (pin) {
@@ -80,13 +89,22 @@ void hrc_pin_out(uint8_t pin, bool high)
 		assert(amp_off()); // Never switch the source while it can be heard.
 		note(high ? 'S' : 's');
 		break;
+	case 0x34:
+	case 0x35:
+		assert(!high && amp_off());
+		break;
 	case 0x22:
-	case 0x2e:
+		assert(amp_off());
+		note(high ? '1' : '0');
+		break;
 	case 0x2a:
-		if (high == (pin == 0x2a))
-			// Something to hear, and nothing left to click.
-			assert(fm_path() && enabled && regs[48] == 0x7026);
-		note((pin == 0x22 ? "2w" : pin == 0x2e ? "Ee" : "Aa")[high != (pin == 0x2a)]);
+	case 0x2e:
+		if (!high) {
+			// Something to hear, nothing left to click, and only the selected output.
+			assert(fm_path() && enabled && regs[48] == 0x7026 && amp_off());
+			assert((driven_b & SELECT) && !(pins_b & SELECT) == (pin == 0x2e));
+		}
+		note((pin == 0x2a ? "Bb" : "Aa")[high]);
 		break;
 	default:
 		assert(!"unexpected pin");
@@ -109,6 +127,9 @@ bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_
 			idles++;
 		}
 		note(value == 0x70a6 ? 'M' : value == 0x7026 ? 'U' : 'r');
+	} else if (regs[48] == 0x70a6) {
+		assert(regs[127] == 0);
+		note('v'); // audio value, receiver on and muted
 	}
 	regs[p[0]] = value;
 	return true;
@@ -203,14 +224,16 @@ static void begin(unsigned fail_transfer, unsigned fail_feed)
 	noise_now = 65;
 	now = UINT32_MAX - 420;
 	LINEOUT_CTRL = 1;
-	pins_b = AMP_ON | 1u << 17; // Left on by whatever ran before.
+	pins_b = 0x320000; // Both amplifiers left on by whatever ran before.
 	driven_b = 0;
+	DETECT = NOTHING;
 	hd2_weather_start(&s);
 	assert(!transfers && !enabled && !safe && !driven_b);
 	s.rf_id = 0x1846;
 	clear_trace();
 	hd2_weather_start(&s);
 	assert(trace[0] == '!' && amp_off() && !fm_path() && !LINEOUT_CTRL);
+	assert(!(driven_b & NOTHING) && (driven_b & (3u << 20)) == 3u << 20 && !(pins_b & (3u << 20)));
 	assert(s.sound_on && !s.speaker_open && !s.squelch_open);
 }
 
@@ -234,6 +257,10 @@ static void on_channel(unsigned k)
 	assert(chip.mode == AT1846S_MODE_FM && chip.bw == AT1846S_BW_25K);
 	assert(regs[48] == 0x70a6); // receiving, muted
 	assert(((uint32_t)regs[41] << 16 | regs[42]) == 2598400 + k * 400);
+	// Spec 7.12, all six again on every tune.
+	assert(regs[0x58] == 0x8005 && regs[0x44] == 0x0aaf && regs[0x41] == 0x431e);
+	assert(regs[0x33] == 0x44a5 && regs[0x0a] == 0x4380 && regs[0x39] == 0x0b24);
+	assert(!strcmp(trace + traced - 8, "UMvvvvvv"));
 }
 
 static void open_sound(void)
@@ -257,7 +284,9 @@ static bool scenario(unsigned fail_transfer, unsigned fail_feed)
 		case 8: s.keys = 0; break;
 		case 9: s.keys = 0x1000; break;			// and on
 		case 11: s.inputs.encoder.detents += 1; break;	// while playing
+		case 14: DETECT = 0; break;			// accessory plugged in
 		case 15: s.inputs.encoder.detents -= 3; break;
+		case 19: DETECT = NOTHING; break;		// and out
 		}
 		poll(100, step == 4 || step == 5 ? 60 : 35); // crosses the time wrap at once
 	}
@@ -292,31 +321,71 @@ static void fault_test(void)
 static void order_test(void)
 {
 	begin(0, 0);
-	assert(strstr(trace, "!r") == trace && trace[traced - 2] == 'U' && trace[traced - 1] == 'M');
-	assert(!strpbrk(trace, "2EAS"));
+	assert(strstr(trace, "!r") == trace && !strpbrk(trace, "BA10S"));
+	on_channel(3);
 	clear_trace();
 	open_sound();
-	assert(!strcmp(trace, "SU2EA")); // source, unmute, amplifier
+	assert(!strcmp(trace, "SU1B")); // source, unmute, select, amplifier
 	clear_trace();
 	poll(100, 60);
 	assert(!traced);
 	poll(100, 60);
-	assert(!strcmp(trace, "weaMs")); // amplifier, mute, source
+	assert(!strcmp(trace, "baMs")); // amplifiers, mute, source
 	open_sound();
 	clear_trace();
 	idles = 0;
 	s.inputs.encoder.detents++;
 	poll(1, 35);
 	// Amplifier and mute before the driver's idle, then receive and mute again.
-	assert(!strncmp(trace, "weaMsr", 6) && !strpbrk(trace, "2EAS") && idles == 1);
-	assert(!strcmp(trace + traced - 2, "UM"));
+	assert(!strncmp(trace, "baMsr", 5) && !strpbrk(trace, "BA10S") && idles == 1);
 	on_channel(4);
 	// Retuning a muted channel needs no second mute.
 	clear_trace();
 	s.inputs.encoder.detents--;
 	poll(1, 35);
-	assert(!strncmp(trace, "weasr", 5) && !strpbrk(trace, "2EAS"));
+	assert(!strncmp(trace, "basr", 4) && !strpbrk(trace, "BA10S"));
 	on_channel(3);
+}
+
+static void detect_test(void)
+{
+	begin(0, 0);
+	open_sound();
+	for (unsigned i = 0; i < 4; ++i) {
+		clear_trace();
+		unsigned before = transfers;
+		DETECT ^= NOTHING;
+		poll(1, 35); // closed first, then the other output
+		assert(!strcmp(trace, DETECT ? "baMsSU1B" : "baMsSU0A") && transfers == before + 2);
+		clear_trace();
+		poll(1, 35);
+		assert(!traced && s.speaker_open);
+	}
+	// A change and a shut squelch in one poll only close.
+	poll(100, 60);
+	clear_trace();
+	DETECT = 0;
+	poll(100, 60);
+	assert(!strcmp(trace, "baMs"));
+	// A change while shut moves nothing. The next opening follows the pin.
+	DETECT = NOTHING;
+	poll(1, 60);
+	DETECT = 0;
+	poll(1, 60);
+	assert(!strcmp(trace, "baMs"));
+	clear_trace();
+	open_sound();
+	assert(!strcmp(trace, "SU0A"));
+	// Along with a click: the tune closes it, the new channel opens the other.
+	clear_trace();
+	DETECT = NOTHING;
+	s.inputs.encoder.detents++;
+	poll(1, 35);
+	assert(!strncmp(trace, "baMsr", 5) && !strpbrk(trace, "BA10S"));
+	on_channel(4);
+	clear_trace();
+	open_sound();
+	assert(!strcmp(trace, "SU1B"));
 }
 
 static void squelch_test(void)
@@ -432,7 +501,7 @@ static void menu_test(void)
 	clear_trace();
 	s.keys = 0x1000;
 	poll(1, 35);
-	assert(!s.sound_on && s.squelch_open && !strcmp(trace, "weaMs"));
+	assert(!s.sound_on && s.squelch_open && !strcmp(trace, "baMs"));
 	for (unsigned i = 0; i < 20; ++i)
 		poll(100, 35);
 	assert(!s.sound_on && amp_off() && s.noise[3] == 35); // still measuring
@@ -442,7 +511,7 @@ static void menu_test(void)
 	clear_trace();
 	s.keys = 0x1000;
 	poll(1, 35);
-	assert(s.sound_on && amp_on() && !strcmp(trace, "SU2EA"));
+	assert(s.sound_on && amp_on() && !strcmp(trace, "SU1B"));
 	// A second key joining and leaving is not another press.
 	s.keys = 0x3000;
 	poll(1, 35);
@@ -480,7 +549,7 @@ static void menu_test(void)
 
 static void stop_test(void)
 {
-	// v3.c calls this after board_rf_safe, with the amplifier already off.
+	// v3.c calls this after board_rf_safe, with the amplifiers already off.
 	for (unsigned mode = 0; mode < 4; ++mode) {
 		begin(0, 0);
 		open_sound();
@@ -490,7 +559,7 @@ static void stop_test(void)
 		if (mode == 1)
 			nack = transfers + 1;
 		if (mode == 3) // Amplifier state found on must still go off first.
-			set_b(0x22, false);
+			set_b(0x2a, false);
 		hd2_weather_stop(&s, mode != 2);
 		assert(!s.listening && !s.squelch_open && amp_off() && !fm_path());
 		assert(transfers == before + (mode != 2));
@@ -506,14 +575,18 @@ int main(void)
 	assert(mmap((void *)(uintptr_t)SYS_BASE, 4096, PROT_READ | PROT_WRITE,
 		    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) ==
 	       (void *)(uintptr_t)SYS_BASE);
+	assert(mmap((void *)(uintptr_t)GPIOB_BASE, 4096, PROT_READ | PROT_WRITE,
+		    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) ==
+	       (void *)(uintptr_t)GPIOB_BASE);
 	board_rf_safe();
 	lock_test();
 	order_test();
+	detect_test();
 	squelch_test();
 	wrap_test();
 	knob_test();
 	menu_test();
 	stop_test();
 	fault_test();
-	puts("HD2 TX lock, speaker order, squelch, knob and MENU checks passed");
+	puts("HD2 TX lock, output order, accessory detect, squelch, knob and MENU checks passed");
 }

@@ -20,10 +20,10 @@ static void page(uintptr_t address)
 
 static void shutdown_test(void)
 {
-	// TX switch, PA, receiver, amplifier control 2 and FM audio go low. The other
-	// two amplifier controls are off when high.
-	const uint32_t low = (1u << 22) | (1u << 3) | (1u << 4) | (1u << 10) | (1u << 17);
-	const uint32_t high = (1u << 2) | (1u << 14);
+	// TX switch, PA, receiver and FM audio go low. Both amplifiers are off when high.
+	// The output select (PTB2) is left alone.
+	const uint32_t low = (1u << 22) | (1u << 3) | (1u << 4) | (1u << 17);
+	const uint32_t high = (1u << 10) | (1u << 14);
 	for (unsigned i = 0; i < 256; i++) {
 		uint32_t dr = i * 0x01010101u;
 		uint32_t ddr = ~dr;

@@ -88,13 +88,19 @@ static uint32_t sampled_at;	// or tuned at, before the first sample
 static int32_t clicks_taken;
 static uint8_t agree;		// samples in a row asking for a squelch change
 static bool menu_down;
+static bool built_in;		// the output last opened
 
-static void amplifier(bool on)
+static void amplifiers_off(void)
 {
-	on = on && !fault;
-	hrc_pin_out(HD2_AMP_1, !on);
-	hrc_pin_out(HD2_AMP_3, !on);
-	hrc_pin_out(HD2_AMP_2, on);
+	hrc_pin_out(HD2_SPEAKER_AMP, true);
+	hrc_pin_out(HD2_ACCESSORY_AMP, true);
+}
+
+// Both amplifiers are off here, so the select can't click.
+static void open_output(void)
+{
+	hrc_pin_out(HD2_OUTPUT_SELECT, built_in);
+	hrc_pin_out(built_in ? HD2_SPEAKER_AMP : HD2_ACCESSORY_AMP, false);
 }
 
 // Only while receiving: the value also carries the receive state.
@@ -104,6 +110,20 @@ static bool mute(bool on)
 	return at1846s_write(&chip, 0, CTRL, receive | (on ? MUTED : 0));
 }
 
+// Stock's values, spec 7.12. The shared FM table's are much louder. Forced, so every tune
+// writes them whatever the driver's cache holds.
+static bool audio_values(void)
+{
+	static const uint16_t values[][2] = {
+		{0x58, 0x8005}, {0x44, 0x0AAF}, {0x41, 0x431E},
+		{0x33, 0x44A5}, {0x0A, 0x4380}, {0x39, 0x0B24}
+	};
+	for (unsigned i = 0; i < sizeof values / sizeof values[0]; ++i)
+		if (!at1846s_write_force(&chip, 0, values[i][0], values[i][1]))
+			return false;
+	return true;
+}
+
 static void stop_fault(hd2_startup_t *s)
 {
 	fail_closed();
@@ -111,10 +131,10 @@ static void stop_fault(hd2_startup_t *s)
 	s->rx_failed = true;
 }
 
-// Amplifier first, so neither the mute nor the source switch can click in the speaker.
+// Amplifiers first, so neither the mute nor the source switch can click.
 static bool silence(hd2_startup_t *s)
 {
-	amplifier(false);
+	amplifiers_off();
 	s->speaker_open = false;
 	bool ok = mute(true);
 	hrc_pin_out(HD2_FM_AUDIO, false);
@@ -123,28 +143,30 @@ static bool silence(hd2_startup_t *s)
 
 static void set_audio(hd2_startup_t *s, bool on)
 {
-	if (on == s->speaker_open)
-		return;
-	if (on) {
-		hrc_pin_out(HD2_FM_AUDIO, true);
-		if (mute(false)) {
-			amplifier(true);
-			s->speaker_open = true;
-			return;
-		}
-	} else if (silence(s)) {
+	bool none = hrc_pin_read(HD2_ACCESSORY_DETECT);
+	if (s->speaker_open && (!on || none != built_in) && !silence(s)) {
+		stop_fault(s);
 		return;
 	}
-	stop_fault(s);
+	if (!on || s->speaker_open)
+		return;
+	built_in = none;
+	hrc_pin_out(HD2_FM_AUDIO, true);
+	if (!mute(false)) {
+		stop_fault(s);
+		return;
+	}
+	open_output();
+	s->speaker_open = true;
 }
 
 static void tune(hd2_startup_t *s, unsigned i)
 {
-	// The shared driver's state writes clear the mute bit. The amplifier stays off
+	// The shared driver's state writes clear the mute bit. The amplifiers stay off
 	// throughout, and the chip is muted again until the squelch opens.
 	if ((s->listening && !silence(s)) ||
 	    !hd2_receive(&rx, 162400000u + i * 25000u, AT1846S_MODE_FM, AT1846S_BW_25K) ||
-	    !mute(true)) {
+	    !mute(true) || !audio_values()) {
 		stop_fault(s);
 		return;
 	}
@@ -160,6 +182,9 @@ void hd2_weather_start(hd2_startup_t *s)
 	if (!s->active || s->listening || !s->rf_id_read || !s->rf_id_ok || s->rf_id != 0x1846)
 		return;
 	board_rf_safe();
+	hrc_pin_in(HD2_ACCESSORY_DETECT);
+	hrc_pin_out(HD2_FM_RADIO, false);
+	hrc_pin_out(HD2_AUDIO_IDLE, false);
 	LINEOUT_CTRL = 0;
 	s->sound_on = true;
 	clicks_taken = s->inputs.encoder.detents;

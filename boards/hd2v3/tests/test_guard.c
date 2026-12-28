@@ -28,8 +28,8 @@ static void page(uintptr_t addr)
 	assert(p == (void *)addr);
 }
 
-// Simulated registers only. Start with both transmit controls and the speaker on.
-#define AMP_OFF_HIGH ((1u << 2) | (1u << 14))
+// Simulated registers only. Start with both transmit controls and both amplifiers on.
+#define AMP_OFF_HIGH ((1u << 10) | (1u << 14))
 static void seed_rf(void)
 {
 	REG32(GPIOB_BASE + GPIO_DR) = ~AMP_OFF_HIGH;
@@ -40,7 +40,7 @@ static void seed_rf(void)
 
 static void check_rf(void)
 {
-	const uint32_t paths = (1u << 22) | (1u << 3) | (1u << 4) | (1u << 10) | (1u << 17);
+	const uint32_t paths = (1u << 22) | (1u << 3) | (1u << 4) | (1u << 17);
 	assert(REG32(GPIOB_BASE + GPIO_DR) == ~paths);
 	assert(REG32(GPIOB_BASE + GPIO_DDR) == (paths | AMP_OFF_HIGH));
 	assert(DAC_DATA_B == 0 && DAC_PD_CTRL == DAC_B_OFF);

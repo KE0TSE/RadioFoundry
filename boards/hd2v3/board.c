@@ -9,15 +9,15 @@
 // First-stage board support only. No board registration, startup image, TX or storage path.
 // Interrupts off. Zero channel 1, disable the TX switch and PA, then power down the drive.
 // V3 section 4 gives active-high PTB22 and PTB3. Do not modify the band or unknown mux bits.
-// Then silence the speaker (sections 5 and 7.12), amplifier before its source and the receiver.
+// Then silence both sound outputs (sections 5 and 7.12), amplifiers before their source and
+// the receiver. The output select stays as it is.
 HRC_RAMFUNC void board_rf_safe(void)
 {
 	DAC_DATA_B = 0;
 	hrc_pin_force(HD2_TX_ON, false);
 	hrc_pin_force(HD2_PA_EN, false);
-	hrc_pin_force(HD2_AMP_1, true);
-	hrc_pin_force(HD2_AMP_3, true);
-	hrc_pin_force(HD2_AMP_2, false);
+	hrc_pin_force(HD2_SPEAKER_AMP, true);
+	hrc_pin_force(HD2_ACCESSORY_AMP, true);
 	hrc_pin_force(HD2_FM_AUDIO, false);
 	hrc_pin_force(HD2_RX_EN, false);
 	DAC_PD_CTRL |= DAC_B_OFF;
