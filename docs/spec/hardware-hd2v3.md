@@ -5,7 +5,8 @@
 
 Status: **draft, unverified on a radio.** Facts below come from reading the stock application image
 `AilunceHD2_Ver_3.1.9.008_App.bin` (V3.1.9, 908,048 bytes) on the spec side of the clean-room split
-([CLEANROOM.md](../CLEANROOM.md)). Nothing here has been checked on hardware yet. Each pin's role is given with how
+([CLEANROOM.md](../CLEANROOM.md)). Section 7 adds V3.2.1 (909,708 bytes, the version on the owner's radio). Nothing here
+has been checked on hardware yet. Each pin's role is given with how
 sure the reading is: **confirmed** (the use is unambiguous in the image), **probable** (strong evidence, check on the
 radio) or **unknown** (driven by the stock firmware, role not identified).
 
@@ -51,6 +52,7 @@ All four bit-bang pins are driven high at start-up (bus idle).
 |---|---|---|---|---|---|
 | 0x05 / 0x06 | PTA5 / 6 | I2C bus A clock / data | out / in-out | idle high | confirmed (bus), device unknown |
 | 0x07 / 0x08 | PTA7 / 8 | I2C bus B clock / data (RDA1846S, RDA5807) | out / in-out | idle high | confirmed |
+| 0x0F | PTA15 | LCD backlight, PWM channel 0 | out | higher duty = brighter (7.3) | confirmed (role) |
 | 0x12 | PTA18 | Data flash chip select | out | low = selected | confirmed |
 | 0x20 / 0x21 | PTB0 / 1 | LEDs | out | high = on; driven by the TX-power and VFO code; colors to check | probable |
 | 0x22 | PTB2 | Speaker path control 1 | out | speaker on = 0, off = 1 | confirmed (role), exact part unknown |
@@ -60,8 +62,8 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x27, 0x29, 0x2B | PTB7, 9, 11 | Direct key inputs (side keys, PTT) | in | read by the key scan from one table; which one is PTT is not yet tied down (0x2B on the DM-32UV) | probable |
 | 0x28 | PTB8 | Bluetooth module power | out | high = on | confirmed |
 | 0x2A | PTB10 | Speaker path control 2 | out | speaker on = 1, off = 0 | confirmed (role) |
-| 0x2C | PTB12 | Input, read right after 0x2D is driven high | in | | unknown |
-| 0x2D | PTB13 | Output, driven high before reading 0x2C, then low | out | sense enable for 0x2C? | unknown |
+| 0x2C | PTB12 | **Power switch sense** | in | **low = switch on, high = switch off** (7.4) | confirmed (role and level, from the image) |
+| 0x2D | PTB13 | **Power hold** | out | **high = stay on**, low = let the radio turn off (7.4) | confirmed (role and level, from the image) |
 | 0x2E | PTB14 | Speaker path control 3 | out | speaker on = 0, off = 1 | confirmed (role) |
 | 0x2F | PTB15 | Output switched on/off around RF shutdown | out | | unknown |
 | 0x30 | PTB16 | Input with interrupt (accessory / earphone detect?) | in | | unknown |
@@ -75,7 +77,7 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x3A | PTB26 | Bluetooth module control | out | | probable |
 | 0x3B | PTB27 | Bluetooth module key | out | high pulses of 500 ms and 2000 ms (short and long press) | confirmed |
 | 0x3C / 0x3D | PTB28 / 29 | Two-wire serial to an unidentified audio part: 0x3C strobe/clock, 0x3D data | out | 25 ms start pulse on 0x3C, then 8 bits MSB first; commands are 0x60 + n | unknown part |
-| 0x40 | PTC0 | Output, set high at start-up | out | | unknown |
+| 0x40 | PTC0 | Output, set high once at start-up | out | no later write with a fixed pin number was found | unknown |
 | 0x42 | PTC2 | LCD reset | out | low = reset; pulsed low for 11 ms at display init | confirmed |
 | 0x47 – 0x4A | PTC7 – 10 | Keypad sense lines (shared with LCD DB0–DB3) | in | | confirmed |
 | 0x4B – 0x4E | PTC11 – 14 | Keypad drive lines (shared with LCD DB4–DB7) | out | IO_DIPLEX2 bits are switched to GPIO for each scan, as on the DM-32UV | confirmed |
@@ -108,8 +110,107 @@ Audio start-up state: 0x35 = 0, 0x2E = 1, 0x2A = 1, 0x22 = 1, 0x31 = 0, 0x30 inp
 - Which of 0x27 / 0x29 / 0x2B is PTT, and which side key is which.
 - LED colors on 0x20 / 0x21.
 - The devices on I2C bus A (0x05 / 0x06) and on the 0x3C / 0x3D two-wire link.
-- What 0x2C / 0x2D, 0x2F, 0x30, 0x35 and 0x40 do.
-- The LCD controller and its init sequence (160 × 128, i8080 bus as on the DM-32UV).
-- The bootloader's update protocol and key combination, and whether it accepts an image of any size up to the end
-  of the application area.
+- What 0x2F, 0x30, 0x35 and 0x40 do.
+- That the panel shows a picture with the section 7.2 settings, and the backlight brightness steps.
+- How far the bootloader erases, and whether it accepts an image of any size up to the end of the application area
+  (its protocol and keys are in 7.6).
+- The state the bootloader leaves the watchdog and clocks in.
 - Where factory calibration lives in the data flash.
+
+## 7. Stock V3.2.1
+
+Read from the stock application `AilunceHD2_Ver_3.2.1_2026_12_24App.bin`, SHA-256 starting `a51f8836`. The image was
+read, not run: "stock sets" below means the image contains it. The LCD command bytes, the clock settings, the watchdog
+time and the two power pins are the same in V3.1.9.
+
+### 7.1 Clock
+
+| Item | Value |
+|---|---|
+| Crystal | 24 MHz (stock's own clock table) |
+| CPU / AHB | 168 MHz |
+| APB | 84 MHz |
+| CLK_MGR 0x010 | low 24 bits = 0x040712 (refdiv 1, fbdiv 28, post dividers 2 and 2). Bits 31:24 are kept as found |
+| CLK_MGR 0x024 | bits 3:0 = 2, the rest kept as found |
+| CLK_MGR 0x028 | 0x00030006 |
+| CLK_MGR 0x02C | 0xFFFFFFFF (all peripheral clocks on) |
+| Flash divider 0x030 | 2 |
+| Second PLL, 0x018 | 0x10A80C0C |
+
+This is the DM-32UV's 168 MHz set-up in `clock.c`, apart from the USB field of 0x028 (3 here, 7 there). Stock always
+programs it and doesn't check what the loader left. It waits for bit 31 of 0x004 (lock), clears bits 2 and 3 there,
+then waits for bit 30 (switch done). A check of 0x010 or 0x024 must compare only the fields above: the other bits are
+whatever the loader left.
+
+### 7.2 LCD
+
+Stock has one LCD start-up sequence. It never reads a panel ID and has no second panel type, so any V3 radio
+showing a picture with this image, the owner's included, has a panel that accepts it. The command set is **ST7735S class**. Another maker's compatible
+controller can't be ruled out, but it would have to accept the same commands.
+
+| Item | Value |
+|---|---|
+| Matching RadioFoundry driver type | **`st7735` type 0** (sleep-out first, MADCTL 0xA0), `madctl_xor` 0 |
+| Picture | 160 wide × 128 high, landscape |
+| Column / row offset | **0 / 0**: screen coordinates go to the window commands unchanged |
+| Color | RGB order (MADCTL bit 3 clear), 16 bits a pixel (COLMOD 0x05), high byte first |
+| Inversion | off (command 0x20) |
+| Reset 0x42 | high 11 ms, low 11 ms, high |
+| After reset release | about 22 ms plus the controller start, then sleep out (0x11), then 121 ms |
+| LCD controller 0x12000010 and 0x12000014 | 0x00050505 each (the DM-32UV build writes 0x00010303 to the first) |
+| Bus pins | IO_DIPLEX2 bits 3–18 cleared, all other bits kept. The DM-32UV build leaves bit 8 (read strobe) as GPIO |
+
+Values that differ from the shared type 0 table: frame rate B1 / B2 / B3 = 01 2C 2D (each group), C0 = A2 02 84, C1 = C5,
+C5 (VCOM) = 03, C7 = 10 (not in the shared table), and the gamma curves E0 / E1. They set contrast, tint and flicker,
+not whether there is a picture. Start with the shared table and compare on the radio.
+
+The 22 ms before sleep out is shorter than the 120 ms the ST7735S datasheet asks for. Keep the datasheet's time.
+
+### 7.3 Backlight
+
+PWM channel 0 on PTA15 (IO_DIPLEX0 bit 17 clear), the DM-32UV's pin. 5 kHz: period register 16,800 at the 84 MHz APB,
+repeat register 5. On-time is 10 % of the period per brightness step. Configuration bits 3 and 4 clear, bits 5, 8 and 9
+set, then load (bit 2) and enable (bit 0). Stock stops the channel first when it starts the LCD, so the screen is dark
+until it is cleared.
+
+### 7.4 Power switch and power hold
+
+- Stock drives **0x2D high right after the clock set-up**. Until then only the switch or the
+  bootloader keeps the radio on. A new image must do this early.
+- **0x2C low = switch on, high = switch off.** Stock acts after several matching reads.
+- At start-up it reads the switch again 50 ms later if the first read says off, and restarts the chip if it is still off.
+- Power off, in order: speaker closed, 0x2F low, 50 ms, **0x2D low**, 0x24 low, 0x23 low, 0x33 high.
+
+Whether the bootloader already holds the supply before the application starts is unknown.
+
+### 7.5 Watchdog and battery
+
+- Watchdog: same registers, keys and 24 MHz count as the DM-32UV. Stock's timeout is **10,000 ms**. It is first armed
+  after the switch check, late in start-up. Nothing in the image was found to stop it or set its time before that (some long
+  storage loops feed it). So what the bootloader leaves allows at least stock's start-up time, which isn't measured. `hrc_clock_init` stops the watchdog
+  as its first step, which avoids the question.
+- Battery: **ADC channel 2**. Voltage in 10 mV units = raw × 993 / 1024, averaged over 10 readings. Stock shows 100 %
+  from 8.00 V (raw 825) and 0 % at 6.00 V (raw 619). A per-radio trim exists, so expect a small error.
+- ADC channel 1 is the microphone level for VOX.
+
+### 7.6 Update and recovery
+
+| Item | Value | Source |
+|---|---|---|
+| Entry | Radio off, hold PTT + the side key below it, power on. Screen stays dark | Owner's radio |
+| Loader | HD2 IAP 1.0.03, text menu at 115200 8N1 | Owner's radio |
+| Wake | ASCII `Update`, repeated until the menu prints. It reprints for each byte it doesn't know | MM ComTech CPS flasher |
+| Download | Option 1, then a **YMODEM-1K** transfer (CRC-16, 1,024-byte blocks, name and size header) of the raw `.bin` | MM ComTech CPS flasher |
+| Run | Option 4 | MM ComTech CPS flasher |
+| Checks on the file | No signature check: a changed image was accepted and runs | Owner's radio, December 25 and 26, 2026 |
+
+Evidence for recovery after a bad application:
+
+- The menu's text isn't in the application image, and neither is any address in the bootloader area apart from the cache region
+  set-up. So the menu belongs to the bootloader, which runs first, and a bad application can't remove it as long as
+  nothing writes below 0x0300D000.
+- The owner's radio completed two downloads through it with the programming cable, both starting from a working
+  application.
+
+**Not shown:** a recovery from an application that doesn't boot, what a download interrupted halfway leaves behind, and
+how far the loader erases. Recovery is likely, not proven.

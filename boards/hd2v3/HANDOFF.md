@@ -15,7 +15,8 @@ and input diagnostic. The owner's extended V3.2.1 application file
 has been reproduced byte for byte. The later copy ending in `(1).bin`
 matches stock despite its patched label. Use content checks for identity.
 A private archive now preserves both application variants and the core
-snapshot. Installed bytes and failed-boot recovery remain unverified. The test main now checks RAM only. Current stage is offline bring-up. No independent
+snapshot. Installed bytes and failed-boot recovery remain unverified. Spec section 7 now
+holds the stock clock, screen, power and watchdog facts. The test main now checks RAM only. Current stage is offline bring-up. No independent
 MM ComTech image has booted on this radio. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Older hardware draft](../../docs/spec/hardware-hd2v3.md)
@@ -34,22 +35,50 @@ MM ComTech image has booted on this radio. No release or flash target exists.
 - Keep the working extended application intact. No writes, erase, IAP
   selection, RF transmission or substitute image from another model.
 
+## Roles from here on
+
+[CLEANROOM.md](../../docs/CLEANROOM.md) keeps the two jobs apart, so they are split between the assistants.
+
+- **Spec side: Claude.** It has read the stock V3.2.1 image. It writes facts in
+  `docs/spec/hardware-hd2v3.md` and answers questions about them. It writes no
+  HD2 driver or start-up code.
+- **Code side: ChatGPT.** It writes the board code from the spec, datasheets and
+  this repository. It must not disassemble the stock image. If a fact is
+  missing, add the question to "Questions for the spec side" below.
+
+## Code to write next, from spec section 7
+
+1. `pins.h`: power sense 0x2C, power hold 0x2D, backlight on PWM channel 0.
+2. Power: drive 0x2D high early. Read 0x2C (low = on) as the guard's
+   `power_good`, with several matching reads before believing "off".
+3. Guard clock profile: 168 MHz. Compare only bits 23:0 of 0x010 and bits 3:0
+   of 0x024. The guard compares whole words today, which would fail on the
+   bits kept from the bootloader.
+4. LCD profile: `st7735` type 0, offsets 0 and 0, RGB, 11 ms reset. Keep the
+   120 ms wait before sleep out. Hand over the control pins as well as the
+   data pins: the guard only moves IO_DIPLEX2 bits 9-16 now.
+5. Backlight: PWM 0, 5 kHz, off until the first full frame is drawn.
+6. Watchdog: `hrc_clock_init` stops it first. Arm it later at 10,000 ms or
+   the shared 4,000 ms, and give the guard a real budget from that.
+7. Battery: ADC channel 2 with the scale in section 7.5.
+8. Host tests for each, then the CK803S build. Still no flashable file.
+
+## Questions for the spec side
+
+None open.
+
 ## Next work in priority order
 
 1. Preserve the verified extended application, matching stock ZIP and
    extended CPS snapshot privately. Check for a separate contacts export
    and CPS project. The core snapshot cannot establish contact coverage,
    bootloader backup or calibration recovery. No repeated IAP probe needed.
-2. Seek independent, revision-specific evidence for application entry,
-   accepted package format, erase boundaries, reserved RAM and recovery
-   if the application fails. A menu and a successful stock update cannot
-   prove recovery after a failed boot. Document what the cable cannot read.
-3. Verify the CPU reference and PLL settings, watchdog budget, power sense
-   and hold, LCD control pins, reset timing, offsets, color order and light.
-   Obtain measurements or permitted documentation before selecting defaults.
-   Look for existing timing evidence bounding the last watchdog reload to
-   application entry. Keep the budget unknown without such evidence.
-   PTC0 high at startup has unknown purpose. Keep it untouched.
+2. Recovery is likely but not proven (spec 7.6). Still open: a recovery from
+   an application that does not boot, an interrupted download, and how far
+   the loader erases. Plan that test with KE0TSE before any first boot.
+3. The clock, watchdog time, power sense and hold, LCD settings and light
+   are now read from stock V3.2.1 (spec section 7). None is measured on a
+   radio. PTC0 is set high at start-up for an unknown reason. Keep it untouched.
 4. For any future file comparison use the pinned CPS revision below.
    Keep the stock and extended images separate. The extended zone
    records are incompatible with a stock 16-channel interpretation.
@@ -66,7 +95,8 @@ MM ComTech image has booted on this radio. No release or flash target exists.
 - GigaDevice 25Q16CSIG (2 MiB) and Winbond 25Q512JVEQ (64 MiB).
   Boot and data roles unverified. Addressing beyond 16 MiB needs proof.
   The README records flex markings and A–D pad groups. No pad pinout proven.
-- Reported 160 × 128 color panel, 1.77 inches. Controller unknown.
+- 160 × 128 color panel, 1.77 inches. Stock drives it with ST7735S commands
+  and has no other panel type (spec 7.2). The chip marking is unread.
   PTC2 reset and PTC7–14 shared data/keypad are older draft candidates.
   Reset low is 11 ms in that draft versus 20 ms in the shared test driver.
 - Cable v1 rejected an unfamiliar status. v2 found valid CRCs without
@@ -78,6 +108,8 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   times with conflicting invalid-number help. It advertises 1 for
   download and 4 for execute. No dump command observed. v5 listen-only
   received zero bytes. Silence gives no transfer protocol evidence.
+  Later correction: the protocol is known. The MM ComTech CPS flasher uses
+  it (option 1, YMODEM-1K, then option 4) and wrote this radio twice.
 - Stock reference ZIP contains a 909,708-byte application. Diagnostic
   pointer ranking favors 0x0300D000 (168 versus 39 at 0x0300E000).
   Inferred exclusive end 0x030EB18C. Reserve the preceding 52 KiB.
@@ -217,6 +249,14 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   No controller identification, measured timing or hardware binding.
   Next seek a panel part number or supplier datasheet matching the boards.
   Keep production drivers and the owner's installed firmware untouched.
+
+- December 28 · Claude, spec side. Studied stock V3.2.1 outside the
+  repository and added spec section 7: 168 MHz clock from a 24 MHz crystal,
+  ST7735S-class LCD at offset 0/0 in RGB, PWM backlight, power switch on
+  PTB12, power hold on PTB13, 10 second watchdog, battery on ADC 2 and the
+  update protocol. The LCD, clock, watchdog and power facts match V3.1.9.
+  Facts only: no vendor code, no board code changed, nothing sent to the
+  radio. Host suite, layout check and doc links passed with GCC 14.2.0.
 
 ## Reproduce from the correct branch
 

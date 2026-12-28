@@ -19,7 +19,10 @@ the vendor startup and drivers, so that test does not establish that an independ
 image will boot. Keep V3.1.9 and V3.2.1 image layouts separate.
 
 The [V3.1.9 hardware draft](../../docs/spec/hardware-hd2v3.md) supplies the pin candidates.
-They are unverified. The board has no release registry entry, flash target or transmit path.
+They are unverified. Its [section 7](../../docs/spec/hardware-hd2v3.md#7-stock-v321) adds the
+clock, LCD, backlight, power hold, watchdog, battery and update facts read from
+stock V3.2.1. Where this file still calls one of those unknown, section 7 is newer.
+The board code and its tests don't use those facts yet. The board has no release registry entry, flash target or transmit path.
 Never load another board's image to test these pins.
 
 From the repository root run `make -C boards/hd2v3 test` on Linux.
