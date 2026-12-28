@@ -26,6 +26,25 @@ The tests use anonymous process memory for the register pages. They exercise the
 They cannot verify pad multiplexing, electrical levels or RF shutdown on the board.
 Use `make -C boards/hd2v3 objects` with the repository's C-SKY compiler to check the target objects.
 
+## Verified cable read on the US GPS unit
+
+With the stock radio running normally, the owner used the USB programming
+cable at 115200 8N1. The HD2 RDTP handshake reply had a seven-byte body
+with frame byte 20 equal to `FF`. The subsequent type 4, page 0 read returned
+one page with a 16-byte body (six header bytes and ten payload bytes).
+Both replies passed CRC. The successful read shows why rejecting every
+nonzero handshake byte would fail on this unit.
+
+The payload began `01 01 03 02 01`. The CPS reads bytes 2–4 as three binary
+numbers, yielding **V3.2.1**, matching the display. It formats bytes 0–1
+as V1.0 after subtracting one from the minor field. Do not use that estimate
+to choose an HD2 generation, PCB revision or firmware package.
+
+This verifies version access only. The CPS reads selected configuration
+blocks and handles the type 31 address book separately. Save both privately
+if applicable. Neither export establishes bootloader recovery, raw flash
+readback or calibration coverage.
+
 ## V3.2.1 reference package
 
 The supplied December 24 archive contains a changelog and one application file,
