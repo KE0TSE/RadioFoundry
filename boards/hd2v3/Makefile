@@ -31,7 +31,7 @@ test:
 	$(OUT)/test_panel
 	$(CC) $(FLAGS) $(PANEL) $(INPUT) panel_bus.c tests/test_bus.c -o $(OUT)/test_bus
 	$(OUT)/test_bus
-	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) $(BUS) tests/test_guard.c -o $(OUT)/test_guard
+	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) $(filter-out panel_guard.c,$(BUS)) tests/test_guard.c -o $(OUT)/test_guard
 	$(OUT)/test_guard
 	$(CC) $(FLAGS) $(RX) tests/test_receive.c -o $(OUT)/test_receive
 	$(OUT)/test_receive

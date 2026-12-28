@@ -15,6 +15,8 @@ static unsigned level, sessions, releases, checks, budget, resets;
 static bool power, busy, held, bad_reset, bad_wait;
 enum failure { NONE, CLOCK, MUX, LCD, POWER, WATCHDOG };
 static enum failure inject;
+static uint32_t stuck;
+static bool restoring, stuck_seen;
 
 static void page(uintptr_t addr)
 {
@@ -44,6 +46,7 @@ static bool power_good(void)
 {
 	check_rf();
 	if (held && !(IO_DIPLEX2 & DATA_MASK) && ++checks == 100) {
+		restoring = stuck != 0;
 		switch (inject) {
 		case CLOCK: CLK_MGR_CTRL ^= 1u << 31; break;
 		case MUX: IO_DIPLEX2 |= 1u << 9; break;
@@ -72,13 +75,13 @@ static void give(void)
 {
 	assert(held);
 	// Model a lost output state at release. Shutdown must reassert it.
-	if (inject == POWER && !power)
+	if (stuck_seen || (inject == POWER && !power))
 		seed_rf();
 	held = false;
 	releases++;
 }
 
-static bool reset_pin(bool high)
+static bool mock_reset_pin(bool high)
 {
 	check_rf();
 	assert(!held && !level && high == (resets % 3 != 1));
@@ -102,13 +105,15 @@ static void light(uint8_t percent)
 static hd2_guard_t profile = {
 	.pll = (2u << 18) | (60u << 6) | (3u << 3) | 2u, .div = 2, .gates = 0x132,
 	.reserve_ms = 15, .power_good = power_good, .budget_ms = remaining,
-	.try_lock = take, .unlock = give, .reset = reset_pin, .wait_ms = wait_ms, .light = light
+	.try_lock = take, .unlock = give, .reset = mock_reset_pin, .wait_ms = wait_ms, .light = light
 };
 static hd2_startup_t state;
 static const st7735_t panel = {.width = 160, .height = 128};
 
 static void setup(void)
 {
+	stuck = 0;
+	stuck_seen = restoring = false;
 	seed_rf();
 	CLK_MGR_CTRL = 0xc0000003u;
 	CLK_MGR_PLL = profile.pll;
@@ -160,6 +165,33 @@ int main(void)
 	power = false;
 	hd2_stop(&state);
 	assert(hd2_guard_fault() == HD2_GUARD_LCD);
+	inject = NONE;
+	// Lose each shared line on release during redraw, then combine
+	// the same failure with an earlier controller fault.
+	for (unsigned bit = 9; bit <= 16; bit++) {
+		for (unsigned prior = 0; prior < 2; prior++) {
+			setup();
+			inject = NONE;
+			assert(hd2_guard_start(&state, &panel, &profile));
+			assert(hd2_guard_fault() == HD2_GUARD_OK && level == 35);
+			checks = 0;
+			stuck = 1u << bit;
+			inject = prior ? LCD : NONE;
+			unsigned before = releases;
+			assert(!hd2_lcd_observe(&state, &sample, &idle, rows));
+			assert(stuck_seen && IO_DIPLEX2 == (IDLE & ~stuck));
+			assert(!held && releases == before + 1 && sessions == releases);
+			assert(!level && !state.active);
+			check_rf();
+			hd2_stop(&state);
+			assert(hd2_guard_fault() == (prior ? HD2_GUARD_LCD : HD2_GUARD_RESTORE));
+			// A fresh start cannot use the lines while one is still missing.
+			// Keep RF loss injection armed for this failed acquisition too.
+			STATUS = 3;
+			reject(IDLE & ~stuck, HD2_GUARD_MUX);
+		}
+	}
+	puts("HD2 keypad restore and first-fault checks passed (16 cases)");
 	inject = NONE;
 	setup();
 	budget = 0;
@@ -229,3 +261,20 @@ int main(void)
 	assert(!level && !held && sessions == releases);
 	puts("HD2 clock, watchdog, power and keypad handoff checks passed");
 }
+
+// Intercept only the guard's register accesses in this host translation
+// unit. Once a transfer is underway, drop one bit on restore readback.
+static volatile uint32_t *mux_register(void)
+{
+	volatile uint32_t *reg = &IO_DIPLEX2;
+	if (held && restoring && (*reg & DATA_MASK) == DATA_MASK) {
+		*reg &= ~stuck;
+		stuck_seen = true;
+		restoring = false;
+	}
+	return reg;
+}
+
+#undef IO_DIPLEX2
+#define IO_DIPLEX2 (*mux_register())
+#include "../panel_guard.c"

@@ -19,7 +19,13 @@ static bool service(void)
 
 static void begin(void)
 {
-	if (held || !service() || !io.acquire()) {
+	if (held || !service()) {
+		failed = true;
+		return;
+	}
+	if (!io.acquire()) {
+		// The provider may already have released the keypad lock.
+		board_rf_safe();
 		failed = true;
 		return;
 	}
