@@ -138,8 +138,8 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-Can the spec side confirm keypad row settling time? The RAM diagnostic
-uses a provisional 10 microseconds per edge. All five from 153cbe4 are answered in spec section 7.
+None open. Keypad settling: stock waits about 2.3 to 4.5 microseconds after
+a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec section 7.
 
 - Off samples: a change plus three matching reads, 170 ms apart (7.4).
 - PWM clock: stock assumes 84 MHz, the image can't prove it. Keep the
@@ -415,6 +415,23 @@ uses a provisional 10 microseconds per edge. All five from 153cbe4 are answered 
   erase or write. The backup stays private with KE0TSE.
   Step 3 source f22a0c0 links at the same RAM entry. The stub result
   does not establish that the panel diagnostic boots. No binary published.
+
+- December 28 · Claude, spec side. Reviewed f22a0c0 for the step 3 run. The
+  only writes to PTB22, PTB3 and DAC B are the off states. Nothing sets up
+  the RF chip or the modem. The link stays in RAM. Nothing blocks the run.
+  Two notes for the code side, neither holds up step 3:
+  1. A failed start is silent. The clock, gate, watchdog and LCD checks all
+     end in the same dark screen. If step 3 stays dark, send a short fault
+     code on UART0 at 115200 so the cable shows which check failed.
+  2. The check that CLK_MGR 0x02C reads back as all ones is unproven on this
+     radio. A reserved bit that reads 0 would end the start before the
+     watchdog is armed: dark screen, no restart.
+  Built the image outside the repository (21,948 bytes, SHA-256 aee70461…)
+  and made a private page for KE0TSE that loads it through the ROM loader.
+  The page can send only the loader answer, blocks to 0x10000-0x57FFF and
+  the start at 0x10000. Tested against a simulated loader only. It records
+  whether the chip restarts within 15 s and any bytes on the cable.
+  Spec 7.6 and 7.8 updated. No board code changed. Step 3 is pending.
 
 ## Reproduce from the correct branch
 

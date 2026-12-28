@@ -215,6 +215,10 @@ Stock doesn't depend on the bootloader for the pins it uses, with one exception.
 - **PTC0 (0x40):** driven high once, with the other GPIO set-up and before the LCD is started. What it feeds is still unknown.
   A new image should drive it high at the same point: that is the only state this radio's screen has been seen working in.
 
+**Keypad row settling.** Stock drives one row low, waits, then reads the four columns. The wait is a counted loop of
+about 380 instructions, once for the first three rows and twice for the last: at 168 MHz about 2.3 µs and 4.5 µs
+(calculated from the loop, not measured). A wait of 10 µs per row is well above both.
+
 ### 7.7 Update and recovery
 
 | Item | Value | Source |
@@ -245,7 +249,9 @@ On the DM-32UV it listens on UART0, 115200 baud.
 
 - Stock V3.2.1 opens exactly two serial ports: **UART0 at 115200** and UART2 at 9600 baud (the GPS by its rate, not traced).
   The programming cable works at 115200, so it is on UART0, the port the ROM loader uses.
-- So the ROM loader is probably reachable with the owner's programming cable. **Not yet seen on this radio.**
-- If it is, recovery doesn't depend on anything in the program flash, the IAP bootloader included. It also allows a full
+- **Confirmed on the owner's radio, 2026-12-28**, with the normal programming cable: the greeting `02 24 00 03`, then the
+  sign-off `00 10 00 03` 52 ms later when nothing answers. Answered, the loader took the universal stub, and the whole
+  2 MiB program flash (ID C8 40 15) was read with nothing written. Writing a backup back has not been tried.
+- So recovery doesn't depend on anything in the program flash, the IAP bootloader included. It also allows a full
   read of the program flash and a run of test code from RAM, with nothing erased or written.
-- Whether the supply stays on while the ROM waits, without 0x2D driven high, is unknown.
+- The supply stayed on for at least 75 s in the loader and the stub, with the switch on and 0x2D not driven.
