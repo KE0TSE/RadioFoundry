@@ -45,6 +45,29 @@ blocks and handles the type 31 address book separately. Save both privately
 if applicable. Neither export establishes bootloader recovery, raw flash
 readback or calibration coverage.
 
+## HD2 IAP menu observed over the programming cable
+
+On this HD2PD unit the owner captured **HD2 IAP Version 1.0.03** at
+115200 baud after starting with PTT and SK1 held. This version belongs
+to the bootloader. The application reports V3.2.1 separately.
+
+| Displayed choice | Direction or action |
+| --- | --- |
+| 1 | Receive an image from the PC over UART into MCU flash |
+| 4 | Execute the new program |
+
+The capture repeats an invalid-number warning and the menu six times.
+The warning names 1 and 2, in conflict with the displayed choices.
+The optional v5 request sends six ASCII characters (`Update`) once.
+A character-by-character rejection could explain the repetition. The
+capture does not establish how the input parser works. Do not infer
+a choice 2 from the warning or automatically select any option.
+
+No transfer is shown. Neither displayed choice offers a flash dump or
+calibration export. Menu access alone does not establish a recovery path.
+There is no need to repeat the request on this unit. Keep the known
+working application in place and verify normal startup after leaving IAP.
+
 ## V3.2.1 reference package
 
 The supplied December 24 archive contains a changelog and one application file,
