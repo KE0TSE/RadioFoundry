@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 85279d34f1c8b871181efb9011fc57f83e4aed8c
+Updated December 28, 2026 · Last tested code 85279d34f1c8b871181efb9011fc57f83e4aed8c, on the radio
 
 ## Resume here
 
@@ -21,8 +21,9 @@ holds the private 2 MiB program backup. No restore has been tested.
 Step 3 passed on the real radio on December 28, with two clock checks
 corrected in a bench build: MM COMTECH on the screen, buttons read, knob
 shutdown works. 85279d3 incorporates both comparisons and adds key
-and UART diagnostics. This revision passed offline checks only. Next
-is the RAM-only input mapping run in the README. No release or flash target exists.
+and UART diagnostics. It ran on the real radio: picture, all 16 front
+keys, the top key, PTT, both side buttons and the knob (spec 7.9).
+Next is reading the RF chip's ID from RAM. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -123,7 +124,8 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    52 KiB and the installed extended application at flash offset 0xD000.
 3. **Passed with two corrections · panel diagnostic from RAM.** f22a0c0
    as pushed stayed dark. With the two clock checks corrected the picture
-   came up and ran over 65 s (spec 7.9). The source still needs the fixes.
+   came up and ran over 65 s (spec 7.9). 85279d3 has the fixes and passed
+   on the radio with every input mapped.
 4. Only then discuss writing flash, with the restore proven first.
 
 ## RAM-only build · updated offline in 85279d3
@@ -152,13 +154,20 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. RAM-only input mapping with KE0TSE. Start with all buttons released.
-   Check all 16 front keys individually. Record KEYS masks (5 is 0020).
-   Check if the top key changes PTB7 (7 on screen). Record DIAL counts
-   and AB sign for single clicks each way. Verify PTT and U. Hold the
-   lower key for over 4 s, then release and check L and redraw recovery.
-   See README for fault digits. Only after mapping, plan the AT1846S
-   ID read with transmitter controls held off. No flash or TX.
+1. Code side. Inputs from spec 7.9, then the first RF chip read (7.10):
+   a. Name all 16 keys, and PTB7 as the top key.
+   b. Knob: use two steps a click with `QUAD_REST_EQUAL`. With A = PTB5 and
+      B = PTB6 a click to the right counts down in `quadrature.c`, so swap
+      them for right = up. Today the test counts every edge.
+      The knob turns endlessly with no stops (KE0TSE): use it as relative
+      movement and wrap at the ends of a channel list.
+   c. A redraw takes too long to poll the knob around it. Use the pin
+      interrupts, or sample between LCD lines.
+   d. Read AT1846S register 0x00 with `i2c_gpio_write_read`, address 0x71,
+      PTA7 clock, PTA8 data. Expect 0x1846 by the chip's datasheet. Show the
+      value on the screen. Reads only: no reset, no init, no write to 0x7F,
+      band select PTB19 and RX enable PTB4 untouched, `board_rf_safe` before and after.
+   Hand back after a to d pass offline. The spec side then makes the page.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
@@ -470,6 +479,18 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   Host suite, layout-check, v3-check, ram-check, five invalid layout
   tests and documentation links passed. No radio access, binary export
   or RF bus probe. Actual mapping and UART retest pending.
+
+- December 28 · Claude, spec side. Reviewed 85279d3: both clock fixes match
+  7.9, failure paths still release PTB13, and the only writes to PTB22, PTB3
+  and DAC B are the off states. No defect found.
+- December 28 · KE0TSE hardware run, report read by Claude. The unchanged
+  85279d3 objects with a reporting main (25,164 bytes, 4aeef7d7…) ran for
+  157 s from RAM with no restart. Every button gave its own signal. The top
+  key is PTB7. Knob: three clicks seen, one right and two left, two edges
+  each. The page's repeated knob prompts looked the same, so the other three
+  steps timed out. That was the page, not the radio. The table is in spec
+  7.9. Spec 7.10 is new, for the RF chip read. Nothing flashed, no TX.
+  Open: keypad light pin, PTC0, exact PWM rate.
 
 ## Reproduce from the correct branch
 

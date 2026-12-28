@@ -57,8 +57,8 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x22 | PTB2 | Speaker path control 1 | out | speaker on = 0, off = 1 | confirmed (role), exact part unknown |
 | 0x23 | PTB3 | TX PA enable (both bands) | out | high = on; set at TX start, cleared at TX end | confirmed |
 | 0x24 | PTB4 | RX enable (receiver supply / LNA) | out | high = on | confirmed |
-| 0x25 / 0x26 | PTB5 / 6 | Rotary encoder A / B | in | both-edge interrupts, each with its own callback | probable |
-| 0x27, 0x29, 0x2B | PTB7, 9, 11 | Direct key inputs (side keys, PTT) | in | low = pressed. **0x2B = PTT, 0x29 = the side button just below PTT** (measured, 7.9). 0x27: probably the top programmable key beside the volume/power knob, the one button left without a pin | 0x29, 0x2B measured; 0x27 probable, not tested |
+| 0x25 / 0x26 | PTB5 / 6 | Rotary encoder A / B | in | both-edge interrupts in stock. Two steps a click, resting at 00 and 11 (7.9) | measured |
+| 0x27, 0x29, 0x2B | PTB7, 9, 11 | Direct key inputs (side keys, PTT) | in | low = pressed. **0x2B = PTT, 0x29 = the side button just below PTT** (measured, 7.9). 0x27 = the top programmable key beside the volume/power knob | measured |
 | 0x28 | PTB8 | Bluetooth module power | out | high = on | confirmed |
 | 0x2A | PTB10 | Speaker path control 2 | out | speaker on = 1, off = 0 | confirmed (role) |
 | 0x2C | PTB12 | **Power switch sense** | in | **low = switch on, high = switch off** (7.4) | confirmed (role and level, from the image) |
@@ -106,7 +106,6 @@ Audio start-up state: 0x35 = 0, 0x2E = 1, 0x2A = 1, 0x22 = 1, 0x31 = 0, 0x30 inp
 
 ## 6. Open questions for the first radio
 
-- Which of 0x27 / 0x29 / 0x2B is PTT, and which side key is which.
 - LED colors on 0x20 / 0x21.
 - The devices on I2C bus A (0x05 / 0x06) and on the 0x3C / 0x3D two-wire link.
 - What 0x2F, 0x30, 0x35 and 0x40 do.
@@ -269,15 +268,40 @@ Nothing was written to flash and nothing transmitted.
 | IO mux at entry | 0x034 = 0x800FFFE0, 0x038 = 0xFFEFFFFF, 0x03C = 0x3FFFFFFB |
 | LCD | The 7.2 set-up shows a picture at timing 0x050505 (owner's photo): right way up, not mirrored, all four edges of the layout in place, orange and cyan the right way round. Exact shades not judged, the photo is overexposed at full backlight |
 | Backlight | Lit with PWM0 at period 16,800, on-time 6,720 (40 %), and as a GPIO held high |
-| Top programmable key | Beside the volume/power knob (the owner). Not pressed in this run. 0x27 is the likely pin: it read high throughout |
+| Top programmable key | 0x27, low = pressed |
 | Keypad light | On in the photo, though the test code drives no separate pin for it. It may share the LCD backlight line or be on by default. Unknown |
 | Front keys | MENU, up, down, EXIT, 1 to 9, `*`, 0 and `#`: 16, which fits the 4 x 4 matrix |
-| Watchdog | 4 s time, fed after each frame: no restart in over 65 s |
+| Watchdog | 4 s time, fed after each frame: no restart in over 157 s |
 | Battery, ADC 2 | 8.41 to 8.42 V with the 7.5 conversion. Not compared with a meter |
 | Power switch | Sense reads low with the switch on. Switched off, the radio went off within 2 s with our code releasing 0x2D (the owner's observation) |
 | Power hold | With the switch on, the radio stays on even with 0x2D driven low |
 | PTT | 0x2B, low = pressed |
 | Side button just below PTT | 0x29, low = pressed |
 | Lower side button | 0x47 (column 0) low with all four rows high. Not part of the matrix: read the columns with the rows high to see it. It also holds LCD DB0 low while pressed, so a frame sent then can have wrong colors (expected, not seen yet) |
-| Keypad 5 | row 0x4C, column 0x48. The other keys are not mapped yet |
-| Channel knob | Both lines are high at rest, and a turn to the right moved 0x25 and 0x26. Steps per click and direction not measured |
+| Keypad | All 16 keys, see the table below. One key gave one position, no repeats |
+| Channel knob | Turns without end stops (the owner), so only movement can be read, never a position. **Two steps a click**: it rests at 11 and at 00 in turn. To the right 0x25 changes first, then 0x26; to the left 0x26 changes first. 16 to 19 ms between the two edges in slow single clicks (3 clicks: one right, two left). One edge bounced twice within 30 µs |
+
+Keypad, rows driven low one at a time, columns read low:
+
+| Row | 0x47 | 0x48 | 0x49 | 0x4A |
+|---|---|---|---|---|
+| 0x4B | 1 | 2 | 3 | `*` |
+| 0x4C | 4 | 5 | 6 | 0 |
+| 0x4D | 7 | 8 | 9 | `#` |
+| 0x4E | MENU | up | down | EXIT |
+
+### 7.10 Talking to the RF chip
+
+From the V3.2.1 image, not tried on a radio with our own code yet. The chip is an AT1846S by its marking.
+
+| Item | Value |
+|---|---|
+| Bus | B: clock 0x07, data 0x08, bit-banged. Both rest high |
+| Address | 7-bit 0x71 (0xE2 to write, 0xE3 to read) |
+| Read | START, 0xE2, register, repeated START, 0xE3, two bytes, STOP. High byte first, ACK after the first, no ACK after the second. This is `i2c_gpio_write_read` |
+| Registers 0x80 and up | Write 1 to register 0x7F, use the low 7 bits of the number, then write 0 to 0x7F |
+| Shared with | The broadcast FM chip at 0x11 |
+| Supply | No separate power pin for the chip was found. Whether it answers with every other pin at rest is to be tested |
+
+A read of the ID changes no RF state. The transmitter needs 0x23, 0x36 and the drive on DAC channel 1 as well (section 4), and a
+read touches none of them.
