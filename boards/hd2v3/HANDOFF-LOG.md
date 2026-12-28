@@ -410,3 +410,10 @@ past detail matters. Add new entries at the end.
   and on, quiet on an empty channel, sound back, clear. 0x30 = 0x7026 open and
   0x70A6 shut. 0x2A and 0x2E read 1 when shut, 0x2A 0 when open. Accessory
   output and switch-off while playing were not reported. Nothing flashed, no TX.
+
+- December 28 · KE0TSE hardware run, report read by Claude. **Storage chip backed
+  up.** The shared RAM loader read all 64 MiB in 789 s at 250000 baud, every
+  4 KB sector checked against the radio's CRC, and spot reads with full 4-byte
+  addresses agreed. ID EF 40 20, status 1 = 0x00, status 3 = 0x60. The owner
+  holds the private file. 500000 and 375000 baud failed on his CH340 cable and
+  fell back by themselves. Nothing stored was erased or written.

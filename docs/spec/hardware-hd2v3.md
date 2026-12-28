@@ -41,7 +41,7 @@ fixed boot values; the exact boot values still need reading out on a running rad
 | Bit-banged I2C "A" | 0x05 clock, 0x06 data | not identified | Data line switched between input and output through DDR bit 6. Own mutex |
 | Bit-banged I2C "B" | 0x07 clock, 0x08 data | **0xE2 (7-bit 0x71): RDA1846S**; **0x22 (7-bit 0x11): RDA5807** | Confirmed from the device addresses passed by the RF and broadcast FM code. Own mutex |
 | I2C2 (hardware) | internal | 0xE0 (7-bit 0x70) | The internal RTC on the DM-32UV sits on this bus; probable RTC here too |
-| SPI master 0 | data flash, CS on 0x12 | serial data flash | CS low = selected, as on the DM-32UV |
+| SPI master 0 | data flash, CS on 0x12 | Winbond W25Q512JV, 64 MiB, ID EF 40 20 (measured) | CS low = selected, as on the DM-32UV |
 
 All four bit-bang pins are driven high at start-up (bus idle).
 
@@ -123,7 +123,8 @@ Audio start-up state: 0x35 = 0, 0x2E = 1, 0x2A = 1, 0x22 = 1, 0x31 = 0, 0x30 inp
 - How far the bootloader erases, and whether it accepts an image of any size up to the end of the application area
   (its protocol and keys are in 7.7).
 - The state the bootloader leaves the watchdog and clocks in.
-- Where factory calibration lives in the data flash.
+- Where factory calibration lives in the data flash. On KE0TSE's radio 30 sectors are in use below 2 MiB, 2 to 8 MiB is blank,
+  8 to about 28.8 MiB is full (probably the contact list) and the rest is blank (measured).
 
 ## 7. Stock V3.2.1
 
