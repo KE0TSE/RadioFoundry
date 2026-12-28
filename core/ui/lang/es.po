@@ -1743,9 +1743,9 @@ msgid "Channels: not in this build"
 msgstr "Canales: no disponible"
 
 #: core/ui/ui_menus.c
-msgctxt "HINT_1_7_OPEN_BACK"
-msgid "1-7 open  Back"
-msgstr "1-7 abrir  Atrás"
+msgctxt "TOOLS_HINT_OPEN_BACK"
+msgid " open  Back"
+msgstr " abrir  Atrás"
 
 #: core/ui/ui_menus.c
 msgctxt "ACT_ROW_TALK_TO"
@@ -3781,11 +3781,6 @@ msgstr "Informe de fallo no enviado"
 msgctxt "MM_TG_HINT"
 msgid "Type TG  OK save"
 msgstr "TG  OK guardar"
-
-#: core/ui/ui_menus.c
-msgctxt "TOOLS_HINT_OPEN_BACK"
-msgid " open  Back"
-msgstr " abrir  Atrás"
 
 #: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_USB_NETWORK"

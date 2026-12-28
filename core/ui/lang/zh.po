@@ -1745,9 +1745,9 @@ msgid "Channels: not in this build"
 msgstr "信道：本版本无"
 
 #: core/ui/ui_menus.c
-msgctxt "HINT_1_7_OPEN_BACK"
-msgid "1-7 open  Back"
-msgstr "1-7 打开  返回"
+msgctxt "TOOLS_HINT_OPEN_BACK"
+msgid " open  Back"
+msgstr " 打开  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "ACT_ROW_TALK_TO"
@@ -3783,11 +3783,6 @@ msgstr "崩溃报告未发送"
 msgctxt "MM_TG_HINT"
 msgid "Type TG  OK save"
 msgstr "输入组号 OK保存"
-
-#: core/ui/ui_menus.c
-msgctxt "TOOLS_HINT_OPEN_BACK"
-msgid " open  Back"
-msgstr " 打开  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_USB_NETWORK"

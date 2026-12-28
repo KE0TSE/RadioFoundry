@@ -91,7 +91,7 @@ void item_num_set(ui_item_t *it, uint16_t n)
 uint8_t ui_set_group_count(void);	// below: Mesh is the last of the settings groups
 
 enum { HUB_LAST_CALLER, HUB_CONTACTS, HUB_MESSAGES, HUB_RECENT, HUB_ZONES, HUB_CHANNELS, HUB_TOOLS, HUB_SETTINGS,
-       HUB_PAGER, HUB_MESH };
+       HUB_PAGER, HUB_COMMAND, HUB_MESH };
 
 static bool hub_has_last(void)
 {
@@ -99,12 +99,16 @@ static bool hub_has_last(void)
 }
 
 // RadioWorks: the Pager is the hub's last entry in a build with the pager (paging.md 6)
-static uint16_t hub_count(void) { return (uint16_t)((hub_has_last() ? 8 : 7) + (CONFIG_PAGER ? 1u : 0u) + (CONFIG_MM_MESH ? 1u : 0u)); }
+static uint16_t hub_count(void) { return (uint16_t)((hub_has_last() ? 8 : 7) + (CONFIG_PAGER ? 1u : 0u) + (CONFIG_DUAL_WATCH ? 1u : 0u) + (CONFIG_MM_MESH ? 1u : 0u)); }
 
 static uint8_t hub_entry(uint16_t i)
 {
 	uint8_t e = (uint8_t)(hub_has_last() ? i : i + 1u);
-	return e == HUB_PAGER && !CONFIG_PAGER ? HUB_MESH : e;	// Mesh follows the pager, or Settings
+	if (e >= HUB_PAGER && !CONFIG_PAGER)
+		e++;
+	if (e >= HUB_COMMAND && !CONFIG_DUAL_WATCH)
+		e++;
+	return e;	// after Settings: the pager, the Command Center and Mesh, those the build has
 }
 
 static void hub_item(uint16_t i, ui_item_t *it)
@@ -112,11 +116,11 @@ static void hub_item(uint16_t i, ui_item_t *it)
 	static const tr_id_t names[] = { TRN(HUB_ROW_LAST_CALLER, "Last caller"), TRN(TITLE_CONTACTS, "Contacts"),
 		TRN(TITLE_MESSAGES, "Messages"), TRN(TITLE_RECENT, "Recent"), TRN(TITLE_ZONES, "Zones"),
 		TRN(TITLE_CHANNELS, "Channels"), TRN(TITLE_TOOLS, "Tools"), TRN(TITLE_SETTINGS, "Settings"),
-		TRN(TITLE_PAGER, "Pager"), TRN(SET_ROW_MESH, "Mesh") };
+		TRN(TITLE_PAGER, "Pager"), TRN(MM_COMMAND, "Command Center"),
+		TRN(SET_ROW_MESH, "Mesh") };
 	uint8_t e = hub_entry(i);
 	str_copy(it->label, sizeof it->label, tr(names[e]));
-	// Mesh takes 8, the pager's digit, in a build without the pager
-	item_num(it, e == HUB_MESH ? (CONFIG_PAGER ? 10u : 8u) : e);
+	item_num(it, (uint16_t)(hub_has_last() ? i : i + 1u));	// the entries past Settings are counted, so none skips a key
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
 	if (e == HUB_MESSAGES && ui_st.unread) {
@@ -149,6 +153,12 @@ static void hub_select(uint16_t i, bool hold)
 		return;
 	}
 #endif
+#if CONFIG_DUAL_WATCH
+	if (e == HUB_COMMAND) {
+		ui_push(SCR_COMMAND, 0);
+		return;
+	}
+#endif
 	if (e == HUB_LAST_CALLER) {
 		if (ui_recent_count() == 0) {
 			ui_toast(TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"));
@@ -165,8 +175,21 @@ static void hub_select(uint16_t i, bool hold)
 	ui_push(scr[e], 0);
 }
 
+// "1-9 open  Back": the last key the first menu has
+static const char *hub_hint(void)
+{
+	static char hint[24];
+	uint16_t last = (uint16_t)(hub_count() - (hub_has_last() ? 1u : 0u));
+	sbuf_t b;
+	sb_init(&b, hint, sizeof hint);
+	sb_str(&b, "1-");
+	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));
+	sb_str(&b, TR(TOOLS_HINT_OPEN_BACK, " open  Back"));
+	return hint;
+}
+
 static const ui_scr_def_t hub_screen = {
-	.name = "hub", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .hint = TRN(HINT_1_7_OPEN_BACK, "1-7 open  Back"),
+	.name = "hub", .flags = SF_LIST | SF_NUMBERED | SF_FIELD | SF_HINT_FN, .hint_fn = hub_hint,
 	.count = hub_count, .item = hub_item, .select = hub_select,
 };
 
@@ -6765,6 +6788,7 @@ void ui_crash_tick(uint32_t now_ms)
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
 // Past Rooms, the eleventh row and later: no number key
+// KE0TSE: the Command Center moved to the first menu; its number stays taken here
 enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS,
        T_SCOPE, T_RSSI_GRAPH, T_COMMAND, T_COUNT };
 
@@ -6775,7 +6799,7 @@ static bool tool_shown(uint16_t i)
 	if (i == T_ZONE_OFFER)
 		return offer_waiting();	// 0 on the keypad: only while another radio's zone waits
 #endif
-	return (i != T_COMMAND || CONFIG_DUAL_WATCH) && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
+	return i != T_COMMAND && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
 	       (i != T_ROOMS || CONFIG_YSF) && (i != T_SCOPE || CONFIG_SPECTRUM_SCOPE) &&
 	       (i != T_RSSI_GRAPH || CONFIG_RSSI_GRAPH);
 }
@@ -6829,7 +6853,7 @@ static void tools_item(uint16_t row, ui_item_t *it)
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
-	str_copy(it->label, sizeof it->label, i == T_COMMAND ? TR(MM_COMMAND, "Command Center") : tr(names[i]));
+	str_copy(it->label, sizeof it->label, tr(names[i]));
 	uint16_t num = (uint16_t)(i + 1u);	// the tool's own number, not its row (see the enum)
 #if CONFIG_YSF
 	// Rooms takes the 0 while no zone offer waits for it (the offer is the rarer and the shorter-lived)
@@ -6920,9 +6944,6 @@ static void tools_select(uint16_t row, bool hold)
 {
 	(void)hold;
 	switch (tools_row(row)) {
-#if CONFIG_DUAL_WATCH
-	case T_COMMAND: ui_push(SCR_COMMAND, 0); break;
-#endif
 	case T_SCAN:
 		if (!(feats() & UI_FEAT_SCAN)) {
 			ui_toast(TR(WHY_SCAN_NOT_IN_BUILD, "Scan: not in this build"));
