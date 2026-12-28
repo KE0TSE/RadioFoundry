@@ -5,9 +5,11 @@
 # MM ComTech HD2 V3 board experiments
 
 This directory builds Linux host checks and optional CK803S object files only.
-The first test unit is a US-marked Retevis HD2. Its Version screen shows **V3.2.1**
-and the date **2026-12-24**. This identifies the displayed firmware version only.
-The PCB revision, GPS option and exact installed image remain unconfirmed.
+The owner confirmed a standard US-marked Retevis HD2 GPS with upgraded firmware.
+The Version screen shows **V3.2.1** and the date **2026-12-24**. The version
+identifies the installed software, not the PCB revision. The PCB revision and
+exact installed image remain unconfirmed. GPS wiring and operation under this
+port have not been tested.
 
 The [CPS V3.2.1 compatibility notes](https://github.com/KE0TSE/ailunce-hd2-cps/blob/86a852472006a85659ede3c2b7dec76b769e29d4/MASSIOS.md)
 report a working 32-channel modification on one unit. A stock-based patch retains
