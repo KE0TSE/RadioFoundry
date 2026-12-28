@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code e041022cfc57085fb46dc0f29deb1631e92bcab3, offline. Last radio run based on 85279d3.
+Updated December 28, 2026 · Last tested code e041022cfc57085fb46dc0f29deb1631e92bcab3, on the radio.
 
 ## Resume here
 
@@ -24,8 +24,8 @@ shutdown works. 85279d3 incorporates both comparisons and adds key
 and UART diagnostics. It ran on the real radio: picture, all 16 front
 keys, the top key, PTT, both side buttons and the knob (spec 7.9).
 e041022 adds the measured input map and a single RF ID read. It passed
-offline. Hand back to the spec side for the RAM test page. No ID has
-been measured on the radio yet. No release or flash target exists.
+on the radio: RF ID 1846, knob clicks counted right both ways. Next is
+a first receive from RAM. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -156,16 +156,24 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Spec side makes the RAM-only page for e041022. Use ram-check's
-   object list including rf_id.o and i2c_gpio.o. If replacing ram_main.c
-   keep its ADC reader and call `hd2_read_rf_id(&state)` after a successful
-   start, before polling. Capture rf_id_read, rf_id_ok and rf_id. No
-   retry, chip setup, bank change, tuning, flash or transmission.
-   On the next approved bench run record the actual RF header after
-   redraw. Expect RF 1846. RF FAIL means bus busy or NACK. RF ---- means
-   no result displayed yet. Preserve other values. Confirm T for top,
-   front key names and one positive click right, one negative left.
-   No hardware run performed by the code side.
+1. Code side: first receive from RAM, signal level only (spec 7.11).
+   a. **Transmit lock first.** Put one gate under every write to the RF
+      chip. It refuses a write to register 0x30 with bit 6 set, on page 0 or
+      when the page isn't known, then runs `board_rf_safe`. Test that the
+      gate can't be passed. Keep `at1846s_set_tx_tone`, `at1846s_tx_tail`
+      and any PA, DAC B or PTB22 set-up out of the RAM link.
+   b. Bind the shared `at1846s` driver to PTA7/8 with real delays. Feed
+      the watchdog between its steps: a set-up takes most of 0.5 s, more
+      with stock's waits.
+   c. After the ID reads 1846, set the chip up, then receive FM at 25 kHz
+      on the seven NOAA weather channels in turn, 162.400 to 162.550 MHz in
+      25 kHz steps. Band select PTB19 low, RX enable PTB4 high while
+      listening, low again on every stop, fault and power-off.
+   d. Read 0x1B about 100 ms after each tune. Show the channel, signal and
+      noise on the screen, and keep the last value for all seven.
+   e. No audio and no speaker pins yet. No flash or transmission.
+   Hand back after a to e pass offline. The spec side then makes the page.
+   A local NOAA station should stand out over the empty channels.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
@@ -503,6 +511,21 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   repeated START, STOP, no retry, screen changes and both safety calls.
   Host, layout-check, v3-check, ram-check, symbol and documentation
   checks passed. No binary published. Actual chip response pending.
+
+- December 28 · Claude, spec side. Reviewed e041022: the ID read is one
+  register read bracketed by `board_rf_safe`, with no write to a chip register
+  beyond the pointer. No path sets a TX pin or DAC B. No defect found.
+- December 28 · KE0TSE hardware run, report read by Claude. The unchanged
+  e041022 objects with a reporting main (26,264 bytes, 619d9b4e…) ran for
+  50 s from RAM. The board code read RF ID 1846. The reporting main then
+  read it four more times with the same answer, 0x30 = 0x0000, and the
+  broadcast FM chip's 0x5804. Three clicks right counted +3 and three left
+  came back to 0, no missed samples. Nothing flashed, no TX. Spec 7.10 holds
+  the values, 7.11 is new for receive.
+  KE0TSE's photo shows RF 1846, TX OFF, 8.37 V and DIAL +000, all readable.
+  The strip above the top line is the text upside down, most likely a
+  reflection in the window's edge, not a row offset.
+  The radio starts its installed firmware as normal afterward (KE0TSE).
 
 ## Reproduce from the correct branch
 

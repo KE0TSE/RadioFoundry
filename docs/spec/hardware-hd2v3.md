@@ -292,7 +292,10 @@ Keypad, rows driven low one at a time, columns read low:
 
 ### 7.10 Talking to the RF chip
 
-From the V3.2.1 image, not tried on a radio with our own code yet. The chip is an AT1846S by its marking.
+The bus facts are from the V3.2.1 image. **Measured on the owner's radio, 2026-12-28, from RAM:** the chip answered on every
+read. Register 0x00 = **0x1846** (five reads, one of them with a 50 µs half period, the others 5 µs). Register 0x30 = 0x0000,
+so the chip is off before anything sets it up. The broadcast FM chip answered too: address 0x11, register 0x00 = 0x5804,
+the RDA5807 family. Both lines rest high as inputs.
 
 | Item | Value |
 |---|---|
@@ -301,7 +304,30 @@ From the V3.2.1 image, not tried on a radio with our own code yet. The chip is a
 | Read | START, 0xE2, register, repeated START, 0xE3, two bytes, STOP. High byte first, ACK after the first, no ACK after the second. This is `i2c_gpio_write_read` |
 | Registers 0x80 and up | Write 1 to register 0x7F, use the low 7 bits of the number, then write 0 to 0x7F |
 | Shared with | The broadcast FM chip at 0x11 |
-| Supply | No separate power pin for the chip was found. Whether it answers with every other pin at rest is to be tested |
+| Supply | Both chips answer with RX enable (0x24) and the TX pins at rest, so neither needs another pin switched on to be read |
 
 A read of the ID changes no RF state. The transmitter needs 0x23, 0x36 and the drive on DAC channel 1 as well (section 4), and a
 read touches none of them.
+
+### 7.11 Receiving
+
+From the V3.2.1 image, compared with the shared `at1846s` driver. Not tried on a radio yet.
+
+| Item | Stock | Shared driver |
+|---|---|---|
+| Reset | 0x30 = 0x0001, wait 200 ms, 0x30 = 0x0004 | Same, 50 ms wait |
+| Clock mode, 0x04 | 0x0FD0 (25.6 / 26 MHz; the board has a 26 MHz can) | Same |
+| Calibration | 0x30 = 0x40A4, 100 ms, 0x40A6, 100 ms, 0x4006, 200 ms | 0x40A4 and 0x40A6 with no wait between, 100 ms, 0x4006 |
+| Frequency | Hz / 62.5, rounded: high part to 0x29, low 16 bits to 0x2A | Same |
+| 0x05 before the frequency | 0x8763, with other values for a few listed UHF frequencies | Same default |
+| Frequency offset, FM | None | None |
+| Frequency offset, DMR receive | Tunes 800 Hz above the channel under 400 MHz, 700 Hz above it from 400 MHz | Set by the board |
+| Receive on | 0x30 bit 5 set, bit 6 clear | Same |
+| Transmit on | **0x30 bit 6 set** | Same |
+
+- The longer waits do no harm. If the first receive looks dead, use stock's.
+- Board side for receive: band select 0x33 (0 = VHF, 1 = UHF), then RX enable 0x24 = 1 (section 4). No other pin was found in the
+  receive path up to the chip. The speaker path isn't needed to read a signal level.
+- Signal level: register 0x1B, high byte signal, low byte noise.
+- **0x30 bit 6 is the chip's own transmit switch.** No receive step sets it, the calibration values included. A receive-only build can
+  refuse any write to 0x30 with bit 6 set.
