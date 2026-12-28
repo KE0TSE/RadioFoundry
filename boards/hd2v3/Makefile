@@ -31,7 +31,7 @@ test:
 	$(OUT)/test_panel
 	$(CC) $(FLAGS) $(PANEL) $(INPUT) panel_bus.c tests/test_bus.c -o $(OUT)/test_bus
 	$(OUT)/test_bus
-	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) $(filter-out panel_guard.c,$(BUS)) tests/test_guard.c -o $(OUT)/test_guard
+	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) $(filter-out panel_guard.c,$(BUS)) handoff.c tests/test_guard.c -o $(OUT)/test_guard
 	$(OUT)/test_guard
 	$(CC) $(FLAGS) $(RX) tests/test_receive.c -o $(OUT)/test_receive
 	$(OUT)/test_receive
@@ -58,12 +58,15 @@ startup-check:
 
 objects:
 	mkdir -p $(OUT)
-	set -e; for src in board.c $(INPUT) $(PANEL) $(BUS) $(RX) $(GPS_RX) $(GPS)/gps_rx/gps_power.c $(ROOT)/core/position/nmea.c; do \
+	set -e; for src in handoff.c board.c $(INPUT) $(PANEL) $(BUS) $(RX) $(GPS_RX) $(GPS)/gps_rx/gps_power.c $(ROOT)/core/position/nmea.c; do \
 		$(CSKY_CC) $(TARGET_FLAGS) -c $$src -o $(OUT)/$$(basename $$src .c).o; \
 	done
 
 # A relocatable link with explicit roots keeps unrelated drivers out of the estimate.
 target-check: startup-check objects
+	$(CSKY_CC) $(CPUFLAGS) -nostdlib -r -o $(OUT)/handoff-check.o $(OUT)/handoff.o -lgcc
+	$(CSKY_PREFIX)nm -u $(OUT)/handoff-check.o > $(OUT)/handoff-undefined.txt
+	test ! -s $(OUT)/handoff-undefined.txt || { cat $(OUT)/handoff-undefined.txt; exit 1; }
 	$(CSKY_CC) $(TARGET_FLAGS) -c tests/target_workspace.c -o $(OUT)/target_workspace.o
 	$(CSKY_PREFIX)ld -r --gc-sections -u hd2_guard_start -u hd2_lcd_observe -u hd2_stop -u hd2_test_workspace \
 		-o $(OUT)/panel-check.o $(PANEL_OBJS) $(OUT)/target_workspace.o
@@ -75,6 +78,6 @@ target-check: startup-check objects
 
 .PHONY: layout-check
 layout-check: target-check
-	$(CC) $(FLAGS) tests/test_boot_check.c -o $(OUT)/test_boot_check
+	$(CC) $(FLAGS) handoff.c tests/test_boot_check.c -o $(OUT)/test_boot_check
 	$(CSKY_CC) $(TARGET_FLAGS) -c tests/link_fixture.c -o $(OUT)/link_fixture.o
 	python3 -B tests/test_layout.py $(CSKY_PREFIX) $(OUT)

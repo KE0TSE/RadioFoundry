@@ -55,12 +55,13 @@ def inspect(elf, prefix, checker):
     check(not any(ram[symbols["hd2_test_workspace"] - 0x10000:top - 0x10000]),
           "workspace not cleared")
     check(ram[-4096:] == bytes([0xa5]) * 4096, "startup touched stack")
-    traced = verify(symbols, flash, ram)
+    traced, psr, sp = verify(symbols, flash, ram)
     code = symbols["__ramfunc_end"] - symbols["__ramfunc_start"]
     initialized = symbols["__data_end"] - symbols["__data_start"]
     used = top - 0x10000
     load = symbols["__ramfunc_load"] - entry
-    header = f"{code} {initialized} {used}\n".encode()
+    floor, stack = symbols["__stack_floor"], symbols["__stack_top"]
+    header = f"{code} {initialized} {used} {psr} {sp} {floor} {stack}\n".encode()
     subprocess.run([checker], input=header + flash[load:] + traced[:used], check=True)
     print(f"Test link: {end-entry} load bytes, {top-0x10000} RAM bytes, "
           f"{symbols['__stack_floor']-top} bytes before reserved stack")

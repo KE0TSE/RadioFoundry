@@ -93,7 +93,7 @@ Neither target produces an application for the updater.
 ## CK803S panel size check
 
 Run `make -C boards/hd2v3 target-check` with the project toolchain on
-PATH. The target builds the assembly check and 20 C objects including
+PATH. The target builds the assembly check and 21 C objects including
 the receive, GPS and power experiments. It separately links a relocatable
 panel object rooted at the three startup functions and one test workspace.
 The check requires the RF shutdown hook in `.ramfunc` and no undefined
@@ -162,6 +162,24 @@ inactive register values before the next backlight callback.
 An actual reset test still needs independent evidence of the bootloader
 handoff, RAM reservations, clock source, watchdog, power latch and panel
 bus. No clock or power configuration from another radio is applied here.
+
+## Offline reset and watchdog timing
+
+The host checker receives the modeled PSR and stack pointer immediately
+before the call to main. It expects 0x80000100 and the aligned stack top.
+The incoming bootloader register state remains unknown.
+
+The [watchdog model](../../docs/spec/watchdog.md) supplies a test case
+from another board. A 35-bit load of 0x7fa472800 at 24 MHz gives 4000 ms.
+The helper rounds down at the supplied upper clock bound and subtracts
+an upper bound on time since reload. Unknown or expired budgets return zero.
+The simulated panel sequences request 281 ms for types 0 and 1 and 181 ms
+for types 2 and 3. The test excludes I/O and CPU time. It stops at 15 ms
+remaining and accepts 16 ms with a synthetic 15 ms reserve.
+
+No HD2 clock, reload value, elapsed time or panel type has been established.
+The helper never accesses the watchdog. The separate relocatable link with
+libgcc checks arithmetic dependencies outside the panel size estimate.
 
 ## V3.2.1 reference package
 

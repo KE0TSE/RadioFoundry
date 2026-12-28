@@ -6,12 +6,14 @@
 #include <stdio.h>
 #include <sys/mman.h>
 #include "panel_guard.h"
+#include "handoff.h"
 #include "platform.h"
 
 #define DATA_MASK 0x1fe00u
 #define STATUS REG32(LCDC_BASE + 0x28u)
 #define IDLE (0xa5080041u | DATA_MASK)
 static unsigned level, sessions, releases, checks, budget, resets;
+static hd2_watchdog_sample_t timer;
 static bool power, busy, held, bad_reset, bad_wait;
 enum failure { NONE, CLOCK, MUX, LCD, POWER, WATCHDOG };
 static enum failure inject;
@@ -92,6 +94,8 @@ static bool mock_reset_pin(bool high)
 static bool wait_ms(uint32_t ms)
 {
 	assert(!held && ms && ms <= 10);
+	if (timer.bounded)
+		timer.age_ms += ms;
 	return !bad_wait;
 }
 
@@ -138,12 +142,69 @@ static void reject(uint32_t expected, hd2_guard_fault_t cause)
 	assert(hd2_guard_fault() == cause);
 }
 
+static uint32_t timed_remaining(void)
+{
+	return hd2_remaining_ms(&timer);
+}
+
+static void timing_test(void)
+{
+	// Synthetic load only. Other work costs zero in this delay-only model.
+	timer = (hd2_watchdog_sample_t){true, 7, 0xfa472800u, 24000000, 0};
+	assert(hd2_remaining_ms(&timer) == 4000);
+	assert(hd2_remaining_ms(NULL) == 0);
+	timer.max_hz++;
+	assert(hd2_remaining_ms(&timer) == 3999);
+	timer.max_hz = 0;
+	assert(!hd2_remaining_ms(&timer));
+	timer.max_hz = 24000000;
+	timer.high = 8;
+	assert(!hd2_remaining_ms(&timer));
+	timer.high = 7;
+	timer.age_ms = UINT64_MAX;
+	assert(!hd2_remaining_ms(&timer));
+	timer.age_ms = 4000;
+	assert(!hd2_remaining_ms(&timer));
+	timer.age_ms = 3999;
+	assert(hd2_remaining_ms(&timer) == 1);
+	timer.bounded = false;
+	assert(!hd2_remaining_ms(&timer));
+	hd2_watchdog_sample_t longest = {true, 0, 0, 1, 0};
+	assert(hd2_remaining_ms(&longest) == UINT32_MAX);
+	profile.budget_ms = timed_remaining;
+	setup();
+	reject(IDLE, HD2_GUARD_WATCHDOG);
+	assert(!resets);
+	timer.bounded = true;
+	for (unsigned type = 0; type < 4; type++) {
+		st7735_t candidate = panel;
+		candidate.type = type;
+		unsigned delays = type < 2 ? 281 : 181;
+		for (unsigned extra = 0; extra <= 1; extra++) {
+			setup();
+			uint32_t age = 4000 - delays - profile.reserve_ms - extra;
+			timer.age_ms = age;
+			bool ok = hd2_guard_start(&state, &candidate, &profile);
+			assert(timer.age_ms == age + delays && ok == (extra == 1));
+			assert(hd2_guard_fault() == (ok ? HD2_GUARD_OK : HD2_GUARD_WATCHDOG));
+			assert(level == (ok ? 35u : 0u) && state.active == ok);
+			assert(!held && sessions == releases && IO_DIPLEX2 == IDLE);
+			check_rf();
+			hd2_stop(&state);
+		}
+		printf("Panel type %u requested %u ms of waits, reserve boundary passed\n", type, delays);
+	}
+	timer.bounded = false;
+	profile.budget_ms = remaining;
+}
+
 int main(void)
 {
 	page(GPIOB_BASE);
 	page(DAC_BASE);
 	page(SYS_BASE);
 	page(LCDC_BASE);
+	timing_test();
 	setup();
 	assert(hd2_guard_start(&state, &panel, &profile));
 	assert(hd2_guard_fault() == HD2_GUARD_OK);

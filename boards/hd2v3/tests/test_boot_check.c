@@ -4,13 +4,24 @@
 #include <assert.h>
 #include <stdio.h>
 #include "boot_check.h"
+#include "handoff.h"
 
 // Host only. Read the ELF fixture's load bytes and reset model from stdin.
 int main(void)
 {
 	_Alignas(4) static uint8_t load[16384], ram[16384];
 	size_t code, data, used;
-	assert(scanf("%zu %zu %zu", &code, &data, &used) == 3 && getchar() == '\n');
+	unsigned psr, sp, floor, top;
+	assert(scanf("%zu %zu %zu %u %u %u %u", &code, &data, &used,
+	             &psr, &sp, &floor, &top) == 7 && getchar() == '\n');
+	assert(hd2_reset_state(psr, sp, floor, top));
+	for (unsigned i = 0; i < 32; i++) {
+		assert(!hd2_reset_state(psr ^ (1u << i), sp, floor, top));
+		assert(!hd2_reset_state(psr, sp ^ (1u << i), floor, top));
+	}
+	assert(!hd2_reset_state(psr, sp, top, top));
+	assert(!hd2_reset_state(psr, sp, floor + 1, top));
+	puts("Reset handoff checked against trace, 64 register mutations rejected");
 	assert(used <= sizeof ram && code < used && data < used - code);
 	size_t copied = code + data;
 	assert(fread(load, 1, copied, stdin) == copied);
