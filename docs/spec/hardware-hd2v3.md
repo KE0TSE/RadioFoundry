@@ -113,7 +113,7 @@ Audio start-up state: 0x35 = 0, 0x2E = 1, 0x2A = 1, 0x22 = 1, 0x31 = 0, 0x30 inp
 - What 0x2F, 0x30, 0x35 and 0x40 do.
 - That the panel shows a picture with the section 7.2 settings, and the backlight brightness steps.
 - How far the bootloader erases, and whether it accepts an image of any size up to the end of the application area
-  (its protocol and keys are in 7.6).
+  (its protocol and keys are in 7.7).
 - The state the bootloader leaves the watchdog and clocks in.
 - Where factory calibration lives in the data flash.
 
@@ -127,7 +127,7 @@ time and the two power pins are the same in V3.1.9.
 
 | Item | Value |
 |---|---|
-| Crystal | 24 MHz (stock's own clock table) |
+| Crystal | 24 MHz (stock's own clock table; the owner's board has a part marked BN24.0 beside the HR_C7000) |
 | CPU / AHB | 168 MHz |
 | APB | 84 MHz |
 | CLK_MGR 0x010 | low 24 bits = 0x040712 (refdiv 1, fbdiv 28, post dividers 2 and 2). Bits 31:24 are kept as found |
@@ -135,7 +135,7 @@ time and the two power pins are the same in V3.1.9.
 | CLK_MGR 0x028 | 0x00030006 |
 | CLK_MGR 0x02C | 0xFFFFFFFF (all peripheral clocks on) |
 | Flash divider 0x030 | 2 |
-| Second PLL, 0x018 | 0x10A80C0C |
+| Second PLL, 0x018 | 0x10A80C0C, written before both PLL resets (0x004 bits 0 and 1) are released. It is the modem's clock, not the CPU's or the screen's |
 
 This is the DM-32UV's 168 MHz set-up in `clock.c`, apart from the USB field of 0x028 (3 here, 7 there). Stock always
 programs it and doesn't check what the loader left. It waits for bit 31 of 0x004 (lock), clears bits 2 and 3 there,
@@ -170,15 +170,20 @@ The 22 ms before sleep out is shorter than the 120 ms the ST7735S datasheet asks
 
 PWM channel 0 on PTA15 (IO_DIPLEX0 bit 17 clear), the DM-32UV's pin. 5 kHz: period register 16,800 at the 84 MHz APB,
 repeat register 5. On-time is 10 % of the period per brightness step. Configuration bits 3 and 4 clear, bits 5, 8 and 9
-set, then load (bit 2) and enable (bit 0). Stock stops the channel first when it starts the LCD, so the screen is dark
+set, then load (bit 2) and enable (bit 0). The 5 kHz is stock's own arithmetic: it assumes the PWM counts at 84 MHz with
+bit 3 clear. The image can't show the real count rate. At 24 MHz the same values give 1.4 kHz. The brightness is the same
+either way, because it depends only on the ratio. Stock stops the channel first when it starts the LCD, so the screen is dark
 until it is cleared.
 
 ### 7.4 Power switch and power hold
 
 - Stock drives **0x2D high right after the clock set-up**. Until then only the switch or the
   bootloader keeps the radio on. A new image must do this early.
-- **0x2C low = switch on, high = switch off.** Stock acts after several matching reads.
-- At start-up it reads the switch again 50 ms later if the first read says off, and restarts the chip if it is still off.
+- **0x2C low = switch on, high = switch off.** While running, stock reads it about every **170 ms**. A changed reading
+  must be followed by three more that match it, so it shuts down about 0.5 s after the switch opens (up to 0.7 s).
+- **Correction:** an earlier version of this section said stock checks the switch at every start-up, twice, 50 ms apart.
+  That check is only in two special start-up screens that wait for keys. In a normal start no check was found before
+  the running poll above.
 - Power off, in order: speaker closed, 0x2F low, 50 ms, **0x2D low**, 0x24 low, 0x23 low, 0x33 high.
 
 Whether the bootloader already holds the supply before the application starts is unknown.
@@ -186,14 +191,31 @@ Whether the bootloader already holds the supply before the application starts is
 ### 7.5 Watchdog and battery
 
 - Watchdog: same registers, keys and 24 MHz count as the DM-32UV. Stock's timeout is **10,000 ms**. It is first armed
-  after the switch check, late in start-up. Nothing in the image was found to stop it or set its time before that (some long
+  late in start-up, once the user interface task has checked the keypad for a start-up key. Nothing in the image was found to stop it or set its time before that (some long
   storage loops feed it). So what the bootloader leaves allows at least stock's start-up time, which isn't measured. `hrc_clock_init` stops the watchdog
   as its first step, which avoids the question.
 - Battery: **ADC channel 2**. Voltage in 10 mV units = raw × 993 / 1024, averaged over 10 readings. Stock shows 100 %
-  from 8.00 V (raw 825) and 0 % at 6.00 V (raw 619). A per-radio trim exists, so expect a small error.
+  from 8.00 V (raw 825) and 0 % at 6.00 V (raw 619). The average is cut to a whole number first, then the scaled value is cut
+  to a whole 10 mV step. The very first value after start-up uses one reading.
+- The radio stores a battery tuning record, but the only code found using it is the factory tuning path. The battery
+  reading uses the fixed numbers above. **Apply no trim.**
+- ADC set-up: IO_DIPLEX2 bits 19-21 cleared (ADC0-ADC2 analog), control register pulsed to 8 and back to 0, 0x28 = 0xA20.
 - ADC channel 1 is the microphone level for VOX.
 
-### 7.6 Update and recovery
+### 7.6 Pin state at entry
+
+Stock doesn't depend on the bootloader for the pins it uses, with one exception. It sets level and direction itself for
+0x2D, the LCD reset and the keypad.
+
+- **Exception:** no write was found to the mux bits of PTB12 and PTB13. Stock relies on reset or the bootloader leaving them as
+  GPIO. It sets no pull on 0x2C.
+- **Keypad and LCD sharing:** between scans the shared lines belong to the **LCD** (IO_DIPLEX2 bits 9-18 clear). For a scan stock
+  sets bits 9-18, drives the rows (0x4B-0x4E) high, then low, reads the columns (0x47-0x4A, low = pressed), and clears
+  bits 9-18 again. What the bootloader leaves there is unknown, so a new image must set it.
+- **PTC0 (0x40):** driven high once, with the other GPIO set-up and before the LCD is started. What it feeds is still unknown.
+  A new image should drive it high at the same point: that is the only state this radio's screen has been seen working in.
+
+### 7.7 Update and recovery
 
 | Item | Value | Source |
 |---|---|---|

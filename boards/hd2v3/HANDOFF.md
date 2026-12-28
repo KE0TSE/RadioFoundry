@@ -61,18 +61,45 @@ MM ComTech image has booted on this radio. No release or flash target exists.
 7. ADC2 uses ten samples and the section 7.5 scale without trim.
 8. Host, CK803S layout and V3 relocatable checks passed. No image built.
 
+## Review of 87b5eb5 by the spec side · fix before any boot
+
+1. **CPU clock (likely stops the first boot).** `hrc_clock_init` sets the PLL
+   only when the loader left the chip on its oscillator, or when
+   `HRC_LOADER_CPU_HZ` differs from `HRC_CPU_HZ`. The HD2 build doesn't
+   define it, so a loader that leaves another PLL rate makes
+   `hd2_v3_start` return false with a dark screen. The DB25-D and GD-88
+   IAP loaders leave 72 MHz. The HD2 loader's rate is unknown. Define
+   `HRC_LOADER_CPU_HZ=72000000u` as those boards do: that branch then
+   programs our PLL whatever the loader left. Add a host test that
+   starts on a locked 72 MHz PLL.
+2. **Keypad mux at entry (likely fault).** The guard needs IO_DIPLEX2 bits
+   9-16 set before its first transfer. Stock leaves them clear between
+   scans and the loader's state is unknown. Set bits 9-18, rows high and
+   columns as inputs in `hd2_v3_start` (spec 7.6).
+3. **Power switch.** Three guard reads happen back to back, so contact
+   bounce can end a start. Count time instead: off for about 0.5 s (7.4).
+   The 50 ms start-up check came from a spec mistake, now corrected.
+   It does no harm if kept.
+4. **Battery.** `hrc_adc_init` doesn't clear IO_DIPLEX2 bits 19-21. Do it in
+   the board code. No trim (7.5).
+5. **PTC0.** Drive it high before the LCD reset, as stock does (7.6).
+6. **After a failed start** nothing feeds the watchdog, so the chip restarts
+   every 4 s. Say so in the test plan, so it isn't mistaken for a crash.
+
+Checked against the facts and correct: hold pin, PLL and divider masks,
+LCD timing words, type 0 at 0/0, reset times, mux bits 3-18 and their
+restore, PWM set-up, watchdog order and battery scale.
+
 ## Questions for the spec side
 
-- What interval and count does stock use for consecutive off samples
-  during operation? Three guard samples are a provisional choice.
-- Which PWM clock selector makes PWM0 run at 84 MHz? Section 7.3
-  gives 84 MHz while the platform header describes a 24 MHz period clock.
-- What are the signedness, units, application order and valid range of
-  the per-unit ADC2 trim? Is rounding before or after averaging?
-- Which pins, pulls and mux fields are already configured at entry for
-  PTB12/13, LCD reset, keypad idle and ADC2? Does the loader hold power?
-- Does the second PLL require an explicit setup step for this diagnostic?
-  What is the role of PTC0? Both remain untouched by the board profile.
+All five from 153cbe4 are answered in spec section 7.
+
+- Off samples: a change plus three matching reads, 170 ms apart (7.4).
+- PWM clock: stock assumes 84 MHz, the image can't prove it. Keep the
+  period of 16,800, brightness is right at either rate (7.3).
+- ADC2 trim: not used by the battery reading. Rounding is in 7.5.
+- Entry state: 7.6. Whether the loader holds power is still unknown.
+- Second PLL: not needed for the panel diagnostic (7.1). PTC0: 7.6.
 
 ## Next work in priority order
 
@@ -80,7 +107,7 @@ MM ComTech image has booted on this radio. No release or flash target exists.
    extended CPS snapshot privately. Check for a separate contacts export
    and CPS project. The core snapshot cannot establish contact coverage,
    bootloader backup or calibration recovery. No repeated IAP probe needed.
-2. Recovery is likely but not proven (spec 7.6). Still open: a recovery from
+2. Recovery is likely but not proven (spec 7.7). Still open: a recovery from
    an application that does not boot, an interrupted download, and how far
    the loader erases. Plan that test with KE0TSE before any first boot.
 3. The clock, watchdog time, power sense and hold, LCD settings and light
@@ -97,13 +124,14 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   V1.0 does not identify board generation. Keep H1 and HD2 work separate.
 - Main board HD2PD 202404, front LHD2PA 202212. Photos show HR_C7000,
   AT1846S, Renesas RQA0011 RF power device, BTA512 module and
-  ZHONGXINGYU ZXY1612U7M3LF GPS. The 26.00AN can near the RF chip
-  does not establish the CPU reference. Broadcast FM part unverified.
+  ZHONGXINGYU ZXY1612U7M3LF GPS. The BN24.0 part beside the HR_C7000 agrees with the
+  24 MHz reference. The 26.00AN can sits with the AT1846S. Broadcast FM part unverified.
 - GigaDevice 25Q16CSIG (2 MiB) and Winbond 25Q512JVEQ (64 MiB).
   Boot and data roles unverified. Addressing beyond 16 MiB needs proof.
   The README records flex markings and A–D pad groups. No pad pinout proven.
 - 160 × 128 color panel, 1.77 inches. Stock drives it with ST7735S commands
-  and has no other panel type (spec 7.2). The chip marking is unread.
+  and has no other panel type (spec 7.2). The flex reads
+  177A20F125SP CY, 20 contacts. The driver chip itself is not visible.
   PTC2 reset and PTC7–14 shared data/keypad are older draft candidates.
   Reset low is 11 ms in that draft versus 20 ms in the shared test driver.
 - Cable v1 rejected an unfamiliar status. v2 found valid CRCs without
@@ -279,6 +307,12 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   object still depends on nine IRQ and FreeRTOS symbols. No bootable
   target, flash operation or physical test. Next resolve the questions
   above and verify recovery before connecting any startup image.
+
+- December 28 · Claude, spec side. Answered the five questions, corrected
+  the start-up switch check in spec 7.4, added 7.6 (pin state at entry) and
+  reviewed 87b5eb5: six items to fix above. Added the 24 MHz crystal and
+  flex marking from the owner's photos. No board code changed, nothing
+  sent to the radio. Host suite, layout, v3-check and doc links passed.
 
 ## Reproduce from the correct branch
 
