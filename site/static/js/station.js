@@ -94,7 +94,7 @@ export async function hourly({lat, lon}) {
 
 export function initWeather(area) {
 	const update = weather(area, hourly, "mmct-flash-forecast");
-	const details = area.querySelector("details"), form = area.querySelector("form");
+	const form = area.querySelector("form"), details = form.closest("details");
 	const status = area.querySelector(".wx-status"), refresh = area.querySelector(".wx-refresh");
 	const key = "mmct-flash-place";
 	let request = 0;
@@ -103,7 +103,7 @@ export function initWeather(area) {
 		details.open = false;
 		status.textContent = "";
 		refresh.hidden = !home;
-		area.querySelector("summary").textContent = home ? "Change location" : "Set weather location";
+		details.querySelector("summary").textContent = home ? "Change location" : "Set weather location";
 		try {
 			if (home) localStorage.setItem(key, JSON.stringify(home));
 			else {
@@ -160,11 +160,8 @@ export function releaseRows(data, selected) {
 
 export function showVersions(el, data, selected) {
 	const rows = releaseRows(data, selected);
-	const title = el.querySelector("summary");
-	const primary = rows[0];
-	title.textContent = !primary ? "No published versions" : primary.join(" · ") +
-		(rows.length > 1 ? " (+" + (rows.length - 1) + " more)" : "");
 	const body = el.querySelector("div");
+	if (!rows.length) { body.textContent = "No published versions"; return; }
 	body.replaceChildren(...rows.map(([name, version]) => {
 		const row = document.createElement("div"), value = document.createElement("strong");
 		value.textContent = version;
@@ -183,7 +180,6 @@ export async function initStation(area) {
 	area.addEventListener("mm-release", draw);
 	if (document.getElementById("flasher")) {
 		draw();
-		if (!area.releaseData) versions.querySelector("summary").textContent = "Waiting for release catalog…";
 		return;
 	}
 	const root = document.body.dataset.root;

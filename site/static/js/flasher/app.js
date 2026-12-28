@@ -3635,7 +3635,7 @@ async function main() {
 		S.data = await loadData();
 	} catch (e) {
 		diag.error("load data", e);
-		const version = document.querySelector(".mm-versions summary");
+		const version = document.querySelector(".mm-versions > div");
 		if (version) version.textContent = "Release catalog unavailable";
 		app.replaceChildren(notice(t("flash.err.load"), "bad"), reportLine());
 		return;
