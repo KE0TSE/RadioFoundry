@@ -133,6 +133,6 @@ bool hd2_guard_start(hd2_startup_t *state, const st7735_t *panel, const hd2_guar
 	// 11 + low + recovery (120/20) + table (120/20) + final 120.
 	waits_left = guard.reset_low_ms + (panel->type < 2 ? 371u : 171u);
 	const hd2_panel_io_t io = {healthy, acquire, finish, reset_pin, wait_slice, guard.light,
-				   guard.reset_low_ms};
+				   guard.reset_low_ms, guard.sample_inputs};
 	return hd2_lcd_start(state, panel, &io) || fail(HD2_GUARD_PANEL);
 }

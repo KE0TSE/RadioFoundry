@@ -4,7 +4,7 @@
 #ifndef HD2V3_PINS_H
 #define HD2V3_PINS_H
 
-// docs/spec/hardware-hd2v3.md sections 2-4 and 7. No board measurements yet.
+// docs/spec/hardware-hd2v3.md sections 2-4 and 7. Input mapping measured in section 7.9.
 // Only the two TX controls below may be forced, and only low. Never guess a PTT mapping.
 enum {
 	HD2_RF_SCL = 0x07,
@@ -15,9 +15,9 @@ enum {
 	HD2_FLASH_CS = 0x12,
 	HD2_PA_EN = 0x23,
 	HD2_RX_EN = 0x24,
-	HD2_ENCODER_A = 0x25,
-	HD2_ENCODER_B = 0x26,
-	HD2_PTB7 = 0x27,
+	HD2_ENCODER_B = 0x25, // B changes first on a right click
+	HD2_ENCODER_A = 0x26,
+	HD2_TOP = 0x27,
 	HD2_SIDE_UPPER = 0x29,
 	HD2_PTT = 0x2B,
 	HD2_POWER_SENSE = 0x2C,

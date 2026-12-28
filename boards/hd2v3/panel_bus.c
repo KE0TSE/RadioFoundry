@@ -62,6 +62,12 @@ static void pixels(const uint16_t *p, uint32_t n, bool swap)
 {
 	if (!held || !service())
 		return;
+	// The indexed driver sends at most 32 pixels per chunk. Only sample
+	// the independent port B inputs here, never the shared keypad lines.
+	if (owner && io.sample_inputs && !io.sample_inputs(&owner->inputs)) {
+		failed = true;
+		return;
+	}
 	if (!swap) {
 		hrc_lcdc_pixels(p, n);
 		return;

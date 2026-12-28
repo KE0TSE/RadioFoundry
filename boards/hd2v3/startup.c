@@ -48,7 +48,13 @@ static void draw(hd2_startup_t *s)
 	for (unsigned i = 0; i < sizeof s->frame; i++)
 		s->frame[i] = NAVY;
 	const font_t *small = &font_6x12;
-	label(s, 8, 5, small, CYAN, "HD2 GPS");
+	label(s, 8, 5, small, CYAN, "HD2");
+	const char *hex = "0123456789ABCDEF";
+	char id[] = "RF ----";
+	if (s->rf_id_ok)
+		for (unsigned i = 0; i < 4; i++)
+			id[6-i] = hex[(s->rf_id >> (4*i)) & 15];
+	label(s, 50, 5, small, WHITE, s->rf_id_read && !s->rf_id_ok ? "RF FAIL" : id);
 	label(s, 116, 5, small, ORANGE, "TX OFF");
 	for (unsigned i = 8; i < 152; i++) {
 		pixel(s, i, 21, LINE);
@@ -73,8 +79,8 @@ static void draw(hd2_startup_t *s)
 		status[4] = 'U';
 	if (s->lower_seen)
 		status[5] = 'L';
-	if (s->inputs.changed_keys & 1u)
-		status[7] = '7';
+	if (s->inputs.top)
+		status[7] = 'T';
 	unsigned mv = s->battery_mv;
 	if (mv) {
 		status[9] = '0' + mv / 1000;
@@ -83,21 +89,22 @@ static void draw(hd2_startup_t *s)
 	}
 	label(s, 35, 86, small, CYAN, status);
 	char bits[] = "0000";
-	const char *hex = "0123456789ABCDEF";
 	for (unsigned i = 0; i < 4; i++)
 		bits[3-i] = hex[(s->keys >> (4*i)) & 15];
-	// Only key 5 has a measured physical position (row 1, column 1).
-	label(s, 8, 110, small, WHITE, s->keys == (1u << 5) ? "5" : "KEYS");
+	label(s, 8, 110, small, WHITE, hd2_key_name(s->keys));
 	label(s, 38, 110, small, CYAN, bits);
 	const quad_dec_t *q = &s->inputs.encoder;
-	char edges[] = "000";
-	unsigned count = q->transitions % 1000u;
+	char clicks[] = "+000";
+	int32_t delta = q->detents;
+	if (delta < 0)
+		clicks[0] = '-';
+	unsigned count = (delta < 0 ? 0u - (unsigned)delta : (unsigned)delta) % 1000u;
 	for (int i = 2; i >= 0; i--) {
-		edges[i] = '0' + count % 10u;
+		clicks[i+1] = '0' + count % 10u;
 		count /= 10u;
 	}
 	label(s, 76, 110, small, WHITE, "DIAL");
-	label(s, 104, 110, small, CYAN, edges);
+	label(s, 103, 110, small, CYAN, clicks);
 	label(s, 130, 110, small, CYAN, q->illegal ? "ERR" :
 	      q->last_step > 0 ? "AB+" : q->last_step < 0 ? "AB-" : "---");
 	hd2_display.flush_indexed(s->frame, palette, 0, HD2_HEIGHT);
@@ -125,6 +132,7 @@ bool hd2_start(hd2_startup_t *s, const st7735_t *candidate, void (*light)(uint8_
 	s->inputs = (hd2_inputs_t){0};
 	s->keys = 0;
 	s->battery_mv = 0;
+	s->rf_id_read = s->rf_id_ok = false;
 	s->lower_seen = false;
 	light(0);
 	hd2_display.init();

@@ -7,6 +7,7 @@
 
 // Isolated diagnostic entry, before scheduling. No flash target calls it.
 // Caller must have initialized RAM including the RAM-resident clock code.
+void hd2_read_rf_id(hd2_startup_t *state);
 bool hd2_v3_start(hd2_startup_t *state);
 unsigned hd2_v3_start_fault(void); // hd2_guard_fault_t from the most recent start
 // Poll until false. On failure the caller must park without feeding.

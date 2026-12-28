@@ -10,7 +10,8 @@
 typedef struct {
 	uint8_t frame[HD2_WIDTH * HD2_HEIGHT / 2];
 	hd2_inputs_t inputs;
-	uint16_t keys, battery_mv;
+	uint16_t keys, battery_mv, rf_id;
+	bool rf_id_read, rf_id_ok;
 	bool active, lower_seen; // DB0 press retained for display after release
 } hd2_startup_t;
 

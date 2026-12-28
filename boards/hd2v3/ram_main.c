@@ -48,6 +48,7 @@ int main(void)
 {
 	static hd2_startup_t state;
 	if (hd2_v3_start(&state)) {
+		hd2_read_rf_id(&state);
 		while (hd2_v3_poll(&state)) {
 		}
 	} else {

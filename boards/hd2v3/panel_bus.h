@@ -18,6 +18,7 @@ typedef struct {
 	void (*light)(uint8_t percent);
 	// Explicit simulation candidate. No board default.
 	uint32_t reset_low_ms;
+	bool (*sample_inputs)(hd2_inputs_t *inputs); // optional, between LCD chunks
 } hd2_panel_io_t;
 
 static inline bool hd2_reset_candidate(uint32_t ms)

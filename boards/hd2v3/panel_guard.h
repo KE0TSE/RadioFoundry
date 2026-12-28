@@ -41,6 +41,7 @@ typedef struct {
 	bool (*wait_ms)(uint32_t);
 	void (*light)(uint8_t);
 	uint32_t reset_low_ms;
+	bool (*sample_inputs)(hd2_inputs_t *inputs); // optional, between LCD chunks
 } hd2_guard_t;
 
 // Reuse the measured clock checks at entry and during transfers.

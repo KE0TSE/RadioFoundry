@@ -62,6 +62,7 @@ int main(void)
 		hd2_sample_t held = s;
 		held.levels_b ^= (1u << bit) | (1u << 25);
 		assert(hd2_track(&in, &held) && in.changed_keys == (1u << i));
+		assert(in.top == (bit == 7) && in.upper == (bit == 9) && in.ptt == (bit == 11));
 		assert(hd2_identify(&s, &held, &s) == bit);
 		assert(hd2_identify(&held, &s, &held) == bit);
 		assert(hd2_identify(&s, &held, &held) == -1);
@@ -84,5 +85,16 @@ int main(void)
 		assert(hd2_track(&in, &turn) && !in.changed_keys);
 	}
 	assert(in.encoder.transitions == 4 && in.encoder.illegal == 1);
+	// From rest 11, PTB5 first (with bounce), then PTB6. Reverse twice.
+	hd2_inputs_t dial = {0};
+	const unsigned levels[] = {96, 64, 96, 64, 0, 64, 96, 32, 0};
+	const int clicks[] = {0, 0, 0, 0, 1, 1, 0, 0, -1};
+	for (unsigned i = 0; i < sizeof levels / sizeof levels[0]; ++i) {
+		hd2_sample_t t = s;
+		t.levels_b |= levels[i];
+		assert(hd2_track(&dial, &t) && dial.encoder.detents == clicks[i]);
+	}
+	assert(hd2_wrap_channel(31, 32, 1) == 0 && hd2_wrap_channel(0, 32, -1) == 31);
+	assert(hd2_wrap_channel(1, 3, -8) == 2 && !hd2_wrap_channel(0, 0, 1));
 	return 0;
 }

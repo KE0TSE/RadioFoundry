@@ -131,7 +131,7 @@ static void light(uint8_t percent)
 int main(void)
 {
 	static hd2_startup_t state;
-	hd2_panel_io_t io = {service, acquire, finish, reset_pin, wait_slice, light, 20};
+	hd2_panel_io_t io = {service, acquire, finish, reset_pin, wait_slice, light, 20, NULL};
 	st7735_t panel = {.width = HD2_WIDTH, .height = HD2_HEIGHT};
 	hd2_panel_io_t broken = io;
 	broken.finish = NULL;

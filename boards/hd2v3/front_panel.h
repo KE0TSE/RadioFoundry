@@ -14,6 +14,9 @@ enum { HD2_WIDTH = 160, HD2_HEIGHT = 128 };
 bool hd2_bind_panel(const st7735_t *candidate, void (*backlight)(uint8_t percent));
 extern const hal_display_t hd2_display;
 
+// Raw position mask is retained even when multiple positions are active.
+const char *hd2_key_name(uint16_t mask);
+
 // Offline port C samples from one scan, in any row order. Require GPIO mode on
 // all eight shared lines. No live scanning or key actions.
 typedef struct {

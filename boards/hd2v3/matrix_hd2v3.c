@@ -6,7 +6,7 @@
 #include "keymatrix.h"
 
 // hardware-hd2v3.md section 3: PTC7-10 are LCD DB0-3 / columns, PTC11-14
-// are DB4-7 / rows. Test the active-low hypothesis without assigning any key.
+// are DB4-7 / rows. Measured active-low map in section 7.9.
 #define SENSE (0xFu << 7)
 #define DRIVE (0xFu << 11)
 #define MUX_LINES (0xFFu << 9)
@@ -15,6 +15,22 @@ static const uint8_t positions_map[16] = {
 	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 };
 static const keymatrix_t matrix = { .rows = 4, .cols = 4, .map = positions_map };
+
+const char *hd2_key_name(uint16_t mask)
+{
+	static const char *const names[16] = {
+		"1", "2", "3", "*", "4", "5", "6", "0",
+		"7", "8", "9", "#", "MENU", "UP", "DOWN", "EXIT"
+	};
+	if (!mask)
+		return "KEYS";
+	if (mask & (mask - 1u))
+		return "MULT";
+	unsigned i = 0;
+	while (mask >>= 1)
+		i++;
+	return names[i];
+}
 
 bool hd2_matrix(const hd2_scan_t *idle, const hd2_scan_t rows[4],
 		uint16_t *positions)

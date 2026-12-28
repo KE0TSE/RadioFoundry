@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
 #include <assert.h>
+#include <string.h>
 #include <stdio.h>
 #include "startup.h"
 #include <stddef.h>
@@ -199,11 +200,27 @@ int main(int argc, char **argv)
 	count = 0;
 	assert(hd2_observe(&state, &sample, &idle, rows));
 	assert(!state.keys && count == 20480);
+	// Same input, four distinct headers: pending, failure and two actual IDs.
+	uint16_t header[16 * HD2_WIDTH];
+	for (unsigned i = 0; i < 3; ++i) {
+		memcpy(header, pixels, sizeof header);
+		state.rf_id_read = true;
+		state.rf_id_ok = i != 0;
+		state.rf_id = i == 1 ? 0x1846 : 0xabcd;
+		count = 0;
+		assert(hd2_observe(&state, &sample, &idle, rows));
+		assert(memcmp(header, pixels, sizeof header) != 0);
+	}
+	const char *names[] = {"1", "2", "3", "*", "4", "5", "6", "0",
+			       "7", "8", "9", "#", "MENU", "UP", "DOWN", "EXIT"};
+	for (unsigned i = 0; i < 16; i++)
+		assert(!strcmp(hd2_key_name(1u << i), names[i]));
+	assert(!strcmp(hd2_key_name(0), "KEYS") && !strcmp(hd2_key_name(3), "MULT"));
 	rows[0].levels &= ~(1u << 7);
 	sample.levels_b = 1u << 6;
 	count = 0;
 	assert(hd2_observe(&state, &sample, &idle, rows));
-	assert(state.keys == 1 && state.inputs.encoder.last_step == 1);
+	assert(state.keys == 1 && state.inputs.encoder.last_step == -1);
 	rows[0].mux = 0;
 	assert(!hd2_observe(&state, &sample, &idle, rows));
 	assert(!level && !state.active && safe_calls == 3);

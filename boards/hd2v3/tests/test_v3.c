@@ -214,6 +214,12 @@ static void capture(unsigned reg, unsigned v)
 			frames++;
 	} else if (cmd == 0x2c) {
 		bytes++;
+		// Both edges occur during one redraw. Sampling just before/after
+		// the frame would see an illegal 11 -> 00 transition.
+		if (frames == 3 && bytes % 40960u == 320)
+			SENSE &= ~(1u << 5);
+		if (frames == 3 && bytes % 40960u == 960)
+			SENSE &= ~(1u << 6);
 	} else if (cmd == 0x36) {
 		assert(v == 0xa0);
 	} else if (cmd == 0x3a) {
@@ -341,9 +347,11 @@ int main(void)
 	assert(hd2_v3_poll(&state) && state.keys == 1 && state.battery_mv == 8000);
 	assert(reads == 1 && frames == 3 && WDT_KNOCK == WDT_FEED);
 	assert(!state.inputs.ptt && !state.inputs.upper && !state.lower_seen);
-	SENSE &= ~((1u << 6) | (1u << 7));
+	assert(state.inputs.encoder.detents == 1 && !state.inputs.encoder.illegal);
+	SENSE |= 1u << 6;
+	SENSE &= ~(1u << 7);
 	WDT_KNOCK = 0;
-	assert(hd2_v3_poll(&state) && state.inputs.encoder.transitions == 1);
+	assert(hd2_v3_poll(&state) && state.inputs.encoder.transitions == 3 && state.inputs.top);
 	assert(state.inputs.changed_keys == 1 && !WDT_KNOCK);
 	raw = 619;
 	for (unsigned i = 0; i < 9; ++i) {

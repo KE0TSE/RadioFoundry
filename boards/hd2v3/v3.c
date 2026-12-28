@@ -80,7 +80,16 @@ static void light(uint8_t percent)
 	hrc_backlight_pwm(&pwm, ((percent + 5u) / 10u) * 10u);
 }
 
+static bool sample_inputs(hd2_inputs_t *inputs)
+{
+	hd2_sample_t sample = {0};
+	sample.direction_b = REG32(GPIOB_BASE + GPIO_DDR);
+	sample.levels_b = REG32(GPIOB_BASE + GPIO_EXT);
+	return hd2_track(inputs, &sample);
+}
+
 static const hd2_guard_t profile = {
+	.sample_inputs = sample_inputs,
 	.pll = 0x040712, .div = 2, .gates = 0x00ff07ffu, .reserve_ms = 15,
 	.power_good = power_good, .budget_ms = remaining,
 	.try_lock = acquire, .unlock = release, .reset = reset,
@@ -114,7 +123,7 @@ static bool start_panel(hd2_startup_t *state)
 	hrc_pin_in(HD2_POWER_SENSE);
 	hrc_pin_in(HD2_ENCODER_A);
 	hrc_pin_in(HD2_ENCODER_B);
-	hrc_pin_in(HD2_PTB7);
+	hrc_pin_in(HD2_TOP);
 	hrc_pin_in(HD2_SIDE_UPPER);
 	hrc_pin_in(HD2_PTT);
 	off_pending = false;
