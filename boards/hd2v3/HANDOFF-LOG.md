@@ -484,3 +484,11 @@ past detail matters. Add new entries at the end.
   engine: a call header to the stack, transmit refused in the radio interface and every modem call, no TX pin, DAC or RF transmit bit in
   any path, FM to DMR to FM on both bandwidths and both register sets, and each bus failure during a DMR tune. The image check also
   requires that only `board_rf_safe` names the DACs and that no codec signature is present. Not run on a radio.
+
+- December 28 · clean code session, offline only. **DMR voice** (next work item 1b). Slot, RAM window and table window as spec 7.13.
+  The shared codec host is linked without its encoder: `HRC_DMR_RX_ONLY` now covers vocoder.c, whose object is identical for the DB25-D,
+  DM-32UV and RT10. Beeps and voice share the platform's PCM stream. The radio task alone switches the speaker, and in DMR only once a
+  sound other than silence plays, so calls without a codec never open the amplifier. The host test runs the real host and stream
+  with a synthetic slot of the real sizes: relocation, table copy, frames to the FIFO, amplifier at call start and end, both
+  outputs, FM to DMR to FM during a call, an RF bus fault during a call, and empty, bad CRC, unmoved table, too long and old version
+  slots. The image check refuses a codec signature outside the host's own comparison. P25, NXDN and YSF stay off (item 1b). Not run on a radio.

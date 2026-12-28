@@ -40,21 +40,29 @@ separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
 | Part | State |
 |---|---|
 | Receive | FM, 12.5 and 25 kHz, 136-174 and 400-480 MHz, CTCSS and DCS, squelch, scan, both sound outputs |
-| DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. **Silent**: no voice codec yet, and the screen says so |
+| DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. Voice when the owner's own codec is in its slot. **Silent** without one, and the screen says so. Nothing is ever encoded |
 | Transmit | Refused in `full/radio_full.c` in both modes. The shared DMR glue is built receive only (`HRC_DMR_RX_ONLY`), so its transmit code isn't in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
 | Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
-| Left out | The codec, P25, NXDN and YSF, GPS, broadcast FM, Bluetooth, the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
+| Left out | P25, NXDN and YSF, GPS, broadcast FM, Bluetooth, the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
 
 | Memory | Used | Limit |
 |---|---|---|
-| Program flash | About 393,100 bytes from 0x0300D000 | 897,024 to the slot kept for the codec, 0x030E8000 to 0x030FFFFF. Stock uses 909,708 |
-| RAM | 114,280 bytes, 40 KB of it the RTOS heap | 216,576 to the window kept for the codec, 0x44E00 to 0x57FFF |
+| Program flash | About 396,300 bytes from 0x0300D000 | 823,296 to the codec's slot, 0x030D6000 to 0x030EBFFF. Stock uses 909,708 |
+| RAM | 124,216 bytes, 40 KB of it the RTOS heap | 218,804 to the codec's window, 0x456B4 to 0x57FFF |
 
 | Check | What it covers |
 |---|---|
 | `make -C boards/hd2v3 full-test` | The board files on a model of the pins, RF chip, storage chip and panel. Part of `test` |
 | `make -C boards/hd2v3 image-check` | Builds the image, then checks its place, stacks, sizes, the one RF write path, and that nothing left out is in it |
+
+### DMR voice
+
+The build holds no codec. The install page merges the one from the owner's own backup into the slot, on the owner's machine
+([spec 7.13](../../docs/spec/hardware-hd2v3.md#713-dmr-voice-codec)). The firmware checks the slot at start-up and runs the codec only if
+its lengths, addresses and CRC are right. Voice and beeps share the platform's PCM stream (`full/audio_full.c`). In DMR the
+amplifier opens with the first sound and closes when the call ends, the mode changes or the RF chip stops answering. The knob
+sets the loudness. An FM only build (`CONFIG_DMR=n`) keeps the beeps' own path (`full/tone_full.c`).
 
 ### DMR on the bench
 
@@ -78,6 +86,7 @@ updating. These lines are on the first page, under the keys and the signal level
 | `ts`, `si` | Its timeslot and system interrupts |
 | `V H T I` | Voice bursts, call headers, call ends, idle bursts |
 | `C D crc u` | Control and data bursts, CRC errors, unusable bursts |
+| `codec 321 frames…` | On the second page. The stock version of the codec in the slot, and the voice frames decoded: 50 a second in a call. `codec none`: no slot, or one that failed its check |
 | `le ab rs` | Late entries, abnormal slots, receiver restarts |
 | `cc1 ts2` | Color code and time slot of the last burst. 0 until one is heard |
 

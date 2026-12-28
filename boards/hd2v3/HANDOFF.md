@@ -30,8 +30,8 @@ NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
 **56193c9e, the first full firmware, is installed on the owner's radio and
 works**, FM receive only (December 28). Both chips are backed up and the
 program chip restore passed. The owner's channels are on the radio.
-**DMR receive without voice is written and passes every offline check. It has
-not run on the radio.** Next is that run, item 1 below. No release exists.
+**DMR receive with voice is written and passes every offline check. It has
+not run on the radio.** Next is that run, items 1 and 1b below. No release exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -209,14 +209,14 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    - `swing` over 2,000 but `tk` stands still or `V` and `H` stay 0: audio
      arrives without sync. Try the same, then `HD2_DMR_RF_MODE=0x034C9060`.
    - `V` counts but `crc` too: levels. Send the photo to the spec side.
-   **1b. DMR receive with voice** (spec 7.13, codec mapped), code side, can start before 1's bench result:
-   - Move the codec slot to 0x030D6000..0x030EC000 and the RAM window to fit 0x1294C bytes. Keep the table window (0x180010B4 up).
-   - Link the shared host and give the board its vocoder and audio hooks. DMR voice plays through the PCM path and the
-     same speaker and accessory routing as FM (amplifier on only while there is sound). Move the beeps to that path if it needs them there.
-   - No valid slot: DMR shows calls and stays silent, as now. Transmit and encode stay refused.
-   - `check_image.py`: allow the host, still fail on codec bytes, and check that image and slot don't overlap.
-   - The merge from the owner's backup is done by the install page (spec side). P25, NXDN and YSF receive can follow, since the
-     host lends the memory they need.
+   **1b. DMR receive with voice** (spec 7.13): code side written, offline only. The install page merges the codec from the
+   owner's backup into 0x030D6000..0x030EC000 (spec side). On the radio, after 1's checks:
+   - Beeps: they now use the PCM stream, not the path heard before. Check key beeps on an FM and a DMR channel.
+   - Diagnostics, second page (`*`): `codec 321`. `codec none` means the slot is empty or failed its check.
+   - A DMR call: `frames` climbs by 50 a second. Voice from the built-in speaker, the knob sets it, silence after the call.
+   - `frames` climbs without sound: the audio path. Beeps on that channel tell which half.
+   - Later: P25, NXDN and YSF receive. They build and fit (about 506 KB), but link P25's voice encoder and set the modem's transmit
+     timing up. Both need a receive-only guard and a host test first.
    After that, each with the owner's OK: GPS, broadcast FM, transmit into a dummy load.
    Rules of the first full build still hold: storage writes only in 2 to 8 MiB,
    bootloader and stock's data never written, no release, flasher or workflow

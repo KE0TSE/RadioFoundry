@@ -14,7 +14,8 @@ CONFIG_DMR_TRUNK_TX ?= n
 CONFIG_ZONE_SHARE ?= n
 # The IP gateway, and the network services over it
 CONFIG_NET_PPP ?= n
-# These three receive on the shared soft modem. Later, once DMR receives on the radio
+# These three receive on the shared soft modem. Later: they link the MCU's own voice encoder (P25) and set the modem's
+# transmit timing up, which this board's checks refuse, and the host test can't run them yet
 CONFIG_P25 ?= n
 CONFIG_NXDN ?= n
 CONFIG_YSF ?= n
