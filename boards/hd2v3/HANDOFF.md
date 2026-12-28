@@ -26,15 +26,10 @@ keys, the top key, PTT, both side buttons and the knob (spec 7.9).
 e041022 adds the measured input map and a single RF ID read. It passed
 on the radio: RF ID 1846, knob clicks counted right both ways. ee15ddf adds the TX lock and
 NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
-30 above the other channels. 6c113e3 adds FM sound from RAM: squelch, knob
-channels and a MENU sound key. It was silent on the radio because the spec had
-the two sound outputs swapped. With the right pins a bench build **played the
-weather station through the speaker** (spec 7.12). 24109c20 puts that fix in
-the board code: both outputs, the safe state and stock's audio values. It
-**passed on the radio**: weather, MENU, squelch and channel change. The first
-full image (item 1 below, stages A to E) builds and passes its offline checks.
-It has never run on a radio. Next: questions 1 to 3 below, then a decision by
-KE0TSE on installing it. No release or flash target exists.
+30 above the other channels. 24109c20 adds sound from RAM.
+**56193c9e, the first full firmware, is installed on the owner's radio and
+works**, FM receive only (December 28). Both chips are backed up and the
+program chip restore passed. Next is item 1 below. No release exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -161,7 +156,7 @@ Answered for the first full image, December 28, from the V3.2.1 image and the be
    Stock transmits with plain GPIO levels on that pad, so it must already be GPIO when the application starts. The registers' values
    there are still unmeasured. After the ROM loader they read 0x800FFFE0, 0xFFEFFFFF, 0x3FFFFFFB.
 3. Bootloader: no checksum over the application (the owner's changed 32-channel image starts). Stock's image has no header either,
-   its first byte is code. A smallest size or a check on the first word can't be ruled out. Unknown until the first install.
+   its first byte is code. It starts our 225,608-byte image, written over the old one.
 4. The bench build used the same values: 0x80 and 0 dB. Whether the bias reaches the 26 MHz reference is unknown.
 5. Not measured.
 6. No. PTT (0x2B) read correctly with the programming cable in use.
@@ -186,34 +181,16 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side: first full MM ComTech firmware for the HD2, FM receive only.
-   KE0TSE approved starting it December 28. Work in the stages below, commit
-   after each one that builds, and mark it here, so whoever is on the branch
-   can take over at any point. Reuse the tested board code in this directory.
-
-   | Stage | Work | State |
-   |---|---|---|
-   | A | Board registered in the build like the other HR_C7000 boards: board files, memory layout with the application at 0x0300D000 (flash offset 0xD000, chip 2 MiB), a full image that compiles and links | done: `make BOARD=hd2v3` links at 0x0300D000. In no registry list (`BOARD_UNLISTED`) |
-   | B | Tested parts joined to the shared interfaces under the scheduler: start-up order, power hold and switch-off, watchdog, screen, keys, knob, battery, backlight | done offline: `full/board_full.c`, `power_full.c`, `display_full.c`, `input_full.c`, tested on a model of the radio. The LEDs are not driven (colors unknown) |
-   | C | FM receive in the shared radio task: tuning, squelch, both sound outputs, beeps | done offline: `weather.c` (part `HD2_FULL_BUILD`), `full/radio_full.c`, `full/tone_full.c`. The signal strength in dBm is not calibrated |
-   | D | Settings and channels stored only in the 2 to 8 MiB area of the storage chip. Any write or erase elsewhere is refused in the driver, even if asked | done offline: limits in `platform/hrc7000/flash_spi0.c` (floor 0x200000, `HRC_FLASH_WRITE_END` 0x800000), layout in `full/board_full.c` |
-   | E | Host tests, a check of the finished image, size and memory report, README | done: `make -C boards/hd2v3 test` (includes `full-test`) and `image-check`, README "First full image". Never run on a radio |
-
-   Build: `make BOARD=hd2v3` with the C-SKY compiler on PATH, output in `build/hd2v3/`. The Makefile wants every
-   `third_party/` module present. Only FreeRTOS is used, so an `RFOUNDRY_THIRD_PARTY` directory with a dummy file
-   for each of the others is enough. The board files are in `full/`. They share the tested files in this directory.
-
-   Rules for this build: transmit refused in the board code whatever the menus
-   ask (PTT may only show a message), `locked_write` stays the only way to the
-   RF chip, PA pins and DAC B stay at their safe levels, DMR and the voice
-   codec left out for now. Not in any release list, flasher list or workflow,
-   and no image published. The bootloader below 0xD000 and stock's data on the
-   storage chip are never written. Installing it is a separate step on the
-   spec side with its own OK from KE0TSE. Put missing hardware facts under
-   "Questions for the spec side" and carry on with what doesn't need them.
-   Both chips are backed up (private files held by the owner) and the program
-   chip restore passed. Still to try: the accessory output, and switching off
-   while sound plays.
+1. Merge the owner's current firmware branch `p25-rx-release2` into this one.
+   This branch started from an older base and lacks his newer screens, themes
+   and menus. Resolve, rebuild, keep other boards unchanged. Then turn on the
+   features that need no transmitter or codec. After that, each with the
+   owner's OK: GPS, broadcast FM, his channels, DMR receive, transmit.
+   Stages A to E of the first full build are done (HANDOFF-LOG.md). Its rules
+   still hold: transmit refused in the board code, `locked_write` the only way
+   to the RF chip, storage writes only in 2 to 8 MiB, bootloader and stock's
+   data never written, no release, flasher or workflow entry. Still to try on
+   the radio: the accessory output.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
