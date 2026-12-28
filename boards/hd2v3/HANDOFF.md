@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code e72d086cbc8c610d951f376ef1fed90e5fc06587
+Updated December 28, 2026 · Last tested code 50f4d480e135280c84915d41eecbad5b8f4aa651
 
 ## Resume here
 
@@ -187,6 +187,17 @@ MM ComTech image has booted on this radio. No release or flash target exists.
   V3.1.9 draft reports an 11 ms low reset pulse, while the shared driver
   requests 20 ms. Verify the fitted panel and timing before binding it.
   No hardware settings inferred, no device access or flash operation.
+
+- 50f4d48 · December 28. Explicit reset_low_ms required by the HD2
+  LCD adapter and guard. Both 11 and 20 ms passed for all four simulated
+  panel types. Matching writes through the initial frame numbered 82,017
+  each for types 0/1 and 82,003 each for 2/3. The 11 ms option reduces
+  requested waits by 9 ms, to 272 or 172 ms. No hardware default chosen.
+  Shared driver unchanged. Host and CK803S checks passed, 18,748 load
+  bytes, 10,480 RAM bytes, 1,808 before reserved stack in the test link.
+  Next seek panel controller identification and timing evidence for
+  HD2PD 202404 with LHD2PA 202212. Preserve the no-solder approach.
+  A matching simulation cannot establish physical reset or boot behavior.
 
 ## Reproduce from the correct branch
 
