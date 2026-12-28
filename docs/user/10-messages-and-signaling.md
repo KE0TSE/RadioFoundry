@@ -52,7 +52,7 @@ The radio keeps DMR and APRS messages in memory. They are lost when the radio tu
 
 Choose **MM Mesh (beta)** under **DMR data** in the custom build. Keep DMR and text messages enabled.
 See the [MM Mesh setup guide](https://github.com/KE0TSE/RadioFoundry/blob/main/docs/user/mm-mesh.md) for channel IDs, receipts and troubleshooting.
-In **Settings > Mesh > Role**, press **OK** to cycle through the saved choices.
+In **Settings > Mesh > Role**, or **Mesh** in the first menu, press **OK** to cycle through the saved choices.
 **Client only** sends and reads group texts. **Relay only** forwards without participating.
 **Client + relay** does both. Give each radio a unique channel DMR ID from 990001 to 990032.
 These roles share group messages directly and through one relay hop. They do not send group receipts.

@@ -1723,6 +1723,11 @@ msgid "Pager"
 msgstr "Chiamata"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_ROW_MESH"
+msgid "Mesh"
+msgstr "Mesh"
+
+#: core/ui/ui_menus.c
 msgctxt "HUB_VALUE_NEW"
 msgid " new"
 msgstr " nuovi"
@@ -4386,6 +4391,31 @@ msgstr "Portante"
 msgctxt "SET_VALUE_BCL_WRONG"
 msgid "Wrong tone"
 msgstr "Tono diverso"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_HUB_SPOKE"
+msgid "Hub/Spoke"
+msgstr "Hub/Spoke"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_CLIENT"
+msgid "Client only"
+msgstr "Solo client"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_RELAY"
+msgid "Relay only"
+msgstr "Solo relè"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_BOTH"
+msgid "Client + relay"
+msgstr "Client + relè"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_ROLE"
+msgid "Role"
+msgstr "Ruolo"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"

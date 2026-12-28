@@ -260,7 +260,7 @@ TESTS   += scopeTest
 scopeTest: scopeTest.c $(CORE)/radio/scope.c $(CORE)/radio/scope.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ scopeTest.c $(CORE)/radio/scope.c
 run: run-scope
-run-scope: scopeTest
+run-scope: mmMeshTest scopeTest
 	./scopeTest
 .PHONY: run-scope
 TESTS   += beepPagerTest
@@ -320,6 +320,7 @@ run: $(TESTS)
 	./dmrSoftCombTest
 	./dmrDataTest > dmrDataTest.out; status=$$?; grep -E "^(FAIL|# (PASSED|FAILED))" dmrDataTest.out; exit $$status
 	./dmrDataServiceTest
+	./mmMeshTest
 	./dmrDataServiceTestNoTms
 	./hotspotDataTest
 	./hotspotUplinkTest
@@ -989,7 +990,7 @@ UIFLAGS := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wshadow -g $(COVFLAGS
            '-DGFX_FB_BYTES=(320u*320u*2u)' -DGFX_MAX_ROWS=320 -DCONFIG_FONT_XL=1 -DFONT_BOTH -DGFX_INDEXED=1 -DGFX_FIT_TRACE
 UIDEPS  := $(UIAPP) $(ABOUT_H) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/dual_pro.inc $(CORE)/ui/field_themes.inc $(CORE)/ui/easy_read.inc $(CORE)/ui/field_home.inc $(CORE)/ui/fonts/*.inc sim/ui_sim.h)
 TESTS   += uiFlowTest uiFlowTestNoColor uiSim
-TESTS   += uiFlowTestSatellite
+TESTS   += uiFlowTestSatellite uiFlowTestMesh
 
 # KE0TSE: the tactical themes' contrast (docs/spec/ui.md 8.1). Only the color table runs: what the file draws with isn't linked
 TESTS   += fieldThemeTest
@@ -1009,6 +1010,9 @@ uiFlowTestNoColor: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_UI_COLOR=0 -DCONFIG_LANG_ES=0 -DCONFIG_BACKLIGHT_TEST=1 -DCONFIG_DMR_PRIVACY=0 \
 		-DCONFIG_AM_RX=0 -o $@ \
 		uiFlowTest.c $(UIAPP) -lz
+
+uiFlowTestMesh: uiFlowTest.c $(UIDEPS)
+	$(CC) $(UIFLAGS) -DCONFIG_MM_MESH=1 -DCONFIG_PAGER=0 -DFLOW_MESH_ONLY=1 -Wno-unused -o $@ uiFlowTest.c $(UIAPP) -lz
 
 uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_SATELLITE_TLE=1 -o $@ uiFlowTest.c $(UIAPP) -lz
@@ -1055,7 +1059,7 @@ ui-sheets: uiSim
 	UI_GALLERY_COLORS="$(UI_GALLERY_COLORS)" ./uiSim --sheets out/sheets $(GEOM)
 
 run: run-ui
-run-ui: fieldThemeTest gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiSim beepReel
+run-ui: fieldThemeTest gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiFlowTestMesh uiSim beepReel
 	./gfxTest
 	./gfxTestZh
 	./gfxFbEdgeTest
@@ -1066,6 +1070,7 @@ run-ui: fieldThemeTest gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i
 	./uiFlowTest
 	./uiFlowTestNoColor
 	./uiFlowTestSatellite
+	./uiFlowTestMesh
 	./uiSim --layout
 	./beepReel --out out/beep-reel --no-frames > /dev/null	# checks every beep has a scene and the scenes still run
 .PHONY: run-ui ui-gallery ui-sheets
