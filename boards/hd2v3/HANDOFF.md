@@ -170,12 +170,30 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side, after KE0TSE's OK: first full MM ComTech firmware for the HD2,
-   receive only. Both chips are backed up (private files held by the owner) and
-   the program chip restore passed. The bootloader below 0xD000 stays. Keep
-   stock's data: use only storage that was blank, 2 to 8 MiB (hardware spec 6),
-   and leave everything else on that chip read only. Still to try: the
-   accessory output, and switching off while sound plays.
+1. Code side: first full MM ComTech firmware for the HD2, FM receive only.
+   KE0TSE approved starting it December 28. Work in the stages below, commit
+   after each one that builds, and mark it here, so whoever is on the branch
+   can take over at any point. Reuse the tested board code in this directory.
+
+   | Stage | Work | State |
+   |---|---|---|
+   | A | Board registered in the build like the other HR_C7000 boards: board files, memory layout with the application at 0x0300D000 (flash offset 0xD000, chip 2 MiB), a full image that compiles and links | open |
+   | B | Tested parts joined to the shared interfaces under the scheduler: start-up order, power hold and switch-off, watchdog, screen, keys, knob, battery, backlight | open |
+   | C | FM receive in the shared radio task: tuning, squelch, both sound outputs, beeps | open |
+   | D | Settings and channels stored only in the 2 to 8 MiB area of the storage chip. Any write or erase elsewhere is refused in the driver, even if asked | open |
+   | E | Host tests, a check of the finished image, size and memory report, README | open |
+
+   Rules for this build: transmit refused in the board code whatever the menus
+   ask (PTT may only show a message), `locked_write` stays the only way to the
+   RF chip, PA pins and DAC B stay at their safe levels, DMR and the voice
+   codec left out for now. Not in any release list, flasher list or workflow,
+   and no image published. The bootloader below 0xD000 and stock's data on the
+   storage chip are never written. Installing it is a separate step on the
+   spec side with its own OK from KE0TSE. Put missing hardware facts under
+   "Questions for the spec side" and carry on with what doesn't need them.
+   Both chips are backed up (private files held by the owner) and the program
+   chip restore passed. Still to try: the accessory output, and switching off
+   while sound plays.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
