@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code e041022cfc57085fb46dc0f29deb1631e92bcab3, on the radio.
+Updated December 28, 2026 · Offline checks passed on ee15ddf02fed45628e72ab12d437e954e50d81ce. Last hardware run on e041022cfc57085fb46dc0f29deb1631e92bcab3.
 
 ## Resume here
 
@@ -24,8 +24,8 @@ shutdown works. 85279d3 incorporates both comparisons and adds key
 and UART diagnostics. It ran on the real radio: picture, all 16 front
 keys, the top key, PTT, both side buttons and the knob (spec 7.9).
 e041022 adds the measured input map and a single RF ID read. It passed
-on the radio: RF ID 1846, knob clicks counted right both ways. Next is
-a first receive from RAM. No release or flash target exists.
+on the radio: RF ID 1846, knob clicks counted right both ways. ee15ddf adds the TX lock and
+NOAA signal sweep from RAM. Both passed offline. Hardware receive is pending. No release or flash target exists.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -130,13 +130,13 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
    on the radio with every input mapped.
 4. Only then discuss writing flash, with the restore proven first.
 
-## RAM-only build · updated offline in e041022
+## RAM-only build · updated offline in ee15ddf
 
 1. Failed hardware starts and sustained switch-off release PTB13. The
    pre-arm clock failure no longer strands the power latch.
 2. ROM build assumes 24 MHz oscillator entry. Reset_Handler starts at
-   0x10000. The link uses 23,756 load bytes, 10,524 BSS and 8,192 stack,
-   totaling 42,472 bytes. Stack spans 0x185E8–0x1A5E7. High-water use
+   0x10000. The link uses 29,828 load bytes, 10,556 BSS and 8,192 stack,
+   totaling 48,576 bytes. Stack spans 0x19DC0–0x1BDBF. High-water use
    is unmeasured. The temporary ELF is deleted after checks.
 3. Poll direct keys and encoder, scan the matrix, display voltage, feed
    after a guarded redraw or validated idle check while DB0 is low. No TX actions or flash target.
@@ -156,24 +156,14 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. Code side: first receive from RAM, signal level only (spec 7.11).
-   a. **Transmit lock first.** Put one gate under every write to the RF
-      chip. It refuses a write to register 0x30 with bit 6 set, on page 0 or
-      when the page isn't known, then runs `board_rf_safe`. Test that the
-      gate can't be passed. Keep `at1846s_set_tx_tone`, `at1846s_tx_tail`
-      and any PA, DAC B or PTB22 set-up out of the RAM link.
-   b. Bind the shared `at1846s` driver to PTA7/8 with real delays. Feed
-      the watchdog between its steps: a set-up takes most of 0.5 s, more
-      with stock's waits.
-   c. After the ID reads 1846, set the chip up, then receive FM at 25 kHz
-      on the seven NOAA weather channels in turn, 162.400 to 162.550 MHz in
-      25 kHz steps. Band select PTB19 low, RX enable PTB4 high while
-      listening, low again on every stop, fault and power-off.
-   d. Read 0x1B about 100 ms after each tune. Show the channel, signal and
-      noise on the screen, and keep the last value for all seven.
-   e. No audio and no speaker pins yet. No flash or transmission.
-   Hand back after a to e pass offline. The spec side then makes the page.
-   A local NOAA station should stand out over the empty channels.
+1. Spec side, prepare the private RAM test page for ee15ddf. Use the
+   ram-check object list and preserve the order in ram_main.c. Keep one
+   owner of the RF bus and the transmit lock. No flash or public binary.
+   Confirm RF 1846 and record SIG and NOISE for WX1–7 over two sweeps.
+   The seven frequencies ascend from 162.400 to 162.550 MHz. Look for
+   a local station standing out. Record RX FAIL or flat readings as seen.
+   Check knob shutdown. No audio is expected. If flat, consider the
+   longer waits in spec 7.11 before changing any other setting.
 2. Keep the full program backup private. Its CRC does not prove a restore,
    external contacts coverage or calibration recovery. Check separately
    for a contacts export and CPS project. No repeated IAP probe needed.
@@ -526,6 +516,23 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
   The strip above the top line is the text upside down, most likely a
   reflection in the window's edge, not a row offset.
   The radio starts its installed firmware as normal afterward (KE0TSE).
+
+- December 28 · ee15ddf · Code side completed prior item 1a–e offline.
+  The sole RF register writer refuses 0x30 bit 6 on every page, including
+  unknown. The receive tables never need it. A fault latches until restart.
+  board_rf_safe now also forces PTB4 low on shutdown and fault. Existing
+  PA, PTB22 and DAC B shutdown retained. No transmit setup or speaker pins.
+  ID 1846 gates the shared AT1846S driver on PTA7/8. Standard initialization
+  waits use 10 ms slices and guarded feeds. FM 25 kHz on VHF (PTB19 low),
+  PTB4 high only after tune, low before retune. Sample 0x1B at the first
+  poll after 100 ms. Keep all seven raw pairs and show the selected pair
+  for a one-second channel dwell. PTT remains display only.
+  Host checks passed for all 65,536 control words in three page conditions,
+  both driver TX requests, 151 transfer faults, 37 setup guard failures,
+  timing wrap, display changes and RX shutdown before releasing PTB13.
+  CK803S v3-check, ram-check and layout-check passed, including link
+  exclusions, five malformed layouts and 10,544 single-byte fault cases.
+  No RF measurements or hardware run for this revision. No published binary.
 
 ## Reproduce from the correct branch
 
