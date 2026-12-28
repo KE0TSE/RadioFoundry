@@ -156,9 +156,14 @@ bool codeplug_tag_remove(uint16_t number)
 }
 
 // Whether the area holds any tag, found once per change of codeplug_kv_serial(): a codeplug without tags pays no
-// lookup per channel read. Under storage_lock
+// lookup per channel read. The same walk keeps the tagged channels' numbers, up to TAGGED_MAX of them, so a channel
+// without a tag needs no lookup either (a scan reads every stop's channel: on the DM-32UV each lookup walked the whole
+// area, KE0TSE Dec 2026). More tags than that: every channel is looked up, as before. Under storage_lock
+#define TAGGED_MAX	32u
 static uint8_t seen_serial;
 static uint8_t any_state;	// 0 not looked, 1 none, 2 some
+static uint8_t tagged_n;	// numbers in tag_nums[], TAGGED_MAX + 1 when there were more
+static uint16_t tag_nums[TAGGED_MAX];
 
 static bool any_tag(void)
 {
@@ -168,16 +173,40 @@ static bool any_tag(void)
 		uint16_t key;
 		uint8_t b;
 		codeplug_kv_begin(&c, CODEPLUG_KEY_CH_TAG, (uint16_t)(CODEPLUG_KEY_CH_TAG + CODEPLUG_CHANNELS_MAX - 1u));
-		any_state = codeplug_kv_next(&c, &key, &b, 1) >= 0 ? 2u : 1u;
+		tagged_n = 0;
+		while (codeplug_kv_next(&c, &key, &b, 1) >= 0) {
+			if (tagged_n < TAGGED_MAX) {
+				tag_nums[tagged_n] = (uint16_t)(key - CODEPLUG_KEY_CH_TAG + 1u);
+			}
+			if (tagged_n <= TAGGED_MAX) {
+				tagged_n++;
+			}
+		}
+		any_state = tagged_n != 0 ? 2u : 1u;
 		seen_serial = s;
 	}
 	return any_state == 2u;
 }
 
+// Channel number may have a tag: false only when the walk above saw every tag and not this one's
+static bool maybe_tagged(uint16_t number)
+{
+	if (tagged_n > TAGGED_MAX) {
+		return true;
+	}
+	for (uint8_t i = 0; i < tagged_n; i++) {
+		if (tag_nums[i] == number) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void codeplug_tag_apply(uint16_t number, channel_t *ch)
 {
 	codeplug_tag_t t;
-	if (!any_tag() || !codeplug_tag_read(number, &t) || !codeplug_tag_live(&t, ch->name, ch->mode, ch->rx_only)) {
+	if (!any_tag() || !maybe_tagged(number) || !codeplug_tag_read(number, &t) ||
+	    !codeplug_tag_live(&t, ch->name, ch->mode, ch->rx_only)) {
 		return;
 	}
 	ch->kind = t.kind;

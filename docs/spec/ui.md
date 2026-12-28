@@ -154,6 +154,7 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Home | `home` | start, long BACK from anywhere |
 | Quick settings | `quick` | QUICK (`*`), or long SELECT on a radio without a QUICK key |
 | Hub | `hub` | SELECT on Home: 1 Contacts, 2 Messages, 3 Recent, 4 Zones, 5 Channels, 6 Tools, 7 Settings (0 Last caller on a radio without CONTEXT) |
+| New DMR message | `dmr-to` | Messages > New DMR message with DMR SMS enabled. Manual dial accepts a private ID. Current group uses the selected talkgroup and ignores temporary voice replies. Both open Compose. |
 | Find | `find` | a digit on Home |
 | Actions | `actions` | CONTEXT (`#`) on a person, a talkgroup, the last caller, a message |
 | Recent | `recent` | Hub 3 |
@@ -189,6 +190,12 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Hardware | `hwopt` | Settings > Advanced > Hardware, only on a radio with hardware options (`hal/hal_hwopt.h`, such as a board revision) the board didn't detect (`HWOPT_ST_HIDDEN` rows are left out, and with none left the row is too): each option with the stored choice, "Not set" in the warning color while the board asks for it (`HWOPT_ST_ASK`). OK shows the next choice (marked `*` until stored), long OK stores it; the toast says "Stored: restart to apply" when a restart is still due (a board without a state hook: whenever the option applies from the next start-up). The simulator has no options, so the gallery has no picture of it |
 
 The gallery (section 7) shows every screen at every display class.
+
+**Tools > RSSI graph** (`CONFIG_RSSI_GRAPH`) displays the raw RSSI of the tuned channel in dBm, even with the
+squelch closed. The radio publishes its latest receive sample with the tuned frequency and timestamp. The UI stores
+one point per 100 ms while the graph is visible and leaves gaps during TX, receiver sleep, scanning or stale readings.
+A retune to another frequency clears the trace. The graph uses a fixed −150 to −30 dBm range or an automatic range
+based on the visible history. The backlight uses its active brightness while the graph is visible.
 
 ### 2.1 Channel editor
 
@@ -803,3 +810,71 @@ HIL: `tests/hil/test_ui.py` (`tests/hil/README.md`) replays the main sequences o
   PTT then talks to it once, and the radio follows it for a reply window (the reply time setting, else the
   codeplug's hang time) before going back to the channel's talk target. A channel change, the call ending outside
   the window, Reply cancel or a new manual target end it.
+
+### 8.1 KE0TSE: the tactical themes
+
+Settings > Display > Tactical theme (`UI_SET_FIELD_THEME`, `UI_FIELD_*`, stored in `settings_t.field_theme`): Off (the
+default), NVG green, Red light, Olive, Coyote, and four with camouflage, Woodland, Desert, Arctic and Blackout. Build
+switch `CONFIG_FIELD_THEMES` (on for the MD-UV380 family). Color displays of 150x119 or more inside the insets.
+
+- **Over everything.** While one is on it gives every screen its colors, over the theme, the highlight color and the
+  filled status bar, which come back when it is off.
+- **Home (one channel).** The zone on a band; the channel, the talk target and the chips in a cut-corner panel whose line
+  has the state's color, beside a ladder of the signal (while transmitting, of the time left before the time out); what is
+  happening or the last call in a second panel. The rows are the standard Home's own, drawn inside the panels
+  (`gfx_view`), so every state reads as it does there. Large text and a wide language keep their Home, in the colors.
+- **A DMR call** has its lines in one panel. **Dual watch** (Modern Pro) draws its panes and cards as the theme's panels.
+- **16 colors.** A theme's colors get their palette entries at every clear (`gfx_keep`), before the text's soft edges can
+  take them; Modern Pro draws without soft edges then. The camouflage is computed from a block's place: no image.
+- **Reading.** On the panels and their camouflage the main text has at least 7:1, the other text colors 4.5:1 (warnings
+  3.5:1): `fieldThemeTest`.
+
+The idea of a tactical look with camouflage comes from Capsule+ by W5ADH (https://github.com/w5adh/CAPSULE-PLUS); none of
+its code, layouts or colors are used. Code: `core/ui/field_themes.inc`, `core/ui/field_home.inc`.
+
+Tests: `fieldThemeTest`, `uiFlowTest` (the "FT" flows), `radioCoreTest` (the setting).
+
+### 8.2 KE0TSE: the caller card on one channel
+
+Settings > Display > Caller card (Live + 3s, the default; Live only; Off) is one setting for dual watch and for a single
+channel or the VFO. With dual watch off, Home gives way to the same card:
+
+- **Receiving**: the caller (the directory's callsign, name and city on DMR and on P25 with a 7-digit ID; else the
+  contact, talker alias or ID), the ID, the talk group, the slot and color code or the channel, ENC when the call is
+  encrypted, the signal and the time. YSF adds how far and which way, D-STAR its message. An FM signal opens it after
+  400 ms, so a burst of noise doesn't.
+- **Transmitting**: the channel, whom we talk to, the frequency, the power and the time; WAITING until a DMR channel or
+  repeater is ours.
+- LAST CALL for three seconds after a call, with Live + 3s. A key puts the card away until the next caller.
+- It keeps clear of what must be read: a DMR alarm, a call that can't be played, a refused transmission, data and APRS,
+  a banner or toast, typed digits, large text, the monitor, the air band and broadcast FM.
+- In a theme other than Dark it takes that theme's colors.
+
+Code: `single_tick` (`core/ui/ui_dual.c`), `pro_single` (`core/ui/dual_pro.inc`). Tests: `uiFlowTest`, the "SC" flows.
+
+### 8.3 KE0TSE: the Easy read themes
+
+For people who don't see well. Three more values of Settings > Display > Tactical theme: Easy read dark (white and yellow
+on black), Easy read light (black and blue on white) and Easy read yellow (yellow and white on black). No pattern, one
+highlight color, and contrast of at least 7:1 for the text (`fieldThemeTest`). `UI_EASY` is true while one is on. Code:
+`core/ui/easy_read.inc`; without `CONFIG_FIELD_THEMES` it isn't built.
+
+| Screen | What it shows |
+|---|---|
+| Home, digital | The name, the time slot and color code (P25: NAC, NXDN: RAN), the talk group. No frequency |
+| Home, FM | The name, RX, TX, and the transmit tone ("none" when the channel sends none, whatever its receive tone) |
+| Dual watch | The same facts for A and B. The name is the tallest text of each; the channel PTT uses has a filled letter and a frame |
+| A call | RECEIVE on a green band, the callsign, the name, the place (tall display), the talk group. Then LAST CALL while the caller card's setting keeps it. Caller card Off: no caller |
+| Transmitting | TRANSMIT and the time on a red band over the channel |
+| Every list | The medium font for every row. A value that doesn't fit goes on its own line and a long label takes two, so rows differ in height; one page never skips a row. The main menu is a list, never tiles |
+| Toasts, banners, text pages | The medium font |
+
+The band on top always says the state as a word. Screens with a layout of their own (Quick settings, the position pages,
+the map, the scope) keep it in the theme's colors. A refused transmission, a beacon and the hotspot keep the theme's
+ordinary screens.
+
+### 8.4 KE0TSE: the Command Center and Mesh in the first menu
+
+After Settings the first menu has the Command Center (moved from Tools, whose number 12 stays unused) and, in a build with
+`CONFIG_MM_MESH`, Mesh, which opens Settings > Mesh. Their keys are 8 and 9, one more each in a build
+with the pager; the hint row names the last one.

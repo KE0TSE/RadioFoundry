@@ -219,7 +219,7 @@ msgctxt "APRS_BANNER_MSG_FROM"
 msgid "APRS message from "
 msgstr "APRS 信息来自 "
 
-#: core/ui/ui_app.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
+#: core/ui/ui_app.c core/ui/ui_dual.c core/ui/ui_menus.c core/ui/ui_svc_zone.c
 msgctxt "TOAST_SAVE_FAILED"
 msgid "Couldn't save: try again"
 msgstr "保存失败：请重试"
@@ -499,6 +499,11 @@ msgctxt "QUICK_WHY_FM_ONLY_YSF_CHANNEL"
 msgid "FM only: this is YSF"
 msgstr "仅 FM：这是 YSF"
 
+#: core/ui/ui_app.c
+msgctxt "QUICK_WHY_FM_ONLY_DSTAR_CHANNEL"
+msgid "FM only: this is D-STAR"
+msgstr "仅 FM：这是 D-STAR"
+
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "WHY_NOT_IN_BUILD"
 msgid "Not in this build"
@@ -638,6 +643,11 @@ msgstr "此处无操作"
 msgctxt "EMERG_TOAST_ACKNOWLEDGED"
 msgid "Emergency acknowledged"
 msgstr "紧急呼叫已确认"
+
+#: core/ui/ui_app.c
+msgctxt "PAGER_TOAST_CLEARED"
+msgid "Page cleared"
+msgstr "呼叫已清除"
 
 #: core/ui/ui_app.c core/ui/ui_menus.c
 msgctxt "HOTSPOT_TOAST_STOPPED"
@@ -819,7 +829,7 @@ msgctxt "APRS_VALUE_BOTH"
 msgid "Both"
 msgstr "两者"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_rssi.c
 msgctxt "VALUE_AUTO"
 msgid "Auto"
 msgstr "自动"
@@ -829,7 +839,7 @@ msgctxt "POS_VALUE_COMPUTER"
 msgid "Computer"
 msgstr "电脑"
 
-#: core/ui/ui_aprs.c core/ui/ui_menus.c
+#: core/ui/ui_aprs.c core/ui/ui_menus.c core/ui/ui_rssi.c
 msgctxt "POS_VALUE_FIXED"
 msgid "Fixed"
 msgstr "固定"
@@ -989,6 +999,11 @@ msgctxt "APRS_LABEL_MUTE"
 msgid "Mute APRS audio"
 msgstr "APRS静音"
 
+#: core/ui/ui_aprs.c core/ui/ui_find.c
+msgctxt "APRS_ROW_MAP"
+msgid "APRS map"
+msgstr "APRS 台站分布"
+
 #: core/ui/ui_aprs.c
 msgctxt "APRS_LABEL_NMEA_ON_USB"
 msgid "NMEA on USB"
@@ -1104,6 +1119,116 @@ msgctxt "HINT_OK_CHOOSE_BACK"
 msgid "OK choose  Back"
 msgstr "OK 选  返回"
 
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_NO_FREQ"
+msgid "No APRS frequency: Settings > APRS"
+msgstr "无 APRS 频率: 设置 > APRS"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_VALUE_TRACKING"
+msgid "1 APRS tracking"
+msgstr "1 APRS 跟踪"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_VALUE_MY_POSITION"
+msgid "2 My position"
+msgstr "2 我的位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_TRACKING"
+msgid "Listens on APRS"
+msgstr "收听 APRS"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_MY_POSITION"
+msgid "Stays on this channel"
+msgstr "留在本信道"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_HOW"
+msgid "Open the map with"
+msgstr "打开方式"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LABEL_RING"
+msgid "Ring "
+msgstr "范围 "
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_WARN_RX_OFF"
+msgid "APRS receive is off"
+msgstr "APRS 接收已关闭"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_WAITING"
+msgid " (waiting)"
+msgstr " (等待)"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_ON_THIS_CHANNEL"
+msgid "On this channel"
+msgstr "本信道"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_ZOOM"
+msgid "SK1/3 in, SK2/1 out"
+msgstr "SK1/3 放大, SK2/1 缩小"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_PAN"
+msgid "2468 pan, 5 center"
+msgstr "2468 平移, 5 回位"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_OK"
+msgid "OK station, hold: page"
+msgstr "OK 台站, 长按: 详情"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_MODE"
+msgid "0 tracking on / off"
+msgstr "0 跟踪 开 / 关"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_EMPTY_NO_POSITION"
+msgid "No position yet"
+msgstr "尚无位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_FIX_POSITION"
+msgid "Settings > Location"
+msgstr "设置 > 位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_MAP"
+msgid "Map"
+msgstr "分布"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_TRACKING"
+msgid "Tracking"
+msgstr "跟踪"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TITLE_MY_POSITION"
+msgid "My position"
+msgstr "我的位置"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_HINT_CHOOSE"
+msgid "1 2 pick  OK  Back"
+msgstr "1 2 选  OK  返回"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_HINT"
+msgid "SK1 SK2 zoom  5 center  Back"
+msgstr "SK1 SK2 缩放  5 回位  返回"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_NO_STATIONS"
+msgid "No stations with a position"
+msgstr "无带位置的台站"
+
 #: core/ui/ui_dual.c core/ui/ui_screens.c
 msgctxt "HOME_CHIP_AIR_BAND_AM"
 msgid "Air Band AM"
@@ -1209,6 +1334,11 @@ msgctxt "DUAL_TOAST_NO_OTHER_ZONE"
 msgid "No other zone"
 msgstr "无其他区域"
 
+#: core/ui/ui_dual.c core/ui/ui_menus.c
+msgctxt "ZONE_EMPTY_NO_CHANNELS"
+msgid "Empty zone"
+msgstr "空区域"
+
 #: core/ui/ui_dual.c
 msgctxt "DUAL_TOAST_NO_OTHER_CHANNEL"
 msgid "{No other channel to watch|No other channel}"
@@ -1233,6 +1363,11 @@ msgstr "NXDN 通话"
 msgctxt "DUAL_VALUE_YSF_CALL"
 msgid "YSF call"
 msgstr "YSF 通话"
+
+#: core/ui/ui_dual.c
+msgctxt "DUAL_VALUE_DSTAR_CALL"
+msgid "D-STAR call"
+msgstr "D-STAR 通话"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_VALUE_AM_SIGNAL"
@@ -1294,6 +1429,11 @@ msgctxt "DUAL_ROW_CALLER"
 msgid "Caller"
 msgstr "来电方"
 
+#: core/ui/ui_dual.c core/ui/ui_menus.c
+msgctxt "MM_COMMAND"
+msgid "Command Center"
+msgstr "快捷菜单"
+
 #: core/ui/ui_dual.c
 msgctxt "DUAL_ROW_STOP_ON_B"
 msgid "Stop, stay on B"
@@ -1309,10 +1449,10 @@ msgctxt "DUAL_TITLE"
 msgid "Dual Watch"
 msgstr "双守候"
 
-#: core/ui/ui_dual.c core/ui/ui_menus.c
-msgctxt "HINT_1_5_PICK_BACK"
-msgid "1-5 pick  Back"
-msgstr "1-5 选  返回"
+#: core/ui/ui_dual.c
+msgctxt "DUAL_PRO_PICK"
+msgid "1-8 pick  Back"
+msgstr "1-8 选择 返回"
 
 #: core/ui/ui_dual.c core/ui/ui_menus.c
 msgctxt "WORD_ZONE"
@@ -1580,6 +1720,16 @@ msgid "Zones"
 msgstr "区域"
 
 #: core/ui/ui_menus.c
+msgctxt "TITLE_PAGER"
+msgid "Pager"
+msgstr "呼叫"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_MESH"
+msgid "Mesh"
+msgstr "Mesh"
+
+#: core/ui/ui_menus.c
 msgctxt "HUB_VALUE_NEW"
 msgid " new"
 msgstr " 新建"
@@ -1595,9 +1745,9 @@ msgid "Channels: not in this build"
 msgstr "信道：本版本无"
 
 #: core/ui/ui_menus.c
-msgctxt "HINT_1_7_OPEN_BACK"
-msgid "1-7 open  Back"
-msgstr "1-7 打开  返回"
+msgctxt "TOOLS_HINT_OPEN_BACK"
+msgid " open  Back"
+msgstr " 打开  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "ACT_ROW_TALK_TO"
@@ -1805,9 +1955,44 @@ msgid "Contacts: not in this build"
 msgstr "联系人：本版本无"
 
 #: core/ui/ui_menus.c
+msgctxt "MSG_ROW_MANUAL_DIAL"
+msgid "Manual dial"
+msgstr "输入个人 ID"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_CURRENT_GROUP"
+msgid "Current group"
+msgstr "当前通话组"
+
+#: core/ui/ui_menus.c
+msgctxt "TOAST_ID_MAX_PRIVATE"
+msgid "IDs go up to 16776415"
+msgstr "ID 最大 16776415"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_TOAST_NO_GROUP"
+msgid "Select a talkgroup first"
+msgstr "请先选择通话组"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_ROW_NEW_DMR"
+msgid "New DMR message"
+msgstr "新 DMR 消息"
+
+#: core/ui/ui_menus.c
+msgctxt "MSG_HINT_DIAL"
+msgid "0-9 ID  OK next  Back"
+msgstr "0-9 输入 ID  OK 下一步  返回"
+
+#: core/ui/ui_menus.c
 msgctxt "MSG_ROW_NEW_APRS"
 msgid "New APRS message"
 msgstr "新 APRS 消息"
+
+#: core/ui/ui_menus.c
+msgctxt "SHARE_TOAST_GO_TO_DMR_CHANNEL"
+msgid "Go to a DMR channel to send"
+msgstr "请到 DMR 信道发送"
 
 #: core/ui/ui_menus.c
 msgctxt "MSG_HINT_LIST"
@@ -1980,11 +2165,6 @@ msgid "Private ID "
 msgstr "个呼 ID "
 
 #: core/ui/ui_menus.c
-msgctxt "SHARE_TOAST_GO_TO_DMR_CHANNEL"
-msgid "Go to a DMR channel to send"
-msgstr "请到 DMR 信道发送"
-
-#: core/ui/ui_menus.c
 msgctxt "TOAST_CANT_SEND_NOW"
 msgid "Can't send now: try again"
 msgstr "现在无法发送：请重试"
@@ -2148,11 +2328,6 @@ msgstr "{OK 进入  # 共享  0-9 查找|OK 进入  # 共享}"
 msgctxt "ZONE_HINT_CHANNELS"
 msgid "OK go  0-9 find  Back"
 msgstr "OK 进入  0-9 查找  返回"
-
-#: core/ui/ui_menus.c
-msgctxt "ZONE_EMPTY_NO_CHANNELS"
-msgid "Empty zone"
-msgstr "空区域"
 
 #: core/ui/ui_menus.c
 msgctxt "TEXT_TOAST_FULL"
@@ -2450,11 +2625,6 @@ msgid "Saved channel "
 msgstr "已保存信道 "
 
 #: core/ui/ui_menus.c
-msgctxt "TOAST_ID_MAX_PRIVATE"
-msgid "IDs go up to 16776415"
-msgstr "ID 最大 16776415"
-
-#: core/ui/ui_menus.c
 msgctxt "CHAN_TOAST_DCS_DIGITS"
 msgid "DCS codes use digits 0-7"
 msgstr "DCS 码仅用 0-7"
@@ -2683,6 +2853,11 @@ msgstr "已移出 "
 msgctxt "HINT_1_6_PICK_BACK"
 msgid "1-6 pick  Back"
 msgstr "1-6 选  返回"
+
+#: core/ui/ui_menus.c
+msgctxt "HINT_1_5_PICK_BACK"
+msgid "1-5 pick  Back"
+msgstr "1-5 选  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_ADDED_TO"
@@ -3605,9 +3780,9 @@ msgid "Crash report not sent"
 msgstr "崩溃报告未发送"
 
 #: core/ui/ui_menus.c
-msgctxt "TOOLS_HINT_OPEN_BACK"
-msgid " open  Back"
-msgstr " 打开  返回"
+msgctxt "MM_TG_HINT"
+msgid "Type TG  OK save"
+msgstr "输入组号 OK保存"
 
 #: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_USB_NETWORK"
@@ -3634,6 +3809,16 @@ msgctxt "WX_TITLE"
 msgid "Rooms"
 msgstr "房间"
 
+#: core/ui/ui_menus.c core/ui/ui_scope.c
+msgctxt "SCOPE_TITLE"
+msgid "Spectrum scope"
+msgstr "频段扫描"
+
+#: core/ui/ui_menus.c core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_TITLE"
+msgid "RSSI graph"
+msgstr "RSSI 信号"
+
 #: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
@@ -3648,6 +3833,11 @@ msgstr "网络"
 msgctxt "TOOLS_VALUE_USB_SERIAL"
 msgid "Serial"
 msgstr "串口"
+
+#: core/ui/ui_menus.c
+msgctxt "SCOPE_TOAST_NONE"
+msgid "This radio doesn't have the spectrum scope"
+msgstr "此电台不支持频段扫描"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"
@@ -3829,6 +4019,11 @@ msgctxt "KEYFN_VALUE_TG_NAME_NUMBER"
 msgid "TG name / number"
 msgstr "TG 名称/号码"
 
+#: core/ui/ui_menus.c
+msgctxt "KEYFN_VALUE_APRS_MAP"
+msgid "APRS map"
+msgstr "APRS 台站分布"
+
 #: core/ui/ui_menus.c core/ui/ui_screens.c
 msgctxt "TITLE_EMERGENCY"
 msgid "Emergency"
@@ -3848,6 +4043,16 @@ msgstr "自动"
 msgctxt "SET_VALUE_MSGFMT_ETSI_SHORT"
 msgid "ETSI short"
 msgstr "ETSI 简码"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_TEXT_RATE_34"
+msgid "3/4 Motorola"
+msgstr "3/4 Motorola"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_TEXT_RATE_12"
+msgid "1/2 network"
+msgstr "1/2 网络"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_USB_ADDR_BY_DMR_ID"
@@ -3960,6 +4165,11 @@ msgid "Hand mic speaker"
 msgstr "麦克风扬声器"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_ROGER"
+msgid "FM roger beep"
+msgstr "FM 结束音"
+
+#: core/ui/ui_menus.c
 msgctxt "SIG_ROW_DMR_START_TONE"
 msgid "DMR start tone"
 msgstr "DMR 起始音"
@@ -4005,6 +4215,61 @@ msgid "Idle steps"
 msgstr "空闲步骤"
 
 #: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_DARK"
+msgid "Easy read dark"
+msgstr "大字深色"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_LIGHT"
+msgid "Easy read light"
+msgstr "大字浅色"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_EASY_YELLOW"
+msgid "Easy read yellow"
+msgstr "大字黄色"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_NIGHT_VISION"
+msgid "NVG green"
+msgstr "暗光"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_RED_LIGHT"
+msgid "Red light"
+msgstr "红光"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_OLIVE"
+msgid "Olive"
+msgstr "深林"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_COYOTE"
+msgid "Coyote"
+msgstr "深沙"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_WOODLAND"
+msgid "Woodland"
+msgstr "林地"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_DESERT"
+msgid "Desert"
+msgstr "沙地"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_ARCTIC"
+msgid "Arctic"
+msgstr "北地"
+
+#: core/ui/ui_menus.c
+msgctxt "FIELD_VALUE_BLACKOUT"
+msgid "Blackout"
+msgstr "黑色"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_BRIGHTNESS"
 msgid "Brightness"
 msgstr "亮度"
@@ -4040,9 +4305,114 @@ msgid "Hint row"
 msgstr "提示行"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_DUAL_PRO"
+msgid "Modern Pro"
+msgstr "Modern Pro"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DUAL_CARD"
+msgid "Caller card"
+msgstr "来电显示"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FIELD_THEME"
+msgid "Tactical theme"
+msgstr "外色主题"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"
 msgid "Language"
 msgstr "语言"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_LOW"
+msgid "Low"
+msgstr "低"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_MEDIUM"
+msgid "Medium"
+msgstr "中"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_HIGH"
+msgid "High"
+msgstr "高"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_FLAT"
+msgid "Flat"
+msgstr "平直"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_CLEAR_VOICE"
+msgid "Clear voice"
+msgstr "突出人声"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_BRIGHT"
+msgid "Bright"
+msgstr "明亮"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_BASS_BOOST"
+msgid "Bass boost"
+msgstr "重低音"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_WARM"
+msgid "Warm"
+msgstr "温和"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_EQ_LOW_CUT"
+msgid "Low cut"
+msgstr "低频切除"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_NORMAL"
+msgid "Normal"
+msgstr "正常"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_VALUE_LOCAL"
+msgid "Local"
+msgstr "本地"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_BCL_CARRIER"
+msgid "Carrier"
+msgstr "载波"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_BCL_WRONG"
+msgid "Wrong tone"
+msgstr "亚音不同"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_HUB_SPOKE"
+msgid "Hub/Spoke"
+msgstr "Hub/Spoke"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_CLIENT"
+msgid "Client only"
+msgstr "仅收发"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_RELAY"
+msgid "Relay only"
+msgstr "仅中继"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_BOTH"
+msgid "Client + relay"
+msgstr "收发+中继"
+
+#: core/ui/ui_menus.c
+msgctxt "MESH_ROLE"
+msgid "Role"
+msgstr "模式"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"
@@ -4118,6 +4488,61 @@ msgstr "单频中继接收"
 msgctxt "SET_LABEL_SFR_CW_ID"
 msgid "SFR CW ID"
 msgstr "单频中继 CW ID"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MIC_GAIN_FM"
+msgid "Mic gain FM"
+msgstr "FM 麦克风增益"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MIC_GAIN_DMR"
+msgid "Mic gain DMR"
+msgstr "DMR 麦克风增益"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MIC_GAIN_NXDN"
+msgid "Mic gain NXDN"
+msgstr "NXDN 麦克风增益"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_MIC_GAIN_P25"
+msgid "Mic gain P25"
+msgstr "P25 麦克风增益"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_MIC_SENSITIVITY"
+msgid "Mic sensitivity"
+msgstr "麦克风灵敏度"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_MIC_EQ"
+msgid "Mic EQ"
+msgstr "麦克风均衡"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_SPEAKER_EQ"
+msgid "Speaker EQ"
+msgstr "扬声器均衡"
+
+#: core/ui/ui_menus.c
+msgctxt "AUDIO_LABEL_RX_SENSITIVITY"
+msgid "Receive sensitivity"
+msgstr "接收灵敏度"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_DISCONNECT_TG"
+msgid "Disconnect TG"
+msgstr "断开通话组"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_DMR_BUSY_DENY"
+msgid "DMR TX deny busy"
+msgstr "DMR 忙时禁发"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_BCL"
+msgid "FM busy lockout"
+msgstr "FM 忙信道锁定"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
@@ -4228,6 +4653,11 @@ msgstr "PC 应答数据"
 msgctxt "SET_LABEL_USB_ADDRESS"
 msgid "USB address"
 msgstr "USB 地址"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_TEXT_RATE"
+msgid "Text data rate"
+msgstr "消息速率"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_ROW_DATA_SERVICES"
@@ -4440,6 +4870,11 @@ msgid " steps"
 msgstr " 步"
 
 #: core/ui/ui_menus.c
+msgctxt "WHY_FM_END_DEFAULT"
+msgid "Set FM end tone to Default"
+msgstr "FM 结束音设为默认"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_PERMIT_TONE_NOT_IN_BUILD"
 msgid "Talk permit tone: not in this build"
 msgstr "通话许可音：本版本无"
@@ -4518,6 +4953,16 @@ msgstr "未找到 Bluetooth"
 msgctxt "WHY_DMR_POSITION_NOT_IN_BUILD"
 msgid "DMR position: not in this build"
 msgstr "DMR 定位：本版本无"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_CARD_LIVE"
+msgid "Live only"
+msgstr "仅当前"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_CARD_HOLD"
+msgid "Live + 3s"
+msgstr "当前 + 3 秒"
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"
@@ -4638,6 +5083,46 @@ msgstr "扫描停在此处"
 msgctxt "SCAN_TOAST_LISTS_USE_QDMR"
 msgid "Edit scan lists in qdmr"
 msgstr "在 qdmr 中编辑扫描列表"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_ROW_NONE"
+msgid "Pager"
+msgstr "呼叫"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_ROW_CONFIRM"
+msgid "OK again to send"
+msgstr "再按 OK 发送"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_TOAST_NONE"
+msgid "No pagers: build them in the CPS"
+msgstr "无呼叫：请在 CPS 中设置"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_TOAST_SENT"
+msgid "Page sent"
+msgstr "呼叫已发送"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_TOAST_RX_ONLY"
+msgid "Receive only: no page"
+msgstr "仅接收：不能呼叫"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_TOAST_INHIBITED"
+msgid "TX inhibited"
+msgstr "禁止发射"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_TOAST_NOT_FM"
+msgid "A page goes out on FM"
+msgstr "呼叫只在 FM 发出"
+
+#: core/ui/ui_menus.c
+msgctxt "PAGER_SEND_HINT"
+msgid "OK twice to send  Back"
+msgstr "按两次 OK 发送  返回"
 
 #: core/ui/ui_menus.c
 msgctxt "LANG_VALUE_IN_USE"
@@ -4799,6 +5284,11 @@ msgctxt "HINT_OK_CONNECT_BACK"
 msgid "OK connect  Back"
 msgstr "OK 连接  返回"
 
+#: core/ui/ui_rssi.c
+msgctxt "RSSI_GRAPH_HINT"
+msgid "Up/Down Time  OK Scale"
+msgstr "上下 时间  OK 范围"
+
 #: core/ui/ui_satellite.c
 msgctxt "SATELLITE_TLE_STALE"
 msgid "TLE is 14+ days old; refresh from site"
@@ -4943,6 +5433,31 @@ msgstr "跟踪未停止"
 msgctxt "SATELLITE_TOAST_STOPPED"
 msgid "Tracking stopped"
 msgstr "跟踪已停止"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_VALUE_HOLD"
+msgid "Hold"
+msgstr "保持"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_VALUE_LISTEN"
+msgid "Listen"
+msgstr "监听"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_HINT"
+msgid "Up/Dn Zoom  OK Hold"
+msgstr "上下 范围  OK 保持"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_TOAST_LISTEN_ON"
+msgid "The scope pauses when the channel is busy"
+msgstr "信道忙时扫描暂停"
+
+#: core/ui/ui_scope.c
+msgctxt "SCOPE_TOAST_LISTEN_OFF"
+msgid "The scope sweeps without listening"
+msgstr "扫描时不监听信道"
 
 #: core/ui/ui_screens.c
 msgctxt "TOP_CHIP_REPEAT"
@@ -5768,6 +6283,21 @@ msgstr "紧急呼叫"
 msgctxt "EMERG_HINT"
 msgid "OK acknowledge  Back hide"
 msgstr "OK 确认  返回 隐藏"
+
+#: core/ui/ui_screens.c
+msgctxt "PAGER_WORD"
+msgid "PAGE"
+msgstr "呼叫"
+
+#: core/ui/ui_screens.c
+msgctxt "PAGER_NO_NAME"
+msgid "Page heard"
+msgstr "收到呼叫"
+
+#: core/ui/ui_screens.c
+msgctxt "PAGER_HINT"
+msgid "OK or Back ends it"
+msgstr "OK 或返回键结束"
 
 #: core/ui/ui_screens.c
 msgctxt "VOL_LABEL_SHORT"

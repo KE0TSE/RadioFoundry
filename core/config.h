@@ -26,6 +26,9 @@
 #ifndef CONFIG_DMR_GPS
 #define CONFIG_DMR_GPS			CONFIG_DMR
 #endif
+#ifndef CONFIG_MM_MESH
+#define CONFIG_MM_MESH 0
+#endif
 #ifndef CONFIG_DMR_SMS
 #define CONFIG_DMR_SMS			1
 #endif
@@ -265,8 +268,26 @@
 #if CONFIG_SIG_TONES && !CONFIG_BEEP
 #error "CONFIG_SIG_TONES needs CONFIG_BEEP"
 #endif
+// RadioWorks (W2WFP) audio: EQ styles and the receive sensitivity gate (radio/voice_audio.h): off unless a board turns
+// it on
+#ifndef CONFIG_W2_AUDIO
+#define CONFIG_W2_AUDIO			0
+#endif
+// The APRS map (docs/spec/aprs-map.md): the stations heard drawn around our position, tracking on the APRS frequency,
+// a side key function. Needs APRS_RX; off unless a board turns it on
+#ifndef CONFIG_APRS_MAP
+#define CONFIG_APRS_MAP			0
+#endif
 #ifndef CONFIG_FM_TX_TONES
 #define CONFIG_FM_TX_TONES		CONFIG_FM
+#endif
+// RadioWorks (W2WFP) paging (docs/spec/paging.md): the decoder on the received audio, the alert and the page sent. A
+// page's steps are the beep engine's and a page sent is an FM transmit tone: off unless a board turns it on
+#ifndef CONFIG_PAGER
+#define CONFIG_PAGER			0
+#endif
+#if CONFIG_PAGER && (!CONFIG_BEEP || !CONFIG_FM_TX_TONES)
+#error "CONFIG_PAGER needs CONFIG_BEEP and CONFIG_FM_TX_TONES"
 #endif
 #ifndef CONFIG_DTMF
 #define CONFIG_DTMF			CONFIG_FM
@@ -366,12 +387,16 @@
 #ifndef CONFIG_NXDN_SCRAMBLER
 #define CONFIG_NXDN_SCRAMBLER		0
 #endif
+// D-STAR DV voice (core/dstar, docs/spec/dstar.md): its voice through the 2400 bit/s MBE codec (MBE2400, derived)
+#ifndef CONFIG_DSTAR
+#define CONFIG_DSTAR			0
+#endif
 // YSF (C4FM) voice, DN and VW (core/ysf, docs/spec/ysf.md)
 #ifndef CONFIG_YSF
 #define CONFIG_YSF			0
 #endif
 #ifndef CONFIG_AIR
-#define CONFIG_AIR			(CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF)
+#define CONFIG_AIR			(CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF || CONFIG_DSTAR)
 #endif
 // P25 trunked: the codec of its systems and channels (docs/spec/p25-codeplug.md 3), the control channel decoded, voice
 // channel grants followed and, where the system allows it, registration and transmit on a grant (core/p25/p25_follow.c)
@@ -394,7 +419,7 @@
 #endif
 // The 2400 bit/s MBE voice codec (core/mbe/mbe2400.h), compatible with D-STAR's voice frames; MBE is on with it too
 #ifndef CONFIG_MBE2400
-#define CONFIG_MBE2400			0
+#define CONFIG_MBE2400			CONFIG_DSTAR
 #endif
 #ifndef CONFIG_MBE
 #define CONFIG_MBE			(CONFIG_IMBE || CONFIG_MBE2400)
@@ -413,6 +438,18 @@
 // locator (core/position/nmea_sky.c, core/ui/ui_gps.c). Needs GPS
 #ifndef CONFIG_GPS_SKY
 #define CONFIG_GPS_SKY			CONFIG_GPS
+#endif
+#ifndef CONFIG_FIELD_THEMES
+#define CONFIG_FIELD_THEMES	0	// KE0TSE: the tactical themes (docs/spec/ui.md 8.1)
+#endif
+#if CONFIG_FIELD_THEMES && !CONFIG_UI_COLOR
+#error "CONFIG_FIELD_THEMES needs CONFIG_UI_COLOR"
+#endif
+#ifndef CONFIG_RSSI_GRAPH
+#define CONFIG_RSSI_GRAPH		0
+#endif
+#ifndef CONFIG_SPECTRUM_SCOPE
+#define CONFIG_SPECTRUM_SCOPE		0
 #endif
 #ifndef CONFIG_NET_KISS
 #define CONFIG_NET_KISS			(CONFIG_NET_TCP && CONFIG_APRS_AFSK)
@@ -581,6 +618,9 @@
 #if CONFIG_TFTP_IDDB && !CONFIG_TFTP
 #error "CONFIG_TFTP_IDDB needs CONFIG_TFTP"
 #endif
+#if CONFIG_MM_MESH && (!CONFIG_DMR || !CONFIG_DMR_SMS)
+#error "MM Mesh needs DMR and DMR SMS"
+#endif
 #if CONFIG_DMR_TMS && !CONFIG_DMR_SMS
 #error "CONFIG_DMR_TMS needs CONFIG_DMR_SMS"
 #endif
@@ -620,6 +660,9 @@
 #if CONFIG_APRS && !CONFIG_APRS_AFSK && !CONFIG_DMR
 #error "CONFIG_APRS needs a backend: CONFIG_APRS_AFSK or CONFIG_DMR (APRS over DMR)"
 #endif
+#if CONFIG_APRS_MAP && !CONFIG_APRS_RX
+#error "CONFIG_APRS_MAP needs CONFIG_APRS_RX"
+#endif
 #if CONFIG_GPS_SKY && !CONFIG_GPS
 #error "CONFIG_GPS_SKY needs CONFIG_GPS"
 #endif
@@ -631,6 +674,12 @@
 #endif
 #if CONFIG_NXDN && !CONFIG_DMR
 #error "CONFIG_NXDN needs CONFIG_DMR (its voice is the DMR vocoder's)"
+#endif
+#if CONFIG_DSTAR && !(CONFIG_DMR && CONFIG_P25 && CONFIG_MBE2400)
+#error "CONFIG_DSTAR needs CONFIG_DMR and CONFIG_P25, and the 2400 bit/s codec (CONFIG_MBE2400)"
+#endif
+#if CONFIG_DSTAR && defined(HAL_VOCODER_LEND_BYTES)
+#error "CONFIG_DSTAR runs in P25's own memory: a board whose vocoder lends P25 memory is not written"
 #endif
 #if CONFIG_YSF && !CONFIG_DMR
 #error "CONFIG_YSF needs CONFIG_DMR (its voice is the DMR vocoder's)"

@@ -48,6 +48,11 @@ _Static_assert((EQ_MAX & (EQ_MAX - 1)) == 0, "the equalizer's ring is a power of
 #define LVL_MIN_KNOWN	(LVL_NOM * 7 / 12)	// as the framer's limits
 #define LVL_MIN_TRACKED	(LVL_NOM / 4)		// the tracked level sits low after noise: the fit corrects it
 #define OFF_MAX		(LINE_LVL * 3 / 2 * 256)	// half the outer level
+// The sync template of a 2-level Gaussian profile (AIR_SHAPE_GAUSS, D-STAR's GMSK): each symbol at ISI_MAIN, each
+// neighbor at 1. A symbol between two of the other sign then fits at 6 / 10 of one in a run, which is what a BT 0.5
+// pulse keeps through a tap band near 3 kHz and the shortened receive filter; ISI_SCALE puts a run back at the level
+#define ISI_MAIN	8
+#define ISI_SCALE	10
 #define TRACK_SHIFT_MIN	4
 #define TRACK_SHIFT_MAX	10
 #define HOLE_US		2000			// input time off by more: samples were lost
@@ -80,6 +85,14 @@ _Static_assert((EQ_MAX & (EQ_MAX - 1)) == 0, "the equalizer's ring is a power of
 // changes little either way, where the halves alone lose a little. two_q: the corner's decay a symbol, q^j
 // (q = e^(-2 pi / 64)) x 2^14
 #define TWO_K		26
+
+// A 2-level Gaussian profile (D-STAR's GMSK): syncs fit a template with the pulse's ISI. Worked out from the profile,
+// not kept: the state fills the slot engine's span to the byte on some boards (hrc6000 and hrc7000 dmr_glue.c)
+static inline bool sm_isi(const air_softmodem_t *m)
+{
+	return m->p->levels == 2 && m->p->shape == AIR_SHAPE_GAUSS;
+}
+
 static const int16_t two_q[TWO_K] = {
 	16384, 14852, 13463, 12204, 11063, 10029, 9091, 8241, 7470, 6772, 6138, 5564, 5044,
 	4572, 4145, 3757, 3406, 3087, 2799, 2537, 2300, 2085, 1890, 1713, 1553, 1408,
@@ -324,12 +337,11 @@ void air_softmodem_rx_reset(air_softmodem_t *m)
 	m->line_at = m->line_n = 0;
 	memset(m->steps, 0, sizeof m->steps);
 	m->phase = 0;
-	m->fitted = false;
 	m->track_shift = TRACK_SHIFT_MIN;
 	m->track_n = 1u << TRACK_SHIFT_MIN;
 	m->locked = false;
 	m->running = false;
-	m->cand_q = m->cand_prev_q = m->last_q = Q_NONE;
+	m->cand_q = m->cand_prev_q = Q_NONE;
 	m->hold = 0;
 	m->due = EMIT_AT - 1;
 	m->sub = 0;
@@ -1287,65 +1299,73 @@ static uint16_t q_max(const air_softmodem_t *m)
 	return Q_MAX;
 }
 
-// Fit the symbol-spaced samples that end `back` samples before the line's newest to every pattern; returns the
-// least error (past Q_MAX too: the sides of a peak place its bottom), Q_NONE when no pattern's slope is there
-SM_HOT static uint16_t search(const air_softmodem_t *m, unsigned back, uint8_t *which, int16_t *lvl, int16_t *off)
+// Fit the symbol-spaced samples that end `back` samples before the line's newest to the patterns of set (bit i: sync i);
+// returns the least error (past Q_MAX too: the sides of a peak place its bottom), Q_NONE when no pattern's slope is
+// there. The most work a sample can cost: the samples are read off the line in one pass, the pattern's dibits in place
+SM_HOT static uint16_t search(const air_softmodem_t *m, unsigned back, unsigned set, uint8_t *which, int16_t *lvl,
+			      int16_t *off)
 {
-	int8_t x[AIR_SYNC_SYMS_MAX];
-	const air_profile_t *p = m->p;
 	int32_t lvl_min = m->gain_known ? LVL_MIN_KNOWN : LVL_MIN_TRACKED;
-	int32_t sx = 0, sxx = 0;
 	uint16_t best = Q_NONE;
-	unsigned summed = 0, squared = 0, valid = m->valid;
-	int at = (int)m->line_at - 1 - (int)back;
+	const bool isi = sm_isi(m);
 
-	// x[k]: the sample k symbols back
-	if (at < 0)
-		at += LINE;
-	for (unsigned k = 0; k < AIR_SYNC_SYMS_MAX; k++) {
-		x[k] = m->line[at];
-		at -= SPS;
-		if (at < 0)
-			at += LINE;
-	}
-	for (unsigned i = 0; valid >> i; i++) {
-		const air_sync_t *s = &p->sync[i];
-		int32_t n = s->nsyms, sxe = 0, s1 = 0, s2 = 0, det, num, a, b, r, a2;
+	for (unsigned i = 0; set >> i; i++) {
+		const air_sync_t *s = &m->p->sync[i];
+		int32_t n = s->nsyms, sx = 0, sxx = 0, sxe = 0, s1 = 0, s2 = 0, det, num, a, b, r, a2;
+		const uint8_t *sy = s->syms;
+		const int8_t *x0, *x;
+		unsigned bits = 0;
 		uint32_t q;
+		int at;
 
-		if (!(valid >> i & 1))
+		if (!(set >> i & 1))
 			continue;
-		if (summed != s->nsyms) {
-			sx = 0;
-			for (int k = 0; k < n; k++)
-				sx += x[k];
-			summed = s->nsyms;
-		}
-		for (int k = 0; k < n; k++) {
-			int e = air_sym_level(air_sym_get(s->syms, (uint16_t)k));
+		at = (int)m->line_at - 1 - (int)back - (n - 1) * SPS;	// the pattern's first symbol
+		x = x0 = &m->line[at < 0 ? at + LINE : at];
+		for (int k = 0; k < n; k++, bits <<= 2) {
+			int v = *x, e;
 
-			sxe += x[n - 1 - k] * e;
+			x += SPS;
+			if (x >= m->line + LINE)
+				x -= LINE;
+			if (!(k & 3))
+				bits = *sy++;
+			e = bits & 0x40u ? 3 : 1;	// air_sym_level
+			if (bits & 0x80u)
+				e = -e;
+			// A 2-level Gaussian pulse: what the band and the receive filter leave of each symbol, so a short
+			// symbol between two of the other sign arrives lower than one in a run (ISI_SCALE x the level)
+			if (isi)
+				e = ISI_MAIN * e + (k > 0 ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k - 1))) : 0) +
+				    (k + 1 < n ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k + 1))) : 0);
+			sx += v;
+			sxe += v * e;
 			s1 += e;
 			s2 += e * e;
 		}
 		det = n * s2 - s1 * s1;
 		num = n * sxe - s1 * sx;
 		// Most samples stop here: no slope of the pattern's sign and size
-		if (num * 256 < lvl_min * det)
+		int32_t scale = isi ? ISI_SCALE : 1;
+		if ((int64_t)num * 256 * scale < (int64_t)lvl_min * det)
 			continue;
-		a = (num * 256) / det;				// level, line units x 256
+		a = (num * 256) / det;				// level, line units x 256 (/ scale with the ISI template)
 		b = (sx * 256 - a * s1) / n;			// offset, x 256
 		if (a > LVL_MAX || b > OFF_MAX || b < -OFF_MAX)
 			continue;
-		if (squared != s->nsyms) {
-			sxx = 0;
-			for (int k = 0; k < n; k++)
-				sxx += x[k] * x[k];
-			squared = s->nsyms;
+		x = x0;
+		for (int k = 0; k < n; k++) {
+			sxx += *x * *x;
+			x += SPS;
+			if (x >= m->line + LINE)
+				x -= LINE;
 		}
 		r = sxx - (a * sxe + b * sx) / 256;		// what the line leaves: the sum of squared errors
 		if (r < 0)
 			r = 0;
+		a *= scale;					// the outer symbol's level, as without the template
+		if (a > LVL_MAX)
+			continue;
 		a2 = ((a * a) >> 16) * n;
 		q = ((uint32_t)r << 8) / (uint32_t)a2;
 		if (q >= Q_NONE)
@@ -1360,16 +1380,19 @@ SM_HOT static uint16_t search(const air_softmodem_t *m, unsigned back, uint8_t *
 	return best;
 }
 
-// Can a pattern end at the newest sample: all its large steps there but one (steps: the sample's phase's bits)
-SM_HOT static bool gate(const air_softmodem_t *m, unsigned steps)
+// The patterns that can end at the newest sample, a bit each: all their large steps there but one (steps: the sample's
+// phase's bits)
+static inline __attribute__((always_inline)) unsigned gate(const air_softmodem_t *m, unsigned steps)
 {
+	unsigned set = 0;
+
 	for (unsigned i = 0, valid = m->valid; valid; i++, valid >>= 1) {
 		unsigned v = (steps ^ m->gate_up[i]) & m->gate_mask[i];
 
 		if ((valid & 1) && !(v & (v - 1)))
-			return true;
+			set |= 1u << i;
 	}
-	return false;
+	return set;
 }
 
 // One filtered sample v (summed input counts, before the gain) into the line; t_us as emit's
@@ -1391,19 +1414,13 @@ SM_HOT static void filtered(air_softmodem_t *m, int32_t v, uint32_t t_us)
 		return;
 	}
 	m->due++;
-	// The fit, where it can matter: on a peak being climbed, and where the gate lets a pattern through. A peak's
-	// near side is the sample before, fitted now if it was not then
-	if (!m->hold && (m->cand_q != Q_NONE || gate(m, steps))) {
-		q = search(m, 0, &which, &lvl, &off);
-		if (!m->fitted && q <= q_max(m)) {
-			uint8_t w;
-			int16_t l, o;
+	// The fit, where it can matter: of the patterns the gate lets through, and of all on a peak being climbed and at the
+	// sample before it (rare, and its two sides place the peak between the samples)
+	if (!m->hold) {
+		unsigned set = m->cand_q != Q_NONE ? m->valid : gate(m, steps);
 
-			m->last_q = search(m, 1, &w, &l, &o);
-		}
-		m->fitted = true;
-	} else {
-		m->fitted = false;
+		if (set)
+			q = search(m, 0, set, &which, &lvl, &off);
 	}
 	if (m->hold) {
 		m->hold--;
@@ -1419,20 +1436,23 @@ SM_HOT static void filtered(air_softmodem_t *m, int32_t v, uint32_t t_us)
 			commit(m, 1, q);
 		}
 	} else if (q <= q_max(m)) {
-		m->cand_prev_q = m->last_q;
+		uint8_t w;
+		int16_t l, o;
+
+		m->cand_prev_q = search(m, 1, m->valid, &w, &l, &o);	// the peak's near side: the sample before
 		m->cand_q = q;
 		m->cand_sync = which;
 		m->cand_lvl = lvl;
 		m->cand_off = off;
 	}
-	m->last_q = q;
 	while (m->due >= EMIT_AT) {
 		emit(m, t_us);
 		m->due = (uint8_t)(m->due - SPS);
+		// A lock ends when the syncs stop coming: the averages follow the input again (since_sync counts here only)
+		if (m->locked
+		    && m->since_sync > (sync_spacing(m->p) ? 2u * sync_spacing(m->p) : 4800u) + 2 * AIR_SYNC_SYMS_MAX)
+			m->locked = false;
 	}
-	// A lock ends when the syncs stop coming: the averages follow the input again
-	if (m->locked && m->since_sync > (sync_spacing(m->p) ? 2u * sync_spacing(m->p) : 4800u) + 2 * AIR_SYNC_SYMS_MAX)
-		m->locked = false;
 }
 
 SM_HOT void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_t n, uint32_t t_us)
@@ -1448,7 +1468,9 @@ SM_HOT void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_
 #endif
 	uint32_t delay_us = (uint32_t)((47500000ull / 12) / m->rate_hz) + (uint32_t)(span - 1) * 500000u / out_rate +
 			    (m->eq ? (uint32_t)m->eq_at * 1000000u / m->rate_hz : 0);
-	int32_t target = (m->p->levels == 4 ? 2 : 3) * LINE_LVL;
+	// A 2-level Gaussian pulse (D-STAR's GMSK) averages well under its level across the samples between symbol
+	// centers, its alternations most: 2 keeps its runs inside the line, as 2 does for four levels
+	int32_t target = (m->p->levels == 4 || sm_isi(m) ? 2 : 3) * LINE_LVL;
 	unsigned box = m->box, den = m->den;
 	// What a filtered sample's step adds to the interpolator phase: whole phases, and the rest in 1/den
 	unsigned ph_step = (unsigned)m->step * PHASES / den, ph_rstep = (unsigned)m->step * PHASES % den;

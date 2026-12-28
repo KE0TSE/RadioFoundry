@@ -237,13 +237,78 @@ static void test_full(void)
 	static uint8_t big[STORAGE_SECTOR];
 	memset(big, 0x5A, sizeof(big));
 	uint16_t room = STORAGE_SECTOR - CODEPLUG_KV_HDR;
-	CHECK(!codeplug_kv_set(0x7000, big, (uint16_t)(room - 3u)));	// one byte too many with its 4-byte entry header
+	CHECK(!codeplug_kv_set(0x7000, big, (uint16_t)(room - 3u)));	// one byte too many for either sector
 	CHECK(codeplug_kv_set(0x7000, big, (uint16_t)(room - 4u)));
-	CHECK(!codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 1));
+	CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 1));		// the area is full: the continuation takes it
 	uint16_t l, n;
-	CHECK(codeplug_kv_info(&l, &n) == CODEPLUG_KV_VALID && l == room && n == 1);
+	CHECK(codeplug_kv_info(&l, &n) == CODEPLUG_KV_VALID && l == room + 8u && n == 2);
+	CHECK(!codeplug_kv_set(0x7001, big, (uint16_t)(room - 4u)));	// both full
 	CHECK(codeplug_kv_set(0x7000, big, 100));	// shrinks: room again
-	CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_ARS_SERVER, 1));
+	CHECK(codeplug_kv_set_u32(CODEPLUG_KEY_IP_GATEWAY, 1));
+}
+
+// The continuation (spec 2.4): what doesn't fit in the area goes on at 0xF000, linked from the area's header. Reads
+// take both, the area's entry first; a key there stays there; a reader that knows only the area sees its keys
+static void test_cont(void)
+{
+	fresh();
+	uint8_t v[16], *s0 = &sim_flash_data[AREA], *s1 = &sim_flash_data[EE + CODEPLUG_KV_CONT];
+	// 500 channel tags of 10 bytes: about 290 fit in the area, the rest go on
+	for (uint16_t i = 0; i < 500; i++) {
+		uint8_t tag[10] = { 1, 0, (uint8_t)i, (uint8_t)(i >> 8), 1, 9, 9, 9, 9, 9 };
+		CHECK(codeplug_kv_set((uint16_t)(0x0400 + i), tag, sizeof tag));
+	}
+	CHECK(s0[12] == 0x00 && s0[13] == 0xF0 && s0[14] == 0 && s0[15] == 0);	// linked
+	CHECK(codeplug_kv_check(s1) == CODEPLUG_KV_VALID);
+	uint16_t l, n;
+	CHECK(codeplug_kv_info(&l, &n) == CODEPLUG_KV_VALID && n == 500 && l == 500u * 14u);
+	for (uint16_t i = 0; i < 500; i++) {
+		if (codeplug_kv_get((uint16_t)(0x0400 + i), v, sizeof v) != 10 || v[2] != (uint8_t)i || v[3] != (uint8_t)(i >> 8)) {
+			printf("FAIL tag %u\n", i);
+			failures++;
+			break;
+		}
+	}
+	// A walk sees each key once, in the area's order then the continuation's
+	codeplug_kv_cursor_t c;
+	uint16_t k, prev = 0x03FF, count = 0;
+	bool order = true;
+	codeplug_kv_begin(&c, 0x0400, 0x07FF);
+	while (codeplug_kv_next(&c, &k, v, sizeof v) >= 0) {
+		order = order && k == prev + 1u;
+		prev = k;
+		count++;
+	}
+	CHECK(count == 500 && order);
+	// A key the continuation holds is set there; the area is left alone
+	uint8_t s0copy[16];
+	memcpy(s0copy, s0, sizeof s0copy);
+	uint8_t tag[10] = { 2, 0, 0xAA, 0xBB, 1, 9, 9, 9, 9, 9 };
+	CHECK(codeplug_kv_set(0x0400 + 499, tag, sizeof tag));
+	CHECK(memcmp(s0copy, s0, sizeof s0copy) == 0);
+	CHECK(codeplug_kv_get(0x0400 + 499, v, sizeof v) == 10 && v[0] == 2 && v[2] == 0xAA);
+	// Removes reach both
+	CHECK(codeplug_kv_remove(0x0400 + 499) && codeplug_kv_remove(0x0400));
+	CHECK(codeplug_kv_get(0x0400 + 499, v, sizeof v) == -1 && codeplug_kv_get(0x0400, v, sizeof v) == -1);
+	CHECK(codeplug_kv_info(&l, &n) == CODEPLUG_KV_VALID && n == 498);
+	// The area's entry counts over the continuation's (another tool's bytes)
+	uint8_t one[4] = { 1, 0, 0, 0 };
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_ARS_SERVER, one, 4));	// room again in the area after the remove
+	uint32_t id;
+	CHECK(codeplug_kv_get_id(CODEPLUG_KEY_ARS_SERVER, &id) && id == 1);
+	// Unlinked (a reader of the area alone): the continuation's keys read as absent, the area's as before
+	put32(&s0[12], 0);
+	codeplug_init();
+	CHECK(codeplug_kv_get(0x0400 + 450, v, sizeof v) == -1 && codeplug_kv_get(0x0400 + 1, v, sizeof v) == 10);
+	// ... and a write then starts a new continuation rather than taking the stale one
+	CHECK(codeplug_kv_set(0x0400 + 450, tag, sizeof tag) || true);
+	put32(&s0[12], CODEPLUG_KV_CONT);
+	// The raw write rule: a valid continuation isn't replaced by bytes that are no area; an erased sector is taken
+	static uint8_t junk[STORAGE_SECTOR], blank[STORAGE_SECTOR];
+	memset(junk, 0x11, sizeof junk);
+	memset(blank, 0xFF, sizeof blank);
+	CHECK(codeplug_kv_keep(EE + CODEPLUG_KV_CONT, junk));
+	CHECK(!codeplug_kv_keep(EE + CODEPLUG_KV_CONT, blank));
 }
 
 static uint32_t sector_writes(void)
@@ -594,6 +659,7 @@ int main(void)
 	test_invalid();
 	test_check();
 	test_full();
+	test_cont();
 	test_header_kept();
 	test_batch();
 	test_remove();

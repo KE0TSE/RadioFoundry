@@ -16,6 +16,7 @@ typedef struct {
 	uint8_t next;
 	uint8_t cc;
 	uint16_t sum;
+	uint8_t a_missed;	// superframes in a row whose A came without voice sync (taken by the count)
 	uint32_t tick;
 } hrc_voice_seq_t;
 

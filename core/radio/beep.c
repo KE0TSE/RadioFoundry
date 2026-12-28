@@ -84,7 +84,7 @@ static const int16_t beep_sine[64] = {
 static const hal_audio_t *aud;
 static beep_stats_t stats;
 
-#if CONFIG_SIG_TONES
+#if BEEP_CUSTOM_ON
 // Custom patterns (BEEP_CUSTOM): two copies, alternating
 static beep_seg_t cust[2][BEEP_CUSTOM_MAX];
 static uint8_t cust_n[2];
@@ -107,7 +107,7 @@ static uint32_t tone_at;	// when the lead or the segment ends
 
 // Handed from the radio task to the audio side
 static uint8_t req_pattern;
-#if CONFIG_SIG_TONES
+#if BEEP_CUSTOM_ON
 static uint8_t req_slot;
 #endif
 static uint8_t req_level;
@@ -280,7 +280,7 @@ bool beep_busy(void)
 
 void beep_play(beep_t b, uint8_t level, bool shared)
 {
-	if (b <= BEEP_NONE || (b >= BEEP_COUNT && (!CONFIG_SIG_TONES || b != BEEP_CUSTOM)) || level == 0) {
+	if (b <= BEEP_NONE || (b >= BEEP_COUNT && (!BEEP_CUSTOM_ON || b != BEEP_CUSTOM)) || level == 0) {
 		return;
 	}
 	stats.last = (uint8_t)b;
@@ -290,7 +290,7 @@ void beep_play(beep_t b, uint8_t level, bool shared)
 			stats.no_stream++;
 			return;
 		}
-#if CONFIG_SIG_TONES
+#if BEEP_CUSTOM_ON
 		if (b == BEEP_CUSTOM) {
 			tone_segs = cust[req_slot];
 			tone_n = cust_n[req_slot];
@@ -342,7 +342,7 @@ void beep_play(beep_t b, uint8_t level, bool shared)
 	stats.played++;
 }
 
-#if CONFIG_SIG_TONES
+#if BEEP_CUSTOM_ON
 void beep_play_custom(const beep_seg_t *segs, uint8_t n, uint8_t level, bool shared)
 {
 	bool tone = false;
@@ -495,7 +495,7 @@ static bool tone_mix(int16_t *spk)
 		cb_pattern = req_pattern;
 		const beep_seg_t *segs;
 		uint8_t count;
-#if CONFIG_SIG_TONES
+#if BEEP_CUSTOM_ON
 		if (cb_pattern == BEEP_CUSTOM) {
 			segs = cust[req_slot];
 			count = cust_n[req_slot];

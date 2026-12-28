@@ -66,6 +66,9 @@ static int16_t sync_need(const air_sync_t *s)
 
 static uint32_t syms_us(const air_framer_t *fr, uint16_t n)
 {
+	// (a call a symbol, n small: 32 bits where they do, a 64-bit divide is a library call)
+	if (n < UINT32_MAX / 1000000u)
+		return n * 1000000u / fr->mode->profile.sym_rate;
 	return (uint32_t)(((uint64_t)n * 1000000u) / fr->mode->profile.sym_rate);
 }
 
@@ -97,14 +100,38 @@ static int8_t hist_get(const air_framer_t *fr, uint8_t back)
 	return fr->hist[(uint8_t)(fr->hist_at + AIR_SYNC_SYMS_MAX - 1 - back) % AIR_SYNC_SYMS_MAX];
 }
 
+// A 2-level Gaussian profile (D-STAR's GMSK): a short symbol between two of the other sign arrives lower than one in
+// a run, so its sync is fitted to a template of each symbol at ISI_MAIN and its neighbors at 1, ISI_SCALE times the
+// level (as the soft modem's search, air_softmodem.c)
+#define ISI_MAIN	8
+#define ISI_SCALE	10
+
+static bool isi_profile(const air_profile_t *p)
+{
+	return p->levels == 2 && p->shape == AIR_SHAPE_GAUSS;
+}
+
+// Pattern s's symbol k as the fit expects it: its level, or with the template ISI_SCALE x that
+static int32_t sync_tmpl(const air_sync_t *s, uint8_t k, bool isi)
+{
+	int32_t e = air_sym_level(air_sym_get(s->syms, k));
+
+	if (!isi)
+		return e;
+	return ISI_MAIN * e + (k > 0 ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k - 1))) : 0) +
+	       (k + 1u < s->nsyms ? air_sym_level(air_sym_get(s->syms, (uint16_t)(k + 1))) : 0);
+}
+
 // Fit the newest soft values to pattern s: in = off + g x level, least squares. False when they can't be this
 // pattern at any sane level; else the outer level and offset
 static bool sync_fit(const air_framer_t *fr, const air_sync_t *s, int16_t *lvl, int16_t *off)
 {
 	int32_t se = 0, see = 0, ss = 0, sse = 0, n = s->nsyms, det, num, l, o, resid = 0;
+	bool isi = isi_profile(&fr->mode->profile);
+	int32_t scale = isi ? ISI_SCALE : 1;
 
 	for (uint8_t k = 0; k < s->nsyms; k++) {
-		int8_t e = air_sym_level(air_sym_get(s->syms, k));
+		int32_t e = sync_tmpl(s, k, isi);
 		int8_t v = hist_get(fr, (uint8_t)(s->nsyms - 1 - k));
 
 		se += e;
@@ -116,13 +143,13 @@ static bool sync_fit(const air_framer_t *fr, const air_sync_t *s, int16_t *lvl, 
 	if (det <= 0)
 		return false;		// a pattern of one level only: no slope to fit
 	num = n * sse - ss * se;
-	l = (3 * num) / det;
+	l = (3 * scale * num) / det;
 	o = (ss - (num * se) / det) / n;
 	if (l < LVL_MIN || l > LVL_MAX || o < -OFF_MAX || o > OFF_MAX)
 		return false;
 	// Noise passes the signs now and then, at a level of its own; it does not lie on a line
 	for (uint8_t k = 0; k < s->nsyms; k++) {
-		int32_t d = hist_get(fr, (uint8_t)(s->nsyms - 1 - k)) - o - (l * air_sym_level(air_sym_get(s->syms, k))) / 3;
+		int32_t d = hist_get(fr, (uint8_t)(s->nsyms - 1 - k)) - o - (l * sync_tmpl(s, k, isi)) / (3 * scale);
 
 		resid += d < 0 ? -d : d;
 	}
@@ -149,11 +176,21 @@ static uint8_t sync_soft_errs(const air_framer_t *fr, const air_sync_t *s)
 // sync where one was due) instead of taking the new ones whole. Without soft values: the dibits as given
 __attribute__((hot)) static bool sync_match(air_framer_t *fr, const air_sync_t *s, bool track, uint8_t *errs)
 {
-	uint64_t x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
+	uint64_t x;
 	int16_t lvl, off, lvl0 = fr->lvl, off0 = fr->off;
 
 	if (fr->run < s->nsyms)
 		return false;
+	// Most symbols end here, on the pattern's last 16 alone: too many wrong signs (without soft values, wrong symbols
+	// are at least as many)
+	if (s->nsyms >= 16 && s->nsyms % 4 == 0) {
+		const uint8_t *e = &s->syms[s->nsyms / 4 - 4];
+		uint32_t last = (uint32_t)e[0] << 24 | (uint32_t)e[1] << 16 | (uint32_t)e[2] << 8 | e[3];
+
+		if (pop32(((uint32_t)fr->reg ^ last) & (uint32_t)REG_SIGN) > s->max_errs)
+			return false;
+	}
+	x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
 	if (!fr->soft_in) {
 		*errs = pop64((x | (x >> 1)) & REG_LOW);
 		return *errs <= s->max_errs;
@@ -172,31 +209,6 @@ __attribute__((hot)) static bool sync_match(air_framer_t *fr, const air_sync_t *
 	fr->lvl = lvl0;
 	fr->off = off0;
 	return false;
-}
-
-air_trace_t air_trace[AIR_TRACE_N];
-uint8_t air_trace_n;
-void (*air_trace_hook)(const air_trace_t *t, uint8_t index);
-static uint8_t chunk_pos, chunk_n, chunk_flags, chunk_prev_n;
-
-static void trace_miss(air_framer_t *fr)
-{
-	air_trace_t *t;
-
-	if (air_trace_n >= AIR_TRACE_N)
-		return;
-	t = &air_trace[air_trace_n++];
-	t->pos = chunk_pos;
-	t->n = chunk_n;
-	t->flags = chunk_flags;
-	t->prev_n = chunk_prev_n;
-	t->lvl = fr->lvl;
-	t->off = fr->off;
-	for (uint8_t k = 0; k < 24; k++)
-		t->soft[k] = hist_get(fr, (uint8_t)(23 - k));
-
-	if (air_trace_hook)
-		air_trace_hook(t, (uint8_t)(air_trace_n - 1));
 }
 
 static void buf_put(air_framer_t *fr, uint16_t i, uint8_t d, int8_t soft)
@@ -245,14 +257,6 @@ static void drop(air_framer_t *fr)
 		fr->mode->rx_lost(fr->ctx);
 }
 
-// drop, counting why when the mode had the lock (air_framer_stats_t.lost_*)
-static void drop_why(air_framer_t *fr, uint16_t *why)
-{
-	if (fr->state == ST_LOCKED && fr->confirmed)
-		(*why)++;
-	drop(fr);
-}
-
 static void deliver(air_framer_t *fr, uint8_t flags)
 {
 	air_frame_t f;
@@ -297,7 +301,7 @@ static void replay(air_framer_t *fr, uint16_t from)
 	uint32_t t = fr->t_sym;
 
 	fr->stats.rejects++;
-	drop_why(fr, &fr->stats.lost_head);
+	drop(fr);
 	if (fr->ring || fr->relock)
 		return;			// the ring lives in the same buffer; and never a replay inside a replay
 	fr->relock = true;
@@ -424,26 +428,6 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 	buf_put(fr, fr->bpos, d, keep);
 	fr->bpos++;
 	fr->upos++;
-	// Diagnostics: where the first pattern's signs read best around its place in a frame that misses it
-	if (p->nsyncs) {
-		const air_sync_t *s0 = &p->sync[0];
-		int16_t n0 = sync_need(s0);
-
-		if (!(s0->flags & AIR_SYNC_START_ONLY) && n0 >= 2) {
-			uint8_t se = (uint8_t)pop64((fr->reg ^ sync_pat(s0)) & sync_mask(s0) & REG_SIGN);
-
-			if (fr->upos == (uint16_t)(n0 - 1))
-				fr->probe_early = se;
-			else if (fr->upos == (uint16_t)n0)
-				fr->probe_at = se;
-			else if (fr->upos == (uint16_t)(n0 + 1) && !fr->sync_seen) {
-				fr->stats.trk_n++;
-				fr->stats.trk_early = (uint16_t)(fr->stats.trk_early + fr->probe_early);
-				fr->stats.trk_at = (uint16_t)(fr->stats.trk_at + fr->probe_at);
-				fr->stats.trk_late = (uint16_t)(fr->stats.trk_late + se);
-			}
-		}
-	}
 	// A sync where one belongs
 	for (uint8_t i = 0; i < p->nsyncs; i++) {
 		const air_sync_t *s = &p->sync[i];
@@ -453,26 +437,8 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 			continue;
 		if ((uint16_t)need > due)
 			due = (uint16_t)need;
-		if (fr->upos != (uint16_t)need || fr->sync_seen)
+		if (fr->upos != (uint16_t)need || fr->sync_seen || !sync_match(fr, s, true, &errs))
 			continue;
-		if (!sync_match(fr, s, true, &errs)) {
-			if (i == 0 && fr->soft_in && s->nsyms == 24)
-				trace_miss(fr);
-			if (i == 0 && fr->soft_in) {
-				uint64_t x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
-				int16_t l, o;
-
-				if (pop64(x & REG_SIGN) > s->max_errs)
-					fr->stats.trk_sign++;
-				else if (!sync_fit(fr, s, &l, &o))
-					fr->stats.trk_fit++;
-				else
-					fr->stats.trk_errs++;
-			} else if (i == 0) {
-				fr->stats.trk_sign++;
-			}
-			continue;
-		}
 		fr->sync_seen = true;
 		fr->sync_id = s->id;
 		fr->sync_errs = errs;
@@ -482,7 +448,7 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 	if (fr->upos == due && !fr->sync_seen) {
 		fr->stats.misses++;
 		if (++fr->misses >= fr->mode->lost_frames) {
-			drop_why(fr, &fr->stats.lost_misses);
+			drop(fr);
 			fr->run = fr->run > AIR_SYNC_SYMS_MAX ? AIR_SYNC_SYMS_MAX : fr->run;
 			return;
 		}
@@ -497,16 +463,14 @@ __attribute__((hot)) static void rx_sym(air_framer_t *fr, uint8_t d, int8_t soft
 			if (fr->upos == (uint16_t)sync_need(s) || !sync_match(fr, s, false, &errs))
 				continue;
 			if (sync_need(s) <= AIR_SYNC_SYMS_MAX && !fr->ring) {
-				if (fr->confirmed && fr->mode->rx_lost) {
-					fr->stats.lost_resync++;
+				if (fr->confirmed && fr->mode->rx_lost)
 					fr->mode->rx_lost(fr->ctx);
-				}
 				if (lock(fr, s, errs))
 					return;
 			}
 			fr->lvl = lvl;
 			fr->off = off;
-			drop_why(fr, &fr->stats.lost_resync);	// its frame began before what the register holds: wait for the next one
+			drop(fr);		// its frame began before what the register holds: wait for the next one
 			return;
 		}
 	}
@@ -550,21 +514,17 @@ __attribute__((hot)) void air_framer_rx(air_framer_t *fr, const air_chunk_t *c)
 {
 	if (c->flags & (AIR_CHUNK_GAP | AIR_CHUNK_NO_SIGNAL)) {
 		// The count from the last sync means nothing across a hole
-		drop_why(fr, &fr->stats.lost_gap);
+		drop(fr);
 		fr->run = 0;
 		if (c->flags & AIR_CHUNK_NO_SIGNAL)
 			return;
 	}
 	fr->soft_in = fr->soft_out = c->soft != NULL;
 	fr->rssi_dbm = c->rssi_dbm;
-	chunk_n = (uint8_t)(c->nsyms > 255 ? 255 : c->nsyms);
-	chunk_flags = c->flags;
 	for (uint16_t i = 0; i < c->nsyms; i++) {
-		chunk_pos = (uint8_t)(i > 255 ? 255 : i);
 		fr->t_sym = c->t_us + syms_us(fr, i);
 		rx_sym(fr, air_sym_get(c->hard, i), c->soft ? c->soft[i] : 0, true);
 	}
-	chunk_prev_n = chunk_n;
 }
 
 bool air_framer_locked(const air_framer_t *fr)

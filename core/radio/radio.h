@@ -41,6 +41,7 @@ typedef struct {
 #endif
 #include "radio/radio_p25.h"
 #include "radio/radio_nxdn.h"
+#include "radio/radio_dstar.h"
 #include "radio/radio_ysf.h"
 
 typedef enum {
@@ -141,6 +142,9 @@ typedef struct {
 	uint8_t sfr_cwid;	// our SFR repeater's CW ID interval: 0 off, 1 5 min, 2 10, 3 15, 4 30 (CONFIG_SFR)
 	// Broadcast FM (CONFIG_BCAST_FM)
 	uint8_t bcast_step;	// the VFO's automatic step there: RADIO_BCAST_STEP_200_ODD or RADIO_BCAST_STEP_100
+	// RadioWorks (W2WFP): receive sensitivity, RX_SENS_* (radio/voice_audio.h): the weakest signal that opens the
+	// speaker (0 Normal: no limit)
+	uint8_t rx_sens;
 } radio_settings_t;
 
 // radio_settings_t.bcast_step: 200 kHz between the odd tenths (88.1, 88.3 MHz: the broadcast channels of the
@@ -205,6 +209,9 @@ typedef struct {
 	bool rmo;		// through a repeater
 	bool repeater_up;
 	// Where PTT goes now (the reply target during the reply window)
+#if CONFIG_DMR_SMS
+	uint32_t sms_group;	// selected group, unaffected by temporary voice replies
+#endif
 	uint32_t target_id;
 	bool target_private;
 	char target_name[CODEPLUG_NAME_LEN + 1];
@@ -239,6 +246,13 @@ typedef struct {
 	uint32_t last_ms;	// hal_millis() of its last burst, 0 = none yet
 	uint32_t underruns;	// TX voice frames sent as silence (diagnostics)
 	bool tx_released;	// a DMR transmission whose PTT is up, running on to its superframe boundary
+	// RadioWorks (W2WFP) Auto timeslot: the channel's state, 0 as programmed, 1 Auto with no slot learned, 2 Auto on
+	// TS1, 3 Auto on TS2; and the last slot learned (ts_learn_seq counts them), for the UI to keep in the codeplug (the
+	// radio task doesn't write flash)
+	uint8_t ts_auto;
+	uint8_t ts_learn_seq;
+	uint8_t ts_learn_ts;
+	uint16_t ts_learn_ch;
 } radio_dmr_view_t;
 #endif
 
@@ -501,6 +515,11 @@ typedef struct {
 	bool rx_unlocked;	// the receiver's synthesizer can't lock here (radio_status_t.unlocked): no TX either
 #endif
 	int16_t rssi_dbm;
+#if CONFIG_RSSI_GRAPH
+	uint32_t rssi_sample_hz;	// zero when there is no sample for the tuned channel
+	uint32_t rssi_sample_ms;
+	int16_t rssi_sample_dbm;	// raw, before the display meter's hold and deadband
+#endif
 	uint8_t noise;
 	uint8_t sql_close;	// polls over the close line the squelch's last close took (1 or 2 as a carrier goes, more
 				// after a voice peak hold); 0 none yet
@@ -518,6 +537,9 @@ typedef struct {
 				// mode instead); 0 none. Set at power-up only
 	codeplug_source_t source;
 	bool hotspot;		// the radio is an MMDVM hotspot: the host link drives the modem, channel keys are off
+	// The APRS map's tracking (CONFIG_APRS_MAP, docs/spec/aprs-map.md): view.ch is the APRS frequency, an FM receive only
+	// channel, until the map ends it or PTT talks on the channel or VFO it replaced
+	bool aprs_listen;
 	uint8_t hs_power;	// the board power level the hotspot keys, while hotspot
 	// Scan (CONFIG_SCAN; all 0 otherwise)
 	uint8_t scan;		// scan_kind_t: 0 off, 1 zone, 2 VFO, 3 dual watch
@@ -526,8 +548,8 @@ typedef struct {
 	uint16_t scan_probes;	// this scan: stops probed (a carrier at the end of the dwell)
 	uint16_t scan_synced;	// ... stops where sync was heard (DMR: bursts with the channel's color code)
 	bool rx2;		// dual watch hears both channels at once: the second receiver has the one not selected
-	uint8_t dual_busy;	// dual watch on one receiver: bit i, channel i had a signal when the receiver last looked
-				// at it during the wait after a call on the other (shown, not played)
+	uint8_t dual_busy;	// dual watch on one receiver: bit i, channel i had a call (FM: a carrier) when the receiver last
+				// looked at it during the wait after a call on the other (shown, not played)
 	uint8_t dual_sel;	// dual watch: the selected channel as last asked for (0 A, 1 B); the UI follows a change
 				// it didn't ask for (the debug link)
 	uint8_t dual_stops;	// counts dual watch stops by radio_req_scan (stop, cancel, toggle): the UI keeps it off
@@ -576,6 +598,9 @@ typedef struct {
 	bool tx_released;	// FM: PTT is up and the sub-audio tail runs
 #if CONFIG_P25
 	radio_p25_view_t p25;	// P25 conventional (docs/spec/p25.md 7): the call heard, the engine's transmit state
+#endif
+#if CONFIG_DSTAR
+	radio_dstar_view_t dstar;	// D-STAR DV (docs/spec/dstar.md 5): the call heard now or last
 #endif
 #if CONFIG_NXDN
 	radio_nxdn_view_t nxdn;	// NXDN conventional (docs/spec/nxdn.md 6): the same
@@ -680,6 +705,8 @@ void radio_req_zone_pos(uint16_t pos);		// jump to a position in the zone
 void radio_req_zone(uint16_t index);
 void radio_req_vfo(bool on);
 void radio_req_vfo_step(int8_t dir);
+// The APRS map's tracking (CONFIG_APRS_MAP): listen on hz at width bw (radio_bw_t) in FM, 0 = back to the channel or VFO
+void radio_req_aprs_listen(uint32_t hz, uint8_t bw);
 void radio_req_vfo_set(uint32_t hz);		// RX frequency; TX keeps a split's offset where it can transmit, else = RX
 void radio_req_vfo_tx(uint32_t hz);		// the VFO's TX frequency (split), 0 = simplex; in the VFO only
 // Copy to VFO: what is in effect on the channel now (temporary changes too) becomes the VFO's own settings and the VFO
@@ -825,6 +852,11 @@ void radio_req_vibrate(uint8_t pattern);
 void radio_req_tone_burst(bool on, uint32_t max_ms);
 // Side-key edges: send for at least RADIO_BURST_MIN_MS, then until released.
 void radio_req_tone_burst_key(bool down);
+// RadioWorks: send a page on the current channel (docs/spec/paging.md 6): the tones go out through the FM modulator,
+// one after the other, keying the transmitter if PTT is not held. Refused (an error beep, nothing keyed) on a receive
+// only channel, while TX is inhibited, on a digital channel and on a board with no FM tone path. A tone with Hz or ms
+// 0 ends the page there, so {A, B} is two tones and {0, 0} is nothing
+void radio_req_page(uint16_t a_hz, uint16_t a_ms, uint16_t b_hz, uint16_t b_ms);
 // A DTMF key down / up (CONFIG_DTMF; radio-features.md 3.7): digit '0'-'9', '*', '#', 'A'-'D'. Ignored unless the
 // view's dtmf_ready; the tone lasts at least RADIO_DTMF_MIN_MS. The input task sends the keypad's edges (any task)
 void radio_req_dtmf(char digit, bool down);
@@ -897,6 +929,11 @@ void radio_req_power_off(void);
 bool radio_power_off_busy(void);
 // The radio is still running after a power off (the knob holds the supply): back to normal operation
 void radio_req_power_off_cancel(void);
+#if CONFIG_SPECTRUM_SCOPE
+// KE0TSE the spectrum scope (radio/scope.h): on (sweeps from radio_scope_want, whose changes count from the next sweep)
+// or off (the receiver back on its channel)
+void radio_req_scope(bool on);
+#endif
 // The backlight percent for the UI: batt_backlight_pct with the settings and the current battery level
 uint8_t radio_backlight_pct(uint8_t brightness, uint32_t idle_ms);
 // The radio does something the user would want to see, so the backlight comes on: a transmission they keyed, a

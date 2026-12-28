@@ -378,6 +378,11 @@ On a radio that runs P25 trunking, a channel can belong to a P25 trunked system.
 (its control channels, its identity, your unit ID) and its channels (one talkgroup each) come from a codeplug written
 on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)). A new system is listen only. The channel's settings show "P25T" as the mode.
 
+For a dispatch patch or multiselect on Phase 1 or supported Phase 2 voice channels, stay on your usual talkgroup.
+When the system announces your talkgroup as a member, the radio can also receive calls to the combined group
+(supergroup). You can leave **Follow every group of the system** off. PTT still requests your selected talkgroup.
+If you join after an announcement, you may miss calls until the system repeats the announcement.
+
 Control-channel acquisition accepts both ordinary status broadcasts and explicit multi-block network/site status.
 The configured system identity still has to match; receive-only operation never registers with the system.
 
@@ -385,7 +390,7 @@ The configured system identity still has to match; receive-only operation never 
 |---|---|
 | Finding system | Trying the system's control channels in turn |
 | RX only | On the control channel of a system the radio can't transmit on (set to listen only, or a blocked network ID), waiting for a call to the channel's talkgroup |
-| Following TG 201 | On the voice channel of a call. It goes back to the control channel when the call ends |
+| Following TG 201 | On the voice channel of a call. The radio stays through pauses between transmissions until the system ends the call or the radio loses the voice signal |
 | Phase 2 call skipped | The system put a call you follow on a Phase 2 voice channel, that this radio can't play, because its firmware is built without Phase 2, the radio model can't receive Phase 2, or the voice channel doesn't carry two calls side by side. The notice stays while the call lasts. Smaller screens say "Phase 2 skipped" |
 | Control channel | Transmit is on, but this control channel has no inbound frequency: the radio waits for a call |
 | Registering | Transmit is on: registering with the system and joining the talkgroup |
@@ -395,9 +400,13 @@ The configured system identity still has to match; receive-only operation never 
 
 - A system set to listen only, a channel set to RX only, or one without a unit ID or talkgroup never transmits: PTT
   says "RX only".
-- A system whose network ID (WACN) is BEE00 through BEEFF, or whose system ID is 00A, never gets a transmission: PTT
-  says "RX-only system: no TX" until the radio is switched off. The radio still receives the system and follows its
-  calls; home says "RX only" between them. A P25 conventional channel that announces one of them says "This mode: receive only".
+- A system whose network ID (WACN) is BEE00 through BEEFF, or whose system ID is 00A, never gets a transmission: the
+  radio checks the ID each time it tunes to the system, before sending anything, and PTT says "RX-only system: no TX".
+  The radio still receives the system and follows its calls; home says "RX only" between them. Other channels are not
+  affected.
+- A P25 conventional channel that announces one of these IDs, in a call or as a system's control channel, says "This
+  mode: receive only" at PTT. The radio
+  remembers the last such channel until it is switched off, so PTT stays refused when you come back to that channel.
 - Calls to other talkgroups are followed only when the channel is set to follow every group of the system.
 - A system whose control messages fail their checksum is heard with the channel's **Accept Invalid CRC** on
   ([Accept invalid CRC](09-dmr.md#accept-invalid-crc)).

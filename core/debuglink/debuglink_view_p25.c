@@ -60,15 +60,6 @@ void debuglink_view_p25(const radio_view_t *v, dl_text_t *t)
 		(unsigned)c.lc_fail, (unsigned)c.es_fail, (unsigned)c.rx_chunks, (unsigned)c.tx_underruns,
 		(unsigned)c.tx_syms);
 	dl_text(t, "p25.tx_failed=%u\n", (unsigned)c.tx_failed);
-	dl_text(t, "p25.fr_syncs=%u\np25.fr_misses=%u\np25.fr_locks=%u\np25.fr_rejects=%u\np25.coasts=%u\n",
-		(unsigned)c.fr_syncs, (unsigned)c.fr_misses, (unsigned)c.fr_locks, (unsigned)c.fr_rejects,
-		(unsigned)c.coasts);
-	dl_text(t, "p25.lost_gap=%u\np25.lost_misses=%u\np25.lost_resync=%u\np25.lost_head=%u\n",
-		(unsigned)c.lost_gap, (unsigned)c.lost_misses, (unsigned)c.lost_resync, (unsigned)c.lost_head);
-	dl_text(t, "p25.trk_sign=%u\np25.trk_fit=%u\np25.trk_errs=%u\np25.trk_n=%u\np25.trk_early=%u\np25.trk_at=%u\n"
-		"p25.trk_late=%u\n", (unsigned)c.trk_sign, (unsigned)c.trk_fit, (unsigned)c.trk_errs, (unsigned)c.trk_n,
-		(unsigned)c.trk_early, (unsigned)c.trk_at, (unsigned)c.trk_late);
-	dl_text(t, "p25.traces=%u\n", (unsigned)air_trace_n);	// the lines: rfoundry_debug.py log
 #if CONFIG_IMBE
 	imbe_voice_stats_t vs;
 

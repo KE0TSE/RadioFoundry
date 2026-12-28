@@ -66,7 +66,9 @@ def check():
         for k in sorted(set(keys)):
             if keys.count(k) > 1:
                 problems.append(f"{where}: key 0x{k:04X} is listed {keys.count(k)} times")
-            if not 0x0001 <= k <= 0x7FFF:
+            # RadioWorks (W2WFP) keys: 0x8001-0x8FFF, its own range (docs/spec/codeplug-settings.md 3.1), as its
+            # editor writes them
+            if not (0x0001 <= k <= 0x7FFF or 0x8001 <= k <= 0x8FFF):
                 problems.append(f"{where}: key 0x{k:04X} is outside 0x0001-0x7FFF")
 
     spec = spec_keys(read(SPEC))

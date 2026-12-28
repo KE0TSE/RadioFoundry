@@ -50,6 +50,23 @@ typedef enum {
 #if CONFIG_BACKLIGHT_TEST
 	SCR_BL_TEST,			// Settings > Advanced > Backlight tests
 #endif
+#if CONFIG_APRS_MAP
+	SCR_APRS_MAP,			// the APRS map: the stations heard around us, tracking (docs/spec/aprs-map.md)
+#endif
+#if CONFIG_PAGER
+	SCR_PAGER,			// RadioWorks: the page heard, the screen flashes red and white for two minutes (paging.md 5)
+	SCR_PAGER_SEND,			// RadioWorks: the pagers to send one from, with its two confirmations (paging.md 6)
+#endif
+#if CONFIG_RSSI_GRAPH
+	SCR_RSSI_GRAPH,			// Tools > RSSI graph (lyra XE1POC)
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	SCR_SCOPE,			// KE0TSE Tools > Spectrum scope
+#endif
+	SCR_COMMAND, SCR_MM_IDS, SCR_DISCONNECT,
+#if CONFIG_DMR_SMS
+	SCR_DMR_TO,
+#endif
 	SCR_COUNT
 } ui_scr_t;
 
@@ -118,7 +135,7 @@ typedef struct {
 	bool (*key)(const input_event_t *ev);		// screen keys before the list's own (true: used)
 	void (*draw)(void);				// own drawing instead of the list
 	void (*enter)(void);				// on push
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP || CONFIG_SPECTRUM_SCOPE
 	void (*leave)(void);				// on leaving the stack (BACK, Home, replaced)
 #endif
 	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)
@@ -142,6 +159,16 @@ extern zone_t ui_tmp_zone;
 extern channel_t ui_tmp_ch;
 
 const radio_view_t *ui_view(void);
+#if CONFIG_RSSI_GRAPH
+extern const ui_scr_def_t ui_rssi_graph_screen;
+void ui_rssi_reset(void);
+void ui_rssi_tick(const radio_view_t *v, uint32_t now_ms);
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+extern const ui_scr_def_t ui_scope_screen;
+void ui_scope_reset(void);
+void ui_scope_tick(const radio_view_t *v);
+#endif
 ui_frame_t *ui_frame(void);
 uint8_t ui_depth(void);
 void ui_push(uint8_t scr, uint16_t arg);
@@ -161,6 +188,12 @@ void ui_focus_changed(void);
 // Open the actions for a target (SCR_ACTIONS)
 void ui_open_actions(const ui_target_t *t);
 void ui_aprs_compose(const char *call);
+// A heard station's page (SCR_APRS_STATION) by its call (CONFIG_APRS_RX)
+void ui_aprs_open_station(const char *call);
+#if CONFIG_APRS_MAP
+// The APRS map (ui_aprs_map.c): every UI tick
+void ui_aprs_map_tick(const radio_view_t *v);
+#endif
 #if CONFIG_CONTACT_EDIT
 // The contact editor on a new contact for t: its ID, type and name (a talkgroup or ID as its name when it has none)
 void ui_new_contact(const ui_target_t *t);
@@ -190,10 +223,12 @@ void ui_dual_select(uint8_t pane);		// PTT and the keys on pane 0 (A) or 1 (B)
 void ui_dual_ab_key(void);			// the A/B key: the other channel (a toast when the watch is off)
 bool ui_dual_zone_step(int dir);		// the zone keys: the selected channel's zone (false: the watch is off)
 bool ui_dual_zone_home(void);			// the Home zone key: the selected channel to the first zone (same)
+bool ui_dual_zone_pick(uint16_t zi);		// Zones list, Find: the selected channel to zone zi, then Home (same)
 void ui_dual_key(void);				// the Dual watch key: on (the last B, or the picker) / off
 bool ui_dual_home_key(const input_event_t *ev);	// Home's keys while it runs (true: used)
 bool ui_dual_tick(const radio_view_t *v, uint32_t now);	// true: redraw
 const radio_view_t *ui_dual_view(const radio_view_t *v);	// the view with the selected channel's settings
+void ui_dual_display_toggle(bool card);
 void ui_dual_back(void);			// Back on Home with nothing to clear: twice stops the watch
 bool ui_dual_vfo_key(void);			// the VFO key: the selected channel to / from the VFO (false: off)
 #endif
@@ -260,9 +295,16 @@ bool ui_incoming_call_key(const input_event_t *ev);
 #endif
 void ui_emergency_draw(void);
 bool ui_emergency_key(const input_event_t *ev);
+#if CONFIG_PAGER
+void ui_pager_draw(void);		// RadioWorks: the alert screen (ui_screens.c ui_draw_pager)
+bool ui_pager_key(const input_event_t *ev);
+#endif
 void ui_diag_draw(void);
 bool ui_diag_key(const input_event_t *ev);
 void ui_home_draw(void);
+#if CONFIG_GPS_SKY
+void ui_grid_locator(char out[7], int32_t lat_e7, int32_t lon_e7);
+#endif
 bool ui_home_key(const input_event_t *ev);
 #if CONFIG_DMR
 bool ui_talk_step(int dir);	// Up / Down set to Talk target: the next talk target (false: nothing to step through)

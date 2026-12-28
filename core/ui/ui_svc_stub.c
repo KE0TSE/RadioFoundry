@@ -69,6 +69,7 @@ WEAK bool ui_svc_save_talk_target(uint32_t id, bool private_call) { (void)id; (v
 
 WEAK bool ui_svc_scan(bool on) { (void)on; return false; }
 WEAK bool ui_svc_roam(uint8_t cmd) { (void)cmd; return false; }
+WEAK void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts) { (void)seq; (void)ch; (void)ts; }
 #if CONFIG_DMR_TRUNK
 WEAK int ui_svc_t3_channel(uint16_t num, const channel_t *ch, bool *usable) { (void)num; (void)ch; (void)usable; return -1; }
 WEAK bool ui_svc_t3_name(uint8_t n, char *name) { (void)n; name[0] = '\0'; return false; }
@@ -83,6 +84,11 @@ WEAK bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel) { (void)ref; (voi
 WEAK bool ui_svc_dual_get(ui_dual_ref_t ref[2], uint8_t *sel) { (void)ref; (void)sel; return false; }
 WEAK bool ui_svc_vfo_get(uint8_t index, channel_t *out) { (void)index; (void)out; return false; }
 WEAK uint8_t ui_svc_receivers(void) { return 1; }
+WEAK bool ui_svc_dual_identity(uint32_t src, char *out, size_t len)
+{
+	(void)src; (void)out; (void)len;
+	return false;
+}
 WEAK bool ui_svc_dual_rx(const radio_view_t *v, uint8_t pane, ui_dual_rx_t *out)
 {
 	(void)v;
@@ -104,6 +110,7 @@ WEAK void ui_svc_poll(void)
 #endif
 }
 WEAK void ui_svc_keys_poll(void) { }
+WEAK void ui_svc_side_keys_zoom(bool on) { (void)on; }
 // Without key assignment no home key sends ACT_HOME_KEY_n: every action is the key map's
 WEAK uint8_t ui_svc_home_key(uint8_t action, uint8_t gesture, bool home) { (void)gesture; (void)home; return action; }
 WEAK bool ui_svc_key_offered(uint8_t id, int32_t value) { (void)id; (void)value; return false; }
@@ -204,6 +211,27 @@ WEAK bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out) { (void)i; (void)out; ret
 WEAK bool ui_svc_emergency(bool on) { (void)on; return false; }
 WEAK void ui_svc_emergency_dismiss(void) { }
 WEAK bool ui_svc_emergency_active(void) { return false; }
+
+#if CONFIG_PAGER
+// RadioWorks paging: ui_svc_pager.c has these in a build with the radio (core/radio/pager.c), and the UI tests link this
+WEAK bool ui_svc_pager_active(void) { return false; }
+WEAK uint32_t ui_svc_pager_left_ms(uint32_t now_ms) { (void)now_ms; return 0; }
+WEAK void ui_svc_pager_dismiss(void) { }
+WEAK bool ui_svc_pager_last(char *name, uint8_t size, uint16_t *a_hz, uint16_t *b_hz)
+{
+	(void)size; (void)a_hz; (void)b_hz;
+	if (name != NULL && size != 0) name[0] = 0;
+	return false;
+}
+WEAK uint8_t ui_svc_pager_count(void) { return 0; }
+WEAK bool ui_svc_pager_info(uint8_t i, char *name, uint8_t size, uint16_t *a_hz, uint16_t *a_ms, uint16_t *b_hz, uint16_t *b_ms)
+{
+	(void)i; (void)size; (void)a_hz; (void)a_ms; (void)b_hz; (void)b_ms;
+	if (name != NULL && size != 0) name[0] = 0;
+	return false;
+}
+WEAK uint8_t ui_svc_pager_send(uint8_t i) { (void)i; return UI_PAGE_NONE; }
+#endif
 WEAK bool ui_svc_factory_reset(void) { return false; }
 WEAK bool ui_svc_codeplug_answer(uint8_t answer) { (void)answer; return false; }
 

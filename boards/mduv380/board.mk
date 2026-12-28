@@ -26,8 +26,14 @@ MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DUVF_LC
 MCU_DEFS   += -DUVF_HSE_XTAL_FIRST=1
 # APRS receives FM audio from the audio tap's stream (Makefile BOARD_APRS_TAP)
 BOARD_APRS_TAP := y
-# P25 receive: read each record's start at the timeslot interrupt (hrc6000_air.h HRC6000_AIR_EARLY_SYMS)
-MCU_DEFS   += -DHRC6000_AIR_EARLY_READ=1 -DHRC6000_AIR_EARLY_MERGE=0	# merging made it worse: read and log only, for now
+# The owner's start screen image (boards/mduv380/boot_image_data.h, tools/boot_image.py; ui_screens.c draw_boot_image),
+# the flat Mountain Man ComTech mark (tools/boot_art/mountain_mark.py) with the name drawn in the radio's fonts:
+#   tools/boot_image.py tools/boot_art/mountain_mark_120x44.png --size 120x44 --flat --colors 4 \
+#       --title "MOUNTAIN MAN" --subtitle COMTECH --tag "TG 80918" > boards/mduv380/boot_image_data.h
+MCU_DEFS   += -DBOOT_IMAGE=1
+# KE0TSE: the fork's radio_sm_init (RadioWorks state) takes the start task's deepest chain 40 bytes past the core's 640
+# words with make stack-check's margin: 672 words
+MCU_DEFS   += -DSTART_TASK_STACK=672
 # Safe area: the TYT housing's edge crowds the top row and the two left columns; unconfirmed on this radio
 # (hardware-mduv380.md 4)
 DISPLAY_INSET := 0

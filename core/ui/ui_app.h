@@ -35,6 +35,11 @@ bool ui_app_take_wake(void);
 // Auto power off is due (Settings > Power saving > Auto power off): the housekeeping task switches the radio off. If
 // the supply stays on, it queues UI_EV_POWER_OFF_FAILED (ui_notify) and the UI waits a whole period again. Any task
 bool ui_app_power_off_due(void);
+#if CONFIG_RSSI_GRAPH
+bool ui_app_rssi_graph_open(void);
+#else
+static inline bool ui_app_rssi_graph_open(void) { return false; }
+#endif
 
 // For the debug link and the simulator: what is on screen
 typedef struct {

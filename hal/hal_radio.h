@@ -9,10 +9,10 @@
 #include <stdbool.h>
 #include "hal_traits.h"
 
-// RADIO_MODE_P25, RADIO_MODE_NXDN and RADIO_MODE_YSF are a channel's modes only (the radio core runs them with the
-// board in RADIO_MODE_DMR, its modem chip's digital mode, docs/spec/p25.md 7, docs/spec/nxdn.md 6, docs/spec/ysf.md
-// 5): set_mode never gets them
-typedef enum { RADIO_MODE_FM, RADIO_MODE_DMR, RADIO_MODE_P25, RADIO_MODE_NXDN, RADIO_MODE_YSF } radio_mode_t;
+// RADIO_MODE_P25, RADIO_MODE_NXDN, RADIO_MODE_YSF and RADIO_MODE_DSTAR are a channel's modes only (the radio core
+// runs them with the board in RADIO_MODE_DMR, its modem chip's digital mode, docs/spec/p25.md 7, docs/spec/nxdn.md 6,
+// docs/spec/ysf.md 5, docs/spec/dstar.md 5): set_mode never gets them
+typedef enum { RADIO_MODE_FM, RADIO_MODE_DMR, RADIO_MODE_P25, RADIO_MODE_NXDN, RADIO_MODE_YSF, RADIO_MODE_DSTAR } radio_mode_t;
 typedef enum { RADIO_BW_12K5, RADIO_BW_25K } radio_bw_t;
 
 typedef enum { TONE_NONE, TONE_CTCSS, TONE_DCS, TONE_DCS_INV } tone_type_t;
@@ -184,6 +184,14 @@ typedef struct {
 	uint16_t (*tx_drive_top)(void);
 	bool (*tx_drive_now)(uint16_t drive);
 	bool (*tx_mark)(int8_t step);
+	// Optional (NULL: no spectrum scope; KE0TSE, radio/scope.h): scope_tune moves the receiver's synthesizer alone to
+	// hz (no filter, tone or audio change) and returns at once; false when hz is not a frequency the receiver tunes.
+	// scope_level reads the level there in dBm, as status() would, once the core has waited the dwell (INT16_MIN: no
+	// reading). scope_end puts the receiver back where rx() left it. Radio task, receiver idle (squelch closed), never
+	// while transmitting
+	bool (*scope_tune)(uint32_t hz);
+	int16_t (*scope_level)(void);
+	void (*scope_end)(void);
 } hal_radio_t;
 
 #endif

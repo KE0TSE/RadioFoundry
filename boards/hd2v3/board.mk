@@ -26,3 +26,5 @@ BOARD_CORE_FILES := $(addprefix boards/hd2v3/,board.c input_hd2v3.c matrix_hd2v3
 MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u
 # The tested files name these headers without their directory
 BOARD_INC  := drivers/input/quadrature drivers/input/keymatrix drivers/display/st7735
+# The owner's start screen image, the same one as on the MD-UV380 family (boards/mduv380/board.mk)
+MCU_DEFS   += -DBOOT_IMAGE=1

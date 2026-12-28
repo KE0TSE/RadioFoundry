@@ -25,3 +25,7 @@ BOARD_NOT_WRITTEN += BCAST_FM	# the RDA5807 answers on the RF bus, its audio pat
 BOARD_NOT_WRITTEN += AM_RX	# the RF driver receives FM only
 BOARD_NOT_WRITTEN += RX_EXT	# the synthesizer's edges aren't measured
 BOARD_NOT_WRITTEN += VOX	# no transmitter
+# KE0TSE's build: the tactical themes and the RSSI graph in Tools, as on the MD-UV380 family
+CONFIG_FIELD_THEMES ?= y
+CONFIG_RSSI_GRAPH ?= y
+BOARD_NOT_WRITTEN += SPECTRUM_SCOPE	# needs hal_radio_t.scope_tune, scope_level and scope_end

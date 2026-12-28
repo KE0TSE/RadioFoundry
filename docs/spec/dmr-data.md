@@ -831,6 +831,21 @@ portable (confirmed: also its TMS ACK back). Each failing case was sent at least
   ACK a second time 2.5 s later on most sends (9 of 10): it missed our link ACK to the first. With both, one of the
   two got a single TMS ACK on 8 sends of 8, and a third radio listening decoded our link ACK every time.
 
+### 12.10 Text data rate (KE0TSE)
+
+Settings > Connections > Text data rate picks the rate of our confirmed IP packets, our texts among them
+(`dmrDataSettings_t.ipRate`): **3/4 Motorola** (the default, 12.9) or **1/2 network**. It is kept in the codeplug's
+settings area as key 0x805B ([codeplug-settings.md](codeplug-settings.md); 0 rate 3/4, 1 rate 1/2, absent = the
+radio's own) and in the settings store (`ds_ip_cnf` bit 7, `SETTINGS_DS_IP_RATE_12`), so the CPS and the radio set
+the same thing. Unconfirmed packets stay at rate 1/2. A board that can't send rate 3/4 (`noRate34`, the DM-32UV)
+sends rate 1/2 whatever it says. The debug link's bench rate (12.5) stays until the setting next changes.
+
+Why: through BrandMeister and an MMDVM hotspot (TYT MD-UV390 on a UHF hotspot to a DM-32UV on a VHF one,
+December 2026) the network acknowledges the sender's confirmed packet itself and passes the blocks on unchanged,
+and asks the sender for nothing again: a block the receiver can't decode loses the whole text. Rate 3/4 lost a block
+on most texts; rate 1/2 was taken on every try. A MOTOTRBO radio on simplex refuses rate 1/2 confirmed (12.9), hence
+a setting and not a new default.
+
 ## 13. Privacy
 
 The channel's privacy key (`CONFIG_DMR_PRIVACY`, [dmr-voice.md](dmr-voice.md) 5) covers packet data too. Each scheme
@@ -932,3 +947,27 @@ computed over the ciphertext, so a receiver without the key still checks and ack
   (12.8): the largest datagram each way, the receiver's limit and one block more; one octet more to the air and the
   ICMP reply to the host on firmware with a narrower air MTU only. The
   bench board sends UDP with a `bench_tx` `data --udp-port` job.
+
+## MM Mesh beta
+
+`CONFIG_MM_MESH` requires DMR SMS and defaults off. The service uses group 990099 and ETSI defined short
+data for the endpoint-to-relay hop, and individually addressed unconfirmed ETSI IP text for the relay-to-endpoint hop. The wire text is `MM1A0D12345678 K0ABC hello`. After MM1 come the originating endpoint A or C,
+relay count 0 or 1, D for data or R for a receipt, eight uppercase hexadecimal digits of sender uptime in ms,
+a space, the common operator callsign (3 to 9 uppercase letters and digits), a space and 1 to 60 printable ASCII
+characters. A receipt echoes the origin and number and uses OK as its body. B copies only count 0 from the
+expected sender and changes it to 1. Only the opposite endpoint accepts relayed data. Only the origin accepts
+a matching relayed receipt within 30 seconds. IDs are local, consecutive from 990001 for A through 990003 for C.
+This is a fixed test route, with no discovery, authentication, persistent state or retry. Uptime can repeat after reboot.
+
+The last eight accepted tags expire after 60 seconds. At most one automatic response waits, for 1000 ms before
+contending for the normal channel-clear gate, with a two-second minimum between admissions and five-second expiry.
+A channel key, ID or callsign change, scan, PTT, privacy, repeater or trunked mode cancels queued traffic.
+The US frequency bounds are 144.110 to 147.990 MHz and 430.010 to 449.990 MHz inclusive, equal RX and TX.
+The operator selects an authorized data channel within those bounds. The DM-32UV to MD-UV390 test via an MD-UV380 passed reported 15- and 45-minute idle checks. Longer idle periods remain unverified.
+On this branch a mesh endpoint requests a receiver timing restart after 30 seconds of quiet, then every
+120 seconds while quiet. Activity starts a fresh quiet period. The relay is excluded. A pending receipt,
+data traffic or an active call prevents the restart. This experimental recovery sends no traffic.
+In the dmr_data debug view, data.mesh_restarts counts restart requests, data.mesh_from_relay counts
+decoded mesh candidates from B before envelope validation (including receipts), and data.mesh_delivered
+counts messages placed in an endpoint inbox, excluding receipts. Compare before and after a single send.
+Run `make -C tests/host mmMeshTest && tests/host/mmMeshTest` to exercise both routes with the real short-data and IP text codecs.

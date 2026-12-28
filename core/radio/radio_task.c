@@ -924,6 +924,7 @@ static const debuglink_air_core_t bench_core = { bench_enter, bench_leave, bench
 #endif
 
 void radio_req_scan(uint8_t cmd) { post(RREQ_SCAN, cmd, 0); }
+void radio_req_aprs_listen(uint32_t hz, uint8_t bw) { post_pair(RREQ_APRS_LISTEN, (int32_t)hz, bw, pdMS_TO_TICKS(50)); }
 void radio_req_scan_vfo(uint32_t lo_hz, uint32_t hi_hz) { post_pair(RREQ_SCAN_VFO, (int32_t)lo_hz, hi_hz, 0); }
 void radio_req_scan_dual(uint16_t pos) { post_pair(RREQ_SCAN, RSCAN_DUAL, pos, 0); }
 bool radio_dtmf_ready(void)
@@ -1001,6 +1002,11 @@ void radio_req_t3_dial(const char *digits)
 // A lost release would leave the burst keyed until the time-out
 void radio_req_tone_burst(bool on, uint32_t max_ms) { post_pair(RREQ_TONE_BURST, on, max_ms, pdMS_TO_TICKS(50)); }
 void radio_req_tone_burst_key(bool down) { post(RREQ_TONE_BURST_KEY, down, pdMS_TO_TICKS(50)); }
+// RadioWorks: a page (docs/spec/paging.md 6), its two tones packed into the request's two arguments
+void radio_req_page(uint16_t a_hz, uint16_t a_ms, uint16_t b_hz, uint16_t b_ms)
+{
+	post_pair(RREQ_PAGE, (int32_t)((uint32_t)a_hz << 16 | a_ms), (int32_t)((uint32_t)b_hz << 16 | b_ms), pdMS_TO_TICKS(50));
+}
 
 void radio_set_settings(const radio_settings_t *s)
 {
@@ -1050,6 +1056,11 @@ void radio_req_power_off_cancel(void)
 	power_off_busy = false;
 	post(RREQ_POWER_OFF, 1, pdMS_TO_TICKS(50));
 }
+
+#if CONFIG_SPECTRUM_SCOPE
+// A stop must not be lost: the receiver would stay on swept points
+void radio_req_scope(bool on) { post(RREQ_SCOPE, on ? 1 : 0, pdMS_TO_TICKS(50)); }
+#endif
 
 bool radio_power_off_busy(void)
 {

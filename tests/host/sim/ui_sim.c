@@ -27,6 +27,7 @@
 //   dlsel:a|b           the debug link selects A or B of the dual watch (view.dual_sel); no UI tick after it
 //   cpwrite, cpdel:<n>, zonesize:<z>,<n>   the codeplug is written: channel 40 first in zone 0, channel n deleted,
 //                       zone z cut to n channels
+//   chbad:<n>           channel n stays in its zone, but its record can't be read
 //   zonejob:<z>         another task (an import) deletes zone z (0-based) through the zone storage job
 //   fmrx / fmrxend      an FM signal opens / closes the squelch
 //   p25rx:<src>,<dst>[,u|e|o]   a P25 call (CONFIG_P25 builds): u a unit call, e encrypted, o another talk group
@@ -37,7 +38,8 @@
 //   ysfgps:<m>,<bearing>        the YSF caller's position is known: how far, which way
 //   ysftxgps:on|nofix|off       our position in our DN calls: on with a position, on without one, off
 //   ysfend                      the YSF call heard ends
-//   chkind:<n>,p25|nxdn|aes|ysf[,<name>]  a stored tagged channel (0 = current), with an optional name (_ = space)
+//   chkind:<n>,p25|p25tr|nxdn|aes|ysf[,<name>]  a stored tagged channel (0 = current; p25tr a trunked P25 one), with an
+//                       optional name (_ = space)
 //   p25t:<state>[,<tg>[,<reg>[,<tx>[,<why>[,<p2>]]]]]  the channel on view is a trunked P25 one (CONFIG_P25_TRUNK
 //                       builds), its follower in state 1 finding the system, 2 on the control channel, 3 following
 //                       talk group tg; reg the registration state (p25_reg_t, 8 blocked); tx 1 turns the transmit side
@@ -70,6 +72,7 @@
 //   contacts:<n>        the same up to contact n (a list just past 128 at 220)
 //   channels:full       every channel number past the 40 holds one ("Far 41" ...), but every third: a list past 128
 //   color:<name>        the highlight color (sim_color_find); strip:on|off  the filled status bar (Settings > Display)
+//   dualclassic        select classic dual watch independently of the color theme
 //   theme:<name>        the color theme (sim_theme_find: dark, light, high_contrast, night)
 //   splash              draw the boot screen (put it last: nothing redraws over it)
 //   splash:loader       the same splash as the stub entry draws it, while the flashing tools have the radio
@@ -536,6 +539,7 @@ static struct {
 	bool no_speed, no_course, zero_motion, no_station_pos, same_age, empty_text, long_text;
 	bool reordered;		// a packet moves the second station to the front
 	bool no_pos;		// "aprs:nopos": no position of our own (no GPS fix, no fixed position)
+	uint32_t rx_frames;	// "aprs:packet": one more packet heard (the APRS map's notice)
 	aprs_cfg_t cfg;
 	uint32_t sent;
 } aprs_sim;
@@ -564,6 +568,7 @@ bool ui_svc_aprs_view(aprs_view_t *v)
 	v->next_s = aprs_sim.cfg.tx_on ? 245 : 0xFFFFu;
 	v->rf_sent = aprs_sim.sent;
 	v->stations = 2;
+	v->rx_frames = aprs_sim.rx_frames;
 	v->messages = aprs_sim.message ? 1 : 0;
 	v->unread = aprs_sim.message && !aprs_sim.message_read ? 1 : 0;
 	return true;
@@ -877,8 +882,12 @@ uint16_t codeplug_channel_count(void)
 	return top;
 }
 
+static uint16_t sim_ch_bad;	// chbad:N: channel N's record can't be read
+
 bool codeplug_channel(uint16_t number, channel_t *out)
 {
+	if (sim_ch_bad != 0 && number == sim_ch_bad)
+		return false;
 	const channel_t *e = sim_edit(number);
 	if (e != NULL) {
 		*out = *e;
@@ -1427,6 +1436,9 @@ static void default_target(void)
 		view.dmr.target_private = c.type == CONTACT_PRIVATE;
 		strcpy(view.dmr.target_name, c.name);
 	}
+#if CONFIG_DMR_SMS
+	view.dmr.sms_group = view.dmr.target_private ? 0 : view.dmr.target_id;
+#endif
 }
 
 #if CONFIG_DMR_TRUNK
@@ -1630,6 +1642,34 @@ void radio_req_vfo_step(int8_t dir)
 	sim_vfo_rx(view.ch.rx_hz + dir * view.vfo_step_hz);
 	view.ch.rx_hz = vfo_rx_hz;
 	view.ch.tx_hz = vfo_tx_hz;
+	changed();
+}
+// The APRS map's tracking (radio_sm.c aprs_listen): the APRS frequency in place of the channel or VFO, put back at 0
+static channel_t aprs_back;
+static bool aprs_back_vfo;
+void radio_req_aprs_listen(uint32_t hz, uint8_t bw)
+{
+	if (hz == 0) {
+		if (view.aprs_listen) {
+			view.aprs_listen = false;
+			view.ch = aprs_back;
+			view.vfo = aprs_back_vfo;
+			changed();
+		}
+		return;
+	}
+	if (!view.aprs_listen) {
+		aprs_back = view.ch;
+		aprs_back_vfo = view.vfo;
+		memset(&view.ch, 0, sizeof view.ch);
+		strcpy(view.ch.name, "APRS");
+		view.ch.rx_only = true;
+		view.ch.power = CODEPLUG_POWER_DEFAULT;
+		view.vfo = false;
+		view.aprs_listen = true;
+	}
+	view.ch.bw = bw;
+	view.ch.rx_hz = view.ch.tx_hz = hz;
 	changed();
 }
 // As the radio core: off the VFO, the VFO opens on the frequency (Find's Tune VFO)
@@ -1903,7 +1943,8 @@ uint32_t ui_svc_features(void)
 	return 0xFFFFFFFFu & ~(soft_volume ? 0 : UI_FEAT_VOLUME) & ~(bcast_rx ? 0 : UI_FEAT_BCAST) &
 	       ~(ref_trim ? 0 : UI_FEAT_REF_TRIM) &
 	       ~(knob_radio ? 0 : UI_FEAT_VOLUME_KNOB) & ~(p25_radio ? 0 : UI_FEAT_P25) &
-	       ~(nxdn_radio ? 0 : UI_FEAT_NXDN) & ~(ysf_radio ? 0 : UI_FEAT_YSF);
+	       ~(nxdn_radio ? 0 : UI_FEAT_NXDN) & ~(ysf_radio ? 0 : UI_FEAT_YSF) &
+	       ~(CONFIG_DSTAR ? 0 : UI_FEAT_DSTAR);	// D-STAR only in a build with it (no simulated provider yet)
 }
 // My radio's names (ui_svc_name_*): placeholders, as the user's own would be; a save writes at once
 static char sim_names[UI_NAME_COUNT][17];
@@ -2206,6 +2247,49 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	}
 }
 bool ui_svc_scan_skip(void) { radio_req_channel_step(1); return true; }
+#if CONFIG_SPECTRUM_SCOPE
+// The spectrum scope as the radio core sweeps it (radio/scope.c): whole sweeps at once, a floor about -120 dBm, the
+// channel's carrier at the receiver's level (the rssi: token; none when it reads 0) and a station 25 kHz above it at
+// -95 dBm
+static bool sim_scope_on;
+bool ui_svc_scope_available(void) { return true; }
+volatile scope_cfg_t *ui_svc_scope_want(void) { return &radio_scope_want; }
+void ui_svc_scope(bool on)
+{
+	sim_scope_on = on;
+	if (on) {
+		scope_cfg_t w = radio_scope_want;
+		scope_begin(&radio_scope, &w);
+	}
+}
+
+const scope_t *ui_svc_scope_data(void)
+{
+	if (!sim_scope_on)
+		return &radio_scope;
+	uint8_t before[SCOPE_BINS_MAX];
+	memcpy(before, radio_scope.level, sizeof before);
+	scope_cfg_t w = radio_scope_want;
+	for (unsigned n = 0; n < 2u * SCOPE_BINS_MAX; n++) {
+		uint32_t hz = scope_point_hz(&radio_scope);
+		if (hz == 0)
+			break;
+		uint32_t half = radio_scope.cfg.step_hz / 2u;
+		int16_t dbm = (int16_t)(-120 + (int)(hz / radio_scope.cfg.step_hz % 5u));
+		uint32_t ch = view.ch.rx_hz;
+		if (view.rssi_dbm < 0 && hz + half > ch && hz <= ch + half)
+			dbm = view.rssi_dbm;
+		else if (hz + half > ch + 25000u && hz <= ch + 25000u + half)
+			dbm = -95;
+		bool end = scope_put(&radio_scope, dbm, &w);
+		if (end && n >= radio_scope.cfg.bins)
+			break;
+	}
+	if (memcmp(before, radio_scope.level, sizeof before) != 0)
+		radio_scope.seq++;
+	return &radio_scope;
+}
+#endif
 // Dual watch as the radio core does it with a receiver per channel: the view stays on the selected channel (the
 // keys act on it); `tune:a` / `tune:b` move it to a channel, as the alternating receiver does when a call holds it
 // Each channel keeps its changes for now while the receiver is on the other (as radio_sm.c's dual_keep)
@@ -2241,8 +2325,10 @@ bool ui_svc_dual(const ui_dual_ref_t ref[2], uint8_t sel)
 	for (int i = 0; i < 2; i++) {
 		if (!ref[i].vfo) {
 			zone_t z;
-			if (!codeplug_zone(ref[i].zone, &z) || ref[i].pos >= z.count)
-				return false;
+			channel_t c;
+			if (!codeplug_zone(ref[i].zone, &z) || ref[i].pos >= z.count ||
+			    !codeplug_channel(z.channels[ref[i].pos], &c) || codeplug_kind_trunked(c.kind))
+				return false;	// unreadable or trunked: refused, as in ui_svc_radio.c
 		}
 		if (!sim_same(&sim_dual[i], &ref[i]))
 			sim_keep_ok[i] = false;
@@ -2376,7 +2462,7 @@ bool ui_svc_msg_delete(uint16_t id)
 }
 bool ui_svc_msg_send(uint32_t dst, bool group, const char *text)
 {
-	(void)group;
+	sim_rec.tx_private = !group;
 	sim_rec.messages_sent++;
 	strncpy(sim_rec.last_text, text, sizeof sim_rec.last_text - 1);
 	sim_rec.tx_id = dst;
@@ -2751,6 +2837,11 @@ static void step(void)
 		ui_notify(&ev);
 	}
 	view.hotspot = hotspot_on;
+#if CONFIG_RSSI_GRAPH
+	view.rssi_sample_hz = view.ch.rx_hz;
+	view.rssi_sample_ms = now_ms;
+	view.rssi_sample_dbm = view.rssi_dbm;
+#endif
 	view.hs_power = view.power;	// as the radio core with the host's RF level at its default (FF)
 	if (ui_app_tick(&view, now_ms))
 		ui_app_draw();
@@ -2876,6 +2967,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	sim_cp_serial = 0;
 	sim_cp_insert = false;
 	sim_cp_deleted = 0;
+	sim_ch_bad = 0;
 	memset(sim_zone_size, 0, sizeof sim_zone_size);
 	sim_zones_edited = false;
 	sim_zn = 0;
@@ -2924,6 +3016,9 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	hwopt_val[0] = HWOPT_NONE;
 	hwopt_val[1] = 0;
 	ui_svc_setting_set(UI_SET_VOLUME, RADIO_VOLUME_DEFAULT);
+	ui_svc_setting_set(UI_SET_FM_BCL, RADIO_BCL_OFF);
+	ui_svc_setting_set(UI_SET_FM_ROGER, 0);
+	ui_svc_setting_set(UI_SET_DMR_BUSY_DENY, 1);
 	ui_svc_setting_set(UI_SET_HINTS, 1);
 	ui_svc_setting_set(UI_SET_LARGE_TEXT, 0);
 	ui_svc_setting_set(UI_SET_BRIGHTNESS, 100);
@@ -2955,6 +3050,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_THEME, 0);
 	ui_svc_setting_set(UI_SET_ACCENT, 0);
 	ui_svc_setting_set(UI_SET_STRIP, 1);
+	ui_svc_setting_set(UI_SET_FIELD_THEME, 0);
 	ui_svc_setting_set(UI_SET_ALIAS_SHOW, 1);
 	ui_svc_setting_set(UI_SET_MESSAGE_TONE, 1);
 	ui_svc_setting_set(UI_SET_MSG_FORMAT, 255);
@@ -3001,6 +3097,7 @@ static const struct { const char *name; uint8_t action; } keys[] = {
 	{ "skipkey", ACT_SCAN_SKIP },
 	{ "monkey", ACT_MONITOR_TOGGLE },
 	{ "splitkey", ACT_SPLIT },
+	{ "aprsmapkey", ACT_APRS_MAP },	// a side key set to the APRS map
 	{ "volkey", ACT_VOLUME },
 	{ "roomskey", ACT_YSF_ROOMS },
 	{ "0", ACT_DIGIT_0 }, { "1", ACT_DIGIT_1 }, { "2", ACT_DIGIT_2 }, { "3", ACT_DIGIT_3 }, { "4", ACT_DIGIT_4 },
@@ -3011,7 +3108,8 @@ static bool on_map(uint8_t action, bool lng)
 {
 	if ((action >= ACT_POWER && action <= ACT_VOLUME) || action == ACT_VFO_TOGGLE || action == ACT_DUAL_WATCH ||
 	    action == ACT_AB || action == ACT_TALK_TARGET || action == ACT_TALK_LABEL ||
-	    action == ACT_SCAN_SKIP || action == ACT_MONITOR_TOGGLE || action == ACT_SPLIT || action == ACT_YSF_ROOMS)
+	    action == ACT_SCAN_SKIP || action == ACT_MONITOR_TOGGLE || action == ACT_SPLIT || action == ACT_YSF_ROOMS ||
+	    action == ACT_APRS_MAP)
 		// any side key can be set to send these; the few-key map has none, but a radio with side keys and no QUICK key
 		// is the case the key lock needs on it
 		return board.side_key_count != 0 || cur_map == SIM_MAP_F;
@@ -3119,6 +3217,7 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "pos") == 0) snprintf(got, sizeof got, "%u", view.zone_pos + 1u);
 	else if (strcmp(key, "vfo") == 0) snprintf(got, sizeof got, "%u", view.vfo);
 	else if (strcmp(key, "freq") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.ch.rx_hz);
+	else if (strcmp(key, "aprslisten") == 0) snprintf(got, sizeof got, "%u", view.aprs_listen);
 	else if (strcmp(key, "txfreq") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.ch.tx_hz);
 #if CONFIG_SATELLITE_TLE
 	else if (strcmp(key, "sattracking") == 0) snprintf(got, sizeof got, "%u", satellite_view.tracking.tracking);
@@ -3297,6 +3396,13 @@ static bool run_token(char *t, char *err, size_t len)
 	char *arg = strchr(t, ':');
 	if (arg != NULL)
 		*arg++ = 0;
+#if CONFIG_RSSI_GRAPH
+	if (arg != NULL && strcmp(t, "rssi") == 0) {
+		view.rssi_dbm = (int16_t)atoi(arg);
+		advance(100);
+		return true;
+	}
+#endif
 	if (strcmp(t, "long") == 0)
 		return press(arg, true, err, len);
 	if (strcmp(t, "ptt") == 0) {
@@ -3477,6 +3583,10 @@ static bool run_token(char *t, char *err, size_t len)
 		o->heard = o->active;	// the other call's audio now
 		changed();
 		advance(300);
+		return true;
+	}
+	if (strcmp(t, "chbad") == 0 && arg != NULL) {
+		sim_ch_bad = (uint16_t)atoi(arg);
 		return true;
 	}
 	if (strcmp(t, "cpwrite") == 0 || (strcmp(t, "cpdel") == 0 && arg != NULL) ||
@@ -3689,7 +3799,8 @@ static bool run_token(char *t, char *err, size_t len)
 					*ch = ' ';
 		}
 		c.kind = strcmp(k, "aes") == 0 ? CODEPLUG_KIND_DMR_AES : strcmp(k, "ysf") == 0 ? CODEPLUG_KIND_YSF :
-			strcmp(k, "nxdn") == 0 ? CODEPLUG_KIND_NXDN : CODEPLUG_KIND_P25;
+			strcmp(k, "nxdn") == 0 ? CODEPLUG_KIND_NXDN :
+			strcmp(k, "p25tr") == 0 ? CODEPLUG_KIND_P25_TRUNK : CODEPLUG_KIND_P25;
 		c.mode = RADIO_MODE_DMR;
 		if (sim_write((uint16_t)n, &c) < 0) {
 			snprintf(err, len, "no room for %s", t);
@@ -3834,6 +3945,7 @@ static bool run_token(char *t, char *err, size_t len)
 		view.p25.flags = RADIO_P25_ON | (tx ? RADIO_P25_TRUNK_TX : 0);
 		view.p25.trunk = (uint8_t)st;
 		view.p25.treg = (uint8_t)reg;
+		view.p25.tsys_ok = reg != P25_REG_BLOCKED;	// the identity checked (before that it reads as being found)
 		view.p25.p2 = (uint8_t)p2;
 		view.p25.dst = tg;
 		if (why) {
@@ -3920,6 +4032,25 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "zoneexpire") == 0) {
 		zs_sim.pending = false;
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "rxon") == 0) {	// APRS receive on (Settings)
+		aprs_sim.cfg.rx_on = true;
+		return true;
+	}
+	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "packet") == 0) {	// a packet heard: the flags stay
+		aprs_sim.rx_frames++;
+		advance(200);
+		return true;
+	}
+	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "drop") == 0) {	// the radio ends the APRS map's tracking (PTT)
+		if (view.aprs_listen) {
+			view.aprs_listen = false;
+			view.ch = aprs_back;
+			view.vfo = aprs_back_vfo;
+			changed();
+		}
 		advance(200);
 		return true;
 	}
@@ -4057,6 +4188,18 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(1100);
 		return true;
 	}
+#if CONFIG_DUAL_WATCH
+	if (strcmp(t, "nocard") == 0) {		// KE0TSE: Caller card: Off, for Home's own call screens
+		ui_dual_display_toggle(true);
+		ui_dual_display_toggle(true);
+		return true;
+	}
+	if (strcmp(t, "dualclassic") == 0) {
+		if (!(ui_svc_setting_get(UI_SET_DUAL_B) & UI_DUAL_CLASSIC))
+			ui_dual_display_toggle(false);
+		return true;
+	}
+#endif
 	if ((strcmp(t, "color") == 0 || strcmp(t, "strip") == 0 || strcmp(t, "theme") == 0) && arg != NULL) {
 		bool color = t[0] == 'c', theme = t[0] == 't';
 		int v = color ? sim_color_find(arg) : theme ? sim_theme_find(arg) :
@@ -4071,6 +4214,14 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+#if CONFIG_FIELD_THEMES
+	if (strcmp(t, "field") == 0 && arg != NULL) {	// KE0TSE: the tactical theme by its number (UI_FIELD_*), 0 off
+		(void)ui_svc_setting_set(UI_SET_FIELD_THEME, atoi(arg));
+		ui_apply_setting(UI_SET_FIELD_THEME, atoi(arg));
+		advance(200);
+		return true;
+	}
+#endif
 	if (strcmp(t, "battery") == 0 && arg != NULL) {
 		battery = (uint8_t)atoi(arg);
 		advance(1100);

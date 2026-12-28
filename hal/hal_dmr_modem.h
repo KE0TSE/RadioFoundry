@@ -88,6 +88,9 @@ typedef enum {
 	// A reverse channel heard between our bursts (ETSI TS 102 361-1 5.1.5): arg = the 11 RC info bits, CRC unchecked
 	// (dmrFecRcInfoDecode); flags DMR_RC_EMBEDDED when it was in place of a voice burst F's LC fragment. Optional
 	DMR_EV_RC,
+	// A non-idle burst of the channel's color code that the driver doesn't deliver as DMR_EV_BURST_RX, such as voice of
+	// a call it hasn't joined yet: ts = its slot, 0 if unknown. Optional: a driver that delivers every burst sends none
+	DMR_EV_ACTIVITY,
 } dmr_event_kind_t;
 
 // DMR_EV_SLOT_TICK flags: the AT bit of the last CACH that named this slot (ETSI TS 102 361-1 9.3.5, the inbound
@@ -262,7 +265,8 @@ typedef struct {
 	// Optional (NULL: not kept): lost modem interrupts found and recovered from since start
 	void (*health)(dmr_modem_health_t *h);
 	// The modem clears octet 0 bit 0 and octet 1 of each block after a data header with A set (it takes them for a
-	// confirmed block's CRC-9): the data stack may then solve them from the CRC-32 (dmrDataSetClearedBitsRepair)
+	// confirmed block's CRC-9): the data stack may then solve them from the CRC-32 (dmrDataSetClearedBitsRepair).
+	// Such a driver reports a data block that failed its FEC with crc_ok false: nothing else tells a bad block
 	bool clears_crc9;
 	// Its DMR_EV_SLOT_TICKs are CACHs heard (a repeater's idle outbound gives it no frames), never slot numbers kept
 	// running on the timing it last had: they keep a repeater up even where its bursts are reported too

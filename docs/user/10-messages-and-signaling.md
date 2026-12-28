@@ -7,8 +7,6 @@ builds with an AFSK transmit path. The [Radio reference](23-radios.md) says whic
 None of them needs the codec. DMR sending needs a DMR channel you may transmit on and your DMR ID; APRS sending
 needs a valid callsign in **Settings > My radio**, an amateur APRS frequency and a board with AFSK transmit.
 
-For the three-radio simplex relay, see [MM Mesh (beta) setup](mm-mesh.md).
-
 ## Receiving a message
 
 When a message arrives, the radio shows a banner with the sender and the first words for 8 s. Press **#** while the
@@ -50,7 +48,45 @@ to that callsign.
 
 The radio keeps DMR and APRS messages in memory. They are lost when the radio turns off.
 
+## MM Mesh (beta)
+
+Choose **MM Mesh (beta)** under **DMR data** in the custom build. Keep DMR and text messages enabled.
+See the [MM Mesh setup guide](https://github.com/KE0TSE/RadioFoundry/blob/main/docs/user/mm-mesh.md) for channel IDs, receipts and troubleshooting.
+In **Settings > Mesh > Role**, or **Mesh** in the first menu, press **OK** to cycle through the saved choices.
+**Client only** sends and reads group texts. **Relay only** forwards without participating.
+**Client + relay** does both. Give each radio a unique channel DMR ID from 990001 to 990032.
+These roles share group messages directly and through one relay hop. They do not send group receipts.
+Wait for forwarding to finish before sending another message. Switch to Client only to stop relaying.
+
+**Hub/Spoke** is the default for existing installations. It uses a different format.
+Do not mix it with the three new roles. The following steps describe Hub/Spoke only.
+
+This beta is for one licensed US operator supervising the radios under the same callsign.
+Use isolated simplex only. These local IDs are for the test only. Keep them off networks and repeaters.
+
+1. Set the Mesh channel DMR ID to 990001 on the first endpoint, 990002 on the automatic relay and 990003 on the second endpoint.
+2. Create a group contact numbered 990099. Select it as the transmit group on a conventional DMR memory named
+   **MM KE0TSE**, replacing KE0TSE with your own uppercase callsign on all three radios. Use the same slot, color
+   code and locally appropriate amateur simplex data frequency. Use clear operation and single watch with scan off.
+   Verify your privileges, band plan, identification and station control before transmitting. The frequency guard
+   alone cannot determine whether a channel is appropriate. This mode has no authentication or confidentiality.
+3. Tune the relay to this memory only when you want automatic forwarding. To stop forwarding, leave the memory.
+   On either endpoint open **Messages > New DMR message > Current group**, check **990099** and send a short message.
+   Use 1 to 60 printable ASCII characters. Wait for **MM delivered via B** in the inbox before sending again.
+   The ordinary Sent banner only means the first transmission finished. If no receipt comes within 30 seconds,
+   check the other endpoint before retrying. No automatic retries. Both endpoints ignore direct copies.
+
+The test reserves group 990099 in enabled builds. Switch the feature off in a regular build to free that group.
+A group message and its receipt are readable by anyone monitoring the channel. Use only for supervised tests.
+
 ## Sending a message
+
+On a DMR channel, open **Messages > New DMR message**. Choose **Manual dial** to enter a private radio ID,
+or **Current group** to message the selected talkgroup. You don't need a saved contact or a previous call.
+Check the destination in the title, then pick a preset or choose **Write...**. Manual dial leaves your voice
+destination unchanged. For MM Mesh choose **Current group** with 990099 selected.
+
+You can also start from a caller or contact.
 
 1. Open the actions for the person or talkgroup. Press **#** on Home for the last caller, or **#** on a contact.
 2. Press **3** (Message).

@@ -84,6 +84,41 @@ int main(void)
 	radio.mic_pcm_db = 12;
 	radio_set_mic_gain(MIC_GAIN_UNITY);
 	CHECK(p25_q8 == miclimit_db_q8(12) && p25_q8 == ambe_q8);
+	radio.mic_pcm_db = 0;
+
+	// A mode's own step: unset follows the radio's; the keyed mode's is put in force, once per change of mode
+	radio_set_mic_gain(MIC_GAIN_UNITY);
+	CHECK(radio_mic_gain_mode() == MIC_GAIN_MODE_DMR);
+	CHECK(radio_mic_gain_for(MIC_GAIN_MODE_P25) == MIC_GAIN_UNITY);
+	radio_set_mic_gain_for(MIC_GAIN_MODE_P25, 10);		// not the live mode: nothing pushed yet
+	int calls = ambe_calls;
+	CHECK(ambe_calls == calls && radio_mic_gain_for(MIC_GAIN_MODE_P25) == 10 && radio_mic_pcm_db() == 0);
+	radio_mic_gain_use(RADIO_MODE_P25);
+	CHECK(radio_mic_gain_mode() == MIC_GAIN_MODE_P25 && p25_q8 == miclimit_db_q8(10) && radio_mic_pcm_db() == 10);
+	calls = p25_calls;
+	radio_mic_gain_use(RADIO_MODE_P25);			// the same mode again: no work
+	CHECK(p25_calls == calls);
+	radio_mic_gain_use(RADIO_MODE_FM);			// FM unset: the radio's step
+	CHECK(radio_mic_gain_mode() == MIC_GAIN_MODE_FM && radio_mic_pcm_db() == 0);
+	radio_set_mic_gain(7);					// the radio's step moves the unset modes
+	CHECK(radio_mic_pcm_db() == 4 && radio_mic_gain_for(MIC_GAIN_MODE_NXDN) == 7);
+	CHECK(radio_mic_gain_for(MIC_GAIN_MODE_P25) == 10);	// ... not one set
+	radio_set_mic_gain_for(MIC_GAIN_MODE_FM, 2);		// the live mode: at once
+	CHECK(radio_mic_pcm_db() == -6);
+	radio_mic_gain_use(RADIO_MODE_NXDN);
+	CHECK(radio_mic_gain_mode() == MIC_GAIN_MODE_NXDN && radio_mic_pcm_db() == 4);
+	radio_set_mic_gain_for(MIC_GAIN_MODE_P25, MIC_GAIN_MODE_UNSET);	// unset again: the radio's
+	CHECK(radio_mic_gain_for(MIC_GAIN_MODE_P25) == 7);
+	radio_set_mic_gain_for(9, 3);				// no such mode
+	CHECK(radio_mic_gain_for(9) == 7);
+	// With the board's hook, the keyed mode's step goes to the board
+	radio.mic_gain = hook;
+	radio_set_mic_gain_for(MIC_GAIN_MODE_DMR, 9);
+	radio_mic_gain_use(RADIO_MODE_DMR);
+	CHECK(hook_db == 8 && radio_mic_pcm_db() == 0);
+	radio_mic_gain_use(RADIO_MODE_FM);
+	CHECK(hook_db == -6);
+	radio.mic_gain = NULL;
 
 	if (failures) {
 		printf("micGainTest: %d failures\n", failures);

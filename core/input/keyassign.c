@@ -8,6 +8,9 @@
 
 // The input action each function sends (Monitor and Tone burst as raw edges, the rest as a press or long press)
 static const uint8_t fn_action[KEYFN_COUNT] = {
+#if CONFIG_DUAL_WATCH
+	[KEYFN_COMMAND_CENTER] = ACT_COMMAND_CENTER,
+#endif
 	[KEYFN_DEFAULT] = ACT_NONE, [KEYFN_NONE] = ACT_NONE, [KEYFN_MONITOR] = ACT_MONITOR,
 	[KEYFN_TALK_TARGET] = ACT_TALK_TARGET, [KEYFN_POWER] = ACT_POWER, [KEYFN_ZONE_UP] = ACT_ZONE_UP,
 	[KEYFN_ZONE_DOWN] = ACT_ZONE_DOWN, [KEYFN_SCAN] = ACT_SCAN, [KEYFN_EMERGENCY] = ACT_EMERGENCY,
@@ -23,11 +26,12 @@ static const uint8_t fn_action[KEYFN_COUNT] = {
 #if CONFIG_YSF
 	[KEYFN_YSF_ROOMS] = ACT_YSF_ROOMS,
 #endif
+	[KEYFN_APRS_MAP] = ACT_APRS_MAP,
 };
 
 bool keyassign_allowed(uint8_t fn, bool hold)
 {
-	if (fn >= KEYFN_COUNT) {
+	if (fn >= KEYFN_COUNT || (fn == KEYFN_COMMAND_CENTER && !CONFIG_DUAL_WATCH)) {
 		return false;
 	}
 	if (fn == KEYFN_MONITOR_LATCH || fn == KEYFN_HEAR_ALL) {
@@ -40,6 +44,11 @@ bool keyassign_allowed(uint8_t fn, bool hold)
 #endif
 #if !CONFIG_YSF
 	if (fn == KEYFN_YSF_ROOMS) {
+		return false;
+	}
+#endif
+#if !CONFIG_APRS_MAP
+	if (fn == KEYFN_APRS_MAP) {
 		return false;
 	}
 #endif

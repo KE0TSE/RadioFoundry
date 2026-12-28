@@ -77,6 +77,7 @@
 #define OUT_OF_STEP_US		22000u
 #endif
 #define OUT_OF_STEP_RESYNC	2	// consecutive out-of-step reports before the receiver is restarted
+#define ECHO_US			2000u	// a report this soon after the tick can be the last slot's again (rx_report)
 #define VOICE_DEDUP_US		45000u	// the same burst reported again
 #define VOICE_DEDUP_BOTH_US	28000u	// any two voice bursts
 #define PA_MIN_ON_US		20000u
@@ -497,6 +498,14 @@ static void set_ctl(hrc6000_dmr_t *e, uint8_t ctl)
 	e->ctl_next = ctl;
 }
 
+// Ticks that no later tick can match as two before (voice_seen) or the one before (the echo rule): a report from
+// before a restart pairs with none after it
+static void seq_forget(hrc6000_dmr_t *e)
+{
+	e->seq_tick[0] = e->seq_tick[1] = e->tick - 3u;
+	e->raw_tick = e->tick - 3u;
+}
+
 static void forget_slots(hrc6000_dmr_t *e)
 {
 	e->phase_ts[0] = 0;
@@ -529,6 +538,7 @@ static void do_restart(hrc6000_dmr_t *e, uint8_t why)
 	hrc6000_dmr_chip_rx_restart(e->dev, rx_ctl(e));
 	e->ctl_next = rx_ctl(e);
 	forget_slots(e);
+	seq_forget(e);
 	e->held[0].valid = false;	// the timing they were heard in is gone
 	e->held[1].valid = false;
 	e->rx_any = false;
@@ -1636,6 +1646,39 @@ static void soft_stage(hrc6000_dmr_t *e, const hrc6000_rx_status_t *s, bool tx)
 	e->soft_pending = tag;
 }
 
+// A late entry report on a chip that reports no voice burst of a call it hasn't joined (rx_voice_read, the HR_C5000):
+// the chip put together the embedded LC of a call in our color code, a superframe in, the earliest word of the call.
+// A call already joined counts the same either way. Chips with voice reports have voice_seen, earlier and with a
+// surer slot
+static void late_seen(hrc6000_dmr_t *e)
+{
+	if (e->dev->chip->rx_voice_read == NULL || e->cc_filter < 0 || e->tx_state != TXS_IDLE || e->seen_tick == e->tick) {
+		return;
+	}
+	e->seen_tick = e->tick;
+	push(e, DMR_EV_ACTIVITY, e->phase_ts[(e->tick - 1u) & 1u], e->tick);
+}
+
+// A numbered voice report of our color code that no call takes (one not joined yet), as DMR_EV_ACTIVITY: a call's,
+// once its number follows the one two ticks before on the same slot phase. A stale report repeats its number, and a
+// report at the end of a slot (at a retune) can carry a number with no voice behind it, so neither counts. The port
+// can't tell: a chip may not refresh it for a call it hasn't joined
+static void voice_seen(hrc6000_dmr_t *e, const hrc6000_rx_status_t *s, bool on_time)
+{
+	if (!on_time || s->voice_index == HRC6000_INDEX_UNKNOWN) {
+		return;
+	}
+	uint8_t ph = (uint8_t)((e->tick - 1u) & 1u);
+	bool next = e->seq_tick[ph] == e->tick - 2u && s->voice_index == (e->seq_index[ph] + 1u) % 6u;
+	e->seq_index[ph] = s->voice_index;
+	e->seq_tick[ph] = e->tick;
+	if (!next || e->cc_filter < 0 || e->tx_state != TXS_IDLE || e->seen_tick == e->tick) {
+		return;
+	}
+	e->seen_tick = e->tick;
+	push(e, DMR_EV_ACTIVITY, s->sync == DMR_SYNC_BS && !cach_on_air(e) ? 0 : e->phase_ts[ph], e->tick);
+}
+
 static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 {
 	e->soft_pending = 0;	// staged for this report's burst only
@@ -1660,6 +1703,19 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 		rc_report(e, &s, r51);
 	}
 
+	// The system line can fall again at the next tick for a report already read: the same 0x52, the type nibble
+	// cleared (bench: 0x92 then 0x02, 1 ms into the next slot). Taken as the new slot's report, it was delivered as
+	// a PI header and the slot's own report, 3-20 ms later, was dropped as a second one in the slot
+	bool echo = e->timing && !at_tick && dt < ECHO_US && e->raw_tick == e->tick - 1u && (r51 & 0xF0u) == 0u &&
+		    (e->raw_r51 & 0xF0u) != 0u && (r51 & 0x0Fu) == (e->raw_r51 & 0x0Fu) && r52 == e->raw_r52;
+	if (echo) {
+		e->st.rx_dup++;
+		e->st.rx_echo++;
+		return false;
+	}
+	e->raw_r51 = r51;
+	e->raw_r52 = r52;
+	e->raw_tick = e->tick;
 	if (s.kind == HRC6000_KIND_NONE) {
 		e->st.rx_rc++;
 		return false;
@@ -1763,6 +1819,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 		if (s.sync_class == 1) {
 			s.voice_index = 0;
 			if (!live) {
+				voice_seen(e, &s, on_time);
 				held_drop(e, hd);	// an earlier lone A that nothing followed
 				hd->valid = true;
 				hd->s = s;
@@ -1780,6 +1837,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 				e->st.rx_a_cc++;
 				s.cc = vs->cc;
 			}
+			vs->a_missed = 0;	// a real voice sync
 		} else if (!live) {
 			// B one frame after the lone A. Deframing any color code (rx_ctl), the chip keeps the voice number
 			// of the last call it decoded in full while it receives a call in a code other than 0x1F's: there
@@ -1789,6 +1847,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 			bool stale_numbers = (rx_ctl(e) & CTL_CC_ANY) != 0u && hd->valid && sum != hrc_voice_sum(hd->nb.payload);
 			if (!(hd->valid && (uint32_t)(e->tick - hd->tick) == 2u && (s.voice_index == 1u || stale_numbers))) {
 				e->st.rx_no_call++;	// stale status on the empty slot, or after the call: never voice
+				voice_seen(e, &s, on_time);
 				capture_early(e);
 				return cc_real;
 			}
@@ -1797,6 +1856,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 			hd->s.cc = cc_fix ? (uint8_t)e->cc_filter : s.cc;
 			take(e, &hd->s, &hd->nb, hd->tick, hd->in_step, hd->on_time, hd->dms, tx);
 			s.voice_index = 1u;	// the superframe state follows below, as for any B
+			vs->a_missed = 0;
 		} else {
 			uint8_t seq = hrc_voice_seq_by_count(e->timing, e->tick, vs, &s.voice_index, sum);
 			if (seq & HRC_VOICE_SEQ_STALE) {
@@ -1806,6 +1866,14 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 			e->st.rx_seq_fill += (seq & HRC_VOICE_SEQ_FILL) != 0u;
 			e->st.rx_seq_jump += (seq & HRC_VOICE_SEQ_JUMP) != 0u;
 			e->st.rx_seq_fix += (seq & HRC_VOICE_SEQ_FIX) != 0u;
+			if (s.voice_index == 0u && ++vs->a_missed > HRC6000_A_MISSED_MAX) {
+				// No voice sync for HRC6000_A_MISSED_MAX superframes: not a call any more. The slot goes
+				// quiet, so the reception ends (RX_LOST_TICKS) and the stack fades the call out
+				vs->active = false;
+				vs->a_missed = 0;
+				e->st.rx_no_sync_end++;
+				return cc_real;
+			}
 		}
 		if (s.sync_class != 1) {
 			vs->cc = s.cc;
@@ -1824,6 +1892,7 @@ static bool rx_report(hrc6000_dmr_t *e, uint32_t t, uint8_t r52, bool at_tick)
 				    && (uint32_t)(e->tick - vs->tick) <= RX_LOST_TICKS;
 		if (s.kind == DMR_BURST_VOICE_LC_HEADER || pi_in_header) {
 			vs->active = true;	// voice A comes next (with its sync)
+			vs->a_missed = 0;
 			vs->last = HRC6000_INDEX_UNKNOWN;
 			vs->next = 0;
 			vs->cc = s.cc;
@@ -2309,6 +2378,7 @@ static void sys_service(hrc6000_dmr_t *e, uint32_t t, bool at_tick)
 		}
 		if ((flags & INT_LATE_ENTRY) != 0) {
 			e->st.late_entry++;
+			late_seen(e);
 			lc_post_access(e);
 		}
 		bool cc_real = true;
@@ -2400,6 +2470,8 @@ void hrc6000_dmr_run(hrc6000_dmr_t *e)
 	e->tx_state = TXS_IDLE;
 	txq_flush(e);
 	e->tick = 0;
+	e->seen_tick = UINT32_MAX;
+	seq_forget(e);
 	e->timing = false;
 	e->pa_on = false;
 	e->rmo_seen = false;
@@ -2537,6 +2609,9 @@ static void hunt(hrc6000_dmr_t *e, uint32_t t)
 				e->t_quiet = t - CARRIER_LONG_US;	// past every test against it, and no wrap (take())
 			}
 		} else if ((uint32_t)(t - e->t_carrier) < CARRIER_HOLD_US) {
+			if (!e->carrier_gaps && e->hunt_first && e->hunt_steady) {
+				e->t_hunt = t;	// the key-up is over: a superframe from its first gap (below)
+			}
 			e->carrier_gaps = true;
 		} else {
 			quiet = true;
@@ -2603,11 +2678,13 @@ static void hunt(hrc6000_dmr_t *e, uint32_t t)
 		}
 		return;
 	}
-	// A carrier seen steady first stays a steady sender's when gaps come later (a hotspot keying per burst after its
-	// key-up): the long dwell in its family
+	// A carrier seen steady first, then with gaps, is a sender keying per burst after its key-up: a hotspot's late
+	// entry (BS) or a portable's call with a lead (MS). Its family's dwell goes on for a superframe from the first gap,
+	// so a late entry's voice A comes in it, then the direct mode. The steady dwell kept to its end lost a portable's
+	// call after a hotspot's whole; moving the dwell at the gaps lost a hotspot's late entries
 	bool to_other = e->hunt_first && e->carrier_gaps && !e->hunt_steady && !e->hunt_bs;
 	uint32_t dwell = e->hunt_ms ? HUNT_MS_US : e->hunt_other ? HUNT_OTHER_US :
-			 e->hunt_first && e->hunt_steady ? (e->hunt_joined ? HUNT_US : HUNT_STEADY_US) :
+			 e->hunt_first && e->hunt_steady ? (e->hunt_joined || e->carrier_gaps ? HUNT_US : HUNT_STEADY_US) :
 			 !e->hunt_first ? HUNT_US :
 			 to_other ? HUNT_FIRST_MS_US : e->carrier_gaps ? HUNT_FIRST_US : HUNT_STEADY_US;
 	if ((uint32_t)(t - e->t_hunt) < dwell || (e->carrier_gaps && !on && !to_other)) {
@@ -2623,7 +2700,7 @@ static void hunt(hrc6000_dmr_t *e, uint32_t t)
 		hunt_switch(e, t, true);
 		return;
 	}
-	if ((e->hunt_first && e->carrier_gaps && !e->hunt_steady) || e->hunt_other) {
+	if ((e->hunt_first && e->carrier_gaps && (!e->hunt_steady || e->hunt_bs)) || e->hunt_other) {
 		// A carrier with gaps is most often a direct-mode portable's, MS framed: the first dwells over, the direct
 		// mode for HUNT_MS_US, restarted with a burst on air, so a late entry is heard from its next voice A. Back
 		// and forth every HUNT_US, a third to most late entries lost a superframe (bench runs); a dwell back in

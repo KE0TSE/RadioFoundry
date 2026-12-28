@@ -12,13 +12,19 @@
 //     write and hands a job to the housekeeping task (storage_job_post), so the UI never waits for a flash erase. The
 //     channel is written with codeplug_set_channel; the radio core re-reads it when codeplug_serial() changes. A job
 //     that fails tells the UI with a UI_EV_SAVE_FAILED event (a toast).
+#include "config.h"
+#if CONFIG_DSTAR
+#include "dstar/dstar_codeplug.h"
+#endif
 #include <string.h>
 #include "board.h"
 #include "ui_svc.h"
+#include "ui_screens.h"	// UI_FIELD_*
 #include "i18n.h"
 #include "radio/radio.h"
 #include "settings/settings.h"
 #include "radio/ref_trim.h"
+#include "radio/voice_audio.h"
 #include "storage/storage.h"
 #include "crash/crash.h"
 #include "codeplug/codeplug.h"
@@ -150,7 +156,8 @@ static bool sig_post(uint8_t id, int32_t value);	// a job: the record's write is
 // The menu row of a setting kept as a key of the settings area (radio_keys.h), else 0
 static uint16_t data_row_key(uint8_t id)
 {
-	return id == UI_SET_ARS_SERVER ? CODEPLUG_KEY_ARS_SERVER : id == UI_SET_IP_GATEWAY ? CODEPLUG_KEY_IP_GATEWAY : 0;
+	return id == UI_SET_ARS_SERVER ? CODEPLUG_KEY_ARS_SERVER : id == UI_SET_IP_GATEWAY ? CODEPLUG_KEY_IP_GATEWAY :
+		id == UI_SET_TEXT_RATE ? CODEPLUG_KEY_KE_TEXT_RATE : 0;
 }
 static bool data_id_post(uint16_t key, uint32_t id);	// a job too: the key's write is the housekeeping task's
 #endif
@@ -200,6 +207,16 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 	case UI_SET_BCAST_STEP:
 		radio_get_settings(&rs);
 		return rs.bcast_step == RADIO_BCAST_STEP_100 ? 100 : 200;
+#endif
+#if CONFIG_FM
+	case UI_SET_FM_BCL:
+		radio_get_settings(&rs);
+		return rs.bcl;
+#endif
+#if CONFIG_FM_TX_TONES
+	case UI_SET_FM_ROGER:
+		radio_get_settings(&rs);
+		return rs.roger_beep;
 #endif
 	case UI_SET_TALK_PERMIT:
 	case UI_SET_SCAN_TONE:
@@ -270,11 +287,46 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_RX_EXT:
 		return (SETTINGS_FIELD(cp_flags) & SETTINGS_CP_RX_EXT) != 0;
 #endif
+#if CONFIG_DMR
+#if CONFIG_MM_MESH
+	case UI_SET_MESH_ROLE:
+		return SETTINGS_MESH_ROLE(SETTINGS_FIELD(cp_flags));
+#endif
+	case UI_SET_DMR_BUSY_DENY:
+		return (SETTINGS_FIELD(cp_flags) & SETTINGS_CP_DMR_BUSY_OVERRIDE) == 0;
+#endif
 	case UI_SET_HOTSPOT_AUTO:
 		return SETTINGS_FIELD(hotspot_allowed) != 0;
 	case UI_SET_MIC_GAIN: {
 		uint8_t mic_gain = SETTINGS_FIELD(mic_gain);
 		return mic_gain <= 10 ? mic_gain : 5;
+	}
+	// A mode's own Mic gain; never set, the radio's Mic gain is what that mode sends
+	case UI_SET_MIC_GAIN_FM:
+	case UI_SET_MIC_GAIN_DMR:
+	case UI_SET_MIC_GAIN_NXDN:
+	case UI_SET_MIC_GAIN_P25: {
+		uint8_t step = id == UI_SET_MIC_GAIN_FM	  ? SETTINGS_FIELD(mic_gain_fm)
+			       : id == UI_SET_MIC_GAIN_DMR  ? SETTINGS_FIELD(mic_gain_dmr)
+			       : id == UI_SET_MIC_GAIN_NXDN ? SETTINGS_FIELD(mic_gain_nxdn)
+							    : SETTINGS_FIELD(mic_gain_p25);
+		if (step <= 10) {
+			return step;
+		}
+		uint8_t base = SETTINGS_FIELD(mic_gain);
+		return base <= 10 ? base : 5;
+	}
+	// RadioWorks (W2WFP) audio
+	case UI_SET_W2_MIC_SENS: {
+		uint8_t v = SETTINGS_FIELD(w2_audio[0]) & 3u;
+		return v <= MIC_SENS_HIGH ? v : MIC_SENS_MEDIUM;
+	}
+	case UI_SET_W2_RX_SENS:
+		return (SETTINGS_FIELD(w2_audio[0]) >> 2) & 3u;
+	case UI_SET_W2_EQ_RX:
+	case UI_SET_W2_EQ_TX: {
+		uint8_t v = id == UI_SET_W2_EQ_RX ? (SETTINGS_FIELD(w2_audio[0]) >> 4) & 7u : SETTINGS_FIELD(w2_audio[1]) & 7u;
+		return v < VOICE_EQ_STYLES ? v : VOICE_EQ_FLAT;
 	}
 	case UI_SET_REF_TRIM:
 		return ref_trim_clamp(SETTINGS_FIELD(ref_trim_ppb));
@@ -288,7 +340,7 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		uint8_t dual_state = SETTINGS_FIELD(dual_state);
 		if (dual_b > UI_DUAL_B_VFO2)
 			return 0;
-		return dual_b | ((dual_state & SETTINGS_DUAL_ON) ? UI_DUAL_ON : 0) |
+		return (((int32_t)dual_state << 16) & UI_DUAL_DISPLAY) | dual_b | ((dual_state & SETTINGS_DUAL_ON) ? UI_DUAL_ON : 0) |
 		       ((dual_state & SETTINGS_DUAL_B_SEL) ? UI_DUAL_B_SEL : 0);
 	}
 #endif
@@ -328,6 +380,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		return (SETTINGS_FIELD(ui_flags) & SETTINGS_UI_NO_VIBRATE) == 0;
 	case UI_SET_THEME:
 		return settings_theme_of(SETTINGS_FIELD(theme));
+	case UI_SET_FIELD_THEME: {	// KE0TSE (docs/spec/ui.md 8.1)
+		uint8_t v = SETTINGS_FIELD(field_theme);
+		return v < UI_FIELD_COUNT ? v : UI_FIELD_OFF;
+	}
 	case UI_SET_ACCENT:
 		return SETTINGS_FIELD(accent) & SETTINGS_ACCENT_COLOR;
 	case UI_SET_STRIP:
@@ -372,7 +428,8 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_ALERT_ANSWER:
 	case UI_SET_POS_REPLY:
 	case UI_SET_ARS_SERVER:
-	case UI_SET_IP_GATEWAY: {
+	case UI_SET_IP_GATEWAY:
+	case UI_SET_TEXT_RATE: {
 		dmrDataSettings_t ds;
 		dmr_data_get_settings(&ds);
 		if (data_row_key(id) != 0) {
@@ -429,6 +486,12 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 
 int32_t ui_svc_setting_get(uint8_t id)
 {
+#if CONFIG_DUAL_WATCH
+	if (id == UI_SET_DISCONNECT_TG)
+		return SETTINGS_FIELD(disconnect_tg);
+	if (id >= UI_SET_BUDDY && id <= UI_SET_MM_LAST)
+		return (int32_t)settings_read_field(offsetof(settings_t, mm_ids) + (id - UI_SET_BUDDY) * 4u, 4);
+#endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {	// not under setting_get_flash's frame: key_apply is deep
 		return key_get(id);
@@ -441,12 +504,33 @@ int32_t ui_svc_setting_get(uint8_t id)
 bool ui_svc_setting_set(uint8_t id, int32_t value)
 {
 	settings_t *st;
+#if CONFIG_DUAL_WATCH
+	if (id >= UI_SET_DISCONNECT_TG && id <= UI_SET_MM_LAST) {
+		if (value < 0 || value > 16776415 || (id == UI_SET_DISCONNECT_TG && !value))
+			return false;
+		st = settings_begin();
+		if (id == UI_SET_DISCONNECT_TG)
+			st->disconnect_tg = (uint32_t)value;
+		else
+			st->mm_ids[id - UI_SET_BUDDY] = (uint32_t)value;
+		settings_end(hal_millis());
+		return true;
+	}
+#endif
 #if CONFIG_KEY_ASSIGN
 	if (id >= UI_SET_KEY_FIRST && id <= UI_SET_KEY_LAST) {
 		return key_set(id, value);
 	}
 #endif
 	switch (id) {
+#if CONFIG_FM
+	case UI_SET_FM_BCL:
+		return value >= RADIO_BCL_OFF && value <= RADIO_BCL_WRONG_TONE;
+#endif
+#if CONFIG_FM_TX_TONES
+	case UI_SET_FM_ROGER:
+		return value == 0 || value == 1;
+#endif
 	case UI_SET_KEY_TONES:
 	case UI_SET_TONE_VOLUME:
 	case UI_SET_TOT_S:
@@ -507,6 +591,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st->bt_off = value == 0;
 		settings_end(hal_millis());
 		return true;
+	case UI_SET_FIELD_THEME:	// KE0TSE (docs/spec/ui.md 8.1)
+		st = settings_begin();
+		st->field_theme = (uint8_t)clamp16(value, 0, UI_FIELD_COUNT - 1);
+		settings_end(hal_millis());
+		return true;
 	case UI_SET_THEME:
 	case UI_SET_ACCENT:
 	case UI_SET_STRIP:
@@ -555,6 +644,45 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st->ref_trim_ppb = ref_trim_clamp(value);
 		settings_end(hal_millis());
 		return true;
+	case UI_SET_W2_MIC_SENS:	// RadioWorks audio; ui_svc_apply hands them on
+	case UI_SET_W2_RX_SENS:
+	case UI_SET_W2_EQ_RX:
+	case UI_SET_W2_EQ_TX: {
+		st = settings_begin();
+		uint8_t a = st->w2_audio[0], b = st->w2_audio[1];
+		if (id == UI_SET_W2_MIC_SENS) {
+			a = (uint8_t)((a & ~3u) | (uint8_t)clamp16(value, 0, MIC_SENS_HIGH));
+		} else if (id == UI_SET_W2_RX_SENS) {
+			a = (uint8_t)((a & ~0x0Cu) | (uint8_t)(clamp16(value, 0, RX_SENS_LEVELS - 1) << 2));
+		} else if (id == UI_SET_W2_EQ_RX) {
+			a = (uint8_t)((a & ~0x70u) | (uint8_t)(clamp16(value, 0, VOICE_EQ_STYLES - 1) << 4));
+		} else {
+			b = (uint8_t)((b & ~7u) | (uint8_t)clamp16(value, 0, VOICE_EQ_STYLES - 1));
+		}
+		st->w2_audio[0] = a;
+		st->w2_audio[1] = b;
+		settings_end(hal_millis());
+		return true;
+	}
+	case UI_SET_MIC_GAIN_FM:
+	case UI_SET_MIC_GAIN_DMR:
+	case UI_SET_MIC_GAIN_NXDN:
+	case UI_SET_MIC_GAIN_P25: {
+		const uint8_t step = (uint8_t)clamp16(value, 0, 10);	// this mode's own, kept beside the radio's
+
+		st = settings_begin();
+		if (id == UI_SET_MIC_GAIN_FM) {
+			st->mic_gain_fm = step;
+		} else if (id == UI_SET_MIC_GAIN_DMR) {
+			st->mic_gain_dmr = step;
+		} else if (id == UI_SET_MIC_GAIN_NXDN) {
+			st->mic_gain_nxdn = step;
+		} else {
+			st->mic_gain_p25 = step;
+		}
+		settings_end(hal_millis());
+		return true;
+	}
 	case UI_SET_MIC_GAIN:
 	case UI_SET_AUTO_LOCK_S:
 	case UI_SET_LONG_PRESS_MS:
@@ -634,6 +762,26 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		radio_req_reload();	// a VFO past the table goes back in band when this goes off
 		return true;
 #endif
+#if CONFIG_DMR
+#if CONFIG_MM_MESH
+	case UI_SET_MESH_ROLE:
+		if (value < 0 || value > 3)
+			return false;
+		st = settings_begin();
+		st->cp_flags = (uint8_t)((st->cp_flags & ~SETTINGS_MESH_MASK) | ((unsigned)value << SETTINGS_MESH_SHIFT));
+		settings_end(hal_millis());
+		return true;
+#endif
+	case UI_SET_DMR_BUSY_DENY:
+		st = settings_begin();
+		if (value)
+			st->cp_flags &= (uint8_t)~SETTINGS_CP_DMR_BUSY_OVERRIDE;
+		else
+			st->cp_flags |= SETTINGS_CP_DMR_BUSY_OVERRIDE;
+		settings_end(hal_millis());
+		radio_req_reload();
+		return true;
+#endif
 	case UI_SET_HOTSPOT_AUTO:
 		st = settings_begin();
 		st->hotspot_allowed = value != 0;
@@ -692,6 +840,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	}
 	case UI_SET_ARS_SERVER:
 	case UI_SET_IP_GATEWAY:
+	case UI_SET_TEXT_RATE:	// KE0TSE: a key of the settings area as the two above (data_id_job)
 		return data_id_post(data_row_key(id), (uint32_t)value);
 #endif
 #if CONFIG_SIG_TONES
@@ -746,7 +895,8 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_DUAL_B:
 		st = settings_begin();
 		st->dual_b = (uint16_t)clamp16(value & UI_DUAL_CODE, 0, UI_DUAL_B_VFO2);
-		st->dual_state = (uint8_t)(((value & UI_DUAL_ON) ? SETTINGS_DUAL_ON : 0) |
+		st->dual_state = (uint8_t)(((value & UI_DUAL_DISPLAY) >> 16) |
+					   ((value & UI_DUAL_ON) ? SETTINGS_DUAL_ON : 0) |
 					   ((value & UI_DUAL_B_SEL) ? SETTINGS_DUAL_B_SEL : 0));
 		settings_end(hal_millis());
 		return true;
@@ -1225,6 +1375,12 @@ static bool air_save_now(uint16_t number, const channel_t *ch, bool *ok)
 		return true;
 	}
 #endif
+#if CONFIG_DSTAR
+	if (ch->mode == RADIO_MODE_DSTAR) {
+		*ok = dstar_channel_save(number, ch, NULL);	// CQCQCQ direct: the route is the Codeplug Editor's
+		return true;
+	}
+#endif
 #if CONFIG_YSF
 	if (ch->mode == RADIO_MODE_YSF) {
 		*ok = ysf_save_now(number, ch, NULL);
@@ -1663,6 +1819,7 @@ static uint16_t key_job_slots[KEYASSIGN_SLOTS];	// what the job writes (filled o
 static uint32_t key_serial;
 static bool key_loaded, key_dirty;
 static bool key_ab;	// the map key_apply handed the input task has an A/B key
+static bool key_zoom;	// the APRS map is open: the side keys zoom (ui_svc_side_keys_zoom)
 
 static void key_apply(void)
 {
@@ -1670,10 +1827,28 @@ static void key_apply(void)
 	uint8_t n = board.keymap_len > INPUT_KEYS_MAX ? INPUT_KEYS_MAX : board.keymap_len;
 	keyassign_build(board.keymap, n, board.side_keys, board.side_key_count, key_slots, map);
 	keyassign_build_home(map, n, board.home_keys, board.home_key_count, board.side_key_count, key_slots);
+	for (uint8_t i = 0; key_zoom && i < n; i++) {
+		for (uint8_t k = 0; k < board.side_key_count && k < 2u; k++) {
+			if (map[i].bit == board.side_keys[k]) {
+				map[i].short_action = map[i].long_action = k == 0 ? ACT_DIGIT_3 : ACT_DIGIT_1;
+				map[i].raw_edges = false;
+				map[i].repeat = true;
+				map[i].dtmf = 0;
+			}
+		}
+	}
 	input_set_keymap(map);
 	key_ab = false;
 	for (uint8_t i = 0; i < n; i++)
 		key_ab = key_ab || map[i].short_action == ACT_AB || map[i].long_action == ACT_AB;
+}
+
+void ui_svc_side_keys_zoom(bool on)
+{
+	if (on != key_zoom) {
+		key_zoom = on;
+		key_apply();
+	}
 }
 
 bool ui_svc_ab_key(void)
@@ -1686,12 +1861,44 @@ bool ui_svc_ab_key(void)
 	return false;
 }
 
+// RadioWorks (W2WFP) audio from the codeplug's settings area (CODEPLUG_KEY_W2_MIC_SENS .. EQ_TX, and a mode's own Mic
+// gain, CODEPLUG_KEY_W2_MIC_GAIN_FM .. P25), as RadioWorks takes them: each is also set on the radio, so the codeplug's
+// value is taken only when it changes from the one last seen. The load at power up only notes it, so a change made on
+// the radio outlives a power cycle
+static void w2_audio_keys(void)
+{
+	static const uint16_t keys[9] = { CODEPLUG_KEY_W2_MIC_SENS, CODEPLUG_KEY_W2_MIC_GAIN, CODEPLUG_KEY_W2_RX_SENS,
+					  CODEPLUG_KEY_W2_EQ_RX, CODEPLUG_KEY_W2_EQ_TX, CODEPLUG_KEY_W2_MIC_GAIN_FM,
+					  CODEPLUG_KEY_W2_MIC_GAIN_DMR, CODEPLUG_KEY_W2_MIC_GAIN_NXDN,
+					  CODEPLUG_KEY_W2_MIC_GAIN_P25 };
+	static const uint8_t ids[9] = { UI_SET_W2_MIC_SENS, UI_SET_MIC_GAIN, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX,
+					UI_SET_W2_EQ_TX, UI_SET_MIC_GAIN_FM, UI_SET_MIC_GAIN_DMR, UI_SET_MIC_GAIN_NXDN,
+					UI_SET_MIC_GAIN_P25 };
+	static const uint8_t hi[9] = { MIC_SENS_HIGH, 10, RX_SENS_LEVELS - 1, VOICE_EQ_STYLES - 1, VOICE_EQ_STYLES - 1, 10,
+				       10, 10, 10 };
+	static uint8_t seen[9] = { 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu, 0xFEu };	// 0xFE: power up
+	for (uint8_t i = 0; i < 9; i++) {
+		uint8_t v = 0xFFu;	// absent
+		if (codeplug_kv_get(keys[i], &v, 1) != 1 || v > hi[i]) {
+			v = 0xFFu;
+		}
+		if (v != seen[i]) {
+			if (v != 0xFFu && seen[i] != 0xFEu && ui_svc_setting_get(ids[i]) != v) {
+				(void)ui_svc_setting_set(ids[i], v);
+				ui_svc_apply(ids[i], v);
+			}
+			seen[i] = v;
+		}
+	}
+}
+
 static void key_load(void)
 {
 	key_serial = codeplug_serial();
 	(void)codeplug_quick_keys(key_slots);	// none stored: all 0, no marker, the board's key map
 	key_loaded = true;
 	key_apply();
+	w2_audio_keys();
 }
 
 // The slots read again at the next poll (the UI task's): a held write of them was dropped
@@ -1707,6 +1914,54 @@ static void key_write_job(void *ctx)
 		save_failed(TRN(STORE_ERR_KEYS_NOT_SAVED, "Couldn't save the keys: for now only"));
 	}
 }
+
+#if CONFIG_DMR
+// RadioWorks (W2WFP) Auto timeslot: the radio core learned the slot of an Auto channel (seq counts them); here it goes
+// into key 0x8039, as a storage job, so it holds after power off and the editor reads it back. Never on a foreign
+// codeplug (the radio keeps it until power off), and not when Auto was turned off there meanwhile
+static uint8_t ts_learn_seen;
+static bool ts_learn_primed, ts_learn_dirty;
+static uint16_t ts_learn_ch;
+static uint8_t ts_learn_ts;
+static uint8_t ts_learn_buf[(CODEPLUG_CHANNELS_MAX + 3) / 4];	// the storage job's: one at a time
+
+static void ts_learn_job(void *ctx)
+{
+	(void)ctx;
+	uint16_t i = (uint16_t)(ts_learn_ch - 1u);
+	uint16_t at = (uint16_t)(i / 4u);
+	uint8_t shift = (uint8_t)(2u * (i % 4u));
+	memset(ts_learn_buf, 0, sizeof ts_learn_buf);
+	int len = codeplug_kv_get(CODEPLUG_KEY_W2_TS_AUTO, ts_learn_buf, sizeof ts_learn_buf);
+	if (len > (int)sizeof ts_learn_buf) {
+		len = (int)sizeof ts_learn_buf;
+	}
+	if (len <= (int)at || ((ts_learn_buf[at] >> shift) & 3u) == 0) {
+		return;
+	}
+	ts_learn_buf[at] = (uint8_t)((ts_learn_buf[at] & ~(3u << shift)) | ((ts_learn_ts + 1u) << shift));
+	(void)codeplug_kv_set(CODEPLUG_KEY_W2_TS_AUTO, ts_learn_buf, (uint16_t)len);
+}
+
+void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts)
+{
+	if (!ts_learn_primed || seq != ts_learn_seen) {
+		bool fresh = ts_learn_primed;
+		ts_learn_primed = true;
+		ts_learn_seen = seq;
+		if (fresh && ch >= 1u && ch <= CODEPLUG_CHANNELS_MAX && (ts == 1u || ts == 2u)) {
+			ts_learn_ch = ch;
+			ts_learn_ts = ts;
+			ts_learn_dirty = true;
+		}
+	}
+	if (ts_learn_dirty && !job_busy()) {
+		if (codeplug_foreign() || storage_job_post(ts_learn_job, NULL)) {
+			ts_learn_dirty = false;
+		}
+	}
+}
+#endif
 
 void ui_svc_keys_poll(void)
 {

@@ -30,6 +30,7 @@
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
 #include "input/keyassign.h"
+#include "radio/voice_audio.h"
 #if CONFIG_HOTSPOT || CONFIG_USB_NETWORK
 #include "hostlink/hostlink.h"
 #endif
@@ -61,6 +62,9 @@ extern const ui_scr_def_t ui_aprs_screen, ui_aprs_heard_screen, ui_aprs_station_
 extern const ui_scr_def_t ui_fixed_pos_screen;	// ui_position.c
 #endif
 extern const ui_scr_def_t ui_gps_screen;	// ui_gps.c
+#if CONFIG_APRS_MAP
+extern const ui_scr_def_t ui_aprs_map_screen;	// ui_aprs_map.c
+#endif
 #if CONFIG_SATELLITE_TLE
 extern const ui_scr_def_t ui_satellite_screen;	// ui_satellite.c
 extern const ui_scr_def_t ui_satellite_passes_screen;	// ui_satellite.c
@@ -84,28 +88,39 @@ void item_num_set(ui_item_t *it, uint16_t n)
 
 // ======================= Hub =======================
 
-enum { HUB_LAST_CALLER, HUB_CONTACTS, HUB_MESSAGES, HUB_RECENT, HUB_ZONES, HUB_CHANNELS, HUB_TOOLS, HUB_SETTINGS };
+uint8_t ui_set_group_count(void);	// below: Mesh is the last of the settings groups
+
+enum { HUB_LAST_CALLER, HUB_CONTACTS, HUB_MESSAGES, HUB_RECENT, HUB_ZONES, HUB_CHANNELS, HUB_TOOLS, HUB_SETTINGS,
+       HUB_PAGER, HUB_COMMAND, HUB_MESH };
 
 static bool hub_has_last(void)
 {
 	return !ui_has_action(ACT_CONTEXT);	// few-key boards: "Last caller" stands in for CONTEXT (7.5)
 }
 
-static uint16_t hub_count(void) { return hub_has_last() ? 8 : 7; }
+// RadioWorks: the Pager is the hub's last entry in a build with the pager (paging.md 6)
+static uint16_t hub_count(void) { return (uint16_t)((hub_has_last() ? 8 : 7) + (CONFIG_PAGER ? 1u : 0u) + (CONFIG_DUAL_WATCH ? 1u : 0u) + (CONFIG_MM_MESH ? 1u : 0u)); }
 
 static uint8_t hub_entry(uint16_t i)
 {
-	return (uint8_t)(hub_has_last() ? i : i + 1u);
+	uint8_t e = (uint8_t)(hub_has_last() ? i : i + 1u);
+	if (e >= HUB_PAGER && !CONFIG_PAGER)
+		e++;
+	if (e >= HUB_COMMAND && !CONFIG_DUAL_WATCH)
+		e++;
+	return e;	// after Settings: the pager, the Command Center and Mesh, those the build has
 }
 
 static void hub_item(uint16_t i, ui_item_t *it)
 {
 	static const tr_id_t names[] = { TRN(HUB_ROW_LAST_CALLER, "Last caller"), TRN(TITLE_CONTACTS, "Contacts"),
 		TRN(TITLE_MESSAGES, "Messages"), TRN(TITLE_RECENT, "Recent"), TRN(TITLE_ZONES, "Zones"),
-		TRN(TITLE_CHANNELS, "Channels"), TRN(TITLE_TOOLS, "Tools"), TRN(TITLE_SETTINGS, "Settings") };
+		TRN(TITLE_CHANNELS, "Channels"), TRN(TITLE_TOOLS, "Tools"), TRN(TITLE_SETTINGS, "Settings"),
+		TRN(TITLE_PAGER, "Pager"), TRN(MM_COMMAND, "Command Center"),
+		TRN(SET_ROW_MESH, "Mesh") };
 	uint8_t e = hub_entry(i);
 	str_copy(it->label, sizeof it->label, tr(names[e]));
-	item_num(it, e);
+	item_num(it, (uint16_t)(hub_has_last() ? i : i + 1u));	// the entries past Settings are counted, so none skips a key
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
 	if (e == HUB_MESSAGES && ui_st.unread) {
@@ -125,9 +140,25 @@ static void hub_item(uint16_t i, ui_item_t *it)
 static void hub_select(uint16_t i, bool hold)
 {
 	static const uint8_t scr[] = { SCR_RECENT, SCR_CONTACTS, SCR_MESSAGES, SCR_RECENT, SCR_ZONES, SCR_CHANNELS,
-				       SCR_TOOLS, SCR_SETTINGS };
+				       SCR_TOOLS, SCR_SETTINGS,
+#if CONFIG_PAGER
+				       SCR_PAGER_SEND,	// a build without the pager has no such entry (hub_count)
+#endif
+	};
 	(void)hold;
 	uint8_t e = hub_entry(i);
+#if CONFIG_MM_MESH
+	if (e == HUB_MESH) {	// Settings > Mesh, one level up: the last group
+		ui_push(SCR_GROUP, (uint16_t)(ui_set_group_count() - 1u));
+		return;
+	}
+#endif
+#if CONFIG_DUAL_WATCH
+	if (e == HUB_COMMAND) {
+		ui_push(SCR_COMMAND, 0);
+		return;
+	}
+#endif
 	if (e == HUB_LAST_CALLER) {
 		if (ui_recent_count() == 0) {
 			ui_toast(TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"));
@@ -144,8 +175,21 @@ static void hub_select(uint16_t i, bool hold)
 	ui_push(scr[e], 0);
 }
 
+// "1-9 open  Back": the last key the first menu has
+static const char *hub_hint(void)
+{
+	static char hint[24];
+	uint16_t last = (uint16_t)(hub_count() - (hub_has_last() ? 1u : 0u));
+	sbuf_t b;
+	sb_init(&b, hint, sizeof hint);
+	sb_str(&b, "1-");
+	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));
+	sb_str(&b, TR(TOOLS_HINT_OPEN_BACK, " open  Back"));
+	return hint;
+}
+
 static const ui_scr_def_t hub_screen = {
-	.name = "hub", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .hint = TRN(HINT_1_7_OPEN_BACK, "1-7 open  Back"),
+	.name = "hub", .flags = SF_LIST | SF_NUMBERED | SF_FIELD | SF_HINT_FN, .hint_fn = hub_hint,
 	.count = hub_count, .item = hub_item, .select = hub_select,
 };
 
@@ -770,9 +814,107 @@ static bool aprs_new_available(void)
 #endif
 }
 
+#if CONFIG_DMR_SMS
+// Compose directly, without changing the voice target or relying on a recent call.
+static uint32_t msg_private_id;
+static bool msg_typing;
+
+static void msg_to_enter(void)
+{
+	msg_private_id = 0;
+	msg_typing = false;
+}
+
+static uint16_t msg_to_count(void) { return 2; }
+
+static uint32_t msg_current_group(void)
+{
+	const radio_view_t *v = ui_view();
+	return v->ch.mode == RADIO_MODE_DMR && v->dmr.sms_group < 0xffffffu ? v->dmr.sms_group : 0;
+}
+
+static void msg_to_item(uint16_t i, ui_item_t *it)
+{
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	if (i == 0) {
+		str_copy(it->label, sizeof it->label, TR(MSG_ROW_MANUAL_DIAL, "Manual dial"));
+		if (msg_private_id)
+			sb_u32(&b, msg_private_id, 1);
+		if (msg_typing) {
+			sb_chr(&b, '_');
+			it->flags |= UI_ITEM_EDIT;
+		}
+	} else {
+		uint32_t group = msg_current_group();
+		str_copy(it->label, sizeof it->label, TR(MSG_ROW_CURRENT_GROUP, "Current group"));
+		if (group)
+			sb_u32(&b, group, 1);
+		else
+			it->flags |= UI_ITEM_DIM;
+	}
+}
+
+static bool msg_to_key(const input_event_t *ev)
+{
+	if (ev->action == ACT_NAV_UP || ev->action == ACT_NAV_DOWN || ev->action == ACT_ENC_STEP)
+		msg_to_enter();
+	if (ui_frame()->focus != 0)
+		return false;
+	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9 &&
+	    (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG)) {
+		uint32_t id = msg_private_id * 10u + (uint32_t)(ev->action - ACT_DIGIT_0);
+		if (id > CODEPLUG_DMR_ID_MAX) {
+			ui_toast(TR(TOAST_ID_MAX_PRIVATE, "IDs go up to 16776415"));
+			return true;
+		}
+		msg_typing = true;
+		msg_private_id = id;
+		ui_dirty();
+		return true;
+	}
+	if (msg_typing && ev->action == ACT_BACK && ev->gesture == GESTURE_PRESS) {
+		if (msg_private_id)
+			msg_private_id /= 10u;
+		else
+			msg_typing = false;
+		ui_dirty();
+		return true;
+	}
+	return false;
+}
+
+static void msg_to_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	static char reason[40];
+	uint32_t id = i ? msg_current_group() : msg_private_id;
+	if (!i && !id) {
+		msg_typing = true;
+		ui_dirty();
+		return;
+	}
+	if (!id) {
+		ui_toast(TR(MSG_TOAST_NO_GROUP, "Select a talkgroup first"));
+		return;
+	}
+	if (!data_ready(true, reason, sizeof reason))
+		return;
+	ui_target = (ui_target_t){ .id = id, .group = i != 0 };
+	ui_push(SCR_COMPOSE, 0);
+}
+
+static const ui_scr_def_t msg_to_screen = {
+	.name = "dmr-to", .flags = SF_LIST | SF_FIELD, .prefix = TRN(MSG_ROW_NEW_DMR, "New DMR message"),
+	.hint = TRN(MSG_HINT_DIAL, "0-9 ID  OK next  Back"),
+	.enter = msg_to_enter, .key = msg_to_key, .count = msg_to_count, .item = msg_to_item, .select = msg_to_select,
+};
+#endif
+
 static uint16_t msgs_count(void)
 {
-	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + (aprs_new_available() ? 1u : 0u);
+	return ui_svc_msg_count() + ui_svc_aprs_msg_count() + (aprs_new_available() ? 1u : 0u) +
+		(CONFIG_DMR_SMS && (feats() & UI_FEAT_SMS) ? 1u : 0u);
 }
 
 // Both inboxes are newest first. Merge their small RAM lists by age for the shared Messages screen.
@@ -808,6 +950,12 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 {
 	uint16_t dmr_count = ui_svc_msg_count();
 	uint16_t aprs_count = ui_svc_aprs_msg_count();
+#if CONFIG_DMR_SMS
+	if ((feats() & UI_FEAT_SMS) && i == dmr_count + aprs_count + aprs_new_available()) {
+		str_copy(it->label, sizeof it->label, TR(MSG_ROW_NEW_DMR, "New DMR message"));
+		return;
+	}
+#endif
 	if (aprs_new_available() && i == dmr_count + aprs_count) {
 		str_copy(it->label, sizeof it->label, TR(MSG_ROW_NEW_APRS, "New APRS message"));
 		return;
@@ -853,6 +1001,15 @@ static void msgs_item(uint16_t i, ui_item_t *it)
 static void msgs_select(uint16_t i, bool hold)
 {
 	(void)hold;
+#if CONFIG_DMR_SMS
+	if ((feats() & UI_FEAT_SMS) && i == ui_svc_msg_count() + ui_svc_aprs_msg_count() + aprs_new_available()) {
+		if (ui_view()->ch.mode != RADIO_MODE_DMR)
+			ui_toast(TR(SHARE_TOAST_GO_TO_DMR_CHANNEL, "Go to a DMR channel to send"));
+		else
+			ui_push(SCR_DMR_TO, 0);
+		return;
+	}
+#endif
 	if (aprs_new_available() && i == ui_svc_msg_count() + ui_svc_aprs_msg_count())
 		ui_aprs_compose("");
 	else {
@@ -1313,6 +1470,10 @@ static void chans_select(uint16_t i, bool hold)
 		return;
 	}
 	uint16_t zi = (uint16_t)(raw - CH_VFO);
+#if CONFIG_DUAL_WATCH
+	if (ui_dual_zone_pick(zi))	// dual watch: the selected channel goes there, past the other one
+		return;
+#endif
 	if (v->vfo)
 		radio_req_vfo(false);
 	radio_req_zone(zi);
@@ -4808,11 +4969,20 @@ static const char *info_title(void)
 	return tr(info_titles[ui_frame()->arg]);
 }
 
+// Screen body text is consumed synchronously by list_draw on the UI task.
+// These three screens cannot draw together. Keep each original text capacity
+// while sharing their scratch storage, which is never retained across draws.
+static union {
+	char info[200];
+	char roam[120];
+	char crash[160];
+} list_body_text;
+
 static const char *info_body(void)
 {
-	static char t[200];
+	char *t = list_body_text.info;
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
+	sb_init(&b, t, sizeof list_body_text.info);
 	switch (ui_frame()->arg) {
 	case INFO_POSITION: {
 		ui_position_t p;
@@ -5685,6 +5855,9 @@ static uint16_t about_max;	// the largest first line (from the last draw)
 // the labels, and 35 for a translation's longer ones). A fixed size cut the last lines off where the lists are long.
 // The support info: the source and image lines and six hardware lines of a label and up to 30 characters
 // (a board with more loses the last license lines, not the support info)
+#define ABOUT_MM_COMTECH "MM ComTech: (c) 2026 KE0TSE\ngithub.com/KE0TSE\n"
+// MM ComTech's two lines take 46 bytes of what the lines above and the support lines leave unused (a radio
+// with 96 KB of RAM has no more)
 #define ABOUT_TEXT_MAX (296u + RFOUNDRY_ABOUT_LIST_BYTES + (CONFIG_FONT_AA ? 32u : 0u) + (CONFIG_LANG_ZH ? 48u : 0u) + \
 	(CONFIG_SUPPORT_INFO ? 352u : 0u))
 
@@ -5782,6 +5955,8 @@ static const char *about_text(void)
 #endif
 	sb_str(&b, TR(ABOUT_BODY_LICENSE, "License: "));
 	sb_str(&b, "MIT, (c) 2026 The RadioFoundry Authors\n");
+	// MM ComTech's own notice (NOTICE.md), also what names the original in a copied image. Keep it in a copy
+	sb_str(&b, ABOUT_MM_COMTECH);
 	// The authors (the copyright line above) are everyone who has contributed: too many to list here, so the page
 	// names the maintainers (AUTHORS) and says where the contributors are listed. One maintainer per line, in AUTHORS
 	// order: a comma-joined list wraps mid-name on every display
@@ -6157,9 +6332,9 @@ static const char *roam_why_not(const radio_view_t *v)
 
 static const char *roam_body(void)
 {
-	static char t[120];
+	char *t = list_body_text.roam;
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
+	sb_init(&b, t, sizeof list_body_text.roam);
 #if CONFIG_DMR_ROAMING
 	const radio_view_t *v = ui_view();
 	const char *why = roam_why_not(v);
@@ -6380,9 +6555,9 @@ static const tr_id_t crash_modes[] = { TRN(VALUE_OFF, "Off"), TRN(CRASH_VALUE_AS
 
 static const char *crash_body(void)
 {
-	static char t[160];
+	char *t = list_body_text.crash;
 	sbuf_t b;
-	sb_init(&b, t, sizeof t);
+	sb_init(&b, t, sizeof list_body_text.crash);
 	ui_crash_t c;
 	if (!ui_svc_crash_get(&c)) {
 		sb_str(&b, TR(CRASH_BODY_NONE, "No crash recorded."));
@@ -6603,11 +6778,19 @@ void ui_crash_tick(uint32_t now_ms)
 }
 #endif
 
+#if CONFIG_DUAL_WATCH
+#define MM_TG_HINT TRN(MM_TG_HINT, "Type TG  OK save")
+#include "command_center.inc"
+#endif
+
 // ======================= Tools =======================
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS, T_COUNT };
+// Past Rooms, the eleventh row and later: no number key
+// KE0TSE: the Command Center moved to the first menu; its number stays taken here
+enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS,
+       T_SCOPE, T_RSSI_GRAPH, T_COMMAND, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6616,8 +6799,9 @@ static bool tool_shown(uint16_t i)
 	if (i == T_ZONE_OFFER)
 		return offer_waiting();	// 0 on the keypad: only while another radio's zone waits
 #endif
-	return (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
-	       (i != T_ROOMS || CONFIG_YSF);
+	return i != T_COMMAND && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
+	       (i != T_ROOMS || CONFIG_YSF) && (i != T_SCOPE || CONFIG_SPECTRUM_SCOPE) &&
+	       (i != T_RSSI_GRAPH || CONFIG_RSSI_GRAPH);
 }
 
 static uint16_t tools_last;	// the highest tool's number, found on each count (the list counts before the hint)
@@ -6664,7 +6848,8 @@ static void tools_item(uint16_t row, ui_item_t *it)
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
 					 TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
-					 TRN(WX_TITLE, "Rooms") };
+					 TRN(WX_TITLE, "Rooms"), TRN(SCOPE_TITLE, "Spectrum scope"),
+					 TRN(RSSI_GRAPH_TITLE, "RSSI graph") };
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
@@ -6729,6 +6914,12 @@ static void tools_item(uint16_t row, ui_item_t *it)
 		if (!CONFIG_APRS)
 			it->flags |= UI_ITEM_DIM;
 		break;
+#if CONFIG_SPECTRUM_SCOPE
+	case T_SCOPE:
+		if (!ui_svc_scope_available())
+			it->flags |= UI_ITEM_DIM;
+		break;
+#endif
 	case T_ROOMS:
 		if (ui_view()->ch.mode != RADIO_MODE_YSF)
 			it->flags |= UI_ITEM_DIM;	// a YSF channel's: OK says so
@@ -6762,6 +6953,17 @@ static void tools_select(uint16_t row, bool hold)
 		}
 		break;
 	case T_POSITION: ui_push(CONFIG_GPS_SKY ? SCR_GPS : SCR_INFO, INFO_POSITION); break;
+#if CONFIG_RSSI_GRAPH
+	case T_RSSI_GRAPH: ui_push(SCR_RSSI_GRAPH, 0); break;
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	case T_SCOPE:
+		if (ui_svc_scope_available())
+			ui_push(SCR_SCOPE, 0);
+		else
+			ui_toast(TR(SCOPE_TOAST_NONE, "This radio doesn't have the spectrum scope"));
+		break;
+#endif
 	case T_HOTSPOT: ui_push(SCR_INFO, INFO_HOTSPOT); break;
 	case T_USB_NET: ui_push(SCR_INFO, INFO_USB_NET); break;
 	case T_SFR: ui_push(SCR_INFO, INFO_SFR); break;
@@ -6788,7 +6990,7 @@ static const ui_scr_def_t tools_screen = {
 #if CONFIG_UI_SETTINGS
 
 typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
-enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_HARDWARE, SA_FIXED_POS,
+enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_DISCONNECT, SA_DUAL_PRO, SA_DUAL_CARD, SA_HARDWARE, SA_FIXED_POS,
 	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE };	// signaling tone steps, by sig_event_t
 
 typedef struct {
@@ -6883,6 +7085,12 @@ static const int16_t v_keyfn_press[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_MONITO
 #if CONFIG_YSF
 					 KEYFN_YSF_ROOMS,
 #endif
+#if CONFIG_APRS_MAP
+					 KEYFN_APRS_MAP,
+#endif
+#if CONFIG_DUAL_WATCH
+					KEYFN_COMMAND_CENTER,
+#endif
 };
 static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN_VALUE_NOTHING, "Nothing"),
 	TRN(KEYFN_VALUE_MONITOR, "Monitor"), TRN(KEYFN_VALUE_TALK_TARGET, "Talk target"),
@@ -6909,6 +7117,12 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 #if CONFIG_YSF
 					     TRN(WX_TITLE, "Rooms"),
 #endif
+#if CONFIG_APRS_MAP
+					     TRN(KEYFN_VALUE_APRS_MAP, "APRS map"),
+#endif
+#if CONFIG_DUAL_WATCH
+					TRN(MM_COMMAND, "Command Center"),
+#endif
 };
 static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TARGET, KEYFN_POWER, KEYFN_ZONE_UP,
 					KEYFN_ZONE_DOWN, KEYFN_SCAN, KEYFN_SCAN_SKIP, KEYFN_MONITOR_TOGGLE,
@@ -6928,6 +7142,12 @@ static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TA
 #endif
 #if CONFIG_YSF
 					KEYFN_YSF_ROOMS,
+#endif
+#if CONFIG_APRS_MAP
+					KEYFN_APRS_MAP,
+#endif
+#if CONFIG_DUAL_WATCH
+					KEYFN_COMMAND_CENTER,
 #endif
 };
 static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN_VALUE_NOTHING, "Nothing"),
@@ -6953,6 +7173,12 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 #endif
 #if CONFIG_YSF
 					    TRN(WX_TITLE, "Rooms"),
+#endif
+#if CONFIG_APRS_MAP
+					    TRN(KEYFN_VALUE_APRS_MAP, "APRS map"),
+#endif
+#if CONFIG_DUAL_WATCH
+					TRN(MM_COMMAND, "Command Center"),
 #endif
 };
 #endif
@@ -7001,6 +7227,12 @@ static const tr_id_t n_msgfmt[] = {
 	TRX(SET_VALUE_MSGFMT_TMS, "TMS"),
 #endif
 };
+#endif
+#if CONFIG_DMR_DATA_CORE
+// KE0TSE: Text data rate (dmr-data.md 12.10), DMR_IP_RATE_34 / DMR_IP_RATE_12
+static const int16_t v_textrate[] = { 0, 1 };
+static const tr_id_t n_textrate[] = { TRN(SET_VALUE_TEXT_RATE_34, "3/4 Motorola"),
+	TRN(SET_VALUE_TEXT_RATE_12, "1/2 network") };
 #endif
 #if CONFIG_DMR_CONTROL_STATION
 static const int16_t v_netlink[] = { 0, 1 };
@@ -7066,6 +7298,9 @@ static const set_item_t s_sound[] = {
 	TOGGLE(TRN(SET_LABEL_HANDSET_SPK, "Hand mic speaker"), "speaker mic handset hand microphone external",
 	       UI_SET_HANDSET_SPK),
 #endif
+#if CONFIG_FM_TX_TONES
+	TOGGLE(TRN(SET_LABEL_FM_ROGER, "FM roger beep"), "end tone PTT release", UI_SET_FM_ROGER),
+#endif
 };
 #if CONFIG_SIG_TONES
 // Settings > Signaling tones: where each event sounds, then a row per event that opens its chain's steps (SCR_SIG_CHAIN:
@@ -7092,6 +7327,19 @@ static const set_item_t s_sigtones[] = {
 	ACTION(TRN(SIG_ROW_IDLE_STEPS, "Idle steps"), "signaling chain frequency length pitch channel free", SA_SIG_IDLE),
 };
 #endif
+#if CONFIG_FIELD_THEMES
+// KE0TSE: the tactical themes (ui.md 8.1)
+static const int16_t v_field[] = { UI_FIELD_OFF, UI_FIELD_EASY_DARK, UI_FIELD_EASY_LIGHT, UI_FIELD_EASY_YELLOW,
+	UI_FIELD_NIGHT_VISION, UI_FIELD_RED_LIGHT, UI_FIELD_OLIVE, UI_FIELD_COYOTE,
+	UI_FIELD_WOODLAND, UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT };
+static const tr_id_t n_field[] = { TRN(VALUE_OFF, "Off"), TRN(FIELD_VALUE_EASY_DARK, "Easy read dark"),
+	TRN(FIELD_VALUE_EASY_LIGHT, "Easy read light"), TRN(FIELD_VALUE_EASY_YELLOW, "Easy read yellow"),
+	TRN(FIELD_VALUE_NIGHT_VISION, "NVG green"),
+	TRN(FIELD_VALUE_RED_LIGHT, "Red light"), TRN(FIELD_VALUE_OLIVE, "Olive"), TRN(FIELD_VALUE_COYOTE, "Coyote"),
+	TRN(FIELD_VALUE_WOODLAND, "Woodland"), TRN(FIELD_VALUE_DESERT, "Desert"), TRN(FIELD_VALUE_ARCTIC, "Arctic"),
+	TRN(FIELD_VALUE_BLACKOUT, "Blackout") };
+#endif
+
 static const set_item_t s_display[] = {
 	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
 	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
@@ -7107,10 +7355,48 @@ static const set_item_t s_display[] = {
 	TOGGLE(TRN(SET_LABEL_TG_NAME_FIRST, "Talkgroup name first"), "talk line label TG number Home",
 		UI_SET_LABEL_FIRST),
 #endif
+#if CONFIG_DUAL_WATCH
+#if CONFIG_UI_COLOR
+	ACTION(TRN(SET_DUAL_PRO, "Modern Pro"), "dual watch home style classic", SA_DUAL_PRO),
+#endif
+	ACTION(TRN(SET_DUAL_CARD, "Caller card"), "dual watch popup overlay live", SA_DUAL_CARD),
+#endif
+#if CONFIG_FIELD_THEMES
+	LIST(TRN(SET_LABEL_FIELD_THEME, "Tactical theme"), "look color easy read large big text vision camo military night olive desert woodland",
+	     UI_SET_FIELD_THEME, v_field, n_field),
+#endif
 	// Last, so the rows above keep their places; its search words are "language" in other languages, for a user who
 	// can't read the English
 	ACTION(TRN(SET_LABEL_LANGUAGE, "Language"), "idioma langue sprache lingua taal jezyk", SA_LANGUAGE),
 };
+// RadioWorks (W2WFP) audio (radio/voice_audio.h): Mic sensitivity, the EQ styles and Receive sensitivity
+static const int16_t v_mic_sens[] = { MIC_SENS_LOW, MIC_SENS_MEDIUM, MIC_SENS_HIGH };
+static const tr_id_t n_mic_sens[] = { TRN(AUDIO_VALUE_LOW, "Low"), TRN(AUDIO_VALUE_MEDIUM, "Medium"),
+	TRN(AUDIO_VALUE_HIGH, "High") };
+static const int16_t v_eq[] = { VOICE_EQ_FLAT, VOICE_EQ_CLEAR, VOICE_EQ_BRIGHT, VOICE_EQ_BASS, VOICE_EQ_WARM,
+	VOICE_EQ_LOW_CUT };
+static const tr_id_t n_eq[] = { TRN(AUDIO_EQ_FLAT, "Flat"), TRN(AUDIO_EQ_CLEAR_VOICE, "Clear voice"),
+	TRN(AUDIO_EQ_BRIGHT, "Bright"), TRN(AUDIO_EQ_BASS_BOOST, "Bass boost"), TRN(AUDIO_EQ_WARM, "Warm"),
+	TRN(AUDIO_EQ_LOW_CUT, "Low cut") };
+static const int16_t v_rx_sens[] = { RX_SENS_NORMAL, RX_SENS_MEDIUM, RX_SENS_LOW, RX_SENS_LOCAL };
+static const tr_id_t n_rx_sens[] = { TRN(AUDIO_VALUE_NORMAL, "Normal"), TRN(AUDIO_VALUE_MEDIUM, "Medium"),
+	TRN(AUDIO_VALUE_LOW, "Low"), TRN(AUDIO_VALUE_LOCAL, "Local") };
+#if CONFIG_FM
+static const int16_t v_bcl[] = { RADIO_BCL_OFF, RADIO_BCL_CARRIER, RADIO_BCL_WRONG_TONE };
+static const tr_id_t n_bcl[] = {
+	TRN(VALUE_OFF, "Off"), TRN(SET_VALUE_BCL_CARRIER, "Carrier"), TRN(SET_VALUE_BCL_WRONG, "Wrong tone")
+};
+#endif
+#if CONFIG_MM_MESH
+static const int16_t v_mesh_role[] = { 0, 1, 2, 3 };
+static const tr_id_t n_mesh_role[] = {
+	TRN(MESH_HUB_SPOKE, "Hub/Spoke"), TRN(MESH_CLIENT, "Client only"),
+	TRN(MESH_RELAY, "Relay only"), TRN(MESH_BOTH, "Client + relay")
+};
+static const set_item_t s_mesh[] = {
+	LIST(TRN(MESH_ROLE, "Role"), "mesh forward relay client", UI_SET_MESH_ROLE, v_mesh_role, n_mesh_role),
+};
+#endif
 static const set_item_t s_talk[] = {
 	NUMBER(TRN(SET_LABEL_REPLY_WINDOW, "Reply window"), NULL, UI_SET_REPLY_S, 0, 30, 1, " s"),
 	LIST(TRN(SET_LABEL_TX_TIMEOUT, "TX timeout"), "TOT", UI_SET_TOT_S, v_tot, n_tot),
@@ -7144,6 +7430,33 @@ static const set_item_t s_talk[] = {
 #if CONFIG_SFR
 	LIST(TRN(SET_LABEL_SFR_CW_ID, "SFR CW ID"), "single frequency repeater morse callsign identify",
 		UI_SET_SFR_CWID, v_sfrcwid, n_sfrcwid),
+#endif
+	// A mode's own (radio/mic_gain.h): never set, it shows the radio's Mic gain. Last, so the rows above keep
+	// their places
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_FM, "Mic gain FM"), "microphone level analog", UI_SET_MIC_GAIN_FM, 0, 10, 1, NULL),
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_DMR, "Mic gain DMR"), "microphone level digital", UI_SET_MIC_GAIN_DMR, 0, 10, 1,
+	       NULL),
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_NXDN, "Mic gain NXDN"), "microphone level digital", UI_SET_MIC_GAIN_NXDN, 0, 10, 1,
+	       NULL),
+	NUMBER(TRN(SET_LABEL_MIC_GAIN_P25, "Mic gain P25"), "microphone level digital", UI_SET_MIC_GAIN_P25, 0, 10, 1,
+	       NULL),
+	// RadioWorks (W2WFP) audio (radio/voice_audio.h). Last, so the rows above keep their places
+	LIST(TRN(AUDIO_LABEL_MIC_SENSITIVITY, "Mic sensitivity"), "microphone level loud quiet", UI_SET_W2_MIC_SENS,
+		v_mic_sens, n_mic_sens),
+	LIST(TRN(AUDIO_LABEL_MIC_EQ, "Mic EQ"), "equalizer microphone tone style transmit", UI_SET_W2_EQ_TX, v_eq, n_eq),
+	LIST(TRN(AUDIO_LABEL_SPEAKER_EQ, "Speaker EQ"), "equalizer speaker tone style bass treble receive",
+		UI_SET_W2_EQ_RX, v_eq, n_eq),
+	LIST(TRN(AUDIO_LABEL_RX_SENSITIVITY, "Receive sensitivity"), "weak signals squelch RSSI local distant",
+		UI_SET_W2_RX_SENS, v_rx_sens, n_rx_sens),
+#if CONFIG_DMR
+#if CONFIG_DUAL_WATCH
+	ACTION(TRN(SET_DISCONNECT_TG, "Disconnect TG"), "network unlink group", SA_DISCONNECT),
+#endif
+	TOGGLE(TRN(SET_LABEL_DMR_BUSY_DENY, "DMR TX deny busy"), "busy channel lockout polite disconnect", UI_SET_DMR_BUSY_DENY),
+#endif
+#if CONFIG_FM
+	LIST(TRN(SET_LABEL_FM_BCL, "FM busy lockout"), "BCL busy channel lockout carrier CTCSS DCS", UI_SET_FM_BCL,
+	     v_bcl, n_bcl),
 #endif
 };
 #if CONFIG_DMR && CONFIG_DMR_PRIVACY
@@ -7207,6 +7520,11 @@ static const set_item_t s_connections[] = {
 #endif
 #if CONFIG_BT_PTT
 	TOGGLE(TRX(WORD_BLUETOOTH, "Bluetooth"), "PTT hand mic key fob", UI_SET_BLUETOOTH),
+#endif
+#if CONFIG_DMR_DATA_CORE
+	// KE0TSE (dmr-data.md 12.10): just above Data services, the last row, which flows reach with one Up
+	LIST(TRN(SET_LABEL_TEXT_RATE, "Text data rate"), "SMS message confirmed data rate hotspot BrandMeister Motorola",
+		UI_SET_TEXT_RATE, v_textrate, n_textrate),
 #endif
 #if DATA_IDS	// last, so the rows above keep their places
 	ACTION(TRN(SET_ROW_DATA_SERVICES, "Data services"), "ARS registration presence server IP gateway off-net",
@@ -7316,6 +7634,9 @@ static const set_group_t groups[] = {
 		s_sigtones),
 #endif
 	GROUP(TRN(SET_ROW_ADVANCED, "Advanced"), s_advanced),
+#if CONFIG_MM_MESH
+	GROUP(TRN(SET_ROW_MESH, "Mesh"), s_mesh),
+#endif
 };
 #define GROUPS	(sizeof groups / sizeof groups[0])
 
@@ -7772,6 +8093,11 @@ static const char *set_why_not(const set_item_t *s)
 	switch (s->id) {
 	case UI_SET_VOICE_PROMPTS:
 		return TR(WHY_VOICE_PROMPTS_NOT_IN_BUILD, "Voice prompts: not in this build");
+#if CONFIG_SIG_TONES && CONFIG_FM_TX_TONES
+	case UI_SET_FM_ROGER:
+		return ui_svc_setting_get(UI_SET_SIG_FM + SIG_EV_END) == SIG_OUT_DEFAULT ? NULL :
+			TR(WHY_FM_END_DEFAULT, "Set FM end tone to Default");
+#endif
 	case UI_SET_TALK_PERMIT:
 		return CONFIG_DMR && CONFIG_BEEP ? NULL :
 			TR(WHY_PERMIT_TONE_NOT_IN_BUILD, "Talk permit tone: not in this build");
@@ -7815,6 +8141,23 @@ static const char *set_why_not(const set_item_t *s)
 		if (!mic_gain_available())
 			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
 		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
+	case UI_SET_MIC_GAIN_FM:	// FM's level is the board's gain only
+		return mic_gain_on_board() ? NULL : TR(WHY_NOT_ON_THIS_RADIO, "Not on this radio");
+	case UI_SET_MIC_GAIN_DMR:
+	case UI_SET_MIC_GAIN_NXDN:
+		if (!mic_gain_available() || (s->id == UI_SET_MIC_GAIN_NXDN && !CONFIG_NXDN))
+			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
+		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
+	case UI_SET_MIC_GAIN_P25:
+		return CONFIG_P25 && mic_gain_available() ? NULL : TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
+	case UI_SET_W2_MIC_SENS:	// RadioWorks: added to Mic gain, wherever it goes
+		if (!mic_gain_available())
+			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");
+		return mic_agc_on() ? TR(SET_WHY_MIC_AGC_SETS_LEVEL, "Mic AGC sets the level") : NULL;
+	case UI_SET_W2_EQ_RX:		// RadioWorks: the EQ styles and the gate (CONFIG_W2_AUDIO)
+	case UI_SET_W2_EQ_TX:
+	case UI_SET_W2_RX_SENS:
+		return CONFIG_W2_AUDIO ? NULL : TR(WHY_NOT_IN_BUILD, "Not in this build");
 	case UI_SET_NOISE_REDUCTION:
 		if (!CONFIG_DMR)
 			return TR(WHY_NOISE_REDUCTION_NOT_IN_BUILD, "Noise reduction: not in this build");
@@ -7872,6 +8215,22 @@ static void group_item(uint16_t i, ui_item_t *it)
 	bool edit = set_editing && i == ui_frame()->focus;
 	if (s->type != ST_ACTION)
 		set_value_text(s, edit ? set_value : ui_svc_setting_get(s->id), it->value, sizeof it->value);
+#if CONFIG_DUAL_WATCH
+	else if (s->id == SA_DISCONNECT) {
+		sbuf_t tg;
+		sb_init(&tg, it->value, sizeof it->value);
+		sb_u32(&tg, ui_disconnect_tg(), 1);
+	}
+	else if (s->id == SA_DUAL_PRO || s->id == SA_DUAL_CARD) {
+		int32_t code = ui_svc_setting_get(UI_SET_DUAL_B);
+		int hold = (code & UI_DUAL_HOLD_MASK) >> UI_DUAL_HOLD_SHIFT;
+		const char *value = s->id == SA_DUAL_PRO ?
+			(code & UI_DUAL_CLASSIC ? "Classic" : code & UI_DUAL_V2 ? "2.0" : "1.0") :
+			hold == 2 ? TR(VALUE_OFF, "Off") : hold == 1 ? TR(SET_CARD_LIVE, "Live only") :
+			TR(SET_CARD_HOLD, "Live + 3s");
+		str_copy(it->value, sizeof it->value, value);
+	}
+#endif
 	else if (s->id == SA_LANGUAGE)
 		str_copy(it->value, sizeof it->value, lang_name(lang_current()));
 #if CONFIG_SIG_TONES
@@ -7880,7 +8239,8 @@ static void group_item(uint16_t i, ui_item_t *it)
 #endif
 	if (s->id == UI_SET_PRIVACY_KEY && s->type == ST_NUMBER && !edit && ui_svc_setting_get(UI_SET_PRIVACY_TYPE) == 0)
 		strcpy(it->value, "-");
-	if (s->type == ST_NUMBER && s->id == UI_SET_MIC_GAIN && !edit && mic_agc_on())
+	if (s->type == ST_NUMBER && (s->id == UI_SET_MIC_GAIN || s->id == UI_SET_MIC_GAIN_DMR ||
+				     s->id == UI_SET_MIC_GAIN_NXDN) && !edit && mic_agc_on())
 		strcpy(it->value, "AGC");
 	if (edit)
 		it->flags |= UI_ITEM_EDIT;
@@ -7957,6 +8317,13 @@ static void group_select(uint16_t i, bool hold)
 		case SA_CODEPLUG: ui_push(SCR_INFO, INFO_CODEPLUG); break;
 		case SA_MY_RADIO: ui_push(SCR_DMR_ID, 0); break;
 		case SA_RESET: ui_push(SCR_CONFIRM, 0); break;
+#if CONFIG_DUAL_WATCH
+		case SA_DISCONNECT: ui_push(SCR_DISCONNECT, 0); break;
+		case SA_DUAL_PRO:
+		case SA_DUAL_CARD:
+			ui_dual_display_toggle(s->id == SA_DUAL_CARD);
+			break;
+#endif
 		case SA_LANGUAGE: ui_push(SCR_LANGUAGE, 0); break;
 #if CONFIG_SIG_TONES
 		case SA_SIG_BEGIN ... SA_SIG_IDLE: ui_push(SCR_SIG_CHAIN, (uint16_t)(s->id - SA_SIG_BEGIN)); break;
@@ -8425,6 +8792,73 @@ static const ui_scr_def_t emergency_screen = {
 	.name = "emergency", .flags = SF_FIELD, .key = ui_emergency_key, .draw = ui_emergency_draw,
 };
 
+#if CONFIG_PAGER
+// RadioWorks (docs/spec/paging.md 5): the page heard, its own flashing screen
+static const ui_scr_def_t pager_screen = {
+	.name = "pager", .flags = SF_FIELD, .key = ui_pager_key, .draw = ui_pager_draw,
+};
+
+// RadioWorks (docs/spec/paging.md 6): the pagers the Paging tab built, one sent on the channel. Two confirmations, as the
+// screen's hint says: the first OK picks the pager, the second sends it. A receive only channel says so instead
+static uint8_t ps_arm;		// 0 nothing picked, 1 picked and waiting for the second OK
+static uint8_t ps_which;
+
+static uint16_t ps_count(void) { return ui_svc_pager_count(); }
+
+static void ps_item(uint16_t i, ui_item_t *it)
+{
+	char name[20];
+	uint16_t a = 0, m = 0, b = 0, n = 0;
+	str_copy(it->label, sizeof it->label, TR(PAGER_ROW_NONE, "Pager"));
+	it->value[0] = 0;
+	if (!ui_svc_pager_info((uint8_t)i, name, sizeof name, &a, &m, &b, &n)) {
+		return;
+	}
+	str_copy(it->label, sizeof it->label, name[0] ? name : TR(PAGER_ROW_NONE, "Pager"));
+	sbuf_t sb;
+	sb_init(&sb, it->value, sizeof it->value);
+	if (ps_arm != 0 && ps_which == i) {
+		sb_str(&sb, TR(PAGER_ROW_CONFIRM, "OK again to send"));
+		it->flags |= UI_ITEM_WARN;
+	} else if (b != 0) {
+		sb_u32(&sb, a, 1);
+		sb_chr(&sb, '+');
+		sb_u32(&sb, b, 1);
+	} else if (a != 0) {
+		sb_u32(&sb, a, 1);
+	}
+	item_num(it, (uint16_t)(i + 1u));
+}
+
+static void ps_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (ps_count() == 0) {
+		ui_toast(TR(PAGER_TOAST_NONE, "No pagers: build them in the CPS"));
+		return;
+	}
+	if (ps_arm == 0 || ps_which != i) {
+		ps_arm = 1;			// picked: the first confirmation, and the screen shows what is about to go out
+		ps_which = (uint8_t)i;
+		ui_dirty();
+		return;
+	}
+	ps_arm = 0;			// picked and confirmed: it goes out
+	switch (ui_svc_pager_send(ps_which)) {
+	case UI_PAGE_SENT: ui_toast(TR(PAGER_TOAST_SENT, "Page sent")); break;
+	case UI_PAGE_RX_ONLY: ui_toast(TR(PAGER_TOAST_RX_ONLY, "Receive only: no page")); break;
+	case UI_PAGE_INHIBITED: ui_toast(TR(PAGER_TOAST_INHIBITED, "TX inhibited")); break;
+	case UI_PAGE_NOT_FM: ui_toast(TR(PAGER_TOAST_NOT_FM, "A page goes out on FM")); break;
+	default: ui_toast(TR(PAGER_TOAST_NONE, "No pagers: build them in the CPS")); break;
+	}
+}
+
+static const ui_scr_def_t pager_send_screen = {
+	.name = "pager-send", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .prefix = TRN(TITLE_PAGER, "Pager"),
+	.hint = TRN(PAGER_SEND_HINT, "OK twice to send  Back"), .count = ps_count, .item = ps_item, .select = ps_select,
+};
+#endif
+
 // ======================= Settings > Display > Language =======================
 // Every language a catalog exists for, each in its own name; one this image was built without is dimmed and says so
 // (the flasher builds it in, docs/user)
@@ -8509,6 +8943,9 @@ static const ui_scr_def_t cpf_screen = {
 const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_HOME] = &home_screen, [SCR_QUICK] = &quick_screen, [SCR_HUB] = &hub_screen,
 	[SCR_FIND] = &ui_find_screen, [SCR_ACTIONS] = &actions_screen, [SCR_CONTACTS] = &contacts_screen,
+#if CONFIG_DMR_SMS
+	[SCR_DMR_TO] = &msg_to_screen,
+#endif
 	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
 	[SCR_MESSAGE_READ] = &message_read_screen,
 	[SCR_RECENT] = &recent_screen, [SCR_ZONES] = &channels_screen, [SCR_ZONE] = &zone_screen,
@@ -8520,12 +8957,18 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_DIAG] = &diag_screen, [SCR_EMERGENCY] = &emergency_screen, [SCR_SCAN] = &scan_screen,
 	[SCR_ROAM] = &roam_screen, [SCR_APRS] = &ui_aprs_screen, [SCR_APRS_HEARD] = &ui_aprs_heard_screen,
 	[SCR_APRS_STATION] = &ui_aprs_station_screen,
+#if CONFIG_APRS_MAP
+	[SCR_APRS_MAP] = &ui_aprs_map_screen,
+#endif
 	[SCR_ABOUT] = &about_screen,
 #if CONFIG_POSITION
 	[SCR_FIXED_POS] = &ui_fixed_pos_screen,
 #endif
 	[SCR_VOLUME] = &volume_screen, [SCR_LANGUAGE] = &lang_screen,
 	[SCR_DMR_ID] = &dmr_id_screen,
+#if CONFIG_PAGER
+	[SCR_PAGER] = &pager_screen, [SCR_PAGER_SEND] = &pager_send_screen,
+#endif
 	[SCR_CP_FOREIGN] = &cpf_screen,
 #if CONFIG_YSF
 	[SCR_ROOMS] = &ui_rooms_screen, [SCR_ROOM_LIST] = &ui_room_list_screen,
@@ -8566,6 +9009,12 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_GPS_SKY
 	[SCR_GPS] = &ui_gps_screen,
+#if CONFIG_RSSI_GRAPH
+	[SCR_RSSI_GRAPH] = &ui_rssi_graph_screen,
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	[SCR_SCOPE] = &ui_scope_screen,
+#endif
 #endif
 #if CONFIG_SATELLITE_TLE
 	[SCR_SATELLITE_PASSES] = &ui_satellite_passes_screen,
@@ -8589,6 +9038,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_OFFER_PREVIEW] = &preview_screen, [SCR_OFFER_ZONE] = &offer_zone_screen,
 #endif
 #if CONFIG_DUAL_WATCH
+	[SCR_COMMAND] = &command_screen, [SCR_MM_IDS] = &mm_ids_screen, [SCR_DISCONNECT] = &disconnect_screen,
 	[SCR_DUAL] = &ui_dual_screen, [SCR_DUAL_PICK] = &ui_dual_pick_screen,
 	[SCR_DUAL_ZONE] = &ui_dual_zone_screen,
 #endif

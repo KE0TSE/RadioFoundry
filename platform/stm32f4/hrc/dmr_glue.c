@@ -11,7 +11,7 @@
 //   EXTI2 (pin 2, RF TX, priority 5)     key the PA for our burst (the board's RF switch)
 //   With a chip whose voice is read at the ticks (HR_C5000), EXTI0 runs at priority 4 and only reads the voice port,
 //   ahead of a system interrupt in progress; the rest of the tick runs from a pended vector at priority 5 (ts_split)
-//   "dmr" task (priority 5, 512 words)   drains the engine's events and calls the stack's callback; every 10 ms the
+//   "dmr" task (priority 5, 528 words)   drains the engine's events and calls the stack's callback; every 10 ms the
 //                                        watchdog (timing stall, PA left on) and a system line left low
 // Priority 5 is no more urgent than the syscall level (4), so the ISRs may notify the task. Task-level calls into the engine
 // raise BASEPRI to the syscall level for the duration of their register work, which keeps the three ISRs out (they
@@ -27,7 +27,6 @@
 #include "debuglink/dlog.h"
 #if CONFIG_AIR
 #include "modem/hrc_common/hrc6000_air.h"
-#include "air/air_framer.h"
 #endif
 #if defined(CONFIG_HOTSPOT_SPLIT) && CONFIG_HOTSPOT_SPLIT
 #include "modem/hrc_common/hrc6000_bs.h"
@@ -35,7 +34,7 @@
 #endif
 
 #define DMR_TASK_PRIORITY	(configMAX_PRIORITIES - 2)
-#define DMR_TASK_STACK		512	// words: the stack's callback runs on it
+#define DMR_TASK_STACK		528	// words (32 bytes over the deepest path and the margin): the stack's callback runs on it
 #define DMR_POLL_MS		10
 // The three lines on pins 0-2 of the board's port: EXTI0-2
 #define INT_TS		GPIO_PIN_0
@@ -1031,53 +1030,8 @@ static void air_take(void)
 // Rule 1 (hal_air.h): in DMR the speaker carries only the codec's PCM, and in the FM copy set-up the chip's FM
 // receive doesn't reach the line out; the session keeps the FM feed-through off. Rule 2: in the physical layer mode
 // the modulator sends TX RAM only
-// P25 receive diagnostics: a missed in-lock sync as a log line (rfoundry_debug.py log --follow)
-static void air_trace_log(const air_trace_t *t, uint8_t index)
-{
-	static const char hx[] = "0123456789abcdef";
-	char h[49];
-
-	for (uint8_t k = 0; k < 24; k++) {
-		h[2 * k] = hx[((uint8_t)t->soft[k]) >> 4];
-		h[2 * k + 1] = hx[((uint8_t)t->soft[k]) & 15];
-	}
-	h[48] = '\0';
-	dlog("T%u %u/%u/%u/%u L%d O%d %s", (unsigned)index, (unsigned)t->pos, (unsigned)t->n, (unsigned)t->flags,
-	     (unsigned)t->prev_n, (int)t->lvl, (int)t->off, h);
-}
-
-// ... and a record the chip flagged with a sync, its levels in chip order, as five log lines
-static void air_raw_log(const int8_t *lv, uint32_t t_us, bool synced, const int8_t *early)
-{
-	static const char hx[] = "0123456789abcdef";
-	char h[61];
-
-	for (uint16_t at = 0; at < HRC6000_AIR_SYMS; at += 30) {
-		uint16_t n = (uint16_t)(HRC6000_AIR_SYMS - at < 30 ? HRC6000_AIR_SYMS - at : 30);
-
-		for (uint16_t k = 0; k < n; k++) {
-			h[2 * k] = hx[((uint8_t)lv[at + k]) >> 4];
-			h[2 * k + 1] = hx[((uint8_t)lv[at + k]) & 15];
-		}
-		h[2 * n] = '\0';
-		dlog("%c%u %u %s", synced ? 'R' : 'U', (unsigned)(t_us / 1000u), (unsigned)at, h);
-	}
-	if (early != NULL) {
-		for (uint16_t at = 0; at < HRC6000_AIR_EARLY_SYMS; at += 24) {
-			for (uint16_t k = 0; k < 24; k++) {
-				h[2 * k] = hx[((uint8_t)early[at + k]) >> 4];
-				h[2 * k + 1] = hx[((uint8_t)early[at + k]) & 15];
-			}
-			h[48] = '\0';
-			dlog("E%u %u %s", (unsigned)(t_us / 1000u), (unsigned)at, h);
-		}
-	}
-}
-
 static bool air_open(const air_profile_t *p, air_event_cb_t cb, void *ctx)
 {
-	air_trace_hook = air_trace_log;
-	hrc6000_air_raw_hook = air_raw_log;
 	if (hooks == NULL || !active || air_on || hrc6000_dmr_is_transmitting(&eng)
 	    || hrc6000_air_fit_tap(p, air_chip(), air_tap(), air_copy_only()) == 0) {
 		return false;
@@ -1193,8 +1147,7 @@ static bool air_rx_counts(air_rx_counts_t *c)
 	}
 	*c = (air_rx_counts_t){ .records = AIR->st.records, .synced = AIR->st.synced, .halves = AIR->st.halves,
 				.overruns = AIR->st.overruns + AIR->st.rx_overflow, .chunks = AIR->st.chunks,
-				.copy_restarts = AIR->st.copy_restarts, .rearms = AIR->st.rearms, .gaps = AIR->st.gaps,
-				.fills = AIR->st.fills, .trims = AIR->st.trims, .early_used = hrc6000_air_early_used, .lost_ms = air_lost.ms };
+				.copy_restarts = AIR->st.copy_restarts, .lost_ms = air_lost.ms };
 	memcpy(c->lost_regs, air_lost.regs, sizeof c->lost_regs);
 	unlock(NULL);
 	return true;
@@ -1439,6 +1392,7 @@ bool stm32_hrc_dmr_stats_line(uint8_t i, char *buf, uint8_t len)
 	case 13:	// dropped duplicates: same tick, off timing, repeat
 		put_kv(&o, "dup s", m->rx_dup_slot);
 		put_kv(&o, " x", m->rx_dup_extra);
+		put_kv(&o, " e", m->rx_echo);
 		put_kv(&o, " r", m->rx_dup_repeat);
 		put_kv(&o, " ov", m->ev_overflow);
 		put_kv(&o, " st", m->stalls);
@@ -1461,6 +1415,7 @@ bool stm32_hrc_dmr_stats_line(uint8_t i, char *buf, uint8_t len)
 		put_kv(&o, " sf", m->rx_seq_fill);
 		put_kv(&o, " sj", m->rx_seq_jump);
 		put_kv(&o, " sx", m->rx_seq_fix);
+		put_kv(&o, " ns", m->rx_no_sync_end);
 		break;
 	case 17:	// lone voice syncs dropped (no B after); voice CCs replaced (filter / superframe); system interrupts
 			// serviced at the timeslot interrupt (line still low, no edge)

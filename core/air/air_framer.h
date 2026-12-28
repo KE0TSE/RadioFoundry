@@ -59,15 +59,6 @@ typedef struct {
 	uint16_t locks;			// times a search ended in a lock
 	uint16_t rejects;		// sync candidates dropped: the soft levels or the head hook said no
 	uint16_t frames;		// frames handed to the mode
-	// Locks the mode had (rx_lost called), by what ended them: a GAP or NO_SIGNAL chunk from the provider,
-	// lost_frames syncs missed in a row, a sync found off the expected position after a miss, the head hook's 0 on
-	// a unit behind one it took (P25: a NID it can't read once COAST_UNITS are used up)
-	uint16_t lost_gap, lost_misses, lost_resync, lost_head;
-	// The first pattern's sync due in lock and not found: why at its place (the signs of more than max_errs symbols
-	// wrong; the soft levels fit no line; read wrong at the fitted levels), and, summed over those frames, the
-	// symbols whose sign is wrong one symbol early, in place and one symbol late (trk_n frames)
-	uint16_t trk_sign, trk_fit, trk_errs;
-	uint16_t trk_n, trk_early, trk_at, trk_late;
 } air_framer_stats_t;
 
 typedef struct {
@@ -81,7 +72,6 @@ typedef struct {
 	uint8_t hist_at;		// where the next one goes
 	uint8_t state;
 	uint8_t misses;			// frames in a row without a sync
-	uint8_t probe_early, probe_at;	// sign errors of the first pattern one symbol before its place, and at it
 	uint8_t sync_id, sync_errs;
 	bool sync_seen;			// in this frame
 	bool confirmed;			// the lock in hand: the head hook has agreed to a frame (always, without a hook)
@@ -107,20 +97,6 @@ typedef struct {
 
 // hard: the frame buffer, (buf_syms + 3) / 4 bytes; soft: buf_syms bytes or NULL (frames then carry no soft values).
 // buf_syms: the mode's longest unit, or less when it takes long units in pieces; never under 2 x AIR_SYNC_SYMS_MAX
-// Diagnostics: the first AIR_TRACE_N syncs due in lock and not found (any framer, since the last clear), as the
-// framer saw them: the 24 soft values (oldest first), its levels, and where the sync's last symbol sat in the
-// provider's chunk (index, the chunk's length and flags, the length of the chunk before it)
-#define AIR_TRACE_N	8
-typedef struct {
-	uint8_t pos, n, flags, prev_n;
-	int16_t lvl, off;
-	int8_t soft[24];
-} air_trace_t;
-extern air_trace_t air_trace[AIR_TRACE_N];
-extern uint8_t air_trace_n;
-// Called with each trace as it is taken (the provider's task), NULL: none. The platform logs it
-extern void (*air_trace_hook)(const air_trace_t *t, uint8_t index);
-
 void air_framer_init(air_framer_t *fr, const air_mode_t *mode, void *ctx, uint8_t *hard, int8_t *soft,
 		     uint16_t buf_syms);
 // Back to searching with nothing remembered (a retune, the start of a session). Never calls rx_lost

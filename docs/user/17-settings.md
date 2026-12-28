@@ -39,6 +39,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 | Volume | 0 to 16 | 8 | The speaker volume, on radios without a volume knob only (the row is not shown on the others). 0 is mute. The **Volume** key opens a screen that changes it faster ([Radio reference](23-radios.md#key-roles)) | Works |
 | Hand mic speaker | On, Off | Off | Plays what you hear through the speaker in a speaker microphone as well as the radio's own speaker, so you can hold the microphone to your ear where road noise drowns the radio out. The volume setting covers both. Only on radios wired for it, where the row is shown ([Radio reference](23-radios.md)) | Works |
 | Tone volume | 0 to 10 | 5 | The loudest the radio's beeps get. Beeps follow the speaker volume up to this level, so turning the volume down makes them quieter too. On some radios beeps stop getting louder above volume step 7, so voice can be turned up without louder beeps. On others, beeps always play at this level unless the volume is all the way down ([Radios](23-radios.md)) | Works |
+| FM roger beep | Off, On | Off | Sends two tones at PTT release when FM end tone is Default | FM transmit tones |
 | Talk permit tone | On, Off | On | The beep when a DMR transmission starts ([DMR](09-dmr.md)) | Works |
 | Call end tone | On, Off | On | The two-note beep when a DMR call you heard ends | Works |
 | TOT warning tone | On, Off | On | The beep a few seconds before the transmit time-out cuts a transmission | Works |
@@ -59,6 +60,8 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 | Theme | Dark, Light, High contrast, Night (red) | Dark | The screen colors. Night (red) uses only shades of red on black, so your eyes stay adapted to the dark; RX, TX and warnings differ by brightness and their word, not color. The power-on screen keeps its own colors. Not on radios with a monochrome screen | Works |
 | Highlight color | Default, Red, Orange, Yellow, Teal, Light blue, Purple, Pink | Default | The color of the selected row or tile and of the channel number on Home. Not in the Night theme, which is always red. Not on radios with a monochrome screen | Works |
 | Filled status bar | On, Off | On | Fills the top status line with the highlight color (light gray with Default, white in the high-contrast theme, bright red in Night) and draws its text black. Not on radios with a monochrome screen | Works |
+| Caller card | Live + 3s, Live only, Off | Live + 3s | MM ComTech: a card with the caller while you receive and with your channel and talk group while you transmit, on a single channel and in dual watch. Live + 3s keeps the last call up three seconds more. Any key puts it away for that caller |
+| Tactical theme | Off, Easy read dark, Easy read light, Easy read yellow, NVG green, Red light, Olive, Coyote, Woodland, Desert, Arctic, Blackout | Off | MM ComTech, MD-UV380 family: cut-corner panels, a signal ladder and one field color set on every screen; the Easy read ones show Home, dual watch and every menu in large text; the last four have camouflage. It takes the place of Theme, Highlight color and Filled status bar while it is on |
 | Large text | On, Off | Off | Home shows only the status line, the channel and the talk target, large | Works |
 | Hint row | On, Off | On | The bottom line with key hints | Works |
 | Talkgroup name first | On, Off | Off | Home's talk line reads "World TG 91" instead of "TG 91 World": on a small screen the name is what fits. A side key set to **TG name / number** switches it too. On radios with DMR | Works |
@@ -68,6 +71,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 
 | Setting | Values | Default | What it does | Status |
 |---|---|---|---|---|
+| FM busy lockout | Off, Carrier, Wrong tone | Off | Blocks a busy FM channel or a mismatched receive tone | FM |
 | Reply window | 0 to 30 s | The codeplug's hang time, else 10 s | How long **PTT** answers the last call ([DMR](09-dmr.md#replying)). 0 turns it off | Works |
 | TX timeout | Off, 30 s, 1, 2, 3, 5, 10 min | 3 min | Longest transmission, for channels without their own timeout in the codeplug | Works |
 | Default squelch | 0 to 9 | 5 | The FM squelch level when a channel doesn't set one | Works |
@@ -131,6 +135,7 @@ and by APRS. None of them needs the others: a radio without APRS still reports i
 | USB network at start | On, Off | Off | The radio starts as a USB network adapter instead of a serial port ([USB network](15-usb-network.md#starting-in-network-mode)) | Works |
 | PC answers data | On, Off | Off | Control station mode: while the computer is connected in USB network mode, it answers the data sent to your radio instead of the radio ([USB network](15-usb-network.md#control-station-for-dispatch-software)) | Works |
 | USB address | By DMR ID, 192.168.10.x | By DMR ID | The addresses of the USB network link: from your DMR ID, or the fixed pair 192.168.10.1 (radio) and 192.168.10.2 (computer) | Works |
+| Text data rate | 3/4 Motorola, 1/2 network | 3/4 Motorola | How your text messages are coded on the air. 3/4 is what Motorola radios send and the only one they take on simplex. Pick 1/2 for texts through a hotspot on BrandMeister or another network: it survives a weak or rough hotspot signal. Also in the CPS (Radio tab). The DM-32UV always sends 1/2 | Works |
 | Bluetooth | On, Off | On | Uses the Bluetooth module, on radios with one ([Radios](23-radios.md)). Off makes the radio ignore a paired PTT button or hand mic; the module stays powered. Dimmed until a module answers | Works |
 | Data services | ARS server, IP gateway: a DMR ID or Off | Off | Opens a screen with the ARS presence server ([ARS](10-messages-and-signaling.md#registration-ars-and-location-lrrp)) and the gateway radio for other networks ([USB network](15-usb-network.md#other-networks-through-a-gateway-radio)). Type an ID and press **OK**; 0 is Off. Both are saved in the codeplug | Works |
 
@@ -215,7 +220,7 @@ pick where the tone sounds, and you build the tone yourself, step by step.
 
 | Output | The tone sounds |
 |---|---|
-| Default | As before: the talk permit and the call end tone, with their switches in Settings > Sound, and the FM roger beep, which has no menu row yet (a developer turns it on over the debug link, and it is off otherwise). The default is not a fifth place: it means "leave this event as it was before this setting existed" |
+| Default | As before: the talk permit and the call end tone, with their switches in Settings > Sound, and the FM roger beep, controlled by Settings > Sound > FM roger beep. The default is not a fifth place: it means "leave this event as it was before this setting existed" |
 | Off | Never, the radio's own tone for that event included |
 | Speaker | On your speaker only |
 | On air | In your transmission, so the other stations hear it. DMR sends it as voice; FM as a tone on the carrier |
@@ -236,7 +241,7 @@ To set a step, press **OK** on it, type the frequency with the keypad (`1 5 7 0`
 **OK**, then do the same for the length and press **OK** again. **Back** leaves the step as it was. A number off the
 steps or out of the range is refused and the message says what fits. A step that was off starts at 40 ms. The whole
 chain is cut at 900 ms; the line above the steps shows the length so far. With no step the event plays its **standard
-sound** (the permit beep at the start, the call end beep at the end and when idle). The FM end tone is how you get a roger beep from the menu: set it to On air (or Speaker + air); to match the roger beep exactly, set End steps to 1200 Hz 100 ms and 900 Hz 100 ms. To copy a CPS call tone of 0, 1570,
+sound** (the permit beep at the start, the call end beep at the end and when idle). To customize the FM roger beep, select On air or Speaker + air for FM end tone and edit End steps. Choose Default to use the Sound menu switch again. To copy a CPS call tone of 0, 1570,
 1050, 1570 and 1320 Hz at 40 ms each, set Start steps 1 to 5 to those pairs. A five tone or ZVEI-style selective call of up to ten tones fits the same way: one step per tone, for example 70 ms each.
 
 - The tones are also saved in the codeplug, so the Codeplug Editor shows them under **Radio > Signaling tones**, and a
@@ -295,7 +300,6 @@ that it arrived.
 
 A few settings exist in the radio but not yet on the menu:
 
-- busy channel lockout and the roger beep;
 - the scan's resume mode and timing;
 - VOX sensitivity;
 - the emergency settings;

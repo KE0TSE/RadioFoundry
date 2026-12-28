@@ -11,7 +11,7 @@
 #include "p25_tsbk.h"
 #endif
 
-#define COAST_UNITS	7	// LDUs in a row placed by the call's order when their NID can't be read
+#define COAST_UNITS	2	// LDUs in a row placed by the call's order when their NID can't be read
 
 static bool is_ldu(uint8_t duid)
 {
@@ -27,6 +27,13 @@ static bool is_terminator(uint8_t duid)
 static bool is_blocks(uint8_t duid)
 {
 	return duid == P25_DUID_TSDU || duid == P25_DUID_PDU;
+}
+
+// Trunked: every unit of blocks. Conventional: trunking signaling only, so a control channel's status broadcasts
+// can name a blocked system (p25_tsdu_sys_no_tx)
+static bool takes_blocks(const p25_rx_t *rx, uint8_t duid)
+{
+	return rx->trunk ? is_blocks(duid) : duid == P25_DUID_TSDU;
 }
 
 // The length of a unit of trunking blocks, which its NID does not give: a TSDU's blocks are read one at a time until
@@ -64,7 +71,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 
 #if CONFIG_P25_TRUNK
 	// Asked again for more of a unit of blocks: its NID was read the first time
-	if (f->nsyms > P25_HEAD_SYMS && rx->trunk && is_blocks(rx->cur_duid))
+	if (f->nsyms > P25_HEAD_SYMS && takes_blocks(rx, rx->cur_duid))
 		return blocks_head(f, rx->cur_duid);
 #endif
 	// A terminator ends the transmission: what comes next brings a sync of its own. Counted on from one, a carrier
@@ -73,7 +80,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		return 0;
 	errs = p25_nid_get(f->hard, &nac, &duid);
 #if CONFIG_P25_TRUNK
-	if (errs >= 0 && rx->trunk && is_blocks(duid)) {
+	if (errs >= 0 && takes_blocks(rx, duid)) {
 		if (rx->nac != P25_NAC_ANY && nac != rx->nac)
 			return 0;
 		rx->cur_nac = nac;
@@ -89,7 +96,7 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		rx->cur_nac = nac;
 		rx->cur_duid = duid;
 		rx->cur_errs = (int8_t)errs;
-		rx->coasted = 1;
+		rx->coasted = 0;
 		return n;
 	}
 	// In a voice call the LDUs alternate (8.2.2): one whose NID is lost in a fade still carries voice, and dropping
@@ -98,7 +105,6 @@ static uint16_t rx_head(const air_frame_t *f, void *ctx)
 		rx->cur_duid = rx->last_duid == P25_DUID_LDU1 ? P25_DUID_LDU2 : P25_DUID_LDU1;
 		rx->cur_errs = -1;
 		rx->coasted++;
-		rx->coasts++;
 		return P25_LDU_SYMS;
 	}
 	return 0;
@@ -127,7 +133,7 @@ static void rx_lost(void *ctx)
 	p25_rx_t *rx = ctx;
 
 	rx->last_duid = 0xFF;
-	rx->coasted = 1;
+	rx->coasted = 0;
 	if (rx->lost)
 		rx->lost(rx->ctx);
 }
@@ -155,7 +161,7 @@ const air_mode_t p25_air_mode = {
 	},
 	.frame_syms = P25_LDU_SYMS,
 	.head_syms = P25_HEAD_SYMS,
-	.lost_frames = 7,
+	.lost_frames = 2,
 	.head = rx_head,
 	.rx_frame = rx_frame,
 	.rx_lost = rx_lost,
@@ -173,7 +179,6 @@ void p25_rx_init(p25_rx_t *rx, uint16_t nac, void (*unit)(const p25_rx_unit_t *u
 	rx->cur_errs = 0;
 	rx->last_duid = 0xFF;
 	rx->coasted = 0;
-	rx->coasts = 0;
 #if CONFIG_P25_TRUNK
 	rx->trunk = false;
 #endif

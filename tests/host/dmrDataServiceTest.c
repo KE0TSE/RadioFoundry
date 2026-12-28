@@ -1512,6 +1512,18 @@ static void testTmsConfirmed(void)
 	respond(RADIO_A, DMR_SAP_UDPIP_COMPRESSION, DMR_RESPONSE_ACK((h->payload[9] >> 4) & 7), NULL);
 	CHECK(!dmrDataServiceIpBusy());
 	ipSettings(DMR_UDPC_AUTO, DMR_IPC_RULES, 0, 0, 0);
+
+	// A text from our own ID to our own ID (a network delivering one it stored, sent while a channel had our ID):
+	// taken and acknowledged, or the network retries it for ever and holds the slot
+	reset();
+	uint32_t responses = stats.responsesSent;
+	receiveConfirmedTMS(OUR_ID, "to myself", 27, 1);
+	runMainTask(2000 + SEND_MS);
+	dmrDataMessage_t m;
+	CHECK(sms_inbox_get(0, &m) && (strcmp(m.text, "to myself") == 0) && (m.src == OUR_ID));
+	CHECK((stats.responsesSent > responses) && (sentCount >= 1));
+	runMainTask(DMR_IPC_TRIES_DEFAULT * (DMR_IPC_RESPONSE_MS + 500));// our TMS ACK to ourselves: no answer, given up
+	CHECK(!dmrDataServiceIpBusy());
 }
 #endif
 
@@ -1739,7 +1751,23 @@ static void testConfirmedRx(void)
 	runMainTask(200);
 	CHECK(lastTxCount == 1 && lastTx[0].payload[9] == DMR_RESPONSE_NACK_CRC(0));
 
+	// Too long for us (45 blocks at rate 3/4): one receive error after the stall, no answer
+	n = dmrDataBuildConfirmed(DMR_SAP_IP, OUR_ID, RADIO_B, pdu, sizeof(pdu), DMR_TYPE_RATE_3_4, 1, true, 0, 0, b, DMR_DATA_MAX_BURSTS);
+	b[0].payload[8] = (b[0].payload[8] & 0x80) | 45;
+	for (unsigned crc = 0; crc <= 0xFFFF; crc++)
+	{
+		b[0].payload[10] = crc >> 8;
+		b[0].payload[11] = crc & 0xFF;
+		if (dmrDataCheckCRC16(b[0].payload, 0xCC)) break;
+	}
 	dmrDataServiceGetStats(&st);
+	uint32_t errors = st.rxCrcErrors;
+	lastTxCount = 0;
+	rxBursts(b, n);
+	runMainTask(CNF_RX_STALL_MS + 200);
+	dmrDataServiceGetStats(&st);
+	CHECK(lastTxCount == 0 && st.rxCrcErrors == errors + 1);
+
 	CHECK(st.rxSacksSent - st0.rxSacksSent == 4 && st.rxNacksSent - st0.rxNacksSent == 1 &&
 	      st.rxConfirmedDuplicates - st0.rxConfirmedDuplicates == 1);
 	decodeTx = true;
@@ -2682,6 +2710,26 @@ static void testNoRate34(void)
 	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
 	dmrDataServiceInit(&fakeEnv);
 	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_3_4);
+
+	// KE0TSE: Text data rate (dmr-data.md 12.10): rate 1/2 when set, 3/4 again when cleared; a board without rate 3/4
+	// sends 1/2 either way; a bench override stays until the setting changes, and Init follows the setting
+	dmrDataSettings_t set;
+	dmrDataServiceGetSettings(&set);
+	set.ipRate = DMR_IP_RATE_12;
+	dmrDataServiceSetSettings(&set);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
+	dmrDataServiceSetIpConfirmedRate(DMR_TYPE_RATE_1);
+	dmrDataServiceSetSettings(&set);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1);
+	dmrDataServiceInit(&fakeEnv);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
+	set.ipRate = DMR_IP_RATE_34;
+	dmrDataServiceSetSettings(&set);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_3_4);
+	e.noRate34 = true;
+	dmrDataServiceInit(&e);
+	CHECK(dmrDataServiceIpConfirmedRate() == DMR_TYPE_RATE_1_2);
+	dmrDataServiceInit(&fakeEnv);
 }
 
 #if CONFIG_DMR_TMS && CONFIG_DMR_PRIVACY
@@ -2788,6 +2836,275 @@ static void testPrivacy(void)
 }
 #endif
 
+#if CONFIG_MM_MESH
+static void meshInject(uint32_t src, const char *text)
+{
+	dmrBurst_t bursts[DMR_DATA_MAX_BURSTS];
+	int n = dmrDataBuildEtsiText(true, MM_GROUP, src, text, false, 2, bursts, DMR_DATA_MAX_BURSTS);
+	CHECK(n > 0);
+	rxBursts(bursts, n);
+}
+
+static void meshSelect(uint32_t id, const meshState_t *state)
+{
+	mesh = state ? *state : (meshState_t){0};
+	ch = (dmrDataChannel_t){ .ownId = id, .talkGroup = MM_GROUP, .canTransmit = true,
+		.channelKey = 17, .meshHz = 440000000, .meshCall = "K0ABC" };
+	runMainTask(100);
+	sentCount = 0;
+}
+
+static void testMeshRoute(uint32_t a, uint32_t c, const char *body)
+{
+	reset();
+	meshSelect(a, NULL);
+	CHECK(sms_send(MM_GROUP, true, body, false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(1500);
+	CHECK(sentCount == 1 && sent[0].kind == 'D' && sent[0].group && sent[0].dst == MM_GROUP && mesh.awaiting);
+	meshState_t source = mesh;
+	dmrBurst_t first[DMR_DATA_MAX_BURSTS], forwarded[DMR_DATA_MAX_BURSTS], ack[DMR_DATA_MAX_BURSTS], receipt[DMR_DATA_MAX_BURSTS];
+	int firstCount = lastTxCount;
+	memcpy(first, lastTx, sizeof(first));
+	unsigned before = stats.smsReceived;
+	meshSelect(c, NULL);
+	rxBursts(first, firstCount);
+	runMainTask(800);
+	CHECK(!sentCount && stats.smsReceived == before);
+	meshSelect(MM_B, NULL);
+	rxBursts(first, firstCount);
+	runMainTask(1500);
+	CHECK(sentCount == 1 && sent[0].kind == 'I' && !sent[0].group && sent[0].dst == c && sent[0].text[4] == '1');
+	int forwardedCount = lastTxCount;
+	memcpy(forwarded, lastTx, sizeof(forwarded));
+	rxBursts(first, firstCount);
+	runMainTask(2500);
+	rxBursts(first, firstCount);
+	runMainTask(1100);
+	CHECK(sentCount == 1);
+	meshState_t relay = mesh;
+	meshSelect(c, NULL);
+	unsigned candidates = stats.meshFromRelay, delivered = stats.meshDelivered;
+	rxBursts(forwarded, forwardedCount);
+	CHECK(stats.meshFromRelay == candidates + 1 && stats.meshDelivered == delivered + 1);
+	runMainTask(1600);
+	CHECK(sentCount == 1 && sent[0].text[5] == 'R' && stats.smsReceived == before + 1);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, body));
+	int ackCount = lastTxCount;
+	memcpy(ack, lastTx, sizeof(ack));
+	meshSelect(MM_B, &relay);
+	rxBursts(ack, ackCount);
+	runMainTask(1600);
+	CHECK(sentCount == 1 && sent[0].kind == 'I' && !sent[0].group && sent[0].dst == a && sent[0].text[4] == '1');
+	int receiptCount = lastTxCount;
+	memcpy(receipt, lastTx, sizeof(receipt));
+	char bad[64];
+	strcpy(bad, sent[0].text);
+	bad[6] = bad[6] == '0' ? '1' : '0';
+	meshSelect(a, &source);
+	// A receipt from the other endpoint, not B, and a directed data packet for C do not count.
+	rxBursts(ack, ackCount);
+	rxBursts(forwarded, forwardedCount);
+	CHECK(mesh.awaiting && stats.smsReceived == before + 1);
+	dmrBurst_t ip[DMR_DATA_MAX_BURSTS];
+	int n = dmrDataBuildIPText(false, a, MM_B, bad, DMR_TYPE_RATE_1_2, 2, ip, DMR_DATA_MAX_BURSTS);
+	CHECK(n > 0);
+	rxBursts(ip, n);
+	CHECK(mesh.awaiting);
+	rxBursts(receipt, receiptCount);
+	rxBursts(receipt, receiptCount);
+	CHECK(!mesh.awaiting && stats.smsReceived == before + 2);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text,"MM delivered via B"));
+	CHECK(sentCount == 0);
+	// Ordinary private texting from B must not be swallowed by the mesh filter.
+	n = dmrDataBuildIPText(false, a, MM_B, "ordinary SMS", DMR_TYPE_RATE_1_2, 2, ip, DMR_DATA_MAX_BURSTS);
+	CHECK(n > 0);
+	rxBursts(ip, n);
+	CHECK(stats.smsReceived == before + 3);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, "ordinary SMS"));
+}
+
+static void testMeshQuiet(void)
+{
+	reset();
+	meshSelect(MM_C, NULL);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(29990);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(10);
+	CHECK(dmrDataServiceMeshReacquire(true));
+	// Through 60 minutes from the start of quiet, including the reported 15-minute failure.
+	unsigned initial = stats.meshRestarts;
+	for (unsigned sec = 31; sec <= 3600; ++sec)
+	{
+		runMainTask(1000);
+		CHECK(dmrDataServiceMeshReacquire(true) == ((sec - 30) % 120 == 0));
+		if (sec == 2700)
+			CHECK(stats.meshRestarts == initial + 22);
+		if (sec == 900)
+			CHECK(stats.meshRestarts == initial + 7);
+	}
+	CHECK(stats.meshRestarts == initial + 29);
+	runMainTask(300000);
+	CHECK(dmrDataServiceMeshReacquire(true));
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	CHECK(!dmrDataServiceMeshReacquire(false));
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(30000);
+	CHECK(dmrDataServiceMeshReacquire(true));
+	meshSelect(MM_B, NULL);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(35000);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	meshSelect(MM_A, NULL);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(30000);
+	mesh.awaiting = true;
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	mesh.awaiting = false;
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	runMainTask(30000);
+	ch.channelKey++;
+	runMainTask(10);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	ch.meshHz = 0;
+	runMainTask(30000);
+	CHECK(!dmrDataServiceMeshReacquire(true));
+	reset();
+}
+
+static unsigned selectRole(uint32_t id, uint8_t role)
+{
+	reset();
+	meshSelect(id, NULL);
+	ch.meshRole = role;
+	runMainTask(100);
+	return stats.smsReceived;
+}
+
+static void testMeshRoles(void)
+{
+	// A combined B originates a real group frame. A client receives, but never forwards.
+	unsigned before;
+	selectRole(MM_B, MM_CLIENT | MM_RELAY);
+	CHECK(sms_send(MM_GROUP, true, "from B", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(1500);
+	CHECK(sentCount == 1 && !mesh.awaiting && !strncmp(sent[0].text, "MM2B0D", 6));
+	dmrBurst_t direct[DMR_DATA_MAX_BURSTS], via[DMR_DATA_MAX_BURSTS];
+	int count = lastTxCount;
+	memcpy(direct, lastTx, sizeof(direct));
+	before = selectRole(MM_C, MM_CLIENT);
+	rxBursts(direct, count);
+	runMainTask(5000);
+	CHECK(!sentCount && stats.smsReceived == before + 1);
+	CHECK(dmrDataServiceMessage(0) && !strcmp(dmrDataServiceMessage(0)->text, "from B"));
+	// A now relays and reads the message. Echoes, repeated originals and other relays cannot loop.
+	before = selectRole(MM_A, MM_CLIENT | MM_RELAY);
+	rxBursts(direct, count);
+	runMainTask(1800);
+	CHECK(stats.smsReceived == before + 1 && sentCount == 1 && !strncmp(sent[0].text, "MM2B1D", 6));
+	int hops = lastTxCount;
+	memcpy(via, lastTx, sizeof(via));
+	rxBursts(direct, count);
+	rxBursts(via, hops);
+	runMainTask(5000);
+	CHECK(stats.smsReceived == before + 1 && sentCount == 1);
+	CHECK(sms_send(MM_GROUP, true, "from A", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(1500);
+	CHECK(sentCount == 2 && !mesh.awaiting);
+	before = selectRole(MM_LAST, MM_CLIENT | MM_RELAY);
+	rxBursts(via, hops);
+	rxBursts(direct, count);
+	runMainTask(5000);
+	CHECK(stats.smsReceived == before + 1 && !sentCount);
+	before = selectRole(MM_B, MM_CLIENT);
+	rxBursts(via, hops);
+	CHECK(stats.smsReceived == before);
+	before = selectRole(MM_C, MM_RELAY);
+	CHECK(sms_send(MM_GROUP, true, "blocked", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(200);
+	CHECK(!sentCount && sms_send_state() == DMR_REQ_FAILED);
+	rxBursts(direct, count);
+	runMainTask(2100);
+	CHECK(sentCount == 1 && stats.smsReceived == before);
+	selectRole(MM_C, MM_CLIENT | MM_RELAY);
+	rxBursts(direct, count);
+	CHECK(mesh.pending[0]);
+	ch.meshRole = MM_CLIENT;
+	runMainTask(5000);
+	CHECK(!sentCount && !mesh.pending[0]);
+	before = selectRole(MM_C, MM_RELAY);
+	rxBursts(direct, count);
+	rxBursts(via, hops);
+	runMainTask(5000);
+	CHECK(!sentCount && stats.smsReceived == before);
+	before = selectRole(MM_C, MM_CLIENT | MM_RELAY);
+	meshInject(MM_A, "MM2B0D00000001 K0ABC spoof");
+	meshInject(MM_A, "MM2A2D00000002 K0ABC two");
+	meshInject(MM_A, "MM2A0D00000003 K0XYZ other");
+	meshInject(MM_A, "MM1A0D00000004 K0ABC legacy");
+	runMainTask(5000);
+	CHECK(!sentCount && stats.smsReceived == before);
+	for (uint32_t id = MM_A; id <= MM_LAST; ++id) {
+		selectRole(id, MM_CLIENT);
+		CHECK(sms_send(MM_GROUP, true, "test", false, DMR_SMS_FORMAT_DEFAULT));
+		runMainTask(1500);
+		CHECK(sentCount == 1 && sent[0].text[3] == meshNodes[id - MM_A]);
+	}
+	selectRole(MM_LAST + 1, MM_CLIENT);
+	CHECK(!meshReady());
+}
+
+static void testMeshGuards(void)
+{
+	meshSelect(MM_B, NULL);
+	const char *msg = "MM1A0D01234567 K0ABC test";
+	meshInject(MM_C, msg);
+	meshInject(MM_A, "MM1A1D01234567 K0ABC test");
+	meshInject(MM_A, "MM1A0D01234567 K0XYZ test");
+	meshInject(MM_A, "MM1A0D0123456! K0ABC test");
+	meshInject(MM_A, "MM1");
+	runMainTask(1000);
+	CHECK(!sentCount && !mesh.pending[0]);
+	channelClear = false;
+	meshInject(MM_A, msg);
+	runMainTask(1200);
+	CHECK(txPending);
+	ch.channelKey++;
+	runMainTask(50);
+	channelClear = true;
+	runMainTask(500);
+	CHECK(!txPending && !sentCount);
+	meshSelect(MM_A, NULL);
+	ch.meshHz = 462000000;
+	runMainTask(10);
+	CHECK(!meshReady());
+	ch.meshHz = 146000000;
+	runMainTask(10);
+	CHECK(meshReady());
+	channel.rmo = true;
+	CHECK(!meshReady());
+	channel.rmo = false;
+	channel.trunked = true;
+	CHECK(!meshReady());
+	channel.trunked = false;
+	channel.privacy.mode = DMR_DATA_PRIVACY_ENCRYPT;
+	CHECK(!meshReady());
+	channel.privacy.mode = DMR_DATA_PRIVACY_CLEAR;
+	channel.canTransmit = false;
+	CHECK(!meshReady());
+	runMainTask(10);
+	CHECK(!meshCompose(sms.text, "1234567890123456789012345678901234567890123456789012345678901"));
+	channelClear = false;
+	CHECK(sms_send(MM_GROUP, true, "blocked", false, DMR_SMS_FORMAT_DEFAULT));
+	runMainTask(50);
+	ch.meshHz = 0;
+	runMainTask(50);
+	channelClear = true;
+	runMainTask(1000);
+	CHECK(!sentCount && !txPending && sms.state == DMR_REQ_FAILED);
+}
+#endif
+
 int main(void)
 {
 	testNoRate34();
@@ -2839,6 +3156,13 @@ int main(void)
 	testTmsOff();
 #endif
 
+#if CONFIG_MM_MESH
+	testMeshRoute(MM_A, MM_C, "test");
+	testMeshRoute(MM_C, MM_A, "123456789012345678901234567890123456789012345678901234567890");
+	testMeshRoles();
+	testMeshGuards();
+	testMeshQuiet();
+#endif
 	printf(failures ? "# FAILED (%d failures)\n" : "# PASSED (%d failures)\n", failures);
 	return failures ? 1 : 0;
 }

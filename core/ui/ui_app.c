@@ -159,7 +159,7 @@ static void update_focus_target(void)
 		ui_svc_focus_target(0, false);
 }
 
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP || CONFIG_SPECTRUM_SCOPE
 // Screens from the top down to stack level `from` leave the stack: each runs its leave hook (the backlight tests give
 // the light back)
 static void left(uint8_t from)
@@ -435,6 +435,13 @@ static void recent_update(const radio_view_t *v)
 	if (d->last_ms != 0 && d->last_ms != recent_seen_ms && d->last.src != 0 && d->last.src != d->own_id) {
 		bool fresh = recent_n == 0 || recent[0].src != d->last.src || recent[0].dst != d->last.dst || recent[0].out;
 		recent_seen_ms = d->last_ms;
+#if CONFIG_DUAL_WATCH
+		if (fresh && ui_buddy(d->last.src)) {
+			if (ui_st.message_tone)
+				ui_svc_beep(UI_BEEP_MESSAGE);
+			ui_toast("Buddy on air");
+		}
+#endif
 		if (fresh) {
 			ui_recent_t r;
 			memset(&r, 0, sizeof r);
@@ -593,12 +600,22 @@ void ui_open_actions(const ui_target_t *t)
 	ui_push(SCR_ACTIONS, 0);
 }
 
+#if CONFIG_DMR
+// KE0TSE: a network's own announcements (BrandMeister's and TGIF's unlink and talkgroup messages come from 4000, or
+// the disconnect group set here) are nobody to call back: Caller skips them for the last station heard
+static bool caller_announcer(uint32_t src)
+{
+	return src == 4000u || src == ui_disconnect_tg();
+}
+#endif
+
 // The station Home's CONTEXT acts on: the current caller, else the last one heard
 static bool caller_target(ui_target_t *t)
 {
 #if CONFIG_DMR
 	const radio_dmr_view_t *d = &view->dmr;
-	if (view->state == RS_RX && d->active && d->state != RDMR_IDLE && d->call.src != 0) {
+	if (view->state == RS_RX && d->active && d->state != RDMR_IDLE && d->call.src != 0 &&
+	    !caller_announcer(d->call.src)) {
 		memset(t, 0, sizeof *t);
 		t->id = d->call.src;
 		t->heard_tg = d->call.group ? d->call.dst : 0;
@@ -608,7 +625,11 @@ static bool caller_target(ui_target_t *t)
 	}
 #endif
 	for (uint8_t i = 0; i < recent_n; i++) {
-		if (!recent[i].out && !ui_recent_ysf(&recent[i])) {
+		if (!recent[i].out && !ui_recent_ysf(&recent[i])
+#if CONFIG_DMR
+		    && !caller_announcer(recent[i].src)
+#endif
+		    ) {
 			ui_recent_target(&recent[i], t);
 			return true;
 		}
@@ -1502,6 +1523,7 @@ static void quick_unavailable(uint8_t kind)
 			view->ch.mode == RADIO_MODE_P25 ? TR(QUICK_WHY_FM_ONLY_P25_CHANNEL, "FM only: this is a P25 channel") :
 			view->ch.mode == RADIO_MODE_NXDN ? TR(QUICK_WHY_FM_ONLY_NXDN_CHANNEL, "FM only: this is NXDN") :
 			view->ch.mode == RADIO_MODE_YSF ? TR(QUICK_WHY_FM_ONLY_YSF_CHANNEL, "FM only: this is YSF") :
+			view->ch.mode == RADIO_MODE_DSTAR ? TR(QUICK_WHY_FM_ONLY_DSTAR_CHANNEL, "FM only: this is D-STAR") :
 			TR(WHY_NOT_IN_BUILD, "Not in this build"));
 		break;
 	case QT_PRIVACY: ui_toast(TR(WHY_PRIVACY_NOT_IN_BUILD, "Privacy: not in this build")); break;
@@ -1595,15 +1617,18 @@ static void quick_activate(int tile)
 		ui_st.quick_edit = true;	// the hint row says what Up / Down and the digits do
 		break;
 	case QT_MODE: {
-		// FM, DMR, P25, NXDN, YSF in turn: the air modes where the board runs them (the view may change at once:
-		// the host simulator)
+		// FM, DMR, P25, NXDN, YSF, D-STAR in turn: the air modes where the board runs them (the view may change at
+		// once: the host simulator)
 		uint32_t feat = ui_svc_features();
 		bool p25 = (feat & UI_FEAT_P25) != 0, nxdn = (feat & UI_FEAT_NXDN) != 0, ysf = (feat & UI_FEAT_YSF) != 0;
+		bool dstar = (feat & UI_FEAT_DSTAR) != 0;
 		uint8_t m = view->ch.mode;
 		uint8_t to = m == RADIO_MODE_FM ? RADIO_MODE_DMR :
 			m == RADIO_MODE_DMR && p25 ? RADIO_MODE_P25 :
 			(m == RADIO_MODE_DMR || m == RADIO_MODE_P25) && nxdn ? RADIO_MODE_NXDN :
 			(m == RADIO_MODE_DMR || m == RADIO_MODE_P25 || m == RADIO_MODE_NXDN) && ysf ? RADIO_MODE_YSF :
+			(m == RADIO_MODE_DMR || m == RADIO_MODE_P25 || m == RADIO_MODE_NXDN || m == RADIO_MODE_YSF) && dstar ?
+			RADIO_MODE_DSTAR :
 			RADIO_MODE_FM;
 		static char msg[12];	// the toast keeps the pointer
 		sbuf_t b;
@@ -1921,6 +1946,32 @@ bool ui_emergency_key(const input_event_t *ev)
 	return false;
 }
 
+#if CONFIG_PAGER
+// RadioWorks (docs/spec/paging.md 5): the page heard, and the keys that end it. OKAY, the home key or the clear key all
+// clear it, whichever the board has
+void ui_pager_draw(void)
+{
+	static char name[20];
+	uint16_t a = 0, b = 0;
+	ui_svc_pager_last(name, sizeof name, &a, &b);
+	ui_draw_pager(view, &ui_st, name, a, b, ui_svc_pager_left_ms(now));
+}
+
+bool ui_pager_key(const input_event_t *ev)
+{
+	if (ev->gesture != GESTURE_PRESS) {
+		return false;
+	}
+	if (ev->action == ACT_SELECT || ev->action == ACT_BACK) {
+		ui_svc_pager_dismiss();
+		ui_pop();
+		ui_toast(TR(PAGER_TOAST_CLEARED, "Page cleared"));
+		return true;
+	}
+	return false;
+}
+#endif
+
 // --- hotspot mode (the host link drives the radio; a screen of its own replaces the others) ---
 #if CONFIG_HOTSPOT
 static hotspot_view_t hs_view;
@@ -2095,6 +2146,12 @@ static bool roams_known;
 
 void ui_app_init(void)
 {
+#if CONFIG_RSSI_GRAPH
+	ui_rssi_reset();
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	ui_scope_reset();
+#endif
 #if CONFIG_DMR_ROAMING
 	roams_known = false;
 #endif
@@ -2125,6 +2182,9 @@ void ui_app_init(void)
 					  UI_SET_ALIAS_SHOW, UI_SET_PTT_LOCKED, UI_SET_HEAR_ALL_DEFAULT, UI_SET_MESSAGE_TONE,
 					  UI_SET_UPDOWN_HOME, UI_SET_LABEL_FIRST, UI_SET_LOW_BATTERY, UI_SET_AUTO_OFF_MIN, UI_SET_THEME, UI_SET_ACCENT,
 					  UI_SET_STRIP, UI_SET_VIBRATE, UI_SET_VOLUME, UI_SET_LANGUAGE,
+#if CONFIG_FIELD_THEMES
+					  UI_SET_FIELD_THEME,
+#endif
 					  UI_SET_KNOB_WHEN_LOCKED,
 #if CONFIG_DUAL_WATCH
 					  UI_SET_DUAL_TALK_BACK,
@@ -2176,6 +2236,14 @@ bool ui_app_take_backlight_reapply(void)
 #endif
 bool ui_app_power_off_due(void) { return power_off_due; }
 
+#if CONFIG_RSSI_GRAPH
+// Tools > RSSI graph is on screen (lyra XE1POC): the UI samples the signal for it each tick
+bool ui_app_rssi_graph_open(void)
+{
+	return stack[sp].scr == SCR_RSSI_GRAPH && !view->hotspot;
+}
+#endif
+
 static uint16_t clamp_u16(int32_t v) { return (uint16_t)(v < 0 ? 0 : v > 0xFFFF ? 0xFFFF : v); }
 
 // The settings the UI acts on itself (at start-up and on each change in Settings)
@@ -2220,6 +2288,11 @@ void ui_apply_setting(uint8_t id, int32_t v)
 	case UI_SET_THEME:
 		ui_theme_set((uint8_t)v);
 		break;
+#if CONFIG_FIELD_THEMES
+	case UI_SET_FIELD_THEME:
+		ui_field_set((uint8_t)v);
+		break;
+#endif
 	case UI_SET_ACCENT:
 		ui_accent_set((uint8_t)v);
 		break;
@@ -2289,6 +2362,10 @@ static void call_back_key(void)
 void ui_app_key(const input_event_t *ev)
 {
 #if CONFIG_DUAL_WATCH
+	if (ui_st.dual.card && ev->gesture == GESTURE_PRESS) {
+		ui_st.dual.dismissed = true;
+		dirty = true;
+	}
 	// The UI task refreshes the radio's view before a key, in place: where the last tick left the view on it (the
 	// receiver was on the selected channel), the receiver may be on the other one now. The selected channel's
 	// settings again, so VFO digits typed on B don't open Find while the receiver is on A's channel (#1013)
@@ -2444,7 +2521,19 @@ void ui_app_key(const input_event_t *ev)
 		case ACT_SPLIT:
 			ui_split_key();
 			return;
+#if CONFIG_APRS_MAP
+		case ACT_APRS_MAP:	// the APRS map key (aprs-map.md 2): opens the map (while it shows, the side keys zoom)
+			if (!ui_st.locked && stack[sp].scr != SCR_APRS_MAP)
+				ui_push(SCR_APRS_MAP, 0);
+			return;
+#endif
 #if CONFIG_DUAL_WATCH
+		case ACT_COMMAND_CENTER:
+			if (sp == 0 && !ui_st.entry)
+				ui_push(SCR_COMMAND, 0);
+			else if (stack[sp].scr == SCR_COMMAND)
+				ui_pop();
+			return;
 		case ACT_DUAL_WATCH:
 			ui_dual_key();
 			return;
@@ -2718,15 +2807,45 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 	ui_app_set_view(v);
 	now = now_ms;
 	ui_st.now_ms = now_ms;
+#if CONFIG_RSSI_GRAPH
+	if (ui_app_rssi_graph_open())
+		ui_rssi_tick(v, now_ms);
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	if (stack[sp].scr == SCR_SCOPE)
+		ui_scope_tick(v);
+#endif
 	knob_tick(v);
 	ui_svc_poll();
 	ui_svc_keys_poll();
+#if CONFIG_PAGER
+	// RadioWorks: a page heard holds the display for its two minutes, cleared early by OKAY or Back (paging.md 5). The
+	// flash needs a frame every 400 ms, whoever else is drawing
+	if (ui_svc_pager_active()) {
+		if (stack[sp].scr != SCR_PAGER) {
+			ui_push(SCR_PAGER, 0);
+		}
+		static uint32_t pager_flash_ms;
+		if ((uint32_t)(now_ms - pager_flash_ms) >= 400u) {
+			pager_flash_ms = now_ms;
+			ui_dirty();
+		}
+	} else if (stack[sp].scr == SCR_PAGER) {
+		ui_pop();
+	}
+#endif
+#if CONFIG_DMR
+	ui_svc_w2_ts_learned(v->dmr.ts_learn_seq, v->dmr.ts_learn_ch, v->dmr.ts_learn_ts);	// RadioWorks Auto timeslot
+#endif
 #if CONFIG_ZONE_EDIT
 	ui_svc_zone_poll();
 #endif
 #if CONFIG_SATELLITE_TLE
 	ui_svc_satellite_poll();
 	ui_satellite_passes_tick();
+#endif
+#if CONFIG_APRS_MAP
+	ui_aprs_map_tick(v);
 #endif
 #if CONFIG_CRASH_SCREEN
 	ui_crash_tick(now_ms);

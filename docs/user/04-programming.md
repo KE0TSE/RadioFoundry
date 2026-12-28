@@ -82,7 +82,7 @@ TFTP ([USB network](15-usb-network.md#programming-over-the-network)).
 | Zones | Zones and their channels |
 | Contacts | Talkgroups and private-call contacts |
 | RX Group Lists | The talkgroups each channel listens to |
-| DTMF Contacts, APRS | DTMF contacts and APRS configurations. APRS also has the **Identity callsign** that APRS and the repeater CW ID send (DM-32UV and DM-36): empty, the radio uses its radio name when that is a callsign |
+| DTMF Contacts, APRS | DTMF contacts and APRS configurations |
 | Systems | Trunked systems and the identity of other digital modes: sites, control channels, channel plans and keys. Shown when the radio reports such a mode, or the codeplug has one ([below](#digital-modes-and-systems)) |
 | DMR ID Database | Names for DMR IDs that aren't contacts, built from RadioID.net ([below](#dmr-id-database-and-contacts-from-radioidnet)) |
 | Problems | Errors and warnings, each with a link to the record |
@@ -103,39 +103,6 @@ either: the radio keeps its own unless the software writes them in RadioFoundry'
 
 The page keeps the working codeplug in the browser, so closing or reloading the page doesn't lose edits. **New** starts
 over.
-
-### Repeaters from RepeaterBook
-
-Data courtesy of [RepeaterBook.com](https://www.repeaterbook.com/).
-
-On the Channels tab, **Repeaters from RepeaterBook** finds amateur repeaters and turns the ones you pick into channels:
-
-1. Choose **Near a place** and type a ZIP code, a city (add the state, as in `Colorado Springs, CO`) or coordinates
-   (`38.83, -104.82`), or press **Use my location**. Pick how far: 5, 10, 25 (the default) or 50 miles. Or choose **In a
-   county**, then the state and the county's name.
-2. If you like, narrow it to one band (2 m, 1.25 m, 70 cm, 33 cm or 23 cm) or one mode (FM, DMR, P25 or NXDN).
-3. Wait for the security check under the form to finish, then press **Search**.
-4. The list shows up to 100 repeaters, closest first, without the ones listed as off the air. If there are more than
-   100, it asks you for a smaller radius or one mode instead. Each callsign and
-   frequency links to that repeater's own page on RepeaterBook.com. Tick the ones you want, or **Select all**, then
-   **Add to codeplug**.
-
-Each repeater becomes one channel for each mode it runs and your radio has: FM with its tones, DMR with its color code,
-P25 with its NAC, NXDN with its RAN, and its input frequency for transmit. The channels go into a new zone named
-RepeaterBook (RepeaterBook 2 and so on after it, 80 channels to a zone). A DMR channel has no talkgroup yet, so pick one
-for each before you transmit. Anything that couldn't be added (outside your radio's bands, or a mode its firmware
-doesn't run) is listed afterward. **Undo** takes it all out again. Then write the codeplug to the radio as usual.
-
-A few limits keep the search fair to RepeaterBook: one search every 6 seconds, 10 a minute and 50 a day, and the same
-search again within 10 minutes is refused (use the results you have). RepeaterBook also allows this site a set number
-of repeaters a week; when that's used up, the search says to try again in a day or two. The search goes through the MM ComTech build
-service, which holds the site's RepeaterBook key. The results stay only in the open page, never saved, and go away when
-you press **Clear results**, search again, reload or close the page. The channels you add are yours, in your codeplug.
-Radio screens have no room for a credit, so the editor shows "Data courtesy of RepeaterBook.com" on the Channels and
-Zones tabs while a RepeaterBook zone is in the codeplug.
-
-To browse repeaters, read their notes and hours, or send RepeaterBook an update, use
-[RepeaterBook.com](https://www.repeaterbook.com/) itself.
 
 ### Digital modes and systems
 
@@ -163,35 +130,6 @@ they are left out unless you tick **Include the keys in this file**. Anyone with
 A qdmr file holds systems and channel modes in a block of its own that qdmr ignores (below), but never keys. CSV files
 hold neither: a channel of another mode goes into one as a receive-only DMR channel, and comes back from one as that.
 Keep a codeplug file for them.
-
-#### From RadioReference
-
-A P25 trunked or DMR Tier III system can come from [RadioReference.com](https://www.radioreference.com), with a
-RadioReference Premium subscription. Open **Systems > From RadioReference**:
-
-- **Download from RadioReference**: enter your RadioReference user name (not your email) and password, then a ZIP
-  code and **Find systems** (the county's systems, then the state's), pick one and **Load system**. Or type the
-  system's ID, the number at the end of its RadioReference address (`radioreference.com/db/sid/7417`). The editor
-  fills in the talkgroups, the sites, the type, the name and the P25 IDs. Your login goes to RadioReference through
-  the MM ComTech build service, which adds the site's key and keeps nothing; the password stays in the page only
-  until you close it, and **Remember my user name** keeps the user name in this browser.
-- **Or from CSV files**: on the system's page, under **Downloads**, save **Download CSV File of All Talkgroups** and,
-  for the sites and control channels, **Download CSV File of All Sites and Frequencies**, and pick them (or open the
-  talkgroups file with **Open File**). The files are read on your computer.
-
-Then:
-
-- check the system type (P25 Trunking or DMR Tier III Trunking), the name and, for P25, the WACN and System ID
-  (empty: any);
-- tick the talkgroup categories and the sites you want. A big statewide system may not fit: pick the sites near you;
-- choose one channel per category (it listens to the category's talkgroups, 32 to an RX group list) or one channel
-  per talkgroup.
-
-**Import** adds the system with its sites and control channels, the talkgroups as group contacts (one the codeplug
-already has is used again), the RX group lists, the channels and a zone named after the system, in one change that
-**Undo** reverses. Encrypted and analog talkgroups stay out, as do P25 IDs above 65535; the report lists them. P25
-phase 2 (TDMA) talkgroups come in: radios built with P25 phase 2 receive hear them. The system is **listen only**: the radio never transmits on it. Capacity Plus, Connect Plus,
-NXDN and other trunking types aren't imported.
 
 ### P25 and NXDN
 

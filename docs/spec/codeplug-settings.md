@@ -110,6 +110,26 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x0800 | Short data poll | record list | 0x0800-0x08FF: DMR Tier III system n's short data poll format, size and the radio's reply ([dmr-trunking-codeplug.md](dmr-trunking-codeplug.md) 5) | none: ISO 8 bit, 4 blocks, no reply | Tier III trunking in the build (`CONFIG_DMR_TRUNK`) |
 | 0x0900 | Supplementary data | record list | 0x0900-0x09FF: the supplementary user data format and octets the radio offers with each call on DMR Tier III system n ([dmr-trunking-codeplug.md](dmr-trunking-codeplug.md) 5) | none: no data offered | Tier III supplementary data in the build (`CONFIG_DMR_TRUNK_SUPL`) |
 | 0x0A00 | Mode settings | record list | 0x0A00-0x0AFF: kind n's radio-wide record ([channel-modes.md](channel-modes.md) 5.5) | none | the kind built |
+| 0x802D | Mic sensitivity | enum | RadioWorks key: 0 Medium, 1 Low (-6 dB), 2 High (+6 dB), added to Mic gain; taken when it changes from the value last seen (RadioWorks; radio/voice_audio.h) | the radio's own | the RadioWorks key |
+| 0x802E | Mic gain | uint | RadioWorks key: 0-10, 2 dB a step, 5 the board's level (`settings_t.mic_gain`); taken as 0x802D | the radio's own | the RadioWorks key |
+| 0x802F | Receive sensitivity | enum | RadioWorks key: 0 Normal, 1 Medium, 2 Low, 3 Local: the weakest signal that opens the speaker; taken as 0x802D (RadioWorks; radio/voice_audio.h) | the radio's own | the RadioWorks key |
+| 0x8030 | Speaker EQ | enum | RadioWorks key: the EQ style of DMR, P25 and NXDN receive audio, 0 Flat, 1 Clear voice, 2 Bright, 3 Bass boost, 4 Warm, 5 Low cut; taken as 0x802D | the radio's own | the RadioWorks key |
+| 0x8031 | Mic EQ | enum | RadioWorks key: the same styles on DMR, P25 and NXDN transmit audio; taken as 0x802D | the radio's own | the RadioWorks key |
+| 0x8044 | Pager names | string | a count of pagers, then a length byte and its UTF-8 name each, by index ([paging.md](paging.md) 3.1) | CPS Paging tab | `CONFIG_PAGER` |
+| 0x8045 | Channel pager | string | byte n - 1 = pager index + 1 for channel n (0: none), trimmed after the last one given ([paging.md](paging.md) 3.1) | Mode/Channel's Pager row | `CONFIG_PAGER` |
+| 0x804B | Channel page group | string | byte n - 1 = page group + 1 for channel n (0: none, the channel's single pager), trimmed after the last one given ([paging.md](paging.md) 3.1) | Mode/Channel's Pager row | `CONFIG_PAGER` |
+| 0x8060 | Page groups | record list | 0x8060-0x809F: page group g is key 0x8060 + g, 11 bytes: a count (1-10), then ten pager indexes + 1, the unused slots 0 ([paging.md](paging.md) 3.1) | CPS Paging tab | `CONFIG_PAGER` |
+| 0x8046 | Pager alert sound | record | a count of 1-3 tones, then each frequency and length (u16 LE), ([paging.md](paging.md) 5.2) | CPS Paging tab | `CONFIG_PAGER` |
+| 0x8048 | Pager gap | uint | RadioWorks key: the silence between a page's tones, ms, 0-2000; every page keys with it ([paging.md](paging.md) 3) | 0 | `CONFIG_PAGER` |
+| 0x8049 | Pager first tone delay | uint | the silence before a page's first tone, ms, 0-2000 | 0 | `CONFIG_PAGER` |
+| 0x804A | Pager sidetone | enum | the page played through the speaker as it goes out: 1 on, 0 or absent off | none | `CONFIG_BEEP` and `CONFIG_PAGER` |
+| 0x803F | Mic gain FM | uint | RadioWorks key: FM's microphone gain, 0-10, 2 dB a step as 0x802E; absent = the radio's Mic gain (RadioWorks) | none | `CONFIG_FM` |
+| 0x8040 | Mic gain DMR | uint | DMR's (as 0x803F) | none | `CONFIG_DMR` |
+| 0x8041 | Mic gain NXDN | uint | NXDN's (as 0x803F) | none | `CONFIG_NXDN` |
+| 0x8042 | Mic gain P25 | uint | P25's (as 0x803F) | none | `CONFIG_P25` |
+| 0x8039 | Auto timeslot | string | RadioWorks key: two bits per channel (channel n at bits 2(n-1)): 0 as programmed, 1 Auto, 2 Auto on TS1, 3 Auto on TS2; the radio writes 2 or 3 when a call shows the slot (RadioWorks Auto timeslot) | none: every channel as programmed | the RadioWorks key |
+| 0x805B | Text data rate | enum | KE0TSE: the block rate of confirmed IP packets, texts among them: 0 rate 3/4 (MOTOTRBO), 1 rate 1/2 (through a network's hotspot) ([dmr-data.md](dmr-data.md) 12.10); absent = the radio's own | CPS Radio tab, the radio's Settings > Connections | rate 3/4 |
+| 0x0B00 | Pagers | record list | 0x0B00 + i: pager i's two-tone / QCII kind, cap code, tones and lengths, contiguous ([paging.md](paging.md) 3.1) | CPS Paging tab | paging in the build (`CONFIG_PAGER`) |
 | 0x1000 | Targets | record list | 0x1000-0x17FF: call targets the contact record can't hold ([channel-modes.md](channel-modes.md) 5.2) | none | a kind that uses them built |
 | 0x1800 | Target lists | record list | 0x1800-0x18FF: receive lists of targets ([channel-modes.md](channel-modes.md) 5.3) | none | a kind that uses them built |
 | 0x1900 | Traffic keys | record list | 0x1900-0x1CFF: keys that encrypt traffic, each a system's ([channel-modes.md](channel-modes.md) 5.4) | none | a type that uses them built |
@@ -365,28 +385,3 @@ conversion copies the entries as they are. There is one key space for both forma
 - Per-channel settings: a key whose value starts with a channel number, or a table key. Not needed yet.
 - The signaling tone records (3.3) are the first record keys: the firmware sets them from the front
   (`CODEPLUG_KV_HEAD`, `codeplug_keys_store_record`) and so does the Codeplug Editor (`putKeys`).
-
-## 10. RadioWorks keys (this fork)
-
-The release firmware built for this site's radios (the MD-UV380 family's `p25-rx-release2` and the DM-32UV's RadioWorks
-`p25-tx-audio`) reads RadioWorks' (W2WFP) audio and paging keys. They are in the development range (2) and outside
-section 3's table, so `tools/check_keys.py` doesn't ask for firmware rows on this branch; the Codeplug Editor writes
-them from `W2_KEYS` (`site/static/js/codeplug/kv.js`), the Radio tab's Audio and Paging sections. Absent is Not set:
-the radio keeps its own setting.
-
-| Key | Name | Type | Bytes | Range | Read by |
-|---|---|---|---|---|---|
-| 0x802D | Mic sensitivity | enum | 1 | 0 medium, 1 low, 2 high | Settings > Audio, when the codeplug's value changes |
-| 0x802E | Mic gain | uint | 1 | 0-10, 2 dB a step, 5 unity | as 0x802D |
-| 0x802F | Receive sensitivity | enum | 1 | 0 normal, 1 medium, 2 low, 3 local | as 0x802D |
-| 0x8030 | Speaker EQ | enum | 1 | 0 flat, 1 clear voice, 2 bright, 3 bass boost, 4 warm, 5 low cut | as 0x802D |
-| 0x8031 | Mic EQ | enum | 1 | as 0x8030 | as 0x802D |
-| 0x803F-0x8042 | Mic gain FM, DMR, NXDN, P25 | uint | 1 | 0-10; absent: the mode sends Mic gain | as 0x802D |
-| 0x8048 | Paging gap | uint | 2 (LE) | 0-2000 ms | every page, at the codeplug's load |
-| 0x8049 | Paging first tone delay | uint | 2 (LE) | 0-2000 ms | as 0x8048 |
-| 0x804A | Paging sidetone | enum | 1 | 0 off, 1 on | as 0x8048 |
-| 0x8058 | Identity callsign | text | 1-10 | A-Z, 0-9 and /, no terminator (a NUL pad is read as the end); absent: the radio name when it is a callsign | APRS and the repeater CW ID, when sent; the radio's APRS menu sets it too. The editor's APRS tab |
-| 0x805B | Text data rate | enum | 1 | 0 rate 3/4 (MOTOTRBO), 1 rate 1/2 (through a network's hotspot); absent: the radio's own | the rate of confirmed IP packets, texts among them (KE0TSE, both forks' dmr-data.md 12.10): at start and whenever the key changes; the radio's Settings > Connections > Text data rate sets it too. The editor's Radio tab |
-
-A radio without paging ignores 0x8048-0x804A. The audio keys are taken only when the codeplug's value differs from the
-one last read, so a change made on the radio stays until the codeplug's value changes (RadioWorks' w2wfp.md 36).

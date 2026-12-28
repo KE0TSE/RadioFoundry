@@ -101,7 +101,7 @@ typedef struct {
 	uint32_t ds_ars_server;		// ARS server ID, 0 = ARS off
 	uint8_t ds_flags;		// SETTINGS_DS_* bits
 	uint8_t ds_stored;		// 1 = the ds_ fields hold the data service's settings
-	uint8_t ds_ip_cnf;		// confirmed IP packets: bits 0-3 tries (0 = the default), bits 4-5 SETTINGS_DS_IPC_*, bit 6 SETTINGS_DS_CHECK_SET
+	uint8_t ds_ip_cnf;		// confirmed IP packets: bits 0-3 tries (0 = the default), bits 4-5 SETTINGS_DS_IPC_*, bit 6 SETTINGS_DS_CHECK_SET, bit 7 SETTINGS_DS_IP_RATE_12
 	uint8_t snmp_flags;		// SNMP: SNMP_CFG_* bits (was reserved4; 0 = the defaults)
 	// Appended for the UI's settings (docs/spec/ui.md 4). The radio core's DMR reply window belongs with the rs_
 	// fields (taken only when rs_stored is 1); the others are the UI's
@@ -258,10 +258,21 @@ typedef struct {
 	uint8_t sig_fm[3];
 	uint8_t bt_off;			// Settings > Connections > Bluetooth off (board_bt_enable; was reserved11[0]: an
 					// older record reads 0, on, as before)
-	uint8_t reserved11;		// 0
+	uint8_t field_theme;		// Settings > Display > Tactical theme, UI_FIELD_* (was reserved11: an older record
+					// reads 0, off)
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
+	// Mic gain for a mode of its own, 0-10 (2 dB a step, as mic_gain; radio/mic_gain.h). Appended: an older record
+	// reads SETTINGS_UNSET8, unset, which sends the radio's mic_gain
+	uint8_t mic_gain_fm, mic_gain_dmr, mic_gain_nxdn, mic_gain_p25;
+	// RadioWorks (W2WFP) audio (radio/voice_audio.h), appended (an older record reads 0: Medium, Normal and Flat):
+	// w2_audio[0] bits 0-1 Mic sensitivity, 2-3 Receive sensitivity, 4-6 the speaker's EQ style; w2_audio[1] bits 0-2
+	// the microphone's. The same packing as RadioWorks'
+	uint8_t w2_audio[2];
+	uint8_t reserved12[2];		// 0
+	// MM ComTech: zero means default disconnect destination, or an empty saved ID.
+	uint32_t disconnect_tg, mm_ids[8];	// four buddies, four manually pinned stations
 } settings_t;
 
 // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
@@ -274,6 +285,11 @@ typedef struct {
 // cp_flags: the owner kept another firmware's codeplug as the radio's own ("Use anyway", docs/spec/codeplug-native.md
 // 2); app.c keeps it equal to codeplug_acceptance(), which a codeplug written by a CPS or TFTP drops
 #define SETTINGS_CP_ACCEPTED		0x01u
+// Two previously unused bits. Zero keeps the fixed three-radio route on upgrade.
+#define SETTINGS_MESH_SHIFT 3u
+#define SETTINGS_MESH_MASK  (3u << SETTINGS_MESH_SHIFT)
+#define SETTINGS_MESH_ROLE(flags) (((flags) & SETTINGS_MESH_MASK) >> SETTINGS_MESH_SHIFT)
+#define SETTINGS_CP_DMR_BUSY_OVERRIDE	0x04u	// zero keeps busy-channel TX deny on for older records
 #define SETTINGS_CP_RX_EXT		0x02u	// receive past the band table is on (not about the codeplug: the free bit here)
 #define SETTINGS_T3_STUN		0x80u	// t3_stun: a stun is kept (bits 0-6 say on which system)
 #define SETTINGS_T3_KILLED		0x01u	// t3_kill: killed
@@ -468,6 +484,8 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 // settings_t.ds_ip_cnf bit 6: ds_flags' radio check reply bit is the user's choice. A record saved before the default
 // became On lacks it and answers radio checks
 #define SETTINGS_DS_CHECK_SET		0x40u
+// settings_t.ds_ip_cnf bit 7, KE0TSE: confirmed IP packets (texts) at rate 1/2 (Text data rate); clear: rate 3/4
+#define SETTINGS_DS_IP_RATE_12		0x80u
 #define SETTINGS_DS_SMS_ETSI_IP		0x80u	// sms_send's default format is ETSI IP text (neither ETSI bit: Motorola TMS)
 
 // settings_t.em_flags

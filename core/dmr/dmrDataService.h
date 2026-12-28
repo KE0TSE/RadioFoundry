@@ -43,6 +43,11 @@ typedef struct
 #define DMR_IPC_RULES				1
 #define DMR_IPC_ALL					2
 #define DMR_IPC_RULES_MAX			2
+// KE0TSE: dmrDataSettings_t.ipRate, the block rate of confirmed IP packets (texts among them; Settings > Connections >
+// Text data rate, codeplug key 0x805B): rate 3/4 as MOTOTRBO radios send and take on simplex, or rate 1/2, which
+// survives a network's hotspot. A board that can't send rate 3/4 (dmrDataEnv_t.noRate34) sends 1/2 either way
+#define DMR_IP_RATE_34				0
+#define DMR_IP_RATE_12				1
 #define DMR_IPC_PORT				0x80000000u	// rule: a UDP port (source or destination), else a radio ID
 #define DMR_IPC_TRIES_DEFAULT		4			// the first transmission and 3 retries (N_RtryLmt 8 at most)
 #define DMR_IPC_TRIES_MAX			8
@@ -59,6 +64,12 @@ typedef struct
 	bool     trunked;						// default SMS uses the trunked short data service
 	uint32_t channelKey;					// changes with the frequency, slot or color code (ARS registers again)
 	dmrDataPrivacy_t privacy;				// the channel's data privacy (dmrData.h): data encrypted or held back
+#if CONFIG_MM_MESH
+#define MM_GROUP 990099u
+	uint32_t meshHz;
+	char meshCall[10];
+	uint8_t meshRole; // 0 fixed MM1, MM2 bit 0 client, bit 1 relay
+#endif
 } dmrDataChannel_t;
 
 // The service's user settings. Only committed settings, never an edit in progress (gotcha 3.7)
@@ -79,6 +90,7 @@ typedef struct
 	// The IP gateway's off-net route (docs/spec/usb-network.md 3.1): the DMR ID that gets the host's unicast IP for an
 	// address outside the radio and talkgroup ranges, with the real address in the full header; 0: dropped
 	uint32_t ipGatewayId;
+	uint8_t  ipRate;						// KE0TSE: DMR_IP_RATE_34 (the default) or DMR_IP_RATE_12
 } dmrDataSettings_t;
 
 // Events for the UI (dmr_data_api.h: dmr_data_last_event)
@@ -225,6 +237,9 @@ typedef struct
 	uint32_t rxSacksSent;					// selective ACKs asking for bad or lost blocks
 	uint32_t rxNacksSent;					// NACKs (every block good, the CRC-32 not)
 	uint32_t rxConfirmedDuplicates;			// a packet again with the N(S) we last ACKed: ACKed, not passed on
+#if CONFIG_MM_MESH
+	uint32_t meshRestarts, meshFromRelay, meshDelivered;
+#endif
 } dmrDataStats_t;
 
 // --- The host's calls (the radio task) ---
@@ -259,6 +274,12 @@ void dmrDataServiceRxBurst(const dmrBurst_t *burst, uint32_t nowMs);
 // The list given to txStart is over: err 0 = sent whole, else the dmr_tx_error_t
 void dmrDataServiceTxDone(uint8_t err);
 bool dmrDataServiceIsBusy(void);
+#if CONFIG_MM_MESH
+// Radio task only, once after each service tick. True requests a receive-only timing restart.
+bool dmrDataServiceMeshReacquire(bool quiet);
+#endif
+// KE0TSE: a list is waiting to go out and it isn't a reply (a reply goes on the channel its packet came on)
+bool dmrDataServicePendingIsOwn(void);
 // Power off: true while the ARS deregistration is still going out, call again until it's false (gotcha 7.4)
 bool dmrDataServicePowerOff(void);
 void dmrDataServicePowerOffCanceled(void);

@@ -5,6 +5,8 @@
 #if CONFIG_IMBE	// the whole file
 #include "imbeVoice.h"
 #include "dsp/miclimit.h"
+#include "radio/voice_audio.h"
+#include "radio/pager.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -240,6 +242,7 @@ static void tx_block(uint8_t g, const int16_t *mic, int16_t *scaled)
 	if (peak > stats.tx_mic_peak) {
 		stats.tx_mic_peak = peak;
 	}
+	voice_audio_tx(scaled, AUDIO_BLOCK_SAMPLES);	// RadioWorks (W2WFP): the microphone's EQ style
 	uint8_t h = tx_head;
 	if ((uint8_t)(h - LOAD(tx_tail)) >= tx_depth) {
 		// The engine is not taking frames (not started yet, or ending): the encoder still runs, to keep its history
@@ -297,6 +300,12 @@ void imbeVoiceAudioBlock(const int16_t *mic, int16_t *spk, void *ctx)
 			imbe_dec_init(&dec);
 		}
 		rx_block(spk);
+		voice_audio_rx(spk, AUDIO_BLOCK_SAMPLES);	// RadioWorks: the receive sensitivity gate and the speaker's EQ
+#if CONFIG_PAGER
+		if (pager_on()) {
+			pager_audio(spk, AUDIO_BLOCK_SAMPLES);	// RadioWorks: a page heard on this channel (docs/spec/paging.md 2)
+		}
+#endif
 		// the voice's gain before the beeps are mixed in
 		miclimit_play_block(&cb_spk_limit, LOAD(spk_gain_q8), cb_playing, spk, AUDIO_BLOCK_SAMPLES);
 	}

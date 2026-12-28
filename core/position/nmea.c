@@ -128,6 +128,24 @@ bool nmea_number(const char *s, size_t n, uint8_t scale, uint32_t *out)
 	return fixed(s, n, scale, out);
 }
 
+// Keep a usable position even when the receiver has not acquired UTC yet.
+static bool utc_time(const char *s, size_t n, uint32_t *v)
+{
+	if (n < 6 || memchr(s, '.', 6) != NULL || (n > 6 && (n == 7 || s[6] != '.')) || !fixed(s, n, 0, v))
+		return false;
+	return (*v < 240000u && *v / 100u % 100u < 60u && *v % 100u < 60u) || *v == 235960u;
+}
+
+static bool utc_date(const char *s, size_t n, uint32_t *v)
+{
+	static const uint8_t days[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+	if (n != 6 || memchr(s, '.', 6) != NULL || !fixed(s, n, 0, v))
+		return false;
+	uint32_t d = *v / 10000u, m = *v / 100u % 100u;
+	// The local clock interprets yy as 2000..2099.
+	return m >= 1 && m <= 12 && d >= 1 && d <= (uint32_t)days[m - 1] + (m == 2 && *v % 4u == 0);
+}
+
 bool nmea_parse(const char *s, size_t n, nmea_fix_t *out)
 {
 	memset(out, 0, sizeof(*out));
@@ -147,7 +165,7 @@ bool nmea_parse(const char *s, size_t n, nmea_fix_t *out)
 			return false;
 		}
 		out->kind = NMEA_RMC;
-		if (fixed(f[1], fl[1], 0, &v)) {
+		if (utc_time(f[1], fl[1], &v)) {
 			out->utc_hms = v;
 			out->utc_valid = true;
 		}
@@ -162,9 +180,9 @@ bool nmea_parse(const char *s, size_t n, nmea_fix_t *out)
 		if (fixed(f[8], fl[8], 1, &v) && v < 3600u) {
 			out->course10 = (uint16_t)v;
 		}
-		if (fixed(f[9], fl[9], 0, &v)) {
+		if (utc_date(f[9], fl[9], &v)) {
 			out->date = v;
-			out->date_valid = v != 0u;
+			out->date_valid = true;
 		}
 		return true;
 	}
@@ -173,7 +191,7 @@ bool nmea_parse(const char *s, size_t n, nmea_fix_t *out)
 			return false;
 		}
 		out->kind = NMEA_GGA;
-		if (fixed(f[1], fl[1], 0, &v)) {
+		if (utc_time(f[1], fl[1], &v)) {
 			out->utc_hms = v;
 			out->utc_valid = true;
 		}

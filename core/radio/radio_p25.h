@@ -89,6 +89,7 @@ typedef struct {
 	uint8_t treg, treq;	// a trunked channel's registration and voice request (P25_REG_*, P25_REQ_* of p25_follow.h)
 	uint8_t twhy;		// RADIO_TRUNK_WHY_* of the last PTT refused or request failed
 	uint8_t p2;		// RADIO_P25_P2_*: a Phase 2 (TDMA) call skipped lately on the control channel, or followed
+	uint8_t tsys_ok;	// a trunked channel's system identity heard and not blocked (p25_follow_view_t.sys_ok)
 	uint32_t src;		// the caller's unit ID, 0 not known yet
 	uint32_t dst;		// the talk group or the unit called
 	uint32_t talk;		// what PTT calls (the settings' tx_dst): a talk group, or a unit with RADIO_P25_TALK_UNIT
@@ -100,11 +101,6 @@ typedef struct {
 	uint32_t units, voice, voice_bad, voice_bits, lc_fail, es_fail;	// the call layer's (p25_call_stats_t)
 	uint32_t rx_chunks, tx_underruns, tx_syms;			// the session's
 	uint32_t tx_failed;						// ... transmissions the path ended early
-	// The framer's (air_framer_stats_t): syncs seen, frames placed by counting, locks, sync candidates rejected,
-	// and why the locks the call had ended; LDUs whose NID was unreadable, placed by coasting (p25_rx_t.coasts)
-	uint32_t fr_syncs, fr_misses, fr_locks, fr_rejects;
-	uint32_t lost_gap, lost_misses, lost_resync, lost_head, coasts;
-	uint32_t trk_sign, trk_fit, trk_errs, trk_n, trk_early, trk_at, trk_late;	// air_framer_stats_t's
 	uint32_t begins, begin_fails;	// engine starts, and the ones the provider refused (no provider, no fit)
 	uint32_t mem_lent;		// starts that ran in memory lent by the vocoder
 	// A trunked channel's: retunes the follower asked, the ones to a frequency the radio can't receive, units and

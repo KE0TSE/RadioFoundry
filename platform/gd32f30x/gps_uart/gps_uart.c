@@ -12,7 +12,9 @@
 #include "position/position.h"
 #endif
 
-#define GPS_TASK_STACK		304	// words: the APRS NMEA parser runs on it (make stack-check: 868 bytes deep)
+// words: the APRS NMEA parser runs on it, and the scan's channel reads (make stack-check: 924 bytes deep with the fork's
+// channel tag read, RadioWorks Auto timeslot)
+#define GPS_TASK_STACK		316
 #define GPS_TASK_PRIORITY	1
 #define GPS_POLL_MS		20
 #define GPS_IRQ_PRIORITY	7	// numerically >= 4: may call FreeRTOS, doesn't need to

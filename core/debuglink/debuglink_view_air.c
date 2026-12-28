@@ -39,9 +39,6 @@ void debuglink_view_air(dl_text_t *t)
 			"airp.copy_restarts=%u\n",
 			(unsigned)rc.records, (unsigned)rc.synced, (unsigned)rc.halves, (unsigned)rc.overruns,
 			(unsigned)rc.chunks, (unsigned)rc.copy_restarts);
-		dl_text(t, "airp.rearms=%u\nairp.gaps=%u\nairp.fills=%u\nairp.trims=%u\nairp.early=%u\n",
-			(unsigned)rc.rearms, (unsigned)rc.gaps, (unsigned)rc.fills, (unsigned)rc.trims,
-			(unsigned)rc.early_used);
 		if (board.air->rx_load != NULL) {
 			uint32_t work, span;
 

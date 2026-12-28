@@ -37,7 +37,7 @@ static const struct {
 } regions[] = {
 	{ 0x00080u, 0x06060u },		// EEPROM image part 1: general settings, channels 1-128, ...
 	{ 0x07500u, 0x0B000u },		// EEPROM image part 2: boot text, VFOs, zones
-	{ CODEPLUG_KV_ADDR, CODEPLUG_KV_ADDR + SECTOR },	// the settings area: taken only when valid (copy_sector)
+	{ CODEPLUG_KV_ADDR, CODEPLUG_KV_CONT + SECTOR },	// the settings area and its continuation (copy_sector)
 	{ 0x20000u, 0x211A0u },		// custom data
 	{ 0x9B000u, 0xAEE60u },		// flash codeplug: channels 129-1024, contacts, RX group lists
 };
@@ -393,7 +393,7 @@ static uint32_t next_sector(uint32_t from)
 // keys (codeplug-settings.md 6)
 static bool copy_sector(uint32_t s, uint8_t *buf)
 {
-	if (s == CODEPLUG_KV_ADDR) {	// a whole region sector: the staged bytes replace all of it
+	if (s == CODEPLUG_KV_ADDR || s == CODEPLUG_KV_CONT) {	// a whole region sector: the staged bytes replace all of it
 		return staged_read(s, buf, SECTOR) && codeplug_kv_commit(phys(s), buf);
 	}
 	if (!flash_read(phys(s), buf, SECTOR)) {

@@ -15,6 +15,7 @@
 #include "radio/radio_cwid.h"
 #include "radio/beep.h"	// beep_seg_t
 #include "radio/sigtone.h"	// SIG_STEPS
+#include "radio/pager.h"	// PAGER_STEPS_MAX, pager_gen_t
 #if CONFIG_APRS
 #include "aprs/aprs.h"
 #endif
@@ -101,6 +102,10 @@
 					// LC from the second complete superframe at worst: about 1.1 s from the retune)
 #define RADIO_SCAN_DMR_CARRIER_MS 150	// DMR: a carrier this recent still counts (direct mode: 30 ms on air in 60)
 #define RADIO_SCAN_DMR_SYNC_AGE_MS 400	// DMR: bursts this recent are sync (a superframe and a slot)
+// Dual watch: how long a DMR look with a carrier or the channel's bursts but no call yet stays, from its settle, for the
+// modem to find a call in progress. Some modems find one only at its next voice sync or embedded LC, a superframe in
+// after taking the slot timing (on the radio up to 590 ms from the retune)
+#define RADIO_DUAL_DECIDE_MS	600
 #ifndef RADIO_SCAN_AIR_PROBE_MS
 #define RADIO_SCAN_AIR_PROBE_MS	700	// P25, NXDN: a carrier, waiting for a call of the channel's NAC or RAN (the engine
 					// starts at the retune; a P25 voice frame and its NID come every 180 ms)
@@ -173,6 +178,7 @@ typedef enum {
 	RREQ_BEEP,		// arg: beep_t, arg2: delay in ms (0 = now)
 	RREQ_TONE_BURST,	// arg: 1 on, 0 off; arg2: the burst's longest time in ms (0 = until off or the TX time-out)
 	RREQ_TONE_BURST_KEY,	// arg: 1 down, 0 up; at least RADIO_BURST_MIN_MS
+	RREQ_PAGE,		// RadioWorks: a page to send (radio/pager.h): arg and arg2 the tones, each Hz in bits 31:16 and ms in 15:0
 	RREQ_SETTINGS,		// radio_task.c: the pending settings were copied with radio_sm_set_settings
 	RREQ_POWER_OFF,		// switching off: ARS deregistration (radio_power_off_busy until done); arg 1 = canceled
 	RREQ_RELOAD,		// the settings' preferences changed: read them again (codeplug changes are noticed alone)
@@ -212,6 +218,10 @@ typedef enum {
 	RREQ_YSF_WX,		// radio_task.c: a room command was armed (radio_ysf_wx_arm): send it as a short transmission
 #if CONFIG_RADIO_DETOUR
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
+#endif
+	RREQ_APRS_LISTEN,	// APRS map tracking (CONFIG_APRS_MAP): arg = the APRS frequency's Hz (0 = back), arg2 = radio_bw_t
+#if CONFIG_SPECTRUM_SCOPE
+	RREQ_SCOPE,		// KE0TSE the spectrum scope: arg 1 start (from radio_scope_want), 0 stop
 #endif
 	// New request types go above
 
@@ -404,6 +414,14 @@ typedef struct {
 #endif
 
 	radio_settings_t set;		// the settings in effect
+	// RadioWorks (W2WFP): a DMR, P25 or NXDN call is playing (rxs_call), and whether its level at the start passed the
+	// receive sensitivity (rxs_open: the voice paths' gate)
+#define RADIO_RX_SENS_WAIT_MS	400u	// a DMR call whose level didn't move from the last call's: judged by it then
+	bool rxs_call;
+	bool rxs_open;
+	bool rxs_decided;		// the call's level was judged (rx_sens_gate)
+	uint32_t rxs_ms;		// the call started playing here
+	int16_t rxs_level;		// ... at this level (a DMR call's: the last call's, held)
 	uint32_t activity_ms;		// last request, reception or transmission (battery save)
 	bool tot_warned;		// the time-out warning sounded for this transmission
 #if CONFIG_SCAN
@@ -411,6 +429,8 @@ typedef struct {
 	radio_dual_ref_t dual[2];	// SCAN_DUAL: the two channels
 	uint8_t dual_sel;		// ... the selected one (PTT)
 	uint8_t dual_at;		// ... the one the receiver is on
+	uint8_t dual_sel_deny;		// KE0TSE: ... why data can't go on the selected one, as found the last time it was here
+	uint32_t dual_sel_own;		// ... and its DMR ID then
 	// Zone scan, an FM stop about to hold on a signal that may be digital (scan_mixed): the FM stop, while the scan
 	// checks the digital channel of its frequency, and whether that check heard its mode's signal; then the FM stop
 	// the check heard none on, which holds when the scan goes back to it. SCAN_NO_POS: none
@@ -431,11 +451,26 @@ typedef struct {
 	bool rx2_look_call;		// ... this look played a call for us
 	uint32_t rx2_look_ms;		// ... when the last look ended
 	// One receiver, in the wait after a signal: on the other channel for a look (scan.tuned_ms its start), the wait's
-	// start to go back to, and whether this look heard a signal
+	// start to go back to, whether this look heard a signal, and whether this wait had a look before it (a carrier
+	// alone keeps the mark then)
 	bool dual_peek;
 	bool dual_peek_heard;
+	bool dual_peek_again;
+	bool dual_peek_sync;	// this DMR look heard a carrier or its own color code, and stays until it decides ...
+	bool dual_peek_decided;	// ... for the call or against it
 	uint32_t dual_wait_ms;
 #endif
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	// KE0TSE the spectrum scope (radio/scope.h): on, the receiver away on a swept point, when it came back to the
+	// channel (listen: the readings settle before the squelch is read), and whether a poll has listened since
+	bool scope_on;
+	bool scope_away;
+	bool scope_tuned;	// the board is on the next point since scope_tune_ms; its level is read a dwell later
+	uint8_t scope_left;	// listening: points before the next return to the channel
+	uint32_t scope_tune_ms;
+	bool scope_listened;
+	uint32_t scope_back_ms;
 #endif
 	batt_t batt;
 	uint32_t batt_ms;		// last battery reading
@@ -447,6 +482,20 @@ typedef struct {
 #if CONFIG_FM_TX_TONES
 	bool burst_timed, burst_held;
 	bool burst_key_owned;		// side-key release owns the burst or its TX denial
+#if CONFIG_PAGER
+	// RadioWorks paging (paging.md 3, 6): a page going out
+	bool page_on;			// its tones are keyed one after the other
+	bool page_keyed;		// the page keyed the transmitter (not PTT)
+	uint8_t page_n, page_step;	// its steps, and the one sounding
+	beep_seg_t page_seg[PAGER_STEPS_MAX];
+	pager_gen_t page_gen;		// the page as PCM, while it goes out through the board's FM transmit path
+	bool page_pcm;			// the page above is keyed by that path: page_poll waits for it to finish
+	uint32_t page_at_ms;		// when the sounding tone started
+	uint16_t page_gap_ms;		// the silence between its tones (key 0x8048)
+	uint16_t page_delay_ms;		// the silence before the first (0x8049)
+	uint8_t page_sidetone;		// play the page through the speaker once it has gone out (0x804A)
+	uint8_t page_side_n;		// the page went out: its page_seg steps, played as the sidetone once the carrier is down
+#endif
 	uint32_t burst_ms;		// start of the side-key burst
 	bool burst_keyed;		// the 1750 Hz burst keyed the transmitter (not PTT)
 	uint32_t burst_end_ms;		// the burst ends by itself at this time (RREQ_TONE_BURST arg2), 0 = no limit
@@ -500,6 +549,11 @@ typedef struct {
 	uint8_t dmr_wake_admits;	// the stack's wake_admits at the last tick (the permit tone for a short press)
 	uint8_t dmr_permit_seq;		// the stack's permit_seq at the last tick (the permit tone before keying)
 	uint8_t dmr_prev_state;		// radio_dmr_state_t at the last tick (beeps on changes)
+	// RadioWorks (W2WFP) Auto timeslot: the slot learned for channel ts_auto_ch this power-on (its state, 2 TS1 or 3
+	// TS2), ahead of the codeplug key until the UI has written it; and the slot of the call playing now (0 none)
+	uint16_t ts_auto_ch;
+	uint8_t ts_auto_ram;
+	uint8_t ts_auto_rx;
 #if CONFIG_SIG_TONES
 	bool dmr_end_wait;		// our end tone waits for the audio path to open after the transmission
 	uint32_t dmr_end_ms;		// when it started waiting
@@ -679,6 +733,11 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms);
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms);
 // Every RADIO_POLL_MS: status, squelch, audio, LEDs, TX time-out
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms);
+// RadioWorks paging: what the last page went out on (pcm 1 the board's FM transmit path, 0 the tone generator), its
+// steps and how many went out; the pair it was asked to send; the channel the pager was last loaded for and its index
+void radio_sm_page_stats(uint8_t *pcm, uint8_t *segs, uint32_t *count);
+void radio_sm_page_tones(uint16_t *a_hz, uint16_t *b_hz);
+void radio_sm_pager_loaded(uint16_t *ch, uint8_t *idx);
 
 // Every RADIO_TICK_MS: the DMR call stack (poll, PTT keying, TX done, the DMR view). Nothing without CONFIG_DMR
 void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms);

@@ -29,7 +29,6 @@ The flasher is plain ES modules. The logic ports rfoundry, and the tests check t
 | `backup.js`, `zip.js` | Backup bundles | |
 | `restore.js` | What a bundle can put back, and the plans for it | |
 | `select.js` | À la carte feature selection with the dependencies, matching prebuilt variants | |
-| `forkbuilds.js` | The MM ComTech radios' feature picker: their images' own switches (`static/firmware/fork-builds.json`), the prebuilt image for the full pick and the fork's build service for any other ([tools/fork_build/README.md](../../tools/fork_build/README.md)) | |
 | `update.js` | The Update task's build: which build a radio runs (below) and the build its update installs | |
 | `codeplug.js` | Codeplug formats and the converter registry | |
 | `migrate.js` | The original firmware's channels after an install: a stock codeplug found, converted, written and read back (below) | `tools/codeplug_port.py` |
@@ -161,24 +160,10 @@ Linux device permission, reload the page.
 The page offers **Send this file for further analysis** for `unmapped`, `wrong-key` and `internal`, when what was
 picked holds a vendor firmware container: a file with the `OutSecurityBin` or the C-SKY stock header, 4 MB at most.
 For `dump` it offers **Send This Firmware to the RadioFoundry Team to Be Mapped** with the program memory dump itself
-(reason `progmem-dump`): the backend takes a dump by the bootloader ID in its first 48 KB, or by the size of the radio's
-program memory.
-
-The page makes the same offer itself after it reads the program memory, on every radio it can read: when the firmware
-is not RadioFoundry and gives no codec the page can use, `mapOffer()` (`c7000ui.js`) puts it on the codec step of an
-install and at the end of a backup. Its note says that the page read the file, and gives the version when it is known.
-
-A dump is sent whole, so no part of the firmware is missing. On a radio that keeps its factory calibration in program
-flash the calibration goes with it, which the notice says. Channels, contacts and settings are in the data memory.
-
-A picked file that the page doesn't recognize but that is as long as the radio's program memory is offered too
-(`maybeProgmemDump()`), under the notice that says why the file can't be used. It is never a restore source. The page
-does not check what is in it, and the text says so: the data memory of some radios has the same size.
-
-The offer comes both when the codec can't be taken from the file and when a later step fails on a file identified for
-this radio (placing the codec, restoring). Readouts, unrecognized files of any other size, a file identified as another radio's and a dump that
-holds RadioFoundry are never offered. The text asks for the manufacturer's original file only. The file goes to the
-backend only on the user's click, with:
+(reason `progmem-dump`): the backend takes a dump by the bootloader ID in its first 48 KB. It
+comes both when the codec can't be taken from the file and when a later step fails on a file identified for this radio
+(placing the codec, restoring). Readouts, other files and a file identified as another radio's are never offered. The
+text asks for the manufacturer's original file only. The file goes to the backend only on the user's click, with:
 
 - its name;
 - the radio being flashed;
@@ -186,10 +171,9 @@ backend only on the user's click, with:
 - the site version;
 - an optional note (it asks where the file came from). For `internal`, the page's message is added to it.
 
-The backend (`POST /v1/samples`, raw body, the rest as query parameters) checks the header (or a dump's bootloader ID or
-size) and the size itself. When it refuses a file the page offered (415 or 422), the page shows its reason and reports
-an error, because the two disagree about what can be sent. It rate-limits per address and per day, caps the total
-storage, keeps one copy per SHA-256 and never serves a file back. Simulations don't offer it.
+The backend (`POST /v1/samples`, raw body, the rest as query parameters) checks the header (or a dump's bootloader ID)
+and the size itself. It rate-limits per address and per day, caps the total storage, keeps one copy per SHA-256 and never serves a file back.
+Simulations don't offer it.
 
 ### What an error report says about the file
 
@@ -932,16 +916,6 @@ A build too big for the radio fails at the build service with `too big: <region>
 linker's region, flash first). The build step shows it as a notice, not an error to report: how many KB too big for
 the program memory (or the RAM), to turn features off in Custom or pick a smaller build, and, when the Radio language
 added a pack, that English leaves it out again (`flasher/buildfit.js`; strings `flash.build.too_big*`).
-
-### The MM ComTech radios
-
-The fork's own radios (the MD-UV380 family, the MD-9600, the AT-D578UV and the DM-32UV and DM-36) are built from other
-branches and repositories than the site, so their switches come from `static/firmware/fork-builds.json`
-(`tools/fork_build/board_data.py`, written by the Fork web site workflow from the images' own commits), not from
-`data/features.json`. When that file names a build service (`api`), the build step offers every switch of the image:
-the full pick installs the prebuilt image from `bundled.json`, any other goes to the fork's build service at the image's
-commit (`forkbuilds.js`, `.github/workflows/custom-build.yml`, [tools/fork_build/README.md](../../tools/fork_build/README.md)).
-Without it, those radios install the prebuilt image alone.
 
 ## Version links
 

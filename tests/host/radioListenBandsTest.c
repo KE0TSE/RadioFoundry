@@ -207,6 +207,7 @@ bool codeplug_zone(uint16_t i, zone_t *out)
 }
 uint32_t codeplug_dmr_id(void) { return 9996543; }
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max) { (void)key; (void)buf; (void)max; return -1; }	// no settings area
+int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max) { (void)key; (void)offset; (void)buf; (void)max; return -1; }
 bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n) { (void)ops; (void)n; return false; }
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi) { (void)c; (void)lo; (void)hi; }
 // No settings area to write: the radio core writes no tag

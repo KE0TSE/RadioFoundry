@@ -92,7 +92,7 @@ static void disc(int cx, int cy, int r, color_t c)
 }
 
 // The Maidenhead locator to 6 characters ("FN42li")
-static void locator(char out[7], int32_t lat_e7, int32_t lon_e7)
+void ui_grid_locator(char out[7], int32_t lat_e7, int32_t lon_e7)
 {
 	uint32_t lo = (uint32_t)lon_e7 + 1800000000u, la = (uint32_t)lat_e7 + 900000000u;	// unsigned: no overflow east of 34.7 E
 	if (lo >= 3600000000u)
@@ -179,7 +179,7 @@ static void draw_status(const ui_position_t *p, int y)
 	gfx_text(big, 0, y, fix_word(p), p->fix ? ui_col.rx : ui_col.warn);
 	if (grid) {
 		char loc[7];
-		locator(loc, p->lat_e7, p->lon_e7);
+		ui_grid_locator(loc, p->lat_e7, p->lon_e7);
 		gfx_text(big, gfx_width() - gfx_text_width(big, loc) - 2, y, loc, ui_col.fg);
 	}
 	y += big->h + 1;
@@ -445,7 +445,7 @@ static void draw_grid(const ui_position_t *p, int y)
 		return;
 	}
 	char loc[7];
-	locator(loc, p->lat_e7, p->lon_e7);
+	ui_grid_locator(loc, p->lat_e7, p->lon_e7);
 	const font_t *big = gfx_text_width(ui_layout.large, loc) <= w ? ui_layout.large : ui_layout.medium;
 	gfx_text(big, (w - gfx_text_width(big, loc)) / 2, y, loc, ui_col.fg);
 	y += big->h + 2;

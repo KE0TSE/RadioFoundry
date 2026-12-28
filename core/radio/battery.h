@@ -21,10 +21,11 @@ typedef enum { BATT_EV_NONE, BATT_EV_LOW, BATT_EV_CRITICAL } batt_event_t;
 
 typedef struct {
 	uint8_t level;		// batt_level_t
-	uint8_t below;		// readings in a row below the next level's threshold
+	uint8_t below;		// consecutive low readings
+	uint8_t below_crit;	// consecutive critical readings
 	uint16_t mv;		// last reading
-	uint32_t warned_ms;	// last warning, 0 = none at this level
-	uint32_t critical_ms;	// when the level became critical, 0 = not critical
+	uint32_t warned_ms;	// last warning at this level
+	uint32_t critical_ms;	// when the level became critical
 } batt_t;
 
 void batt_init(batt_t *b);

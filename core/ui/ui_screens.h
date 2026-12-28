@@ -54,8 +54,10 @@ typedef struct {
 	bool vfo;		// the VFO, not a channel
 	uint16_t number;	// codeplug channel number (0: the VFO)
 	uint8_t mode;		// radio_mode_t
-	bool am;		// an FM channel (or the VFO) received in AM: the air band (radio_am_channel)
-	uint32_t rx_hz;
+	bool no_tx_tone : 1;	// an FM channel that sends no tone (detail may name the receive one)
+	bool am : 1;		// an FM channel (or the VFO) received in AM: the air band (radio_am_channel)
+	uint32_t rx_hz, tx_hz;
+	uint8_t power;
 	char name[CODEPLUG_NAME_LEN + 1];
 	char zone[CODEPLUG_NAME_LEN + 1];	// the zone's name, "VFO" for the VFO
 	char target[32];	// what PTT talks to here on DMR: "TG 3100 USA" ("" on FM: Home shows the frequency)
@@ -65,7 +67,7 @@ typedef struct {
 	bool busy;		// one receiver: a look in the wait after a call on the other pane found a signal here (not
 				// played; the watch comes here when the wait ends)
 	int16_t rssi_dbm;
-	char caller[48];	// the call coming in: "Joe Smith TG 91" (with a shorter alternate, font.h)
+	char caller[48];	// the caller on this pane, e.g. "N1ABC Alexandra"
 #if CONFIG_YSF
 	bool range;		// a YSF caller's distance and direction are known (its short form is in caller)
 	uint16_t bearing;
@@ -82,7 +84,7 @@ typedef struct {
 	uint32_t last_ms;	// when that call ended
 	bool ended[2];		// a call has ended on pane i since the watch started (or its channel last changed)
 	uint32_t ended_ms[2];	// ... when the last one there ended: each pane says how long ago
-	char caller[48];	// the current or last caller: "Joe Smith TG 91", "FM signal"
+	char caller[48];	// the current or last caller: "N1ABC Alexandra", "FM signal"
 	uint8_t calls;		// calls in hist[]
 	struct {
 		uint8_t pane;
@@ -90,10 +92,18 @@ typedef struct {
 		char caller[48];
 	} hist[4];		// the last calls, newest first: Home lists them where there is room
 	ui_dual_pane_t pane[2];
+	// Dual watch presentation, style and hold saved in dual_state. Hold 0 = three seconds, 1 = live, 2 = off.
+	bool classic, pro2, buddy, card, dismissed, live, group;
+	uint8_t hold, source_pane;
+	int16_t signal;
+	uint32_t src, dst, began, seconds;
+	char extra[36];
 	bool talk_back;		// the setting: after a call on the other channel, PTT talks there a while
 	uint8_t back_to;	// talk back running: the pane selected before it, UI_DUAL_NONE when none runs
 	uint32_t back_ms;	// ... when it goes back (moved on by a call or a transmission there)
 } ui_dual_t;
+// Pane 0 as the one channel on view (dual watch off), for a Home that draws from panes
+void ui_dual_show_single(void);
 #endif
 
 // What the screens show besides the radio view; owned by the UI (ui_app.c)
@@ -210,6 +220,27 @@ typedef struct {
 extern ui_colors_t ui_col;
 // Color theme on color displays (Settings > Display), the values of settings_t.theme. Night is shades of pure red
 // on black, for eyes adapted to the dark: it has no highlight color of its own choosing
+// The tactical themes (KE0TSE, docs/spec/ui.md 8.1; Settings > Display, UI_SET_FIELD_THEME): stored, so never
+// reordered. Off: the theme as set
+enum { UI_FIELD_OFF, UI_FIELD_NIGHT_VISION, UI_FIELD_RED_LIGHT, UI_FIELD_OLIVE, UI_FIELD_COYOTE, UI_FIELD_WOODLAND,
+       UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT,
+       UI_FIELD_EASY_DARK, UI_FIELD_EASY_LIGHT, UI_FIELD_EASY_YELLOW, UI_FIELD_COUNT };
+#if CONFIG_FIELD_THEMES
+typedef struct {
+	color_t bg, panel, bar, line, accent, ink, soft, rx, tx, warn;
+	color_t camo1, camo2, panel1, panel2;	// the camouflage's two other colors, on the screen and in a panel; a theme
+						// without one draws its grid in camo1
+	bool camo;
+	bool easy;		// an Easy read theme: large text, no pattern (easy_read.inc)
+} ui_field_t;
+#define UI_EASY		(ui_field != NULL && ui_field->easy)
+extern const ui_field_t *ui_field;	// the theme in use, NULL for none (or a small or monochrome display)
+void ui_field_set(uint8_t theme);
+void ui_field_panel(int x, int y, int w, int h, int cut, color_t edge, bool active);
+#else
+#define ui_field	((const void *)0)
+#define UI_EASY		false
+#endif
 enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_COUNT };
 // After ui_layout_init; a value out of range is the dark theme
 void ui_theme_set(uint8_t theme);
@@ -281,6 +312,7 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s);
 #if CONFIG_DUAL_WATCH
 // Home while dual watch runs: both channels, each with its frequency, which one PTT uses (PTT) and which one a call is
 // coming in on (RX) or came in on last (Heard)
+void ui_draw_command(const radio_view_t *v, const ui_state_t *s, unsigned focus, unsigned mask, const char *grid);
 void ui_draw_home_dual(const radio_view_t *v, const ui_state_t *s);
 #endif
 void ui_draw_quick(const radio_view_t *v, const ui_state_t *s);
@@ -294,6 +326,10 @@ void ui_draw_incoming_call(const radio_view_t *v, const ui_state_t *s, const cha
 #endif
 // Received emergency: full screen, the caller, how to acknowledge
 void ui_draw_emergency(const radio_view_t *v, const ui_state_t *s, uint32_t id, const char *name);
+// RadioWorks (paging.md 5): the page heard. The whole screen flashes red and white every 400 ms whatever the theme; the
+// words on it carry it on a one bit panel too
+void ui_draw_pager(const radio_view_t *v, const ui_state_t *s, const char *name, uint16_t a_hz, uint16_t b_hz,
+		   uint32_t left_ms);
 // Volume (the VOL key, a radio without a knob): the step 0 (mute) .. RADIO_VOLUME_MAX as a bar and a number
 void ui_draw_volume(const radio_view_t *v, const ui_state_t *s);
 // The knob's volume (s->volbar) over whatever screen is drawn: the label, the same bar as the volume screen and the

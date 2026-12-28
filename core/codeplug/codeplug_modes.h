@@ -31,6 +31,14 @@ bool radio_nxdn_fits(void);
 #define CODEPLUG_RUNS_NXDN	0
 #endif
 
+// What runs D-STAR: the build (CONFIG_DSTAR) and a board whose air interface carries it (core/radio/radio_dstar.c)
+#if CONFIG_DSTAR
+bool radio_dstar_fits(void);
+#define CODEPLUG_RUNS_DSTAR	radio_dstar_fits()
+#else
+#define CODEPLUG_RUNS_DSTAR	0
+#endif
+
 // What runs YSF: the build (CONFIG_YSF) and a board whose air interface carries it (core/radio/radio_ysf.c)
 #if CONFIG_YSF
 bool radio_ysf_fits(void);
@@ -46,7 +54,7 @@ bool radio_ysf_fits(void);
 	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK && CODEPLUG_RUNS_P25)	/* P25 trunked, receive only (radio_p25.c) */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN)	/* NXDN conventional: the radio core runs it (core/radio/radio_nxdn.c) */ \
 	X(5, DMR_AES, "AES", CONFIG_DMR_AES) \
-	X(9, DSTAR, "D-STAR", 0)	/* D-STAR DV (channel-modes.md 4): not in this firmware; the radioworks DM-32UV build runs it */ \
+	X(9, DSTAR, "D-STAR", CODEPLUG_RUNS_DSTAR)	/* D-STAR DV: the radio core runs it (core/radio/radio_dstar.c) */ \
 	X(103, YSF, "YSF", CODEPLUG_RUNS_YSF)	/* 0x67: YSF DN (core/radio/radio_ysf.c) */
 
 // System types: the first byte of a system record

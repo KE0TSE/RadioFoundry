@@ -37,6 +37,14 @@
 // rate 1/2 unconfirmed. It refused rate 1/2 confirmed and dropped rate 3/4 unconfirmed (docs/spec/dmr-data.md 12.9)
 #define IP_CONFIRMED_RATE		DMR_TYPE_RATE_3_4
 #define IP_UNCONFIRMED_RATE		DMR_TYPE_RATE_1_2
+// Every whole packet heard, into the debug link's log ("dpk"): who it came from, who it was for and whether we took it.
+// Host tests that don't link dlog build with DMR_DATA_TRACE=0
+#ifndef DMR_DATA_TRACE
+#define DMR_DATA_TRACE			CONFIG_DLOG
+#endif
+#if DMR_DATA_TRACE
+#include "debuglink/dlog.h"
+#endif
 // Motorola ARS (gotchas 7.1-7.4): registration 5-15 s after power on (spread by radio ID, so that radios switched on
 // together don't collide), and again once the channel, our ID or the server has been unchanged for ARS_SETTLE_MS. A
 // registration the server doesn't acknowledge is retried ARS_RETRIES times, ARS_RETRY_FIRST_MS apart and doubling
@@ -100,8 +108,16 @@ static void unlock(void)
 // --- The burst list being sent ---
 
 // What the list on air is for, so that its end reaches the right owner
-enum { TXK_OTHER, TXK_SMS, TXK_SIGNAL, TXK_ARS, TXK_REPLY, TXK_EMERGENCY, TXK_IP, TXK_UDP, TXK_COUNT };
-static const char *const txKindNames[TXK_COUNT] = { "other", "sms", "signal", "ars", "reply", "emergency", "ip", "udp" };
+enum { TXK_OTHER, TXK_SMS, TXK_SIGNAL, TXK_ARS, TXK_REPLY, TXK_EMERGENCY, TXK_IP, TXK_UDP,
+#if CONFIG_MM_MESH
+	TXK_MESH,
+#endif
+	TXK_COUNT };
+static const char *const txKindNames[TXK_COUNT] = { "other", "sms", "signal", "ars", "reply", "emergency", "ip", "udp",
+#if CONFIG_MM_MESH
+	"mesh",
+#endif
+};
 
 DMR_DATA_BUFFER static dmrBurst_t txBursts[DMR_DATA_MAX_BURSTS];
 static int txBurstCount = 0;
@@ -279,6 +295,11 @@ bool dmrDataServiceIsBusy(void)
 	return txPending || txRunning;
 }
 
+bool dmrDataServicePendingIsOwn(void)
+{
+	return txPending && !txRunning && !txIsReply;
+}
+
 static bool queueTx(int count, uint8_t kind)
 {
 	if (count <= 0)
@@ -427,7 +448,7 @@ int dmrDataServiceSendShortData(bool group, uint32_t dst, uint32_t src, const ui
 
 // --- IP packets (dmrDataServiceSendIP): compressed headers, confirmed delivery ---
 
-static void rxResult(dmrDataRxResult_t result, bool block);
+static void rxResult(dmrDataRxResult_t result);
 
 enum { IPX_IDLE, IPX_QUEUED, IPX_SENDING, IPX_WAITING };
 
@@ -1081,6 +1102,10 @@ static void smsFinish(uint8_t state)
 	smsEnd(state, (state == DMR_REQ_OK) ? DMR_DATA_EV_SMS_SENT : DMR_DATA_EV_SMS_FAILED);
 }
 
+#if CONFIG_MM_MESH
+#include "mmMesh.inc"
+#endif
+
 // Our text as confirmed data: an individual ETSI IP text that wants delivery confirmed (sms.ack has the setting), and
 // an individual TMS message that asks for its TMS ACK while confirmed IP data is on
 static bool smsConfirmed(void)
@@ -1245,7 +1270,19 @@ bool dmrDataServiceSendSMSFormat(bool group, uint32_t dst, const char *text, boo
 	sms.format = format;
 	sms.tries = 0;
 	sms.waiting = false;
-	strncpy(sms.text, text, sizeof(sms.text) - 1u);	// no snprintf: it would bring the C library's printf in
+#if CONFIG_MM_MESH
+	if (group && dst == MM_GROUP)
+	{
+		if (!meshCompose(sms.text, text))
+		{
+			smsFinish(DMR_REQ_FAILED);
+			return false;
+		}
+		sms.format = DMR_SMS_FORMAT_ETSI;
+	}
+	else
+#endif
+		strncpy(sms.text, text, sizeof(sms.text) - 1u);	// no snprintf: it would bring the C library's printf in
 	sms.text[sizeof(sms.text) - 1u] = '\0';
 	sms.state = DMR_REQ_QUEUED;
 	if (!canTransmit())
@@ -1260,6 +1297,13 @@ static void smsTick(void)
 {
 	if (sms.state == DMR_REQ_QUEUED)
 	{
+#if CONFIG_MM_MESH
+		if (sms.group && sms.dst == MM_GROUP && !meshSame(&mesh.tx, 5000))
+		{
+			smsFinish(DMR_REQ_FAILED);
+			return;
+		}
+#endif
 		smsTransmit();// sent when the service is free
 	}
 	else if ((sms.state == DMR_REQ_SENDING) && sms.waiting && ((int32_t)(now - sms.due) >= 0))
@@ -1285,6 +1329,10 @@ static void smsTxDone(bool ok)
 	}
 	if (sms.format == DMR_SMS_FORMAT_T3_UDT || !sms.ack)
 	{
+#if CONFIG_MM_MESH
+		if (ok && sms.group && sms.dst == MM_GROUP)
+			meshSent();
+#endif
 		smsFinish(ok ? DMR_REQ_OK : DMR_REQ_FAILED);
 		return;
 	}
@@ -2200,9 +2248,18 @@ void dmrDataServiceTick(uint32_t nowMs, const dmrDataChannel_t *ch)
 	// Confirmed data to us whose last blocks never came (lost bursts): what is missing is asked for
 	if (dmrDataRxConfirmedActive() && ((now - lastBlockWindow) > CNF_RX_STALL_MS))
 	{
-		rxResult(dmrDataRxConfirmedEnd(), false);
+		rxResult(dmrDataRxConfirmedEnd());
 	}
 
+#if CONFIG_MM_MESH
+	meshTick();
+	if (txPending && !txRunning && (txKind == TXK_MESH ||
+		(txKind == TXK_SMS && sms.group && sms.dst == MM_GROUP)) && !meshSame(&mesh.tx, 5000))
+	{
+		txPending = false;
+		txGiveUp();
+	}
+#endif
 	if (txPending && !txRunning)
 	{
 		// Replies go at once: the sender waits for them, and they follow its packet, not ours
@@ -2292,7 +2349,9 @@ static bool isForUs(const dmrDataPacket_t *packet)
 {
 	if (packet->src == channel.ownId)
 	{
-		return false;// our own transmission, repeated back
+		// Our own transmission, repeated back. One sent to our own ID individually is for us all the same: a network
+		// delivering a text it stored, sent from a channel that had our ID, retries it for ever unless we take it
+		return !packet->group && (packet->dst == channel.ownId);
 	}
 
 	if (!packet->group)
@@ -2323,7 +2382,7 @@ static void handlePacket(const dmrDataPacket_t *packet);
 
 // What the receiver made of a confirmed packet: a selective ACK for bad or lost blocks, a NACK for a CRC-32 failure
 // with good blocks (TS 102 361-3 5.4.2.2), when it is to us and asks for a response
-static void rxResult(dmrDataRxResult_t result, bool block)
+static void rxResult(dmrDataRxResult_t result)
 {
 	const dmrDataPacket_t *p = &dmrDataRxPacket;
 
@@ -2334,7 +2393,7 @@ static void rxResult(dmrDataRxResult_t result, bool block)
 	}
 	if ((result != DMR_DATA_RX_RETRY) && (result != DMR_DATA_RX_NACK))
 	{
-		stats.rxCrcErrors += (block && (result == DMR_DATA_RX_ERROR)) ? 1 : 0;
+		stats.rxCrcErrors += (result == DMR_DATA_RX_ERROR) ? 1 : 0;
 		return;
 	}
 	stats.rxCrcErrors++;
@@ -2396,6 +2455,13 @@ static void handlePacket(const dmrDataPacket_t *packet)
 	bool confirmed = (packet->dpf == DMR_DPF_CONFIRMED) && !packet->group;
 
 	stats.rxPackets++;
+#if DMR_DATA_TRACE
+	// dpk <src>><dst>[g] own <our ID> dpf <format> sap <SAP> ns <N(S)> r<response requested> <us|own|not>
+	dlog("dpk %u>%u%s own %u dpf %u sap %u ns %u r%u %s", (unsigned)packet->src, (unsigned)packet->dst,
+			packet->group ? "g" : "", (unsigned)channel.ownId, (unsigned)packet->dpf, (unsigned)packet->sap,
+			(unsigned)(packet->sendSeq & 0x07), (unsigned)packet->responseRequested,
+			forUs ? "us" : (packet->src == channel.ownId ? "own" : "not"));
+#endif
 	// Confirmed data to us must be acknowledged, whatever it carries, or the sender keeps retrying
 	pendingReply_t reply = {
 			.queuedAt = now,
@@ -2605,6 +2671,24 @@ static void handlePacket(const dmrDataPacket_t *packet)
 		return;
 	}
 
+#if CONFIG_MM_MESH
+	if (packet->group && packet->dst == MM_GROUP)
+	{
+		if (!packet->privacy.encrypted && packet->dpf == DMR_DPF_DEFINED_SHORT && format == DMR_SMS_FORMAT_ETSI)
+			meshReceive(packet->src, tms.text);
+		return;
+	}
+	// B's directed mesh forwards use ordinary IP text. Only reserve the envelope on the
+	// dedicated mesh channel, from B to our endpoint; unrelated private SMS still reach the inbox.
+	if (!packet->group && packet->dst == channel.ownId && packet->src == MM_B &&
+		(channel.ownId == MM_A || channel.ownId == MM_C) && channel.meshCall[0] &&
+		channel.talkGroup == MM_GROUP && format == DMR_SMS_FORMAT_ETSI_IP && !strncmp(tms.text, "MM1", 3))
+	{
+		if (!packet->privacy.encrypted && packet->dpf == DMR_DPF_UNCONFIRMED)
+			meshReceive(packet->src, tms.text);
+		return;
+	}
+#endif
 	// A sender that missed our ACK sends the message again: ACKed again above, but kept (and announced) once. The
 	// sequence number isn't compared: BrandMeister resends an unacknowledged text with a new one (gotcha 5.8)
 	for (int i = 0; i < inboxUsed; i++)
@@ -2828,7 +2912,7 @@ void dmrDataServiceRxBurst(const dmrBurst_t *burst, uint32_t nowMs)
 			break;
 		case DMR_DATA_RX_RETRY:
 		case DMR_DATA_RX_NACK:
-			rxResult(r, block);
+			rxResult(r);
 			break;
 		default:
 			break;
@@ -2837,14 +2921,23 @@ void dmrDataServiceRxBurst(const dmrBurst_t *burst, uint32_t nowMs)
 
 // --- The rest of the host's API ---
 
+// KE0TSE: the rate of our confirmed IP packets as the settings give it (Text data rate)
+static uint8_t ipRateOf(void)
+{
+	return (env.noRate34 || (settings.ipRate == DMR_IP_RATE_12)) ? DMR_TYPE_RATE_1_2 : IP_CONFIRMED_RATE;
+}
+
 void dmrDataServiceInit(const dmrDataEnv_t *e)
 {
+#if CONFIG_MM_MESH
+	memset(&mesh, 0, sizeof(mesh));
+#endif
 	memset(&env, 0, sizeof(env));
 	if (e != NULL)
 	{
 		env = *e;
 	}
-	ipConfirmedRate = env.noRate34 ? DMR_TYPE_RATE_1_2 : IP_CONFIRMED_RATE;
+	ipConfirmedRate = ipRateOf();
 	txEnded = false;
 	txEndStamp = false;
 	dmrDataRxReset();
@@ -2852,8 +2945,14 @@ void dmrDataServiceInit(const dmrDataEnv_t *e)
 
 void dmrDataServiceSetSettings(const dmrDataSettings_t *s)
 {
+	bool rate = s->ipRate != settings.ipRate;
+
 	settings = *s;
 	dmrDataSetUdpCompression(settings.udpCompress);
+	if (rate)
+	{
+		ipConfirmedRate = ipRateOf();	// only on a change: the debug link's bench override stays until then
+	}
 }
 
 void dmrDataServiceGetSettings(dmrDataSettings_t *s)

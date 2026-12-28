@@ -18,6 +18,8 @@ static const codeplug_key_row_t radio_keys[] = {
 			 CODEPLUG_DMR_ID_MAX),
 	CODEPLUG_KEY_ROW(CODEPLUG_KEY_IP_GATEWAY, CODEPLUG_T_ID, CONFIG_DMR_IP_GATEWAY, dmrDataSettings_t, ipGatewayId, 0,
 			 CODEPLUG_DMR_ID_MAX),
+	// KE0TSE: Text data rate (Settings > Connections): DMR_IP_RATE_34 or DMR_IP_RATE_12
+	CODEPLUG_KEY_ROW(CODEPLUG_KEY_KE_TEXT_RATE, CODEPLUG_T_ENUM, CONFIG_DMR_DATA_CORE, dmrDataSettings_t, ipRate, 0, 1),
 };
 #define RADIO_KEYS_N	((uint8_t)(sizeof(radio_keys) / sizeof(radio_keys[0])))
 _Static_assert(sizeof(radio_keys) / sizeof(radio_keys[0]) <= CODEPLUG_KEYS_MAX, "codeplug_keys_store's batch");

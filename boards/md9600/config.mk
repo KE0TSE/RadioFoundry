@@ -61,10 +61,28 @@ BOARD_REQUIRED := FM
 # Supported, but the maximal configuration leaves PPP off: it stands in for the USB network adapter on UART-only radios
 # (docs/spec/ppp.md), and this one has the adapter. The all-feature image exceeds app FLASH with satellite tracking
 # enabled, so only the maximal build turns it off; the default build keeps it on.
-MAXIMAL_SKIP := NET_PPP LANG_ES LANG_IT LANG_FR LANG_ZH
+# KE0TSE: the pager and the APRS map aren't in this radio's image (D-STAR took their flash): not in the maximal either
+MAXIMAL_SKIP := NET_PPP LANG_ES LANG_IT LANG_FR LANG_ZH PAGER APRS_MAP
 MAXIMAL_VARS := CONFIG_SATELLITE_TLE=n
 # English only (the owner's choice, 2026-11-03)
 CONFIG_LANG_ES ?= n
 # The maximal configuration leaves the other languages and their fonts (about 110 KB) out of its flash check.
 CONFIG_RX_EXT ?= n
 BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and an IF chain, no single receiver chip)
+
+# KE0TSE's build: the TYT handhelds' RadioWorks audio and D-STAR on this radio too, with satellite tracking out to make
+# room (about 28 KB; D-STAR takes about 15 KB). CONFIG_SATELLITE_TLE=y on the make line brings it back
+# RadioWorks (W2WFP) audio: the EQ styles on DMR, P25 and NXDN and the receive sensitivity gate (radio/voice_audio.h)
+CONFIG_W2_AUDIO ?= y
+# D-STAR DV (docs/spec/dstar.md): receive through the soft modem on the FM copy, transmit through the chip, voice on the
+# MCU's codec, as on the TYT handhelds. Untested on this radio. On with DMR and P25 (it needs both)
+CONFIG_DSTAR ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_P25),n)
+# KE0TSE's build: the RSSI graph in Tools. The spectrum scope needs a synthesizer-only retune for each point
+# (md9600_rf_rx programs the PLL and the IF chain and waits for them to settle), not written yet
+CONFIG_RSSI_GRAPH ?= y
+BOARD_NOT_WRITTEN += SPECTRUM_SCOPE	# a synthesizer-only retune for each point (hal_radio_t.scope_tune)
+# Also out, for room: DMR Tier III trunking (about 39 KB;
+# ham DMR doesn't use it, and P25 trunking stays) and zone and channel sharing (about 16 KB)
+CONFIG_SATELLITE_TLE ?= n
+CONFIG_DMR_TRUNK ?= n
+CONFIG_ZONE_SHARE ?= n

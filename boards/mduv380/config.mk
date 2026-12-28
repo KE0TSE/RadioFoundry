@@ -7,8 +7,6 @@
 # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
 # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
 CONFIG_APRS_IGATE ?= n
-# P25 receive debugging: the debug link's raw air commands (rfoundry_debug.py air open/rx/close) now come with
-# CONFIG_BENCH_DIAG=y (docs/build-config.md); build with that on the command line to capture HR_C6000 records again
 # SNMP (about 7 KB), rig control over the network (rigctld, about 4 KB) and the split duplex repeater (about 18 KB) are
 # off by default: since P25 trunking and Phase 2 came in, the app region holds YSF, the soft modem's receive options and
 # the single frequency repeater only without them. Web control stays. A build that wants one turns it on and makes room
@@ -42,3 +40,31 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and 
 # a wide language is in use (core/ui/ui_screens.c, docs/spec/ui.md 2.5), so a 16 px CJK glyph fits; Home then has no
 # zone line and a list shows 5 rows instead of 7. Off by default like on every radio. Its glyph table (about 27 KB,
 # docs/feature-matrix.md) is far smaller than the old GB2312 one: the `chinese` CI extra builds it beside the default build
+
+# KE0TSE's build: Spanish off, its 28 KB for the RadioWorks features (the EQ styles and receive sensitivity, the
+# pager, Auto timeslot, PTT tones A and B); English only
+CONFIG_LANG_ES ?= n
+# RadioWorks (W2WFP) audio: the EQ styles on DMR, P25 and NXDN and the receive sensitivity gate (radio/voice_audio.h)
+CONFIG_W2_AUDIO ?= y
+# The APRS map (docs/spec/aprs-map.md): the radar of the stations heard, tracking on the APRS frequency
+CONFIG_APRS_MAP ?= $(CONFIG_APRS_RX)
+# D-STAR DV (docs/spec/dstar.md): receive through the soft modem on the FM copy (the chip's correlator doesn't lock at
+# D-STAR's 1200 Hz), transmit through the chip with its own pulse (AIR_FIT_SHAPE_APPROX); voice on the MCU's codec
+# On with DMR and P25 (it needs both): a build without either leaves it out, as a sub-feature
+CONFIG_DSTAR ?= $(if $(filter y,$(CONFIG_DMR)),$(CONFIG_P25),n)
+# RadioWorks (W2WFP) paging: two-tone and QCII pages heard on FM (the APRS tap's audio), DMR, P25 and NXDN, the alert
+# and the Pager menu's page (docs/spec/paging.md). Left out where D-STAR is built: its codec and engine take the
+# flash it held (about 14 KB with 13 KB free before). CONFIG_DSTAR=n CONFIG_PAGER=y builds it back
+CONFIG_PAGER ?= $(if $(filter y,$(CONFIG_DSTAR)),n,y)
+
+# KE0TSE's build: the tactical themes (docs/spec/ui.md 8.1)
+CONFIG_FIELD_THEMES ?= y
+# KE0TSE's build: the spectrum scope and the RSSI graph in Tools
+CONFIG_SPECTRUM_SCOPE ?= y
+CONFIG_RSSI_GRAPH ?= y
+# Room for them. Out: DMR Tier III trunking (about
+# 39 KB; ham DMR doesn't use it, and P25 trunking stays), satellite tracking (about 27 KB) and zone and channel sharing
+# (about 16 KB). CONFIG_<name>=y on the make line brings one back
+CONFIG_DMR_TRUNK ?= n
+CONFIG_SATELLITE_TLE ?= n
+CONFIG_ZONE_SHARE ?= n

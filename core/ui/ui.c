@@ -125,7 +125,9 @@ static uint8_t backlight_target(uint32_t now)
 {
 	uint32_t idle = input_idle_ms();
 	uint32_t since_radio = now - radio_active_ms;
-	if (since_radio < idle)
+	if (ui_app_rssi_graph_open())
+		idle = 0;
+	else if (since_radio < idle)
 		idle = since_radio;
 	// Dim and off times from the radio's settings (Display > Backlight Dim/Off), dimmer on a low battery
 	return radio_backlight_pct(brightness(), idle);
@@ -219,7 +221,8 @@ static void ui_task(void *arg)
 		}
 		now = hal_millis();
 		s = radio_view_serial();
-		if (s != serial) {	// and after it: what the key changed shows in this pass
+		// The graph takes the latest sample even when the home meter did not change.
+		if (s != serial || ui_app_rssi_graph_open()) {
 			serial = s;
 			radio_get_view(&view);
 			radio_view_for_screen(&view);

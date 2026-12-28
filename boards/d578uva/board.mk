@@ -46,3 +46,8 @@ BOARD_PACKET_MODEM := y
 BOARD_SLOPE_TAP := y
 BOARD_VOLUME_B := y
 BOARD_TEMP := y
+# KE0TSE: the owner's start screen image (boards/d578uva/boot_image_data.h, tools/boot_image.py; ui_screens.c
+# draw_boot_image), the Mountain Man ComTech mark as on the TYT handhelds:
+#   tools/boot_image.py tools/boot_art/mountain_mark_120x44.png --size 120x44 --flat --colors 4 \
+#       --title "MOUNTAIN MAN" --subtitle COMTECH --tag "TG 80918" > boards/d578uva/boot_image_data.h
+MCU_DEFS   += -DBOOT_IMAGE=1

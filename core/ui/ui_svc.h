@@ -59,6 +59,7 @@ extern radio_view_t ui_svc_view;
 #define UI_FEAT_NXDN		(1u << 23)	// NXDN on this board (CONFIG_NXDN, radio_nxdn_fits): the same
 #define UI_FEAT_SPEAKER_SELECT	(1u << 24)	// a speaker besides the radio's own (speaker_out_available): its Sound row
 #define UI_FEAT_YSF		(1u << 25)	// YSF on this board (CONFIG_YSF, radio_ysf_fits): the same
+#define UI_FEAT_DSTAR		(1u << 26)	// D-STAR on this board (CONFIG_DSTAR, radio_dstar_fits): the same
 uint32_t ui_svc_features(void);
 // The parts of it each package reports (ui_svc_features ORs them): dmr-voice / radio core, dmr-data, storage-cps,
 // radio-features
@@ -91,7 +92,7 @@ bool ui_svc_mode(uint8_t mode);			// radio_mode_t: the VFO's mode (a channel's g
 static inline const char *ui_mode_name(uint8_t mode)
 {
 	return mode == RADIO_MODE_DMR ? "DMR" : mode == RADIO_MODE_P25 ? "P25" : mode == RADIO_MODE_NXDN ? "NXDN" :
-	       mode == RADIO_MODE_YSF ? "YSF" : "FM";
+	       mode == RADIO_MODE_YSF ? "YSF" : mode == RADIO_MODE_DSTAR ? "D-STAR" : "FM";
 }
 // Copy to VFO: the channel on view into the VFO, which opens (CONFIG_VFO). Returns a radio_vfo_copy_t: VFO_COPY_OK
 // when the request went to the radio core, else why nothing changed
@@ -159,6 +160,16 @@ bool ui_svc_zone_pending(void);
 // Write the talk target into the channel (UI_TALK_PERMANENT): false if it isn't a stored contact or can't be written
 bool ui_svc_save_talk_target(uint32_t id, bool private_call);
 
+#if CONFIG_SPECTRUM_SCOPE
+#include "radio/scope.h"
+// KE0TSE the spectrum scope (radio/scope.h): whether this radio has it; on (sweeps from *ui_svc_scope_want(), changes
+// counting from the next sweep) or off; the levels swept so far
+bool ui_svc_scope_available(void);
+void ui_svc_scope(bool on);
+volatile scope_cfg_t *ui_svc_scope_want(void);
+const scope_t *ui_svc_scope_data(void);
+#endif
+
 // --- Scan (radio-features). Whether a scan runs is radio_view_t.scan ---
 bool ui_svc_scan(bool on);			// on: the zone (in the VFO: the band); off: stop where it is
 bool ui_svc_scan_skip(void);			// nuisance delete of the channel that stopped the scan
@@ -192,6 +203,8 @@ typedef struct {
 	uint16_t gps_bearing;
 } ui_dual_rx_t;
 bool ui_svc_dual_rx(const radio_view_t *v, uint8_t pane, ui_dual_rx_t *out);
+// Full DMR directory text for the caller, before the contact label length limit.
+bool ui_svc_dual_identity(uint32_t src, char *out, size_t len);
 // VFO `index`'s settings (0 or 1) while something else is on view (a dual watch pane). False: not known
 bool ui_svc_vfo_get(uint8_t index, channel_t *out);
 
@@ -314,6 +327,24 @@ bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out);	// false past the last
 bool ui_svc_emergency(bool on);
 // Our own emergency is going (alarm, hot mic or in emergency until canceled): the key then cancels it
 bool ui_svc_emergency_active(void);
+// RadioWorks paging (docs/spec/paging.md 5-6, CONFIG_PAGER). The alert: the two minute screen, ended early by OKAY,
+// Back, or the channel going away. The send: the pagers the CPS's Paging tab built, and the page itself
+#define UI_PAGE_SENT		0u	// the radio took it: it keys and sends
+#define UI_PAGE_NONE		1u	// no such pager
+#define UI_PAGE_RX_ONLY		2u	// the channel receives only: nothing goes out
+#define UI_PAGE_INHIBITED	3u	// the radio's TX inhibit is on
+#define UI_PAGE_NOT_FM		4u	// a page goes out on FM only
+#define UI_PAGE_NO_TONE		5u	// no FM tone path on this board
+bool ui_svc_pager_active(void);
+uint32_t ui_svc_pager_left_ms(uint32_t now_ms);	// what is left of the two minutes
+void ui_svc_pager_dismiss(void);
+// The page heard: the pager's name, and the tones it was found by
+bool ui_svc_pager_last(char *name, uint8_t size, uint16_t *a_hz, uint16_t *b_hz);
+// The pagers the Paging tab built: how many, and one's name and tones
+uint8_t ui_svc_pager_count(void);
+bool ui_svc_pager_info(uint8_t i, char *name, uint8_t size, uint16_t *a_hz, uint16_t *a_ms, uint16_t *b_hz, uint16_t *b_ms);
+// Send pager i on the current channel: UI_PAGE_SENT, or why not
+uint8_t ui_svc_pager_send(uint8_t i);
 // dmr-ext: a new emergency alert heard becomes UI_EV_EMERGENCY (ok: an alarm, else a call); run from ui_svc_poll
 void ui_svc_emergency_poll(void);
 // Every UI pass: fire UI_EV_APRS_MESSAGE when a new message addressed to us arrives (CONFIG_APRS_RX; weak no-op without it)
@@ -401,6 +432,11 @@ bool ui_svc_zone_offer_import(uint32_t serial, uint16_t zone);
 #define UI_DUAL_CODE	0xFFFF
 #define UI_DUAL_ON	0x10000
 #define UI_DUAL_B_SEL	0x20000
+#define UI_DUAL_CLASSIC 0x40000
+#define UI_DUAL_HOLD_SHIFT 19
+#define UI_DUAL_V2 0x200000
+#define UI_DUAL_HOLD_MASK 0x180000
+#define UI_DUAL_DISPLAY 0x3C0000 // dual_state bits 2..5 in the upper half
 
 #define UI_KEY_ROLES	9	// KEYASSIGN_ROLES (core/input/keyassign.h)
 
@@ -502,6 +538,24 @@ typedef enum {
 	// Our position sent in YSF DN calls 0 / 1 (Settings > Location and quick settings, CONFIG_YSF; the position
 	// service's, as UI_SET_POS_DMR_CALLS)
 	UI_SET_POS_YSF_CALLS,
+	// Mic gain for a mode of its own, 0-10 (settings_t.mic_gain_fm/-dmr/-nxdn/-p25): unset reads as the radio's Mic
+	// gain. The radio puts the mode's own in force when it keys a transmission on that mode's channel
+	UI_SET_MIC_GAIN_FM, UI_SET_MIC_GAIN_DMR, UI_SET_MIC_GAIN_NXDN, UI_SET_MIC_GAIN_P25,
+	// RadioWorks (W2WFP) audio (settings_t.w2_audio; radio/voice_audio.h): Mic sensitivity MIC_SENS_*, Receive
+	// sensitivity RX_SENS_*, the speaker's and the microphone's EQ styles VOICE_EQ_*
+	UI_SET_W2_MIC_SENS, UI_SET_W2_RX_SENS, UI_SET_W2_EQ_RX, UI_SET_W2_EQ_TX,
+	UI_SET_DMR_BUSY_DENY,
+	UI_SET_DISCONNECT_TG,
+	UI_SET_BUDDY, UI_SET_PIN = UI_SET_BUDDY + 4, UI_SET_MM_LAST = UI_SET_PIN + 3,
+	UI_SET_FM_BCL, UI_SET_FM_ROGER,
+	// KE0TSE: Settings > Connections > Text data rate, DMR_IP_RATE_34 / DMR_IP_RATE_12 (CODEPLUG_KEY_KE_TEXT_RATE,
+	// dmr-data.md 12.10)
+	UI_SET_TEXT_RATE,
+	// KE0TSE: Settings > Display > Tactical theme, UI_FIELD_* (docs/spec/ui.md 8.1; settings_t.field_theme)
+	UI_SET_FIELD_THEME,
+#if CONFIG_MM_MESH
+	UI_SET_MESH_ROLE,
+#endif
 	UI_SET_COUNT
 } ui_setting_t;
 
@@ -514,6 +568,20 @@ enum {
 	UI_ACCENT_PURPLE, UI_ACCENT_PINK, UI_ACCENT_COUNT
 };
 int32_t ui_svc_setting_get(uint8_t id);
+static inline uint32_t ui_disconnect_tg(void)
+{
+	int32_t id = ui_svc_setting_get(UI_SET_DISCONNECT_TG);
+	return id > 0 && id <= 16776415 ? (uint32_t)id : 4000u;
+}
+
+static inline bool ui_buddy(uint32_t id)
+{
+	if (id)
+		for (int i = 0; i < 4; i++)
+			if ((uint32_t)ui_svc_setting_get(UI_SET_BUDDY + i) == id)
+				return true;
+	return false;
+}
 bool ui_svc_setting_set(uint8_t id, int32_t value);
 // The RAM table behind the stub (defaults until set): for the settings no package stores
 int32_t ui_svc_ram_get(uint8_t id);
@@ -577,6 +645,12 @@ void ui_svc_poll(void);
 // Every UI pass: the side key assignment follows a codeplug a CPS wrote, and a change made in Settings goes to the
 // codeplug (CONFIG_KEY_ASSIGN)
 void ui_svc_keys_poll(void);
+// The APRS map (aprs-map.md 3): while on, the first two side keys zoom whatever they are assigned to, the first one in
+// (as 3) and the second one out (as 1); off gives them back. No-op without CONFIG_KEY_ASSIGN
+void ui_svc_side_keys_zoom(bool on);
+// RadioWorks (W2WFP) Auto timeslot: the radio view's last learned slot (radio_dmr_view_t.ts_learn_*), every tick; a new
+// one is kept in the codeplug (key 0x8039)
+void ui_svc_w2_ts_learned(uint8_t seq, uint16_t ch, uint8_t ts);
 // A home key's event (ACT_HOME_KEY_n, board.home_keys): the action it does now, its function on Home (home true) or
 // the key's own action elsewhere; ACT_NONE for nothing. Any other action comes back as it is (CONFIG_KEY_ASSIGN)
 uint8_t ui_svc_home_key(uint8_t action, uint8_t gesture, bool home);

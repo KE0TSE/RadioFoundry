@@ -60,3 +60,9 @@ BOARD_NOT_WRITTEN += HOTSPOT_SPLIT	# needs the hotspot (above)
 BOARD_NOT_WRITTEN += SFR	# needs the voice frames on the MCU (above)
 BOARD_NOT_WRITTEN += NET_USRP	# needs an audio tap (PCM both ways): the voice stays in the baseband, only receive audio reaches the MCU
 BOARD_REQUIRED := FM
+
+# KE0TSE's build: the TYT handhelds' RadioWorks audio (the EQ styles on DMR, P25 and NXDN and the receive sensitivity
+# gate, radio/voice_audio.h) and the APRS map (stations heard, on a radar). D-STAR needs a PCM path to the speaker, which
+# this radio's MCU doesn't have (BOARD_NO_PCM)
+CONFIG_W2_AUDIO ?= y
+CONFIG_APRS_MAP ?= y

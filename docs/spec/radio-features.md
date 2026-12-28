@@ -135,7 +135,8 @@ VFO during the watch copies into a VFO the other channel isn't on: the one last 
 | The same pair again | Only the selection changes: no retune, the stop goes on (cheap; the UI asks again on every change) |
 | A new pair | The receiver stays where it is when that channel is still one of the two (a call it holds too), else it tunes the selected one |
 | A signal | Holds the receiver as in a scan, then the wait (`dual_delay_ms`, below). Resume mode stop counts as carrier: a signal never ends the watch |
-| The wait after a signal | The receiver stays on that channel for the reply, and after each dwell there looks at the other channel for one dwell (squelch shut). A signal found there sets its bit in the view's `dual_busy` (the pane shows Busy) and is not played or held: the receiver goes back and the wait goes on. A look starts only if a look and a dwell back fit in what is left of the wait. When the wait ends the watch alternates again, so a busy channel is held then. A look that hears nothing clears the bit, as does the watch's own hop to that channel and a stop. A hold (a signal, the DMR reply window) has no looks |
+| The wait after a signal | The receiver stays on that channel for the reply, and after each dwell there looks at the other channel for one dwell (squelch shut). A call found there sets its bit in the view's `dual_busy` (the pane shows Busy) and is not played or held. On FM a carrier is a call. On DMR it takes bursts other than idle ones on the channel's color code and timeslot, on P25, NXDN and YSF a call of the channel's NAC, RAN or DG-ID, and none of them a call decided against: a repeater's carrier between calls sets nothing. A modem reports a call it hasn't joined as activity (`DMR_EV_ACTIVITY`, [dmr-modem.md](dmr-modem.md)), with its slot. Through a repeater a slot the CACH hasn't named yet counts for no slot. A DMR look that hears a carrier or a burst of the channel's color code (idle ones too) stays until it decides for a call or against one, up to `SCAN_SETTLE_MS` + `RADIO_DUAL_DECIDE_MS` (650 ms) and never past a dwell before the wait ends: some modems find a call in progress only at its next voice sync or embedded LC, a superframe and a slot in. An idle repeater so costs the selected channel up to that long per look. A look can still miss a call in progress, when the modem doesn't find it within the look. After the look the receiver goes back and the wait goes on. A look starts only if a look and a dwell back fit in what is left of the wait. When the wait ends the watch alternates again, so a busy channel is held then. The bit stays while the looks hear a carrier there, since a look is shorter than a DMR superframe and can miss a call that goes on. The first look of each wait needs the call itself: the call that set the bit may have ended during our transmission or a hold, with the repeater's carrier still up. A look that hears no carrier, or a call decided against, clears it, as does the watch's own hop to that channel and a stop. A hold (a signal, the DMR reply window) has no looks |
+| Signal level | On one receiver the view's `rssi_dbm` is the selected channel's, read while the receiver is there and past its settle (`SCAN_SETTLE_MS`), and the other channel's only while a signal holds the receiver there. Where the wait has no looks (a second receiver that only senses, or a build without `CONFIG_DUAL_WATCH`), the wait after that signal shows the other channel's too. The floors of two channels can be 10 dB apart, so the meter would jump at every hop. Squelch, scan and roaming use the receiver's own reading |
 | DMR reply window | Holds the selected channel while it runs (PTT talks there). On the other channel it doesn't |
 | PTT | Tunes the selected channel first if the receiver is on the other, and transmits there. The watch goes on: after the transmission (DMR: after its tail) the selected channel waits (`dual_delay_ms`, with looks at the other), and a reply holds it |
 | Monitor down | Tunes the selected channel first if the receiver is on the other, then acts as without the watch (FM: squelch open; DMR: digital monitor on the release). The watch pauses there while the key is held |
@@ -157,7 +158,9 @@ A P25 or NXDN channel (a stored one, or the VFO in that mode) can be either side
 is one only where the board receives that mode at the channel's rate, never as a trunked channel, and a look there
 starts its engine, probes a carrier for up to 700 ms and holds for a call that plays. The air interface runs one engine
 at a time, so with P25 on one side and NXDN on the other each hop stops one engine and starts the other. The UI
-refuses a trunked channel (P25 or Tier III) at once; a mode the board can't receive is refused by the radio core, and
+refuses a trunked channel (P25 or Tier III) at once, and a start from the Dual watch key or tile doesn't use one it
+remembers or finds itself: when the last B (or the last A, taken when the radio is on the last B) is trunked or can't be
+read, B is the next channel that can be watched. A mode the board can't receive is refused by the radio core, and
 the watch doesn't start. The panes name the mode and show no tone or bandwidth for it, and don't show the caller of a
 P25 or NXDN call.
 
@@ -182,6 +185,40 @@ so (the debug link's `dual.both`).
 
 `ui_svc_receivers()` is 2 on such a radio, and `ui_svc_dual_rx(pane)` reports each pane's own receiver while the
 second one has its channel: the dual watch screens then show a call on each pane at once.
+
+### 2.3 Spectrum scope (CONFIG_SPECTRUM_SCOPE)
+
+Tools > Spectrum scope shows the receiver's level across the frequencies around a center, one column a frequency
+step. Receive only. Which radios have it: [feature-matrix.md](../feature-matrix.md).
+
+**What a board provides.** Three optional calls in `hal_radio_t` (NULL: no scope, and Tools shows the row dimmed):
+
+| Call | What it does |
+|---|---|
+| `scope_tune(hz)` | Moves the receiver's synthesizer alone to `hz` (no filter, tone or audio change) and returns at once; false for a frequency the receiver can't tune. Refused while transmitting or asleep |
+| `scope_level()` | The level in dBm at the tuned point, as `status()` reads it; `INT16_MIN` for no reading. The core calls it a dwell after the tune |
+| `scope_end()` | Puts the receiver back where `rx()` left it. While transmitting it does nothing, and the board's next tune after the transmission is a full one |
+
+**The sweep** (`core/radio/scope.c`). The UI writes what it wants into `radio_scope_want` (center, step, bins, dwell,
+listen) and sends `RREQ_SCOPE`. Each sweep starts from a copy of it, so a change counts from the next sweep; a new
+center, step or bin count clears the levels. `radio_scope.level[]` holds dBm + 160 for each bin (0: no reading) and
+`seq` moves on each point.
+
+| | |
+|---|---|
+| Bins | 16-128 (the UI uses at most 64, one or more pixel columns each) |
+| Step | 1 kHz - 1 MHz |
+| Dwell | 40-250 ms a point (default 50). A receiver's level can take tens of milliseconds to follow a retune, so the core tunes a point, lets its other polls run, and reads the level once the dwell has passed. It never waits inside a poll |
+| When | Only an idle receiver: squelch closed, no PTT, monitor, scan, hotspot or broadcast FM. Otherwise the receiver goes back to its channel and the sweep waits. Dual watch keeps running: the sweep goes on between its stops, as with listen on, and waits while dual watch looks at the other channel after a signal |
+| Listen off | The poll belongs to the scope: no squelch, scan or time-out reading. The receiver stays on swept points between polls |
+| Listen on | The receiver goes back to the channel after about `SCOPE_BATCH_MS` of points, its readings settle (`SCAN_SETTLE_MS`), and one poll reads the squelch. A signal there opens it and pauses the sweep |
+| Battery saving | Off while the scope runs |
+
+The UI (`core/ui/ui_scope.c`) follows the channel's frequency unless the user moves the center, keeps a peak hold of its
+own, and draws the reference level and range the user picks. Leaving the screen stops the scope.
+
+**Open points, for the bench.** The shortest dwell that still gives a settled level on each chip; whether DMR receive
+must wait longer after the scope ends; the level's accuracy at the band edges.
 
 ## 3. FM transmit extras
 

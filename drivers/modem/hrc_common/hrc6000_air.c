@@ -286,7 +286,7 @@ int16_t hrc6000_air_sync_outer16(const uint8_t *raw, const uint8_t *syms)
 }
 
 static const uint8_t ERASED_HARD[HRC6000_AIR_SYMS / 4];
-// The MD-UV380 family's chip (seen on an MD-UV390 10 W, P25) stores a detected 24-symbol sync with only its first
+// The chip (seen on one radio's, P25) stores a detected 24-symbol sync with only its first
 // five and last four symbols as received: chip positions 27..41 hold the chip's own values (three constant, the rest
 // changing with the frame), not the signal. So the level scale comes from the symbols that are the signal's, and the
 // sync's place in the record is written with the pattern the chip has just matched
@@ -505,28 +505,6 @@ static void take_half(hrc6000_air_t *a, uint32_t t)
 }
 
 // Receive (10.2). The timing starts again: the next chunk is a gap, FREE_RUN until a sync
-// Diagnostics: a record the chip flagged with a sync, its levels in chip order (6-bit, signed), copied in the
-// interrupt and handed to hrc6000_air_raw_hook from the poll; at most DBG_RAW_MAX per receive set-up
-#define DBG_RAW_MAX	48u	// records logged per receive set-up: each synced one, and every 5th of the rest
-static int8_t dbg_raw[HRC6000_AIR_SYMS];
-static volatile bool dbg_raw_ready;
-static uint8_t dbg_raw_n;
-static uint32_t dbg_raw_t;
-static bool dbg_raw_synced;
-static int8_t dbg_early[HRC6000_AIR_EARLY_SYMS];
-static bool dbg_early_ok;
-
-void (*hrc6000_air_raw_hook)(const int8_t *levels, uint32_t t_us, bool synced, const int8_t *early);
-
-static void dbg_raw_log(void)
-{
-	if (!dbg_raw_ready)
-		return;
-	if (hrc6000_air_raw_hook)
-		hrc6000_air_raw_hook(dbg_raw, dbg_raw_t, dbg_raw_synced, dbg_early_ok ? dbg_early : NULL);
-	dbg_raw_ready = false;
-}
-
 static void rx_setup(hrc6000_air_t *a)
 {
 	if (a->rx_copy) {
@@ -543,7 +521,6 @@ static void rx_setup(hrc6000_air_t *a)
 	}
 	w(a, R_L2_CTL, L2_PHY_RX);
 	w(a, R_SLOT_CTL, CTL_SOFT);
-	dbg_raw_n = 0;
 	a->unsynced = 0;
 	a->since_sync = (uint8_t)(a->sync_per + 1u);
 	a->rearm_hold = false;
@@ -678,21 +655,12 @@ static void tx_slot(hrc6000_air_t *a, uint32_t t)
 	}
 }
 
-// The record's start read at the timeslot interrupt that ends it (HRC6000_AIR_EARLY_SYMS): RAM of its own, the
-// session's lives in the slot engine's queue
-static uint8_t early[HRC6000_AIR_EARLY_BYTES];
-static bool early_ok;
-uint32_t hrc6000_air_early_used;
-
 void hrc6000_air_isr_timeslot(hrc6000_air_t *a)
 {
 	uint32_t t = now(a);
 
 	a->t_tick = t;
 	a->tick_any = true;
-	if (HRC6000_AIR_EARLY_READ && a->open && a->tx == HRC6000_AIR_RX && a->rx_on && !a->rx_copy && !a->rx_paused) {
-		early_ok = hrc_ram(a->dev, HRC_PAGE_DATA, RX_RECORD, early, HRC6000_AIR_EARLY_BYTES, false);
-	}
 	if (!a->open || a->tx == HRC6000_AIR_RX) {
 		return;
 	}
@@ -707,32 +675,7 @@ static void rx_record(hrc6000_air_t *a, uint32_t t)
 	(void)hrc_read(a->dev, HRC_PAGE_SYS, R_RX_TYPE, &r51);
 	bool synced = (r51 & 3u) == CLASS_SYNC;
 	(void)hrc_ram(a->dev, HRC_PAGE_DATA, RX_RECORD, a->buf->raw, HRC6000_AIR_RAW_BYTES, false);
-	bool early_fresh = early_ok && a->tick_any && (uint32_t)(t - a->t_tick) < TICK_FRESH_US;
-
-	if (early_fresh && !dbg_raw_ready) {
-		for (uint16_t k = 0; k < HRC6000_AIR_EARLY_SYMS; k++) {
-			int32_t lv = early[2 * k] & 0x3Fu;
-			dbg_early[k] = (int8_t)(lv - ((lv & 0x20) != 0 ? 64 : 0));
-		}
-	}
-	if (!dbg_raw_ready)
-		dbg_early_ok = early_fresh;
-	if (HRC6000_AIR_EARLY_MERGE && early_fresh) {
-		memcpy(a->buf->raw, early, HRC6000_AIR_EARLY_BYTES);
-		hrc6000_air_early_used++;
-	}
-	early_ok = false;
 	a->st.records++;
-	if ((synced || a->st.records % 5u == 0) && !dbg_raw_ready && dbg_raw_n < DBG_RAW_MAX) {
-		dbg_raw_synced = synced;
-		for (uint16_t k = 0; k < HRC6000_AIR_SYMS; k++) {
-			int32_t lv = a->buf->raw[2 * k] & 0x3Fu;
-			dbg_raw[k] = (int8_t)(lv - ((lv & 0x20) != 0 ? 64 : 0));
-		}
-		dbg_raw_t = t;
-		dbg_raw_n++;
-		dbg_raw_ready = true;
-	}
 	// The record is the 144 symbols before the boundary its interrupt follows
 	uint32_t base = a->tick_any && (uint32_t)(t - a->t_tick) < TICK_FRESH_US ? a->t_tick : t - SYS_AFTER_TICK_US;
 	uint32_t t0 = base - SLOT_US + HALF_SYM_US - RX_DELAY_US;
@@ -1066,7 +1009,6 @@ void hrc6000_air_suspend(hrc6000_air_t *a)
 
 void hrc6000_air_poll(hrc6000_air_t *a)
 {
-	dbg_raw_log();
 	lock(a);
 	uint32_t t = now(a);
 	// The copy stopped: no half for 200 ms (one every 32 ms) while receiving through it. Nothing else would bring it

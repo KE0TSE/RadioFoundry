@@ -455,3 +455,11 @@ past detail matters. Add new entries at the end.
   and storage 2 to 8 MiB blank. He reports everything working and calls it a very
   light firmware so far. No details yet on each item: settings after a power
   cycle, clean switch-off, UHF, beeps, accessory output.
+
+- December 28 · Claude. Merged the owner's firmware branch `p25-rx-release2`
+  (88056b8d) into this one, which had started from `main`. The firmware side
+  (core, drivers, platform, boards, tests, tools, docs) is that branch's, `site`
+  and `.github` stay as they were here, and the HD2 changes were put back on top.
+  Guards in core/ui/ui_dual.c let a build without DMR compile; the DM-32UV's code
+  is unchanged by them. HD2 build now has the tactical themes, RSSI graph and
+  the owner's start screen. 254,740 bytes, all HD2 checks pass. Not yet run.

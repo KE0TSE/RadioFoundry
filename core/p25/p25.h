@@ -111,6 +111,9 @@ typedef struct {
 	uint8_t lcf;
 	uint8_t mfid;
 	bool emergency;		// group calls
+#if CONFIG_P25_TRUNK
+	bool regroup_enc;	// protected MFID 90 group voice
+#endif
 	uint16_t tgid;		// group calls
 	uint32_t dst;		// unit to unit calls
 	uint32_t src;
@@ -146,7 +149,6 @@ typedef struct {
 	int8_t cur_errs;
 	uint8_t last_duid;	// of the unit before, 0xFF none: an LDU with a lost NID is placed after its twin
 	uint8_t coasted;	// units in a row placed that way
-	uint32_t coasts;	// LDUs placed that way, all told (debug link p25.coasts)
 #if CONFIG_P25_TRUNK
 	bool trunk;		// trunking signaling (TSDU) and multi-block trunking packets are taken too (p25_tsbk.h)
 #endif
@@ -192,6 +194,9 @@ typedef struct {
 	const p25_call_sink_t *sink;
 	void *ctx;
 	bool active;
+#if CONFIG_P25_TRUNK
+	bool control_only;	// pass units to the follower without opening a voice call
+#endif
 	p25_call_t call;
 	p25_call_stats_t stats;
 } p25_call_rx_t;
