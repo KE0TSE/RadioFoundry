@@ -388,3 +388,11 @@ Measured, built-in speaker, 162.475 MHz, KE0TSE listening:
 
 Also measured: pins 0x22, 0x2A, 0x2E and 0x31 follow the level set with no IO mux change. Register 0x1B reads the same muted
 and unmuted.
+
+### 7.13 DMR voice codec
+
+From the V3.2.1 image, not tried. The image holds the same AMBE+2 library family as the other HR_C7000 radios
+([codec-dm32.md](codec-dm32.md)): one copy of its signature words, at flash 0x030CF72C. Start-up copies it to RAM, run address
+0x0001C344. One copy of the 64-byte table head, at flash 0x03093E1C. The code's hash matches none of the builds in
+`tools/hrc7000_codec.py` at their lengths, so its length, entry points and table windows still have to be mapped before it can be used. The
+rule stays: each radio runs the codec from its own stock firmware, and no codec bytes go in the repository or an image.

@@ -463,3 +463,7 @@ past detail matters. Add new entries at the end.
   Guards in core/ui/ui_dual.c let a build without DMR compile; the DM-32UV's code
   is unchanged by them. HD2 build now has the tactical themes, RSSI graph and
   the owner's start screen. 254,740 bytes, all HD2 checks pass. Not yet run.
+
+- December 28 · Claude, spec side. The V3.2.1 image holds the HR_C7000 voice codec
+  (spec 7.13), a build not seen before. A bench page to load the owner's own
+  channels into the 2 to 8 MiB area was made; private, not in the repository.
