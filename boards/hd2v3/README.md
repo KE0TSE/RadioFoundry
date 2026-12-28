@@ -61,9 +61,39 @@ The example reports PTB9. This does not assign a key. A matching return to idle,
 stable mux and input directions are required. The program accepts no serial connection
 and cannot obtain samples from a CPS backup. Do not key a live transmitter to collect data.
 
+## Front panel and radio hardware
+
+The unit label gives FCC ID **2A3OOHD2**. The owner reports a 1.77-inch
+160 × 128 color panel. [Ailunce's V3 comparison](https://www.ailunce.com/blog/m8-ailunce-hd2-v3-upgrade-details-and-version-comparison-guide)
+identifies the generation by the firmware prefix and describes better text and
+color. It rules out updating a V2 radio to V3. The exact controller, orientation,
+pixel offsets, RGB order and backlight circuit still need verification on V3.
+Do not copy a V2 initialization sequence based on screen size.
+
+The reported parts agree with the hardware draft. The HR_C7000 handles the
+processor and DMR baseband. The RDA1846S is the two-way RF transceiver.
+The RDA5807 is for broadcast FM reception. These roles have not been measured
+on this unit.
+
+The candidate display adapter uses a 10,240-byte indexed frame buffer supplied
+by the caller. A 16-entry palette expands each frame to 20,480 RGB565 pixels.
+No physical bus is bound. The host test supplies a simulated ST7735-class bus
+and exercises the shared driver. It checks the transaction boundaries, reset
+sequence, full frame, final row and backlight control. A successful run cannot
+identify the LCD. Any future physical bus must hold the shared pin lock for each
+transfer and drain the controller before releasing the pins.
+
+The keypad decoder takes one idle and four row samples from port C. Each
+sample contains IO_DIPLEX2, GPIO direction and external levels. It assumes
+active-low rows and columns with the eight LCD data lines in GPIO mode.
+Bit 4r + c identifies a position for row r (PTC11–14) and column c (PTC7–10).
+The decoder masks columns already low at idle and rejects duplicate rows,
+mixed display data and invalid drive directions. It never drives a pin or
+assigns a position to a radio function.
+
 ## Before integration
 
-Confirm the exact hardware revision and GPS variant. Establish a recovery path and verify
+Confirm the PCB revision and GPS wiring. Establish a recovery path and verify
 the application boundary, calibration locations, boot pin multiplexing, clock and power
 hold before building a bootable target. Verify the PA and TX switch stay inactive under
 reset and fault conditions on an isolated bench. Leave flash writes disabled.

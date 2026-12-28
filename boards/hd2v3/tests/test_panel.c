@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 MM ComTech
+#include <assert.h>
+#include <stddef.h>
+#include "front_panel.h"
+
+static bool selected, reset_high;
+static unsigned sessions, count, changes, level, reset_count;
+static uint8_t command;
+static uint16_t window[4], pixels[HD2_WIDTH * HD2_HEIGHT];
+
+static void begin(void)
+{
+	assert(!selected && reset_high);
+	selected = true;
+	sessions++;
+}
+
+static void end(void)
+{
+	assert(selected);
+	selected = false;
+}
+
+static void cmd(uint8_t c)
+{
+	assert(selected);
+	command = c;
+}
+
+static void data(const uint8_t *d, uint32_t n)
+{
+	assert(selected);
+	if (command == 0x2A || command == 0x2B) {
+		unsigned i = command == 0x2A ? 0 : 2;
+		assert(n == 4);
+		window[i] = (d[0] << 8) | d[1];
+		window[i + 1] = (d[2] << 8) | d[3];
+	}
+}
+
+static void send(const uint16_t *src, uint32_t n, bool swap)
+{
+	assert(selected && command == 0x2C && !swap);
+	assert(n <= HD2_WIDTH * HD2_HEIGHT - count);
+	for (uint32_t i = 0; i < n; i++)
+		pixels[count++] = src[i];
+}
+
+static void reset(bool high)
+{
+	assert(!selected);
+	reset_high = high;
+	reset_count++;
+}
+
+static void delay(uint32_t ms)
+{
+	assert(!selected && ms);
+}
+
+static void light(uint8_t percent)
+{
+	changes++;
+	level = percent;
+}
+
+static void display_test(void)
+{
+	st7735_bus_t bus = {begin, end, cmd, data, send, reset, delay};
+	st7735_t candidate = {.bus = &bus, .width = 160, .height = 128, .type = 0};
+	const hal_display_t *d = &hd2_display;
+	static uint8_t fb[10240];
+	uint16_t pal[16] = {0, 0xF800, 0x07E0, 0x001F};
+	assert(d->width == 160 && d->height == 128 && d->bpp == 4);
+	d->init();
+	d->flush_indexed(fb, pal, 0, 128);
+	d->set_backlight(100);
+	assert(!sessions && !changes && !reset_count);
+	candidate.width = 128;
+	assert(!hd2_bind_panel(&candidate, light));
+	candidate.width = 160;
+	assert(hd2_bind_panel(&candidate, light));
+	d->init();
+	d->init();
+	assert(reset_count == 3 && count == 20480 && !selected && command == 0x29);
+	unsigned initial = sessions;
+	d->flush_indexed(NULL, pal, 0, 1);
+	d->flush_indexed(fb, NULL, 0, 1);
+	d->flush_indexed(fb, pal, 128, 129);
+	d->flush_indexed(fb, pal, 20, 20);
+	assert(sessions == initial);
+	count = 0;
+	fb[0] = 0x12;
+	fb[10239] = 0x31;
+	d->flush_indexed(fb, pal, 0, 128);
+	assert(count == 20480 && pixels[0] == pal[1] && pixels[1] == pal[2]);
+	assert(pixels[20478] == pal[3] && pixels[20479] == pal[1]);
+	assert(window[0] == 0 && window[1] == 159 && window[2] == 0 && window[3] == 127);
+	count = 0;
+	d->flush_indexed(fb, pal, 127, 65535);
+	assert(!selected && count == 160 && window[2] == 127 && window[3] == 127);
+	assert(pixels[158] == pal[3] && pixels[159] == pal[1]);
+	d->set_backlight(255);
+	assert(level == 100 && changes == 1);
+	bus.end = NULL;
+	assert(!hd2_bind_panel(&candidate, light));
+	d->init();
+	d->set_backlight(0);
+	d->flush_indexed(fb, pal, 0, 1);
+	assert(changes == 1 && sessions == initial + 2 && reset_count == 3);
+}
+
+static void matrix_test(void)
+{
+	hd2_scan_t idle = {.mux = 0x1FE00, .levels = 0x7F80};
+	hd2_scan_t rows[4];
+	uint16_t keys;
+	for (unsigned i = 0; i < 4; i++) {
+		rows[i] = idle;
+		rows[i].direction = 1u << (14 - i);
+		rows[i].levels &= ~rows[i].direction;
+	}
+	for (unsigned k = 0; k < 16; k++) {
+		unsigned i = 3 - k / 4;
+		uint32_t bit = 1u << (7 + k % 4);
+		rows[i].levels &= ~bit;
+		assert(hd2_matrix(&idle, rows, &keys) && keys == (1u << k));
+		idle.levels &= ~bit;
+		assert(hd2_matrix(&idle, rows, &keys) && keys == 0);
+		idle.levels |= bit;
+		rows[i].levels |= bit;
+	}
+	rows[0].mux = 0;
+	assert(!hd2_matrix(&idle, rows, &keys) && !keys);
+	rows[0].mux = idle.mux;
+	rows[0].direction |= 1u << 7;
+	assert(!hd2_matrix(&idle, rows, &keys));
+	rows[0] = rows[1];
+	assert(!hd2_matrix(&idle, rows, &keys));
+	rows[0].levels &= ~(1u << 14);
+	assert(!hd2_matrix(&idle, rows, &keys));
+}
+
+int main(void)
+{
+	display_test();
+	matrix_test();
+	return 0;
+}
