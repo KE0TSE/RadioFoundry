@@ -153,21 +153,19 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-Open, from the first full image (December 28). The first three should be answered before it is installed.
+Answered for the first full image, December 28, from the V3.2.1 image and the bench runs:
 
-1. **Program flash quad mode.** `hrc_clock_init` sets 0x1100005C to 0x01000001 and the divider to 2, so code then runs from
-   flash with quad reads. The RAM tests made the same writes but ran no code from flash. What does stock write to 0x1100005C,
-   and is the quad enable bit set in the GD25Q16's status register?
-2. **Pad mux at the application's entry.** The bootloader's 0x034, 0x038 and 0x03C are unknown. This image sets only the bits
-   it knows: PTA7/8, SPI0, PTB2 to PTB4, the ADC, LCD and keypad pads. Which bits hold PTB22 (TX on) and the other port B
-   pads used here, and does stock ever write them? If a pad were left on a peripheral, a low level on its GPIO wouldn't count.
-3. **What the bootloader needs from an image:** a check on the first bytes, a smallest size, and whether it erases the rest of a
-   longer application before it. This one is about a quarter of stock's size.
-4. Beeps use the shared modem power-on set-up with a mid-scale TX center (0x80) and 0 dB microphone gain. Which values did the
-   bench build use, and does the bias reach the RF chip's 26 MHz reference on this board?
-5. Time from 0x2A or 0x2E low to sound. Beeps now allow 20 ms.
-6. Is PTT (0x2B) also the programming cable's serial line, as on another radio with this SoC? Here a false press can only show a message.
-7. LED colors on 0x20 and 0x21 (also in spec section 6).
+1. Quad mode: stock writes the same 0x01000001 to 0x1100005C and the same divider 2 at 168 MHz. It first reads status register 2
+   (0x35) and sets the quad enable bit if it is clear, so a radio that has run stock has it set. The install page checks it.
+2. Pad mux: stock changes 0x034, 0x038 and 0x03C only by read-modify-write, for blocks it uses, and no write for PTB22 was found.
+   Stock transmits with plain GPIO levels on that pad, so it must already be GPIO when the application starts. The registers' values
+   there are still unmeasured. After the ROM loader they read 0x800FFFE0, 0xFFEFFFFF, 0x3FFFFFFB.
+3. Bootloader: no checksum over the application (the owner's changed 32-channel image starts). Stock's image has no header either,
+   its first byte is code. A smallest size or a check on the first word can't be ruled out. Unknown until the first install.
+4. The bench build used the same values: 0x80 and 0 dB. Whether the bias reaches the 26 MHz reference is unknown.
+5. Not measured.
+6. No. PTT (0x2B) read correctly with the programming cable in use.
+7. Still unknown.
 
 Accessory detect 0x30: stock polls it from a slow task with an 85 ms wait per pass and acts on a single
 reading, with no matching-reads rule found. Reading it with the 100 ms signal sample instead of every poll

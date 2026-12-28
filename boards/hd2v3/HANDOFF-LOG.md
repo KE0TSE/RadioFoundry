@@ -441,3 +441,9 @@ past detail matters. Add new entries at the end.
   `BOARD_UNLISTED`, which keeps a board out of the registry, site, flasher and CI. Three other images on this SoC, the closest board
   included, are byte identical before and after. The host test fails when a storage limit, the transmit refusal, a sound step or the screen
   repair is broken on purpose. Not run on a radio.
+
+- December 28 · Claude, spec side. Reviewed 51cec94 to 56193c9: transmit refused
+  in the board code, one RF write path with `locked_write` unchanged, storage writes
+  limited to 2 to 8 MiB, start-up and power-off order as the spec. All board
+  checks pass in a second build, image byte-identical (225,608 bytes, ede2b95d...).
+  Questions answered in HANDOFF.md. No defect found. Not run on a radio.
