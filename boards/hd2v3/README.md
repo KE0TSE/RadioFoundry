@@ -22,7 +22,7 @@ The [V3.1.9 hardware draft](../../docs/spec/hardware-hd2v3.md) supplies the pin 
 They are unverified. Its [section 7](../../docs/spec/hardware-hd2v3.md#7-stock-v321) adds the
 clock, LCD, backlight, power hold, watchdog, battery and update facts read from
 stock V3.2.1. Where this file still calls one of those unknown, section 7 is newer.
-The board code and its tests don't use those facts yet. The board has no release registry entry, flash target or transmit path.
+The offline V3 profile uses section 7. The board has no release registry entry, flash target or transmit path.
 Never load another board's image to test these pins.
 
 From the repository root run `make -C boards/hd2v3 test` on Linux.
@@ -93,10 +93,49 @@ This check cannot verify the bootloader handoff or RAM placement.
 The separate `objects` target needs the C-SKY GCC toolchain and headers.
 Neither target produces an application for the updater.
 
+## V3.2.1 diagnostic profile
+
+`hd2_v3_start` in v3.c is a single pre-scheduler diagnostic entry. No reset
+vector or production target calls it. It assumes RAM functions have been
+copied, IRQs are masked and keypad data pins are parked in GPIO mode.
+It runs the shared clock setup, raises PTB13, disables RF and darkens
+PTA15. It rejects a mismatched 168 MHz clock before using timer delays.
+Only PLL bits 23–0 and divider bits 3–0 participate in the field checks.
+It applies the HD2 USB/SDIO word and leaves the second PLL alone.
+
+PTB12 low means on. An initial high gets one retry after 50 ms. During
+display operation three consecutive high samples fail the guard. That
+count is a test choice. Failure leaves power held and RF disabled.
+The shared 4 s watchdog starts after switch validation. Its budget uses
+unsigned time since just before arming, less one tick for rounding.
+Microsecond waits avoid implicit feeds. This one-shot diagnostic has no
+idle task or feed loop. It must not run as a standalone application.
+
+The type 0 profile uses RGB, zero offsets, 160 × 128, inversion off and
+0x050505 on both LCD timing registers. It retains the shared analog and
+gamma table. The first full frame precedes illumination. The 35% test
+request rounds to step 4 of 10 on PWM0 with repeat 5 and period 16,800
+for 5 kHz at the specified 84 MHz. Confirm the source clock on hardware.
+
+After platform ADC initialization, `hd2_v3_battery` averages ten channel
+2 readings using 993/1024 in 10 mV units, rounding once to millivolts.
+A zero or saturated sample invalidates the batch. No trim is assumed.
+
+For a separate relocatable driver check, run these from the repository root.
+
+```sh
+git submodule update --init third_party/FreeRTOS-Kernel
+make -C boards/hd2v3 v3-check
+```
+
+This compiles the platform clock, GPIO, PWM, watchdog, ADC and time
+drivers with the V3 entry. Only the listed IRQ and RTOS references may
+remain unresolved. The smaller layout fixture below excludes this entry.
+
 ## CK803S panel size check
 
 Run `make -C boards/hd2v3 target-check` with the project toolchain on
-PATH. The target builds the assembly check and 21 C objects including
+PATH. The target builds the assembly check and 22 C objects including
 the receive, GPS and power experiments. It separately links a relocatable
 panel object rooted at the three startup functions and one test workspace.
 The check requires the RF shutdown hook in `.ramfunc` and no undefined
@@ -108,9 +147,9 @@ on the CK803S soft-float target, with unused sections removed.
 
 | Panel object | Bytes |
 | --- | ---: |
-| Code and read-only data including the RAM function | 18,515 |
+| Code and read-only data including the RAM function | 18,631 |
 | Initialized writable data | 0 |
-| Zero-initialized data including the workspace | 10,423 |
+| Zero-initialized data including the workspace | 10,427 |
 | Workspace alone, already counted above | 10,272 |
 
 The shutdown hook occupies 50 bytes in the RAM function section. A final
@@ -147,7 +186,7 @@ physical memory sizes, erase boundaries or actual stack requirements.
 The host checks separate executable code and writable data segments,
 matches the ELF load addresses to the shared startup copy symbols and
 models the RAM initialization against a prefilled buffer. The CK803S
-fixture uses 18,876 load bytes and 10,488 RAM bytes before the stack,
+fixture uses 18,992 load bytes and 10,488 RAM bytes before the stack,
 leaving a 1,800-byte gap. Negative cases require rejection of an earlier
 entry, stack overlap, gaps in RAM or load addresses and flash overflow.
 
@@ -184,17 +223,17 @@ The minimum starting budgets below assume a synthetic 15 ms reserve.
 
 | Reset low | Panel types | Requested waits | Minimum starting budget |
 | --- | --- | --- | --- |
-| 11 ms | 0 and 1 | 372 ms | 388 ms |
-| 11 ms | 2 and 3 | 172 ms | 188 ms |
-| 20 ms | 0 and 1 | 381 ms | 397 ms |
-| 20 ms | 2 and 3 | 181 ms | 197 ms |
+| 11 ms | 0 and 1 | 382 ms | 398 ms |
+| 11 ms | 2 and 3 | 182 ms | 198 ms |
+| 20 ms | 0 and 1 | 391 ms | 407 ms |
+| 20 ms | 2 and 3 | 191 ms | 207 ms |
 
 At each limit, an extra millisecond in the first wait blocks the next reset edge.
 These thresholds exclude CPU and I/O costs. A real provider must
 bound those costs and refresh its lower bound at every check.
 Recheck the delay totals whenever the shared driver changes.
 
-No HD2 clock, reload value, elapsed time or panel type has been established.
+These host checks provide no on-radio measurements.
 The helper never accesses the watchdog. The separate relocatable link with
 libgcc checks arithmetic dependencies outside the panel size estimate.
 
@@ -400,7 +439,8 @@ byte order, red/blue exchange, forced RGB, bus ownership, and failures
 during reset, waits, acquisition, drain, pixel output and observation.
 It cannot verify panel identity, physical timing or actual pin release.
 
-The V3.1.9 draft describes an 11 ms active-low pulse on PTC2.
+V3.2.1 uses 11 ms high followed by 11 ms low on PTC2. The HD2 adapter
+extends the initial high interval to 11 ms for all experiments.
 The shared driver requests 20 ms. The HD2 adapter requires an explicit
 `reset_low_ms` of 11 or 20 for the low pulse. The host checks the three edges and compares every command and
 data write through the initial frame between both runs for each type.
@@ -414,15 +454,14 @@ recovery slice. Types 2 and 3 start with 0xFE and retain their previous
 experimental timings pending identification. The ST7735S limits have
 not been verified for those variants or for the installed module.
 
-The shared driver stays unchanged. Neither candidate establishes the
-actual pulse on V3.2.1 or the fitted panel's electrical requirements.
-Verify these independently before connecting a hardware provider.
+The shared driver stays unchanged. Verify electrical timing on the board
+before enabling an image target.
 
 ## Guarded keypad handoff
 
 The optional `hd2_guard_start` entry wraps the LCD adapter. Continue with
 `hd2_lcd_observe` and stop with `hd2_stop`. Use one caller before scheduling.
-Only the host test supplies a profile. Its values are synthetic.
+The generic fault tests supply synthetic profiles. The V3 test uses section 7.
 
 The guard checks for a locked PLL and a completed clock switch, then
 compares the PLL, divider and clock gates with the supplied profile.
@@ -451,8 +490,8 @@ and cleanup remain possible throughout that interval.
 
 With the shared lock held, require all eight lines in GPIO mode and
 an already enabled, ready LCD controller. Fail immediately on a busy
-lock or missing readiness. Clear only IO_DIPLEX2 bits 9–16 for the
-transfer. Drain writes, restore GPIO mode and check readback before
+lock or missing readiness. Save and clear IO_DIPLEX2 bits 3–18 for each
+transfer. Drain writes, restore the saved fields and check readback before
 unlocking, including after a transfer fault. GPIO directions, pin levels
 and unrelated mux bits are left alone. The keypad owner must park its
 lines safely before it releases the lock.
@@ -479,7 +518,7 @@ startup sequence is established by the tests.
 The battery helper interpolates millivolts only inside two supplied calibration
 points. Neither a timeout nor a saturated ADC value is a usable measurement.
 The numbers in the tests are synthetic. Do not use them as a shutdown threshold.
-The ADC channel, divider and power latch still require independent verification.
+The separate V3 conversion below needs comparison to a calibrated meter.
 
 ## GPS capture check
 

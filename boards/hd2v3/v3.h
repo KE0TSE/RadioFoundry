@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 MM ComTech
+#ifndef HD2_V3_H
+#define HD2_V3_H
+#include "startup.h"
+
+// Isolated diagnostic entry, before scheduling. No flash target calls it.
+// Caller must have initialized RAM including the RAM-resident clock code.
+bool hd2_v3_start(hd2_startup_t *state);
+
+// Read only after shared ADC initialization. No per-unit trim applied.
+bool hd2_v3_battery(uint16_t *mv);
+#endif

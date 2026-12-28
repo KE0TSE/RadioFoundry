@@ -33,6 +33,8 @@ test:
 	$(OUT)/test_bus
 	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) $(filter-out panel_guard.c,$(BUS)) handoff.c tests/test_guard.c -o $(OUT)/test_guard
 	$(OUT)/test_guard
+	$(CC) $(FLAGS) board.c $(PANEL) $(INPUT) panel_guard.c panel_bus.c tests/test_v3.c -o $(OUT)/test_v3
+	$(OUT)/test_v3
 	$(CC) $(FLAGS) $(RX) tests/test_receive.c -o $(OUT)/test_receive
 	$(OUT)/test_receive
 	$(CC) $(FLAGS) $(GPS_RX) $(GPS)/gps_rx/gps_power.c tests/test_gps.c -o $(OUT)/test_gps
@@ -58,7 +60,7 @@ startup-check:
 
 objects:
 	mkdir -p $(OUT)
-	set -e; for src in handoff.c board.c $(INPUT) $(PANEL) $(BUS) $(RX) $(GPS_RX) $(GPS)/gps_rx/gps_power.c $(ROOT)/core/position/nmea.c; do \
+	set -e; for src in v3.c handoff.c board.c $(INPUT) $(PANEL) $(BUS) $(RX) $(GPS_RX) $(GPS)/gps_rx/gps_power.c $(ROOT)/core/position/nmea.c; do \
 		$(CSKY_CC) $(TARGET_FLAGS) -c $$src -o $(OUT)/$$(basename $$src .c).o; \
 	done
 
@@ -81,3 +83,20 @@ layout-check: target-check
 	$(CC) $(FLAGS) handoff.c tests/test_boot_check.c -o $(OUT)/test_boot_check
 	$(CSKY_CC) $(TARGET_FLAGS) -c tests/link_fixture.c -o $(OUT)/link_fixture.o
 	python3 -B tests/test_layout.py $(CSKY_PREFIX) $(OUT)
+
+# Separate from the RAM-only fixture. No entry point, linker script or binary.
+HRC := $(ROOT)/platform/hrc7000
+KERNEL := $(ROOT)/third_party/FreeRTOS-Kernel
+V3_PLATFORM := clock gpio backlight watchdog adc time
+.PHONY: v3-check
+v3-check: target-check
+	set -e; for unit in $(V3_PLATFORM); do \
+		$(CSKY_CC) $(TARGET_FLAGS) -I$(HRC)/freertos -I$(KERNEL)/include \
+			-c $(HRC)/$$unit.c -o $(OUT)/v3-$$unit.o; \
+	done
+	$(CSKY_CC) $(CPUFLAGS) -nostdlib -r -Wl,--gc-sections,-u,hd2_v3_start,-u,hd2_v3_battery \
+		-o $(OUT)/v3-check.o $(OUT)/v3.o $(OUT)/panel-check.o \
+		$(addprefix $(OUT)/v3-,$(addsuffix .o,$(V3_PLATFORM))) -lgcc
+	$(CSKY_PREFIX)nm -u $(OUT)/v3-check.o > $(OUT)/v3-undefined.txt
+	! grep -Ev ' U (hrc_irq_enable|hrc_irq_register|hrc_irq_stack_check|vPortTickHandler|vTaskDelay|xQueueCreateMutex|xQueueGenericSend|xQueueSemaphoreTake|xTaskGetSchedulerState)$$' $(OUT)/v3-undefined.txt
+	$(CSKY_PREFIX)size $(OUT)/v3-check.o

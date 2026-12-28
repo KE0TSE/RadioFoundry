@@ -88,7 +88,7 @@ static void display_test(void)
 	assert(hd2_bind_panel(&candidate, light));
 	d->init();
 	d->init();
-	assert(reset_count == 3 && count == 20480 && !selected && command == 0x29);
+	assert(reset_count == 3 && count == 20480 && !selected && command == 0x20);
 	unsigned initial = sessions;
 	d->flush_indexed(NULL, pal, 0, 1);
 	d->flush_indexed(fb, NULL, 0, 1);

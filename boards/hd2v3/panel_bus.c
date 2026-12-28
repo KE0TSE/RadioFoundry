@@ -88,8 +88,9 @@ static void reset(bool high)
 
 static void wait_ms(uint32_t ms)
 {
-	// Override only the shared driver's single low pulse. Reject a
-	// changed driver contract before interpreting a different delay.
+	// HD2 section 7.2 holds reset high for 11 ms before asserting it.
+	if (!ready && !released && !reset_low)
+		ms = 11;
 	if (reset_low) {
 		if (ms != 20) {
 			failed = true;

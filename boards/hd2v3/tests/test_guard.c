@@ -121,8 +121,8 @@ static void setup(void)
 	stuck_seen = restoring = false;
 	seed_rf();
 	CLK_MGR_CTRL = 0xc0000003u;
-	CLK_MGR_PLL = profile.pll;
-	CLK_MGR_DIV = profile.div;
+	CLK_MGR_PLL = profile.pll | 0xab000000u;
+	CLK_MGR_DIV = profile.div | 0xabcdef00u;
 	CLK_MGR_GATES = profile.gates;
 	IO_DIPLEX2 = IDLE;
 	STATUS = 3;
@@ -182,7 +182,7 @@ static void timing_test(void)
 		profile.reset_low_ms = scenario < 4 ? 11 : 20;
 		st7735_t candidate = panel;
 		candidate.type = type;
-		unsigned delays = scenario < 4 ? (type < 2 ? 372 : 172) : (type < 2 ? 381 : 181);
+		unsigned delays = scenario < 4 ? (type < 2 ? 382 : 182) : (type < 2 ? 391 : 191);
 		for (unsigned extra = 0; extra <= 1; extra++) {
 			setup();
 			uint32_t age = 4000 - delays - profile.reserve_ms - extra;

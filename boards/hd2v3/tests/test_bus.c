@@ -103,7 +103,7 @@ static bool reset_pin(bool high)
 	assert(!locked && !level && high == (resets != 1));
 	if (record || compare) {
 		assert(resets < 3);
-		assert(elapsed == (resets == 0 ? 0 : resets == 1 ? 1 : 1 + low_ms));
+		assert(elapsed == (resets == 0 ? 0 : resets == 1 ? 11 : 11 + low_ms));
 	}
 	if (resets == 2)
 		released_at = elapsed;
@@ -164,7 +164,7 @@ int main(void)
 			io.reset_low_ms = low_ms = record ? 20 : 11;
 			assert(hd2_lcd_start(&state, &panel, &io));
 			assert(frames == 2 && bytes == FRAME_BYTES);
-			assert(elapsed == low_ms + (type < 2 ? 361 : 161));
+			assert(elapsed == low_ms + (type < 2 ? 371 : 171));
 			assert(sleep_outs == (type < 2 ? 2u : 1u));
 			if (record)
 				count = pos;

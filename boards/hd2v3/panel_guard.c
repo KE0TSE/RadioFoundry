@@ -4,7 +4,9 @@
 #include "panel_guard.h"
 #include "platform.h"
 
-// Candidate PTC7..14 sharing only. Control lines and PTC0 stay untouched.
+// Save control ownership across each transfer. PTC0 remains untouched.
+#define LCD_MUX (0xffffu << 3)
+static uint32_t saved_mux;
 #define DATA_MUX (0xffu << 9)
 #define LCD_STATUS REG32(LCDC_BASE + 0x28u)
 static hd2_guard_t guard;
@@ -29,7 +31,7 @@ static bool fail(hd2_guard_fault_t cause)
 
 static bool bus_ready(uint32_t expected)
 {
-	if ((IO_DIPLEX2 & DATA_MUX) != expected)
+	if ((IO_DIPLEX2 & LCD_MUX) != expected)
 		return fail(HD2_GUARD_MUX);
 	return (LCD_STATUS & 3u) == 3u || fail(HD2_GUARD_LCD);
 }
@@ -46,9 +48,9 @@ static bool healthy(void)
 	// Require PLL lock, switch complete, system on PLL and BPLL out of reset.
 	if ((CLK_MGR_CTRL & 0xc000000eu) != 0xc0000002u)
 		return fail(HD2_GUARD_CLOCK);
-	if (CLK_MGR_PLL != guard.pll)
+	if (((CLK_MGR_PLL ^ guard.pll) & HRC_PLL_FIELDS) != 0)
 		return fail(HD2_GUARD_PLL);
-	if (CLK_MGR_DIV != guard.div)
+	if (((CLK_MGR_DIV ^ guard.div) & 0xfu) != 0)
 		return fail(HD2_GUARD_DIVIDER);
 	if (CLK_MGR_GATES != guard.gates)
 		return fail(HD2_GUARD_GATES);
@@ -57,8 +59,8 @@ static bool healthy(void)
 
 static bool release(void)
 {
-	IO_DIPLEX2 |= DATA_MUX;
-	bool restored = (IO_DIPLEX2 & DATA_MUX) == DATA_MUX;
+	IO_DIPLEX2 = (IO_DIPLEX2 & ~LCD_MUX) | saved_mux;
+	bool restored = (IO_DIPLEX2 & LCD_MUX) == saved_mux;
 	locked = false;
 	guard.unlock();
 	return restored || fail(HD2_GUARD_RESTORE);
@@ -69,11 +71,12 @@ static bool acquire(void)
 	if (locked || !guard.try_lock())
 		return fail(HD2_GUARD_LOCK);
 	// A partial or display-owned mux means the keypad handoff is unknown.
-	if (!healthy() || !bus_ready(DATA_MUX)) {
+	saved_mux = IO_DIPLEX2 & LCD_MUX;
+	if (!healthy() || !bus_ready(saved_mux | DATA_MUX)) {
 		guard.unlock();
 		return false;
 	}
-	IO_DIPLEX2 &= ~DATA_MUX;
+	IO_DIPLEX2 &= ~LCD_MUX;
 	locked = true;
 	if (healthy())
 		return true;
@@ -115,8 +118,8 @@ bool hd2_guard_start(hd2_startup_t *state, const st7735_t *panel, const hd2_guar
 	    !(p->pll & (4095u << 6)) || !(p->pll & 56u) || !(p->pll & 7u))
 		return fail(HD2_GUARD_PROFILE);
 	guard = *p;
-	// 1 + low + recovery (120/20) + table (120/20) + final 120.
-	waits_left = guard.reset_low_ms + (panel->type < 2 ? 361u : 161u);
+	// 11 + low + recovery (120/20) + table (120/20) + final 120.
+	waits_left = guard.reset_low_ms + (panel->type < 2 ? 371u : 171u);
 	const hd2_panel_io_t io = {healthy, acquire, finish, reset_pin, wait_slice, guard.light,
 				   guard.reset_low_ms};
 	return hd2_lcd_start(state, panel, &io) || fail(HD2_GUARD_PANEL);

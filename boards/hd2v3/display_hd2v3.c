@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
-// Candidate ST7735-class panel only. No bus is bound on hardware. The HD2 V3 draft
-// gives the visible dimensions but not the panel type, origin, rotation or color order.
+// Section 7.2 uses the shared type 0 table with inversion disabled.
 #include <stddef.h>
 #include "front_panel.h"
 
@@ -35,6 +34,8 @@ static void init(void)
 	if (!light || ready)
 		return;
 	st7735_init(&panel);
+	if (panel.type == 0)
+		st7735_invert(&panel, false);
 	ready = true;
 }
 
