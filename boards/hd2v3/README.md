@@ -5,6 +5,15 @@
 # MM ComTech HD2 V3 board experiments
 
 This directory builds Linux host checks and optional CK803S object files only.
+The first test unit is a US-marked Retevis HD2. Its Version screen shows **V3.2.1**
+and the date **2026-12-24**. This identifies the displayed firmware version only.
+The PCB revision, GPS option and exact installed image remain unconfirmed.
+
+The [CPS V3.2.1 compatibility notes](https://github.com/KE0TSE/ailunce-hd2-cps/blob/86a852472006a85659ede3c2b7dec76b769e29d4/MASSIOS.md)
+report a working 32-channel modification on one unit. A stock-based patch retains
+the vendor startup and drivers, so that test does not establish that an independent
+image will boot. Keep V3.1.9 and V3.2.1 image layouts separate.
+
 The [V3.1.9 hardware draft](../../docs/spec/hardware-hd2v3.md) supplies the pin candidates.
 They are unverified. The board has no release registry entry, flash target or transmit path.
 Never load another board's image to test these pins.
