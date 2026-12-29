@@ -14,9 +14,11 @@ def select(debug, allow_rf=False, loaded=False, level="xlow"):
         raise ValueError("Expected HD2-V2-GPS")
     info = debug.view(["board", "core", "channel"])
     build = info.get("board.tx_build")
-    if build not in ("15", "16"):
-        raise ValueError("Expected Test 15 or 16")
+    if build not in ("15", "16", "17"):
+        raise ValueError("Expected Test 15, 16 or 17")
     if allow_rf:
+        if build == "17":
+            raise ValueError("Test 17 uses physical PTT only")
         if not loaded:
             raise ValueError("Confirm a rated 50 ohm load before allowing RF")
         if level not in LEVELS or (build == "15" and level != "xlow"):
@@ -42,7 +44,7 @@ def select(debug, allow_rf=False, loaded=False, level="xlow"):
         except Exception:
             debug.tx_drive(0)
             raise
-    return {k:v for k,v in info.items() if k.startswith("board.tx_") or k in ("power", "power_name")}
+    return {k:v for k,v in info.items() if k.startswith("board.tx_") or k in ("power", "power_name", "tot_s")}
 
 
 if __name__ == "__main__":

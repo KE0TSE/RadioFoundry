@@ -39,7 +39,9 @@
 #define RADIO_LED_DENY_STEP_MS	100
 #define RADIO_LED_DENY_STEPS	6
 #define RADIO_LED_SCAN_STEP_MS	250	// CAP_LED_SCAN_FLASH: green on, then off, this long each
+#ifndef RADIO_TOT_DEFAULT_S
 #define RADIO_TOT_DEFAULT_S	180	// TX time-out
+#endif
 #define RADIO_VFO_STEP_HZ	12500
 
 // The squelch levels and its close (RADIO_SQUELCH_*, RADIO_SQL_*): radio/radio_squelch.h. The core alone

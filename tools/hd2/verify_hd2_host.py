@@ -40,6 +40,9 @@ def verify(backup):
         del native['stockSlotTest']
         print('Skipping stockSlotTest without private inputs',flush=True)
     for name,extra in native.items():
+        if name=='fmBenchTest':
+            subprocess.run(flags+[f'{board}/tests/{name}.c',*extra[:-1],'-DHD2_TEST17=1','-o',name],check=True)
+            subprocess.run(['./'+name],check=True)
         subprocess.run(flags+[f'{board}/tests/{name}.c',*extra,'-o',name],check=True)
         if name=='stockSlotTest':
             for filename in ['application-only.bin','storage-offline.bin']:

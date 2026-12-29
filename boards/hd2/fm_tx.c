@@ -5,8 +5,33 @@
 // Narrow analog FM only. Hardware reference: HD2 Developer Handbook,
 // analog FM chapter. Power control remains off through tuning and PLL lock.
 #include "fm_tx.h"
-#if HD2_TEST16
+#if HD2_MULTI_LEVEL
 #include "fm_levels.h"
+#endif
+
+#if HD2_TEST17
+// Require a stable physical release after boot and between attempts. A key
+// held during startup or across a return to receive must not start another TX.
+enum { RELEASE_MS = 30 };
+void hd2_fm_sample_release(hd2_fm_tx_t *tx, bool ready, bool released)
+{
+	if (!ready || tx->armed || tx->fault)
+		tx->released_ms = 0;
+	else if (released && tx->released_ms < RELEASE_MS)
+		tx->released_ms++;
+	else if (!released && tx->released_ms < RELEASE_MS)
+		tx->released_ms = 0;
+}
+
+const hd2_fm_cal_t *hd2_fm_press(hd2_fm_tx_t *tx, uint8_t level, bool held)
+{
+	if (!held)
+		return NULL;
+	bool ready = tx->released_ms == RELEASE_MS && !tx->armed && !tx->fault;
+	tx->released_ms = 0;
+	return ready ? hd2_level_for(level) : NULL;
+}
+#elif HD2_TEST16
 
 const hd2_fm_cal_t *hd2_fm_take_level(hd2_fm_tx_t *tx, uint8_t level)
 {
@@ -43,14 +68,19 @@ bool hd2_fm_take(hd2_fm_tx_t *tx)
 	return ok;
 }
 
-// The 1 ms hook never touches I2C. Drop drive on release, switch-off or timeout,
-// even while the radio task is waiting for another peripheral.
+// The 1 ms hook never touches I2C. The physical controls cut drive even
+// while the radio task is waiting for another peripheral.
 void hd2_fm_tick(hd2_fm_tx_t *tx, const hd2_fm_hw_t *hw)
 {
 	if (tx->pending_ms)
 		tx->pending_ms--;
-	if (tx->armed && !tx->stopped &&
-	    (!hw->held() || !tx->left_ms || --tx->left_ms == 0)) {
+	if (!tx->armed || tx->stopped)
+		return;
+#if HD2_TEST17
+	if (!hw->held()) {
+#else
+	if (!hw->held() || !tx->left_ms || --tx->left_ms == 0) {
+#endif
 		tx->stopped = true;
 		hw->cut();
 	}
@@ -121,7 +151,7 @@ bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 	if (tx->armed || tx->fault || !hd2_fm_profile_complete(cal, hz) ||
 	    !rx->ready || !rx->tuned || rx->digital || !rx->control_valid ||
 	    (rx->control & ~0x80u) != 0x4826u || hz != rx->hz || width != RADIO_BW_12K5 ||
-#if HD2_TEST16
+#if HD2_MULTI_LEVEL
 	    level != cal->level ||
 #else
 	    level != 0 ||
@@ -130,7 +160,9 @@ bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 		return false;
 
 	hw->cut();
+#if !HD2_TEST17
 	tx->left_ms = 3000;
+#endif
 	tx->blocked = false;
 	tx->stopped = false;
 	tx->armed = true;

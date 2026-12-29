@@ -5,6 +5,29 @@
 
 ## Status
 
+**Test 17 uses the physical PTT without a PC unlock.** On the built-in
+462.6375 MHz narrow FM channel the TX timeout defaults to Off. Holding PTT
+can transmit continuously. Settings → Talk & listen → TX timeout allows a
+timed limit. Power starts at XLow. The four drive profiles remain unmeasured.
+
+The radio requires a stable PTT release for 30 ms while receiving before
+the first press and between attempts. The 1 ms tick cuts drive on release
+or switch-off. Radio task checks for loss of PLL lock and control faults
+remain active. A held or stuck button after startup can keep the radio keyed.
+The host drive command is absent, and the bench tool only reads status.
+Use a rated 50 Ω UHF dummy load and suitable instruments for measurements.
+Do not connect the transmitter directly to a NanoVNA.
+
+The simulated driver stayed active for 200 seconds on each level and stopped
+on release. This test says nothing about actual RF output or thermal limits.
+The running Test 16 application handed off to the RAM updater on one HD2 V2
+GPS. All 91 Test 17 sectors and the stock label verified byte for byte.
+The rest of program flash matched stock CRCs. After restart the radio reported
+build 17, TX enabled, idle, PTT released, XLow, zero timeout and no RF errors.
+No live transmission was performed during installation.
+
+## Earlier PC-controlled builds
+
 **Test 16 passed offline tests.** The built-in 462.6375 MHz FM channel uses
 Settings → Talk & listen → Default power. It starts at XLow with TX locked.
 The four [drive profiles](../../boards/hd2/fm_levels.h) are experimental.
@@ -88,7 +111,9 @@ against matching, mismatched and invalid menu selections. They cover 23 bus faul
 positions, 18 early PTT releases, lock loss, wrong channel or mode, tones,
 power-off and timeout. The simulated Test 15 to 16 upgrade preserved protected
 ranges and reproduced the entire stock image on rollback. Both images use
-91 sectors ending before 0x68000. Use the matching `--test15` or `--test16`
+91 sectors ending before 0x68000. Test 17 uses the same extent and passed the
+simulated upgrade from Test 16 and full stock restore. Use the matching
+`--test15`, `--test16` or `--test17`
 for both installation and rollback. The installer defaults to Test 14.
 
 A calibrated profile requires measured drive, RF driver setting, modulation balance, center, limiter and microphone gain. A known-good factory tuning map or stock measurements with a rated 50 Ω load and calibrated RF instruments would let us identify those settings. Confirm power, deviation, frequency, unwanted emissions and return to receive under load before relying on the implementation. No RF output has been measured. For US GMRS use see [47 CFR §95.1761](https://www.law.cornell.edu/cfr/text/47/95.1761) and [§95.1767](https://www.law.cornell.edu/cfr/text/47/95.1767).

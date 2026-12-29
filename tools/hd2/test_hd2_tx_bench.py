@@ -21,6 +21,13 @@ class TxWindow(unittest.TestCase):
             select(self.d, allow_rf=True)
         self.d.tx_drive.assert_not_called()
 
+    def test_physical_ptt_status_only(self):
+        self.d.view.return_value = {**self.ready, "board.tx_build":"17", "board.tx_enabled":"1", "tot_s":"0"}
+        self.assertEqual(select(self.d)["tot_s"], "0")
+        with self.assertRaises(ValueError):
+            select(self.d, True, True)
+        self.d.tx_drive.assert_not_called()
+
     def test_require_all_checks(self):
         for k in self.ready:
             self.d.view.return_value = {**self.ready,k:"unexpected"}

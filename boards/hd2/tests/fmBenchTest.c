@@ -5,7 +5,7 @@
 // Execute the HD2 transmit driver with a fake bus and non-electrical controls.
 // The small sentinel values below test parameter flow only. They are not PA data.
 #include "fm_tx.h"
-#if HD2_TEST16
+#if HD2_MULTI_LEVEL
 #include "fm_levels.h"
 #endif
 #include <assert.h>
@@ -92,7 +92,43 @@ static bool press(void)
 }
 int main(void)
 {
-#if HD2_TEST16
+#if HD2_TEST17
+	setup();
+	for (unsigned i = 0; i < 1000; ++i)
+		hd2_fm_sample_release(&tx, true, false);
+	assert(!hd2_fm_press(&tx, 0, true));
+	for (unsigned i = 0; i < 29; ++i)
+		hd2_fm_sample_release(&tx, true, true);
+	hd2_fm_sample_release(&tx, true, false);
+	hd2_fm_sample_release(&tx, true, true);
+	assert(!hd2_fm_press(&tx, 0, true));
+	for (uint8_t i = 0; i <= 4; ++i) {
+		setup();
+		for (unsigned ms = 0; ms < 30; ++ms)
+			hd2_fm_sample_release(&tx, true, true);
+		assert(!hd2_fm_press(&tx, i, false)); // no remote keying
+		hd2_fm_sample_release(&tx, true, false);
+		expected = hd2_fm_press(&tx, i, true);
+		assert(!hd2_fm_press(&tx, i, true));
+		if (i == 4) {
+			assert(!expected);
+			continue;
+		}
+		assert(expected && expected->level == i);
+		assert(hd2_fm_begin(&tx,&rx,&hw,expected,fixture.hz,RADIO_BW_12K5,i,NULL));
+		for (unsigned s = 0; s < 200; ++s) {
+			wait_ms(1000);
+			hd2_fm_poll(&tx,&rx,&hw);
+			assert(tx.armed && !tx.stopped && drive && mic && !tx.fault);
+		}
+		down = false;
+		wait_ms(1);
+		assert(!drive && !mic);
+		hd2_fm_poll(&tx,&rx,&hw);
+		assert(!tx.armed && !tx.fault && !hd2_fm_press(&tx, i, true));
+	}
+	puts("Physical PTT passed startup, bounce, repeat, release and 200 s per level");
+#elif HD2_TEST16
 	const uint16_t counts[] = {96, 256, 512, 1024};
 	const uint8_t drivers[] = {8, 8, 15, 15};
 	assert(!hd2_drive_for(0) && !hd2_drive_for(97) && !hd2_drive_for(4095));
@@ -160,7 +196,12 @@ int main(void)
 	assert(regs[0x29]==0x70 && regs[0x2a]==0xf2d8);
 	unsigned startup = count;
 	assert(pll_reads == 2);
+#if HD2_TEST17
+	wait_ms(30000); assert(drive && !tx.stopped);
+	down = false;
+#else
 	wait_ms(2993); assert(drive);
+#endif
 	wait_ms(1); assert(tx.stopped && !drive && !mic && !press());
 	hd2_fm_end(&tx,&rx,&hw);
 	assert(!tx.armed && !tx.fault && !rx.tuned && regs[0x30]==0x4006 && regs[0x59]==0x0b90);
@@ -220,6 +261,6 @@ int main(void)
 		hd2_fm_end(&tx,&rx,&hw);
 	}
 	setup(); reject=true; assert(!press() && !drive && !mic);
-	printf("HD2 FM driver passed %u bus faults, %u early releases, PLL, controls and timeout\n",total,startup);
+	printf("HD2 FM driver passed %u bus faults, %u early releases, PLL and controls\n",total,startup);
 	return 0;
 }
