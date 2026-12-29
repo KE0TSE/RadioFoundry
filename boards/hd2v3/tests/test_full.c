@@ -320,6 +320,7 @@ static uint8_t chip_high;	// extended address register
 static uint8_t cmd[300];
 static unsigned cmd_len, erases, programs;
 static bool selected;
+static bool any_read;	// a test of the driver itself reads elsewhere
 
 void hrc_ssi_init(uint32_t base, uint16_t baud) { assert(base == SPI0_BASE && baud >= 4); }
 
@@ -384,7 +385,11 @@ bool hrc_ssi_xfer(uint32_t base, const uint8_t *tx, uint8_t *rx, uint32_t len)
 			case 0x15: out = chip_4byte; break;
 			case 0xc8: out = chip_high; break;
 			case 0x4b: out = (uint8_t)at; break;
-			case 0x03: out = at >= 4 ? chip[(chip_addr() + at - 4) % CHIP_SIZE] : 0xff; break;
+			case 0x03:
+				// Of stock's areas the image reads the tuning data's start, once
+				assert(at < 4 || any_read || chip_addr() + at - 4 >= OURS ||
+				       (chip_addr() == 0x40 && at - 4 < 150));
+				out = at >= 4 ? chip[(chip_addr() + at - 4) % CHIP_SIZE] : 0xff; break;
 			}
 		}
 		if (rx)
@@ -535,7 +540,9 @@ static void test_storage(void)
 	assert(!f->write(OURS - 1, buf, 2) && !f->write(OURS_END - 599, buf, 600));
 	assert(!f->write(OURS, buf, 0xffffffff) && !f->write(OURS_END - 1, buf, 0xffffffff));
 	assert(e == erases && p == programs);
+	any_read = true;
 	assert(f->read(0, back, 600) && f->read(0xffff00, back, 256) && !f->read(0xffff00, back, 257));
+	any_read = false;
 
 	// A chip other firmware left in 4-byte mode, or on another 16 MB, is brought back before use.
 	chip_4byte = true;
@@ -822,6 +829,37 @@ static void test_warm(void)
 	now_us += 5000000;
 	board.radio->status(&st);
 	assert(hd2_rf_ok());
+}
+
+static void put_centers(const char *tag, const uint16_t *v)
+{
+	memcpy(chip + 0x40 + 134, tag, 4);
+	for (unsigned i = 0; i < 6; ++i) {
+		chip[0x40 + 138 + 2 * i] = v[i] >> 8;
+		chip[0x40 + 139 + 2 * i] = v[i];
+	}
+}
+
+static void test_cal(void)
+{
+	const struct {
+		const char *tag;
+		uint16_t v[6];
+		uint8_t center;
+	} cases[] = {
+		{"FERR", {100, 100, 100, 100, 100, 100}, 100}, {"FERR", {64, 64, 64, 64, 64, 64}, 64},
+		{"FERR", {192, 192, 192, 192, 192, 192}, 192}, {"FERR", {63, 63, 63, 63, 63, 63}, 0},
+		{"FERR", {193, 193, 193, 193, 193, 193}, 0}, {"FERR", {356, 356, 356, 356, 356, 356}, 0},
+		{"FERR", {100, 100, 100, 100, 100, 101}, 0}, {"FERX", {100, 100, 100, 100, 100, 100}, 0},
+		{"\xff\xff\xff\xff", {0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff}, 0}
+	};
+	for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+		put_centers(cases[i].tag, cases[i].v);
+		hd2_cal_load();
+		assert(hd2_cal.center_ok == (cases[i].center != 0));
+		assert(hd2_cal.center == (cases[i].center ? cases[i].center : 0x80));
+	}
+	put_centers(cases[0].tag, cases[0].v);	// for the rest of the test
 }
 
 static void test_radio(void)
@@ -1238,6 +1276,8 @@ static void test_dmr(bool codec)
 	diag_has("af hi10 lo-10");
 	diag_has("swing2365 max1216 min-1149");
 	diag_has("rf s85 n35 lost");
+	diag_has(" t100 cal ok");
+	assert(MODEM(C7_SIG_CENTER) == (100u << 24 | 100u << 16) && MODEM(C7_RF_MOD_BIAS) >> 16 == 100 + 384);
 	diag_has(HD2_DMR_STOCK_WORDS ? "mode 034C8860 rf stock bias1825" : "mode 034C8860 rf shared bias1825");	// any color code: bit 12 off
 
 	// Transmit: refused at every door, and nothing moves
@@ -1549,6 +1589,7 @@ int main(int argc, char **argv)
 	test_input();
 	test_display();
 	test_power();
+	test_cal();
 	test_radio();
 	test_codec_start();
 	test_dmr(codec);

@@ -511,3 +511,7 @@ past detail matters. Add new entries at the end.
   glue, the air interface driver and the full-rate voice path build no transmit code or encoder with it. Those objects are identical for
   the DB25-D, DM-32UV and RT10. The host test runs the real driver and soft modem for the three modes: from FM, from a DMR call, back to
   either, an RF fault, transmit refused, FM registers restored. It feeds noise and a tone, not real frames of a mode. Not run on a radio.
+
+- December 28 · clean code session, offline only. **The modem's center from the radio's tuning data** (spec 7.16), read once at start, 150 bytes
+  from 0x40 and nothing else of stock's areas (the host test's chip model checks that). Used for SIG_CENTER and RF_MOD_BIAS in every mode if
+  all six values agree within 64 to 192, else 0x80. Not run on a radio.

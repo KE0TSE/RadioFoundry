@@ -46,6 +46,7 @@ static bool tune(void)
 static void init(void)
 {
 	hd2_sound_init();
+	hd2_cal_load();
 	hd2_modem_init();
 	hd2_sound_init();	// again: the modem's set-up left the codec's line out on
 	hd2_audio_init();

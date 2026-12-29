@@ -30,7 +30,6 @@ _Static_assert(HRC_DMR_RX_ONLY == 1, "this board has no transmitter");
 #endif
 _Static_assert(HD2_DMR_AF_BIAS > 0 && HD2_DMR_AF_BIAS <= DAC_MAX, "HD2_DMR_AF_BIAS is a 12-bit level");
 enum {
-	TX_CENTER = 0x80,	// the shared default. This radio's stored value isn't mapped (7.14)
 	PHASE_OUT = 0x128	// the largest and smallest AF phase, 14-bit signed (modem-hrc7000.md 2.1)
 };
 
@@ -44,7 +43,7 @@ static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio tas
 void hd2_modem_init(void)
 {
 	hrc7000_attach(&hd2_modem, (volatile uint32_t *)HRC7000_REG_BASE, (volatile uint8_t *)HRC7000_BUF_BASE);
-	hrc7000_power_on_init(&hd2_modem, 0x80, 0); // registers only: DAC channel B stays as board_rf_safe left it
+	hrc7000_power_on_init(&hd2_modem, hd2_cal.center, 0); // registers only: DAC channel B stays as board_rf_safe left it
 	hd2_codec_start();
 	hrc7000_fm_idle(&hd2_modem);
 #if CONFIG_DMR
@@ -79,7 +78,7 @@ void hd2_dmr_enter(void)
 {
 	swing = false;
 	af_bias_on();
-	hrc7000_dmr_enter(&hd2_modem, hrc7000_mod_bias(TX_CENTER, HRC7000_MODCAL_DEFAULT), HD2_CODEC_MIC_DB);
+	hrc7000_dmr_enter(&hd2_modem, hrc7000_mod_bias(hd2_cal.center, HRC7000_MODCAL_DEFAULT), HD2_CODEC_MIC_DB);
 	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);
 	hrc_dmr_enter();
 }
@@ -163,6 +162,8 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 		hd2_number(&b, "rf s", signal);
 		hd2_number(&b, " n", noise);
 		hd2_number(&b, " lost", lost);
+		hd2_number(&b, " t", hd2_cal.center);
+		sb_str(&b, hd2_cal.center_ok ? " cal ok" : " cal none");
 		return true;
 	}
 #if CONFIG_DMR

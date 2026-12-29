@@ -83,7 +83,7 @@ updating. These lines are on the first page, under the keys and the signal level
 
 | Line | Meaning |
 |---|---|
-| `rf s85 n35 lost0` | The RF chip's signal and noise, and how often the receiver was lost |
+| `rf s85 n35 lost0 t128 cal ok` | The RF chip's signal and noise, how often the receiver was lost, and the modem's center: `cal ok` from the radio's own tuning data, `cal none` the default 128 |
 | `af hi1216 lo-1149` | PHASE_OUT now, the audio's highest and lowest value at the modem. A few counts apart: no audio reaches the modem. Over a thousand each way: a DMR signal does |
 | `swing2365 max1216 min-1149` | The widest PHASE_OUT values since the radio entered DMR |
 | `mode 034C8860 rf stock bias1825` | This build's choices, and the bias read back from the DAC (0 outside DMR). The engine clears bit 12 (0x1000) while it listens for any color code |

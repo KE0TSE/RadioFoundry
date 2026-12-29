@@ -38,6 +38,15 @@ void hd2_keypad_lines(bool gpio);
 // Send again what a press of the lower side key, which holds LCD data line 0 low, spoiled. From the key scan.
 void hd2_display_repair(void);
 
+// The radio's tuning data (cal_full.c). Before hd2_modem_init
+enum { HD2_CENTER_DEFAULT = 0x80 };
+typedef struct {
+	uint8_t center;		// the modem's center t
+	bool center_ok;		// from the radio, else the default
+} hd2_cal_t;
+extern hd2_cal_t hd2_cal;
+void hd2_cal_load(void);
+
 // The modem, for the beeps and DMR (dmr_full.c). Its set-up runs once, before anything else here uses it.
 void hd2_modem_init(void);
 extern hrc7000_t hd2_modem;
