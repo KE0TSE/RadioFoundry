@@ -5,9 +5,22 @@
 
 ## Status
 
-Test 14 remains installed and receive-only. No radio was keyed. The [transmit driver](../../radiofoundry-hd2/boards/hd2/fm_tx.c) and [board adapter](../../radiofoundry-hd2/boards/hd2/fm_tx_board.inc) compile for the HR_C7000. The only cross-linked bench profile uses zeroed settings and rejects PTT. It is a test fixture, not a release.
+Test 14 is receive-only. The [FM driver](../../boards/hd2/fm_tx.c) and
+[board adapter](../../boards/hd2/fm_tx_board.inc) compile for the HR_C7000.
+The supplied bench fixture rejects PTT because its calibration profile is empty.
 
-The first target is one simplex narrow FM channel with physical PTT, no transmit tones and one drive setting. The board checks the switch, PTT, receive tune, frequency, mode and level. It disables drive while retuning, checks the RF control word and synthesizer lock, and checks the physical controls again before applying drive. The frequency registers on this unit do not reliably echo their writes. The driver checks the acknowledged word in the register cache, requires two consecutive lock readings, and rereads the carrier and drive controls before enabling the amplifier. These checks cannot measure the actual frequency. The 1 kHz tick requests an immediate drive cutoff on release, switch-off or a three-second limit. The radio task handles I²C cleanup. A failed start or failed cleanup latches a fault for that boot. The timer does not prove RF silence if the scheduler, clock, bus or physical controls fail. DMR transmit is outside this implementation.
+- The bench build checks physical PTT, the power switch, one narrow FM channel,
+  no tones and one power setting. It keeps drive off while tuning.
+- The HD2 frequency registers do not reliably echo writes. The driver checks
+  both acknowledged frequency words, requires two consecutive lock readings
+  and rereads the carrier and drive controls. These checks cannot measure RF output.
+- During TX the radio task polls the controls and PLL. A 1 kHz timer cuts drive
+  on release, switch-off or a three-second timeout. The radio task handles I²C cleanup.
+  A clean cancellation allows retry after retuning. A hardware or cleanup fault
+  inhibits TX for the rest of that boot.
+- Debug fields include `board.tx_armed`, `board.tx_fault`, `board.tx_cancelled`
+  and `board.tx_left_ms`. A software timeout cannot guarantee silence if the
+  clock, bus or processor fails. DMR transmission is outside this test.
 
 The [HD2 hardware notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/04-fm-analog.md) describe two-point modulation through the HR_C7000, an AT1846S RF path, UHF selection on B19, microphone gating on B3, and power control via DAC B and the RF driver. The [chip guide](https://www.opengd77.com/downloads/datasheets/AT1846S/AT1846S-ProgrammingGuide-1.4.pdf#page=22) describes register 0x0A. Neither establishes the gain curve of this unit. The modem profile, GPIO behavior, DAC routing, power ramp, voice deviation, actual output and dekey behavior remain unverified on hardware.
 
@@ -38,7 +51,7 @@ The installed HD2 CPS v1.14 has separate labels for a 0.5 W switch and the three
 
 The [inventory](hd2_tuning_report.py) includes a search of the stock program and external data images for the four reference counts, in any order, as little-endian 16- or 32-bit words with a regular stride up to 32 bytes. There were no matches. The 0x7AF000 sector does not even contain 96 as a direct little-endian 16-bit word. The search cannot rule out split, scaled or computed values.
 
-The [adapter](../../radiofoundry-hd2/boards/hd2/fm_tx_board.inc) now clears the DAC B power-down mode bit before enabling the channel at zero drive, following the [HD2 DAC setup notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/06-dmr-tx.md#L50). Readiness reporting and keying share the same profile checks. The tests reject a partial profile containing only 96 counts, with or without the hypothesized driver setting of 8. No candidate has been written to the radio.
+The [adapter](../../boards/hd2/fm_tx_board.inc) now clears the DAC B power-down mode bit before enabling the channel at zero drive, following the [HD2 DAC setup notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/06-dmr-tx.md#L50). Readiness reporting and keying share the same profile checks. The tests reject a partial profile containing only 96 counts, with or without the hypothesized driver setting of 8. No candidate has been written to the radio.
 
 ## Verification and remaining work
 

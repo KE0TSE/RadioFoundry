@@ -195,9 +195,14 @@ static bool write_reg(void *ctx, uint8_t reg, uint16_t value)
 	uint8_t b[] = { reg, (uint8_t)(value >> 8), (uint8_t)value };
 	bool permitted = hd2_receive_word(reg, value);
 #if HD2_TX_BENCH
-	if (reg == 0x30 && (value == 0x4046 || value == 0x40c6))
+	if (reg == 0x30 && (value == 0x4046 || value == 0x40c6)) {
 		permitted = transmitter.armed && !transmitter.stopped && !shutting_down &&
 			    !hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH);
+		if (!permitted && transmitter.armed) {
+			transmitter.blocked = true; // PTT released before the bus transaction
+			return false;
+		}
+	}
 #endif
 	bool ok = permitted && i2c_gpio_write(&i2c, RF_ADDR, b, sizeof(b));
 	if (!ok && !bus_failure)
@@ -454,8 +459,8 @@ static void status(radio_status_t *result)
 {
 	static uint32_t last_check;
 #if HD2_TX_BENCH
-	if (transmitter.armed && transmitter.stopped)
-		tx_off();
+	if (transmitter.armed)
+		hd2_fm_poll(&transmitter, &receiver, &hw);
 #endif
 	signal_valid = hd2_receiver_status(&receiver, result);
 	sync_audio(want_audio);
@@ -541,6 +546,12 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 23: dl_fmt(buf, len, "fm_policy=%u", (unsigned)strategy); break;
 	case 24: dl_fmt(buf, len, "fm_gain=0x%04x", (unsigned)receiver.gain); break;
 	case 25: dl_fmt(buf, len, "fm_step=%u", (unsigned)receiver.volume_step); break;
+#if HD2_TX_BENCH
+	case 26: dl_fmt(buf, len, "tx_armed=%u", (unsigned)transmitter.armed); break;
+	case 27: dl_fmt(buf, len, "tx_fault=%u", (unsigned)transmitter.fault); break;
+	case 28: dl_fmt(buf, len, "tx_cancelled=%u", (unsigned)transmitter.cancellations); break;
+	case 29: dl_fmt(buf, len, "tx_left_ms=%u", (unsigned)transmitter.left_ms); break;
+#endif
 	default: return false;
 	}
 	return true;

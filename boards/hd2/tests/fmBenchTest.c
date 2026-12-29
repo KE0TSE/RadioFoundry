@@ -40,7 +40,10 @@ static bool put(void *ctx, uint8_t reg, uint16_t word)
 	if (!transfer()) return false;
 	if (!hd2_receive_word(reg, word)) {
 		assert(!drive && tx.armed && (word == 0x4046 || word == 0x40c6));
-		if (!held() || tx.stopped) return false;
+		if (!held() || tx.stopped) {
+			tx.blocked = true;
+			return false;
+		}
 	}
 	regs[reg] = word;
 	return true;
@@ -121,6 +124,37 @@ int main(void)
 	for(unsigned i=1; i<=startup; i++) {
 		setup(); drop_at=i;
 		assert(!press() && !tx.armed && !drive && !mic);
+		assert(!tx.fault && !rx.errors && tx.cancellations == 1 && !rx.tuned);
+		// Re-establish the receiver as the radio task would, without resetting TX state.
+		down = true;
+		assert(!press());
+		rx.tuned = rx.control_valid = true;
+		rx.hz = fixture.hz;
+		assert(press() && drive);
+		hd2_fm_end(&tx,&rx,&hw);
+		assert(!tx.fault && !drive);
+	}
+	// A real error, even simultaneous with release, must leave TX inhibited.
+	setup(); drop_at=fail_at=1;
+	assert(!press() && tx.fault && !drive && !tx.cancellations);
+	setup(); drop_at=startup; fail_at=startup+1;
+	assert(!press() && tx.fault && !drive && tx.cancellations == 1);
+	for (unsigned i=0; i<7; i++) {
+		setup(); assert(press());
+		hd2_fm_poll(&tx,&rx,&hw);
+		assert(drive && !tx.fault && tx.armed);
+		if (i<3) fail_at=count+1+i;
+		else if (i==3) regs[0x0d]=0;
+		else if (i==4) regs[0x0d]=0xffff;
+		else if (i==5) regs[0x0a]^=1;
+		else regs[0x30]^=1;
+		hd2_fm_poll(&tx,&rx,&hw);
+		assert(!drive && !mic && !tx.armed && tx.fault && rx.errors && !press());
+	}
+	for (unsigned i=1; i<=3; i++) {
+		setup(); assert(press()); drop_at=count+i;
+		hd2_fm_poll(&tx,&rx,&hw);
+		assert(!drive && !mic && !tx.armed && !tx.fault && !rx.errors);
 	}
 	for(unsigned i=0; i<2; i++) {
 		setup(); regs[0x0d]=i?0xffff:0;

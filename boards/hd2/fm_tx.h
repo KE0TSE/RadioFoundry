@@ -25,7 +25,9 @@ typedef struct {
 typedef struct {
 	volatile bool armed, stopped;
 	volatile uint16_t left_ms;
-	bool fault;
+	bool fault, blocked;
+	uint16_t drive_word;
+	uint32_t cancellations;
 } hd2_fm_tx_t;
 
 bool hd2_fm_profile_complete(const hd2_fm_cal_t *cal, uint32_t hz);
@@ -33,4 +35,5 @@ bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 		  const hd2_fm_cal_t *cal, uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone);
 void hd2_fm_end(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw);
 void hd2_fm_tick(hd2_fm_tx_t *tx, const hd2_fm_hw_t *hw);
+void hd2_fm_poll(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw);
 #endif
