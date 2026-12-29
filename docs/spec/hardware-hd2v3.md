@@ -480,3 +480,51 @@ Stock starts it in steps with pauses. Codec registers are the byte registers at 
 The waits are read as milliseconds rounded up to the 10 ms tick. The first set-up at power-on also clears SYS_SOFT_RSTN bit 3, and skips step
 1. At every DMR receive set-up stock writes SYS_SOFT_RSTN = 0xFFFFFFFC, so every block but the ones of bits 0 and 1 is out of reset.
 The shared power-on set-up writes all codec registers at once while bit 4 is 0, with no pause, and ends at 0x190.
+
+### 7.16 Transmit: key-up order, drive and power
+
+From the V3.2.1 image. **Nothing here has been keyed with our code.** Completes section 4.
+
+Key-up, in order (the same for FM and DMR bursts):
+
+| Step | Action |
+|---|---|
+| 1 | Receiver off: 0x24 = 0 |
+| 2 | RF chip: register 0x30 with bits 5, 6 and 7 clear; tune to the transmit frequency, no offset; then 0x30 with bit 6 = 1, bits 5 and 7 = 0 |
+| 3 | PA enable 0x23 = 1, then band select 0x33 (0 VHF, 1 UHF) |
+| 4 | 0x36 = 1 |
+| 5 | Ramp DAC channel B from 0 to the level |
+
+Key-down: ramp B to 0, 0x36 = 0, 0x23 = 0, RF chip back to receive, band select, 0x24 = 1.
+
+Ramp: 60 steps, step i = level x sin(pi/2 x i/60) (the table matches within one count of 2048), then the exact level. Delay a step: 8 up
+and 4 down, in the unit of a RAM delay loop (not measured; the total is short). 
+
+Level: **DAC B = percent x 4095 / 100**, percent 0 to 100, held there by a clamp. The percent comes from the TxPwr tuning table, by frequency
+with a straight line between the points, no extrapolation planned for our code. Four levels a point, in this order: Low, Medium, High, 0.5 W (order of the
+first three from their size; the fourth from the menu's 0.5 W switch, lowest in every row).
+
+Default table in the image (the radio's own values replace it, from its tuning data):
+
+| Band | Points, MHz | 0.5 W | Low | Medium | High |
+|---|---|---|---|---|---|
+| VHF | 136, 142, 148, 154, 161, 167, 173.8 | 13 to 11 | 16 to 12 | 30 to 22 | 44 to 36 |
+| 220 to 260 | 220, 230, 240, 250, 260 | 11 | 12 | 18 to 30 | 46 to 51 |
+| UHF | 401, 410, 420, 430, 440, 450, 469, 480, 490, 500, 510, 520 | 11 to 10 | 12 | 24 to 22 | 46 to 39 |
+
+So **no level above about 51 % is ever used by stock**. A hard ceiling in our code belongs there, not at 100 %.
+
+Tuning data on the storage chip: starts at 0x0009C81E, 1,367 bytes; the parts' offsets are TxPwr 0, TxDev 100, FreqErr 134, TxGain 150, RxBpf 490,
+squelch 554, RF timing 767, PA timing 783, DMR TxGain 811, DMR TxDev 1025, DMR RxGain 1101, battery 1157, VOX 1175, RxGain 1183. TxPwr is a 4 byte
+tag (54 50 57 52), then 7, 5 and 12 rows of 4 percents. Read only for us. Not checked against a radio.
+
+Modem words for transmit: SIG_CENTER = (t << 24) \| (t << 16) with t from FreqErr; RF_MOD_BIAS_CTRL low bytes = the two modulation
+levels from DMR TxDev, bits 25:16 = the receive DC from t. FM transmit takes the microphone through 0x31 = 1 (7.12).
+
+First transmissions, in this order, each with the owner's word at the time and **a dummy load on the antenna socket**:
+
+1. FM carrier without audio, 0.5 W level, one key-up of at most 2 s, on 2 m and then 70 cm. Checks: carrier on frequency, meter reading, no reset, clean key-down.
+2. FM voice, 0.5 W. 3. DMR, 0.5 W: a second radio decodes it. 4. Higher levels, with a meter.
+
+Guards for the code: own hardware timer that ends every transmission; DAC B ceiling; only inside 144 to 148 and 420 to 450 MHz; refuse below a safe battery
+voltage; any RF bus fault, watchdog or crash path calls `board_rf_safe`; the receive-only build stays the default until step 1 has passed.
