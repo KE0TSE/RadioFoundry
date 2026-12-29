@@ -73,6 +73,11 @@ const hal_stream_t hrc_host_uart_stream;
 
 static bool level[96], output[96];
 static bool key_down[KEY_COUNT];
+#ifdef HD2_BEEP_LEAD_MS
+#define HD2_LEAD HD2_BEEP_LEAD_MS
+#else
+#define HD2_LEAD 160
+#endif
 #define LCDC_TIMING REG32(LCDC_BASE + 0x10)
 
 static void safe(void)
@@ -265,7 +270,8 @@ static uint16_t flags_now;
 extern const i2c_gpio_t hd2_rf_bus;
 bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_t n)
 {
-	assert(bus == &hd2_rf_bus && addr == 0x71 && n == 3 && p[0] < 128 && !amp_heard());
+	assert(bus == &hd2_rf_bus && addr == 0x71 && n == 3 && p[0] < 128);
+	assert(!amp_heard() || !level[HD2_FM_AUDIO]);	// the speaker never hears the chip being set up
 	assert(p[0] != 0x30 || !(p[2] & 0x40)); // the chip's transmit bit
 	safe();
 	if (++rf_writes == rf_nack)
@@ -749,6 +755,72 @@ static void run(unsigned ms)
 	}
 }
 
+static uint32_t openings(void)
+{
+	hd2_pcm_stats_t st;
+	hd2_pcm_stats(&st);
+	return st.opened;
+}
+
+// The output held open after a key, on an FM channel with the squelch closed
+static void test_warm(void)
+{
+	const hal_audio_t *a = board.audio;
+	assert(a->speaker_warm && a->speaker_hang_s == 5 && a->speaker_lead_ms == HD2_LEAD);
+	uint32_t was = openings();
+	a->speaker_warm(true);
+	assert(codec_heard() == false && amp_heard() && !level[HD2_FM_AUDIO] && REG32(SYS_BASE + 0x88) == 1);
+	for (unsigned i = 0; i < 5; ++i) {	// beeps and tunes: one opening for all
+		play(false);
+		lead = 1;
+		run(100);
+		assert(codec_heard() && fifo_peak() == 9000);
+		assert(board.radio->rx(i & 1 ? 162400000 : 162475000, RADIO_BW_25K, NULL));
+		play_end();
+		run(50);
+		assert(amp_heard());
+	}
+	assert(openings() == was + 1);
+	board.radio->audio(true);	// the squelch opens: FM at once
+	assert(fm_heard());
+	fifo_clear();
+	play(false);
+	lead = 1;
+	while (!fifo_peak()) {
+		assert(amp_heard());
+		run(1);
+	}
+	assert(codec_heard());		// changed over before the beep's first sound
+	play_end();
+	run(5);
+	assert(fm_heard());
+	board.radio->audio(false);
+	assert(amp_heard() && !level[HD2_FM_AUDIO]);
+	a->speaker_warm(false);		// the hang is over
+	assert(!amp_heard() && REG32(SYS_BASE + 0x88) == 0);
+
+	// An RF fault ends it, until the next beep
+	radio_status_t st;
+	a->speaker_warm(true);
+	rf_deaf = true;
+	board.radio->status(&st);
+	sync_pins();
+	run(50);
+	assert(!amp_heard());
+	rf_deaf = false;
+	play(false);
+	run(21);
+	assert(codec_heard());
+	play_end();
+	run(21);
+	assert(amp_heard());
+	a->speaker_warm(false);
+	assert(!amp_heard());
+	now_us += 5000000;
+	board.radio->status(&st);
+	assert(hd2_rf_ok());
+}
+
 static void test_radio(void)
 {
 	const hal_radio_t *r = board.radio;
@@ -816,7 +888,7 @@ static void test_radio(void)
 	play(false);
 	run(21);	// open before the lead is over
 	assert(codec_heard() && (rf[0][0x30] & 0x80) && lead);
-	run(60);
+	run(240);
 	assert(fifo_peak() == 9000);
 	play_end();
 	run(21);
@@ -826,13 +898,12 @@ static void test_radio(void)
 	play(false);
 	run(21);
 	assert(codec_heard());
-	assert(r->rx(162400000, RADIO_BW_25K, &none)); // a tune cuts it, the watch brings it back
-	assert(!amp_heard());
-	run(21);
+	assert(r->rx(162400000, RADIO_BW_25K, &none)); // a tune doesn't cut it
 	assert(codec_heard());
 	play_end();
 	run(21);
 	assert(!amp_heard());
+	test_warm();
 
 	// Every bus failure during a tune ends silent and off, and the radio finds its way back.
 	r->audio(true);
@@ -959,9 +1030,10 @@ static void test_voice(bool codec)
 		play(true);
 		unsigned ms = 0;
 		while (codec && !fifo_peak() && ms++ < 200) {
-			assert(!amp_heard());
+			assert(!amp_heard() || codec_heard());
 			run(1);
 		}
+		assert(codec_heard() == codec);	// open before the first syllable plays
 		assert(ms < 200);
 		run(5);
 		assert(codec_heard() == codec && amp_heard() == codec);
@@ -978,6 +1050,19 @@ static void test_voice(bool codec)
 		assert(!amp_heard() && !level[HD2_FM_AUDIO] && REG32(SYS_BASE + 0x88) == 0);
 	}
 	diag_has(codec ? "codec 321 frames8" : "codec none frames0");
+
+	// Held open: only with a codec, across a mode change, and a call opens nothing again
+	board.audio->speaker_warm(true);
+	assert(amp_heard() == codec);
+	uint32_t was = openings();
+	play(true);
+	run(200);
+	assert(codec_heard() == codec && openings() == was);
+	play_end();
+	run(21);
+	assert(amp_heard() == codec);
+	board.audio->speaker_warm(false);
+	assert(!amp_heard());
 
 	// The channel changes during a call
 	play(true);
@@ -1190,7 +1275,7 @@ static void test_dmr(bool codec)
 	// A beep in DMR sounds, and leaves silence
 	r->audio(false);
 	play(false);
-	run(100);
+	run(300);
 	assert(codec_heard() && MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR);
 	play_end();
 	run(21);
@@ -1235,7 +1320,7 @@ static void test_dmr(bool codec)
 		lc_header(5);	// the modem runs on
 		assert(!amp_heard());
 		play(false);	// and so do beeps
-		run(100);
+		run(300);
 		assert(codec_heard());
 		play_end();
 		now_us += 5000000;

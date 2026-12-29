@@ -502,3 +502,7 @@ past detail matters. Add new entries at the end.
   set-up, the wait for LINEOUT_CTRL bit 31 limited to 500 ms, the amplifiers off. Stock's RF words are the default. Entering DMR
   rewrote the microphone gain to 0 dB; it keeps stock's 0x8E now. Third Diagnostics page for sound. The sound chain from the stream's
   start to the amplifier was read again without finding a fault that explains the silence from flash. Not run on a radio.
+
+- December 28 · clean code session, offline only. **Beeps from rest**: a longer first lead and the core's amplifier hang, so a beep after a
+  beep, a tune or FM sound doesn't reopen the output. A retune no longer closes it under a beep. DMR calls open it as they start.
+  The beep level comes from the setting alone: this board has no volume to read, so the core doesn't scale it. Not run on a radio.

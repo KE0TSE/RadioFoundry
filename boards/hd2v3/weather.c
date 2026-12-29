@@ -304,6 +304,13 @@ static bool silence(void)
 	return ok;
 }
 
+// Before the chip is retuned. The codec's sound doesn't pass the chip, so a beep plays on
+static void chip_off_speaker(void)
+{
+	if (playing != HD2_SOUND_CODEC)
+		silence();
+}
+
 bool hd2_rf_ok(void)
 {
 	return !fault;
@@ -356,9 +363,9 @@ static void leave_dmr(void)
 
 bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value)
 {
-	// The shared driver's state writes clear the mute bit. The amplifiers stay off
+	// The shared driver's state writes clear the mute bit. FM is off the speaker
 	// throughout, and the chip is muted again until the squelch opens.
-	silence();
+	chip_off_speaker();
 	receiving = tuned = false;
 	leave_dmr();
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_FM, bw) || !mute(true) || !audio_values() ||
@@ -373,7 +380,7 @@ bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t val
 bool hd2_rf_tune_dmr(uint32_t hz)
 {
 	// Not muted: the modem listens to the output that the mute bit stops. The speaker's source stays the codec
-	silence();
+	chip_off_speaker();
 	receiving = tuned = false;
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_DMR, AT1846S_BW_12K5) || !dmr_values() || fault) {
 		enable(false);

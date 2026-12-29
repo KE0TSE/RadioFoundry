@@ -155,6 +155,8 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 - With the codec started in steps (e04d5f8b, `steps`): **DMR voice plays**, with digital monitor on (`*`, 5 on a DMR channel). Without it,
   a call on another talkgroup than the channel's shows and stays silent, as designed.
 - Key beeps are weak or missing at rest and good while FM sound is open. See spec 7.15.
+- Written for that, offline only: 160 ms of silence before the first beep (`HD2_BEEP_LEAD_MS`), and the output kept open for 5 s after a
+  key, a beep or a reception. `HD2_CODEC_START=steps` is the default. To try: one key after 10 s of rest, then several quickly.
 
 ## Questions for the spec side
 

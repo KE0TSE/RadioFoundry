@@ -61,7 +61,8 @@ separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
 The build holds no codec. The install page merges the one from the owner's own backup into the slot, on the owner's machine
 ([spec 7.13](../../docs/spec/hardware-hd2v3.md#713-dmr-voice-codec)). The firmware checks the slot at start-up and runs the codec only if
 its lengths, addresses and CRC are right. Voice and beeps share the platform's PCM stream (`full/audio_full.c`). In DMR the
-amplifier opens with the first sound and closes when the call ends, the mode changes or the RF chip stops answering. The knob
+amplifier opens as a call starts, or without a codec not at all. After a key, a beep or a reception the output stays open and silent for
+5 s, so the next beep is heard whole. It closes then, at power off and when the RF chip stops answering. The knob
 sets the loudness. An FM only build (`CONFIG_DMR=n`) keeps the beeps' own path (`full/tone_full.c`).
 
 ### DMR on the bench
@@ -72,7 +73,8 @@ These choices can be changed for a bench build ([spec 7.14](../../docs/spec/hard
 |---|---|---|
 | The modem's receive mode word | 0x034C9860 | `make BOARD=hd2v3 HD2_DMR_RF_MODE=0x034C9060` |
 | The RF chip's DMR registers | Stock's words, which decode on the radio | `make BOARD=hd2v3 HD2_DMR_WORDS=shared` |
-| The audio codec's start ([spec 7.15](../../docs/spec/hardware-hd2v3.md#715-the-socs-audio-codec-start-up)) | Stock's steps, then stock's blocks out of reset (0x1FC) | `make BOARD=hd2v3 HD2_CODEC_START=steps`: the same steps, ending at the shared 0x190 |
+| The audio codec's start ([spec 7.15](../../docs/spec/hardware-hd2v3.md#715-the-socs-audio-codec-start-up)) | Stock's steps, ending at the shared 0x190. Voice played on the radio with it | `make BOARD=hd2v3 HD2_CODEC_START=full`: the same steps, then stock's blocks out of reset (0x1FC) |
+| Silence before a beep from rest | 160 ms | `make BOARD=hd2v3 HD2_BEEP_LEAD_MS=N`, 20 to 200 |
 | The bias on the modem's audio input, DAC channel C | 1825 | `make BOARD=hd2v3 HD2_DMR_AF_BIAS=N` |
 
 Open **Diagnostics** with MENU, 6 (Tools), 7. `*` shows the next page, EXIT leaves. Do this on a DMR channel. The page keeps
@@ -99,7 +101,7 @@ updating. These lines are on the first page, under the keys and the signal level
 | `clk 004= 018=`, `clk 024= rst=` | Clock registers and SYS_SOFT_RSTN |
 | `aud= line=` | AUDIO_CONTROL and LINEOUT_CTRL |
 | `cr 08=C0 …`, two lines | Codec registers read back. As started: 08, 09 = C0, 0B = 00, 13 = 40, 1F = B9, 25 = 8E |
-| `codec full wait0 ready` | The start, how long the codec stayed busy in ms, and whether it finished |
+| `codec steps wait0 ready` | The start, how long the codec stayed busy in ms, and whether it finished |
 | `pcm start3 fail0 last ok` | The PCM stream's starts and refusals |
 | `blk150 ov0 un0 mic120` | 20 ms blocks, 50 a second while it runs. Starts with `blk0`: no microphone interrupts, so the codec isn't running |
 | `vo in bad fr pk` | DMR voice frames from the call, uncorrectable, played, and the loudest decoded sample |

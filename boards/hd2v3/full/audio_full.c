@@ -5,7 +5,7 @@
 // (platform/hrc7000/audio_pcm.c) through the codec (docs/spec/hardware-hd2v3.md 7.12). The knob sets the loudness of both.
 //
 // The stream says from its own task and interrupt what it wants. Only the radio task switches the speaker, since muting
-// FM takes the RF chip's bus: hd2_audio_poll, within 20 ms, and within 4 ms of the first sound.
+// FM takes the RF chip's bus: hd2_audio_poll, within 20 ms, or 4 ms while more may come.
 #include <stddef.h>
 #include "hal_time.h"
 #include "hd2_full.h"
@@ -18,14 +18,21 @@
 enum {
 	POLL_MS = 20,
 	SOON_MS = 4,	// the FIFO plays a sound up to 8 ms after sounded() hears of it
-	LEAD_MS = 40	// silence before a beep: two polls
+	HANG_S = 5	// the output stays open and silent this long after a key, a beep or a reception
 };
+// Silence before a beep from rest: at 40 ms the first ones were weak or missing on the radio (7.15). The core gives a
+// beep one block, 20 ms, once the output has been open that long
+#ifndef HD2_BEEP_LEAD_MS
+#define HD2_BEEP_LEAD_MS 160
+#endif
+_Static_assert(HD2_BEEP_LEAD_MS >= 20 && HD2_BEEP_LEAD_MS <= 200, "HD2_BEEP_LEAD_MS: 20 to 200, the core's limit");
 
 static volatile bool routed;	// the stream plays to the speaker: a beep, or a call
 static volatile bool loud;	// and something other than silence has come since
 static volatile uint8_t route;	// counts the times it was routed
 static uint8_t cut_route;	// the one that must stay silent, if cut. Radio task, with the two below
 static bool cut, fm_wanted, in_dmr;
+static bool warm, warm_cut;	// the core's hang (hal_audio_t.speaker_warm); a fault ended it until the next sound
 
 // For Diagnostics
 static uint32_t starts, fails, blocks, opened;
@@ -104,16 +111,20 @@ uint8_t hd2_audio_poll(void)
 {
 	uint32_t s = hrc_irq_save();
 	cut = cut && routed && route == cut_route;
+	warm_cut = warm_cut && warm && (cut || !routed);
 	bool on = routed && !cut;
 	bool heard = loud;
 	hrc_irq_restore(s);
-	// FM waits muted under a beep's lead, as short as it is. In DMR the amplifier waits for the first sound: a call without
-	// a codec never makes one
-	bool codec = on && (heard || !in_dmr);
-	bool open = hd2_sound(codec ? HD2_SOUND_CODEC : fm_wanted && !in_dmr ? HD2_SOUND_FM : HD2_SOUND_OFF) && codec;
+	// A digital call without the voice codec stays closed until something sounds, and it may never
+	bool ready = !in_dmr || hd2_vocoder.present();
+	bool codec = on && (heard || ready);
+	hd2_sound_t want = codec ? HD2_SOUND_CODEC : fm_wanted && !in_dmr ? HD2_SOUND_FM :
+			   warm && !warm_cut && ready ? HD2_SOUND_CODEC : HD2_SOUND_OFF;
+	bool open = hd2_sound(want) && want == HD2_SOUND_CODEC;
 	opened += open && !codec_open;
 	codec_open = open;
-	return on && !codec ? SOON_MS : POLL_MS;
+	// Warm, a beep comes with 20 ms of lead only, and over FM the output has to change over in it
+	return warm || (on && !codec) ? SOON_MS : POLL_MS;
 }
 
 void hd2_audio(bool on)
@@ -125,7 +136,14 @@ void hd2_audio(bool on)
 void hd2_audio_mode(bool dmr)
 {
 	in_dmr = dmr;
-	hd2_sound(HD2_SOUND_OFF);
+	hd2_audio_poll();
+}
+
+// Radio task
+static void speaker_warm(bool on)
+{
+	warm = on;
+	hd2_audio_poll();
 }
 
 void hd2_audio_cut(void)
@@ -134,12 +152,14 @@ void hd2_audio_cut(void)
 	cut = routed;
 	cut_route = route;
 	hrc_irq_restore(s);
+	warm_cut = warm;
 	hd2_sound(HD2_SOUND_OFF);
+	codec_open = false;
 }
 
 const hal_audio_t hd2_pcm = {
 	.start = start, .stop = hrc_audio_pcm_stop, .speaker_pcm = hrc_audio_pcm_speaker,
 	.spk_pending = hrc_audio_pcm_spk_pending, .speaker_blocked = hrc_audio_pcm_speaker_blocked,
-	.speaker_lead_ms = LEAD_MS
+	.speaker_lead_ms = HD2_BEEP_LEAD_MS, .speaker_warm = speaker_warm, .speaker_hang_s = HANG_S
 };
 #endif

@@ -25,7 +25,7 @@ void hd2_sound_init(void);
 // Check the chip's ID and set it up, about 400 ms. Also the way back after a bus fault. False: no receiver
 bool hd2_rf_start(void);
 bool hd2_rf_ok(void);
-// Tune and receive, muted, sound off. False: out of the bands, or the bus failed
+// Tune and receive, muted, FM sound off; codec sound plays on. False: out of the bands, or the bus failed
 bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value);
 // Tune and receive a DMR channel, the audio to the modem and nothing to the speaker
 bool hd2_rf_tune_dmr(uint32_t hz);

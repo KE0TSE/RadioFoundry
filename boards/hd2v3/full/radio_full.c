@@ -29,8 +29,7 @@ static void lost(void)
 {
 	receiving = false;
 	failed_at = hal_millis();
-	if (dmr)
-		hd2_audio_cut();	// a call's queued voice doesn't play on
+	hd2_audio_cut();	// the RF fault switched the amplifiers off. A call's queued voice doesn't play on
 	if (faults < UINT16_MAX)
 		++faults;
 }
@@ -60,7 +59,7 @@ static void set_mode(radio_mode_t mode)
 	if (want_dmr == dmr)
 		return;
 	dmr = want_dmr;
-	hd2_audio_mode(dmr);	// silent. The core has stopped the voice; a beep comes back with the next poll
+	hd2_audio_mode(dmr);	// FM sound off. The core has stopped a call's voice; a beep plays on
 #if CONFIG_DMR
 	if (dmr)
 		hd2_dmr_enter();

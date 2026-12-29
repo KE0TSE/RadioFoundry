@@ -31,8 +31,13 @@ MCU_DEFS += -DHD2_DMR_AF_BIAS=$(HD2_DMR_AF_BIAS)
 endif
 HD2_DMR_WORDS ?= stock
 $(if $(filter shared stock,$(HD2_DMR_WORDS)),,$(error HD2_DMR_WORDS is shared or stock, not $(HD2_DMR_WORDS)))
-# The audio codec's start (7.15): stock's steps, then stock's blocks out of reset (full) or the shared driver's (steps)
-HD2_CODEC_START ?= full
+# The audio codec's start (7.15): stock's steps, then the shared driver's blocks out of reset (steps, the build that played
+# on the radio) or stock's (full)
+HD2_CODEC_START ?= steps
+# Silence before a beep while the speaker is at rest, up to 200 ms: make HD2_BEEP_LEAD_MS=N
+ifneq ($(HD2_BEEP_LEAD_MS),)
+MCU_DEFS += -DHD2_BEEP_LEAD_MS=$(HD2_BEEP_LEAD_MS)
+endif
 $(if $(filter full steps,$(HD2_CODEC_START)),,$(error HD2_CODEC_START is full or steps, not $(HD2_CODEC_START)))
 MCU_DEFS += -DHD2_CODEC_START_FULL=$(if $(filter full,$(HD2_CODEC_START)),1,0)
 MCU_DEFS += -DHD2_DMR_STOCK_WORDS=$(if $(filter stock,$(HD2_DMR_WORDS)),1,0)
