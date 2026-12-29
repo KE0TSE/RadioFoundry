@@ -1,0 +1,47 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<!-- Copyright (c) 2026 jonmead -->
+
+# HD2 V2 GPS bench tools
+
+[Programming mode and factory recovery](../../boards/hd2/bringup/README.md#programming-mode) · [Analog FM transmit](FM-transmit.md) · [Development order](../../boards/hd2/bringup/README.md#development-order)
+
+This branch starts at RadioFoundry commit `fa816895`, the upstream revision used for the original HD2 port. It combines the Mac bring-up work with the Windows experiments through Test 14. Hardware observations apply to one V2 GPS unit with stock V2.1.3 GPS. **No general-purpose installer is provided.**
+
+## What worked on the bench
+
+- The RAM display and key probe ran through a CH340 cable. The stock updater recovered a one-sector application test.
+- The channel selector advanced menus and settings one step per detent. The power switch shut down and restarted from battery power.
+- GPS produced a 3D fix. The FM receiver passed speech on 462.6375 MHz. Test 14 starts at squelch 1 and FM gain 10/16. The physical volume control is separate. The earlier audio experiments are selectable from Diagnostics. A faint idle hiss was reported.
+- The running application accepted the RAM updater, displayed block progress and restarted after verification. The normal build preserves the existing stock voice windows. DMR voice remains unverified.
+- The experimental FM TX driver runs against a simulated bus. The supplied zero profile rejects PTT. No calibrated power profile has been established.
+
+## Offline checks
+
+From the repository root on Linux or WSL with Python 3, GCC and Make, initialize the pinned kernel and run the native tests in a temporary directory.
+
+```sh
+git submodule update --init third_party/FreeRTOS-Kernel
+python3 -B tools/hd2/verify_hd2_host.py
+```
+
+The host runner skips the private voice-slot test unless given `--program-backup` and locally built application and storage images. For the C-SKY toolchain see the [upstream build guide](../../docs/dev/building.md). Use `make -C boards/hd2/bringup check-layout` to cross-build the default application and check placement. On the original Windows bench the Docker image is pinned locally. The following command uses Windows PowerShell and Docker with Linux containers to reproduce the offline builds from this checkout.
+
+```powershell
+./tools/hd2/build_hd2_offline.ps1 -CheckVariants -Draft
+```
+
+The script checks that both legacy targets that overlap recovery are refused. It builds the TX link fixture, FM-only and storage variants and the normal receive-only application. Outputs stay in the ignored `verified/hd2-draft` directory. The Test 14 application is 368044 bytes with SHA-256 `2c2a8dbf7f105063ac57f7b858044971f0a4e3e4dd4971529791583097d177ee`. A build made directly with Git metadata can differ.
+
+## Source map
+
+| Purpose | Source |
+| --- | --- |
+| Cable startup and RAM diagnostics | [knob_trace.py](knob_trace.py), [hd2_link.py](hd2_link.py), [RAM probe](../../boards/hd2/bringup/probe.c) |
+| Backup and compare | [stock CPS reader](hd2_backup.py), [physical reader](flash_reader/README.md), [comparison](compare_hd2_captures.py) |
+| Placement, stock voice windows and calibration research | [layout](verify_hd2_placement.py), [slot audit](hd2_codec.py), [tuning](hd2_tuning_report.py) |
+| Selector and receive probes | [selector](selector_probe/probe.c), [RF](rf_probe/probe.c) |
+| Application update and recovery | [sector trial](hd2_trial_tool.py), [bench installer](hd2_app.py), [progress display](hd2_progress/screen.c) |
+| Runtime checks | [status](hd2_status.py), [FM](hd2_fm.py) |
+
+The Windows scripts use Python 3 and pyserial. Some historical scripts open a serial port or manipulate cable BREAK. Inspect each script before running. Live installs require the original private backups, local verification files, matching artifacts and device identity. The full Windows integration suite also needs these private fixtures, including the archived upgrades. Data and tuning digest checks use the local environment variables `HD2_DATA_SHA256` and `HD2_TUNING_SHA256`. They fail closed if unset. Keep stock images, voice data, tuning bytes, channel lists, personal IDs, location reports and logs outside Git.

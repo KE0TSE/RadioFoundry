@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 jonmead
+verified/
+logs/
+**/build/
+*.partial
+*.zip
+*.tw
+*.map
+*.fixture
+*.bin
+*.elf
+*.json
+*.jsonl
+*.stop
+*.arm
+*.log
+*.txt
+*.csv
