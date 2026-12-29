@@ -523,7 +523,10 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 6: dl_fmt(buf, len, "rf_noise=%u", (unsigned)receiver.noise); break;
 	case 7: dl_fmt(buf, len, "audio_fm=%u", (unsigned)hrc_pin_read(ANALOG_PATH)); break;
 	case 8: dl_fmt(buf, len, "battery_adc=%u", (unsigned)hrc_adc_read(BAT_ADC)); break;
-#if HD2_TX_BENCH
+#if HD2_TEST16
+	case 9: dl_fmt(buf, len, "tx_enabled=%u", (unsigned)((transmitter.pending_ms || transmitter.armed) &&
+			!transmitter.fault)); break;
+#elif HD2_TX_BENCH
 	case 9: dl_fmt(buf, len, "tx_enabled=%u", (unsigned)((transmitter.pending_ms || transmitter.armed) &&
 			hd2_fm_profile_complete(&hd2_fm_cal, BUILTIN_FM_HZ) &&
 			!transmitter.fault)); break;
@@ -553,7 +556,10 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 28: dl_fmt(buf, len, "tx_cancelled=%u", (unsigned)transmitter.cancellations); break;
 	case 29: dl_fmt(buf, len, "tx_left_ms=%u", (unsigned)transmitter.left_ms); break;
 	case 30: dl_fmt(buf, len, "tx_window_ms=%u", (unsigned)transmitter.pending_ms); break;
-#if HD2_TEST15
+#if HD2_TEST16
+	case 31: dl_fmt(buf, len, "tx_build=16"); break;
+	case 32: dl_fmt(buf, len, "tx_pending_apc=%u", transmitter.pending_ms ? (unsigned)transmitter.pending_apc : 0u); break;
+#elif HD2_TEST15
 	case 31: dl_fmt(buf, len, "tx_build=15"); break;
 #endif
 #endif
@@ -590,7 +596,12 @@ static const band_t bands[] = {
 };
 
 #if HD2_TX_BENCH
+#if HD2_TEST16
+static const char *const bench_power[] = { "XLow", "Low", "Med", "High" };
+_Static_assert(sizeof bench_power / sizeof bench_power[0] == HD2_LEVEL_COUNT, "HD2 power labels");
+#else
 static const char *const bench_power[] = { "Bench" };
+#endif
 #define HD2_TX_CAPS CAP_BEEP_NOT_IN_FM_TX
 #else
 #define HD2_TX_CAPS 0u
@@ -601,7 +612,8 @@ const board_t board = {
 	.volume_fm_gain = true,
 	.caps = CAP_KEYPAD | CAP_ENCODER | CAP_GPS | (CONFIG_DMR ? CAP_DMR : 0) | HD2_TX_CAPS,
 #if HD2_TX_BENCH
-	.power_count = 1,
+	.power_count = sizeof bench_power / sizeof bench_power[0],
+	.power_default = 0,
 	.power_names = bench_power,
 #endif
 	.bands = bands,

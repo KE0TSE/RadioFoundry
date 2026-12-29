@@ -12,6 +12,9 @@ typedef struct {
 	uint32_t hz;
 	uint16_t apc, balance;
 	uint8_t driver, center, limiter, mic_db;
+#if HD2_TEST16
+	uint8_t level;
+#endif
 } hd2_fm_cal_t;
 
 typedef struct {
@@ -29,11 +32,17 @@ typedef struct {
 	bool fault, blocked;
 	uint16_t drive_word;
 	uint32_t cancellations;
+#if HD2_TEST16
+	uint16_t pending_apc;
+#endif
 } hd2_fm_tx_t;
 
 // Call under the board IRQ lock. Selecting drive never keys the transmitter.
 bool hd2_fm_select(hd2_fm_tx_t *tx, uint16_t drive, const hd2_fm_cal_t *cal, bool ready);
 bool hd2_fm_take(hd2_fm_tx_t *tx);
+#if HD2_TEST16
+const hd2_fm_cal_t *hd2_fm_take_level(hd2_fm_tx_t *tx, uint8_t level);
+#endif
 bool hd2_fm_profile_complete(const hd2_fm_cal_t *cal, uint32_t hz);
 bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 		  const hd2_fm_cal_t *cal, uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone);

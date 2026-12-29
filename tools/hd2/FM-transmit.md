@@ -5,6 +5,11 @@
 
 ## Status
 
+**Test 16 passed offline tests.** The built-in 462.6375 MHz FM channel uses
+Settings → Talk & listen → Default power. It starts at XLow with TX locked.
+The four [drive profiles](../../boards/hd2/fm_levels.h) are experimental.
+Their output in watts and even their relative order need measurement.
+
 **Test 15 installed and booted on one V2 GPS.** The running application handed
 off to the RAM updater. All 91 sectors and the stock version record verified
 byte for byte. The remaining program CRCs matched stock. After restart the HD2
@@ -21,13 +26,16 @@ The [bench tool](hd2_tx_bench.py) only reads status by default. Its explicit
 `--allow-rf` and `--loaded` options are for a supervised measurement into a
 rated 50 Ω UHF dummy load with a suitable power meter. Never connect a transmitter
 directly to a NanoVNA input. The load confirmation is an operator assertion.
-The firmware cannot sense the load. The tool requests the single drive value
-through the existing debug link and never sends PTT. A successful request expires
+The firmware cannot sense the load. On Test 16 the tool checks that
+`--level` (xlow by default) matches the radio, then reads back the pending
+drive and power selection. Test 15 accepts only xlow. The tool never sends PTT.
+A successful request expires
 after 30 seconds or one attempt. Restart clears it. Verify
 `board.tx_window_ms` and `board.tx_enabled` return to zero.
 
 - The bench build checks physical PTT, the power switch, one narrow FM channel,
-  no tones and one power setting. It keeps drive off while tuning.
+  no tones and the requested drive. A mismatched selection at PTT consumes
+  the attempt. Drive stays off while tuning.
 - The HD2 frequency registers do not reliably echo writes. The driver checks
   both acknowledged frequency words, requires two consecutive lock readings
   and rereads the carrier and drive controls. These checks cannot measure RF output.
@@ -51,16 +59,19 @@ The [read-only inventory](hd2_tuning_report.py) checks two 64 MiB data images an
 - Three 25-byte sequences at relative 0x139, 0x258 and 0x152 have strictly descending values at all 25 corresponding positions. Each sequence occurs once in the data chip and has no exact copy in program flash. This is consistent with related curves. It does not establish what they control. Additional candidates include a 25-word row at 0x1AD. A 13/12 split seems possible from the byte values at 0x120. The band order and frequency breakpoints are unconfirmed.
 - The [public firmware notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/firmware-summary.md) and stock labels identify audio and brightness tuning fields. The [open questions](https://github.com/fenfir/hd2_infodump/blob/main/docs/firmware-open-questions.md) leave the actual mapping unresolved. Do not treat this sector as a power lookup table. It is outside the application write range.
 
-## Extra Low investigation
+## Test 16 power levels
 
 **The best published candidate is 96 DAC counts. The stock 0.5 W analog FM drive pair is still unknown.** The [APRS hardware notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/09-aprs.md#L152-L154) list the following reference values. They describe a separate implementation, with no calibrated wattage at 462.6375 MHz.
 
-| Level | DAC B reference | Decimal |
-|---|---|---|
-| Extra Low | 0x060 | 96 |
-| Low | 0x100 | 256 |
-| Medium | 0x200 | 512 |
-| High | 0x400 | 1024 |
+| Display | Host level | DAC B reference | Decimal | Assumed RF driver |
+|---|---|---|---|---|
+| XLow | xlow | 0x060 | 96 | 8 |
+| Low | low | 0x100 | 256 | 8 |
+| Med | med | 0x200 | 512 | 15 |
+| High | high | 0x400 | 1024 | 15 |
+
+The split at Medium is a working assumption. All four levels keep Test 15's
+microphone gain, limiter and modem initialization.
 
 That source gives two RF driver settings, 8 and 15, without assigning each of the four levels individually. The [DMR bench notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/06-dmr-tx.md#L68) give a different combination for Medium and a Low setting of 262 counts with driver 8. Neither establishes an Extra Low FM pairing. Selecting a smaller DAC count does not establish proportional RF power.
 
@@ -72,6 +83,12 @@ The [adapter](../../boards/hd2/fm_tx_board.inc) now clears the DAC B power-down 
 
 ## Verification and remaining work
 
-The [host tests](../../boards/hd2/tests/fmBenchTest.c) use the real transmit driver with simulated control pins and registers. They cover 23 bus fault positions, 18 early PTT releases, intermittent lock, changed register values, absent or invalid PLL lock, uncalibrated power, wrong channel, wrong mode, tones, power-off and timeout. The layout requires 91 sectors ending before 0x68000. The [simulated installation](verify_hd2_tx_fixture.py) verified the protected ranges and exact full stock rollback. The normal build still matches Test 14 byte for byte. The installer defaults to Test 14. The explicit `--test15` option selects the separate 91-sector image for installation and rollback. Use the matching extent when restoring stock.
+The [host tests](../../boards/hd2/tests/fmBenchTest.c) exercise all four levels
+against matching, mismatched and invalid menu selections. They cover 23 bus fault
+positions, 18 early PTT releases, lock loss, wrong channel or mode, tones,
+power-off and timeout. The simulated Test 15 to 16 upgrade preserved protected
+ranges and reproduced the entire stock image on rollback. Both images use
+91 sectors ending before 0x68000. Use the matching `--test15` or `--test16`
+for both installation and rollback. The installer defaults to Test 14.
 
 A calibrated profile requires measured drive, RF driver setting, modulation balance, center, limiter and microphone gain. A known-good factory tuning map or stock measurements with a rated 50 Ω load and calibrated RF instruments would let us identify those settings. Confirm power, deviation, frequency, unwanted emissions and return to receive under load before relying on the implementation. No RF output has been measured. For US GMRS use see [47 CFR §95.1761](https://www.law.cornell.edu/cfr/text/47/95.1761) and [§95.1767](https://www.law.cornell.edu/cfr/text/47/95.1767).

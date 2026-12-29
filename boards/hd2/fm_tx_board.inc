@@ -3,7 +3,10 @@
 // Copyright (c) 2026 jonmead
 
 // HD2 single-frequency bench adapter, included only in board.c.
-#if HD2_TEST15
+#if HD2_TEST16
+#include "fm_levels.h"
+static const hd2_fm_cal_t *active_profile;
+#elif HD2_TEST15
 // Uncalibrated bench trial, not a wattage. HD2 handbook ch. 9 gives
 // the Extra Low DAC value. The smaller listed driver setting is a
 // hypothesis. Retain the existing C7000 FM defaults for the first test.
@@ -25,18 +28,29 @@ static bool held(void)
 
 static uint16_t drive_level(uint32_t hz, uint8_t level)
 {
+#if HD2_TEST16
+	const hd2_fm_cal_t *cal = hd2_level_for(level);
+	return cal && cal->hz == hz && transmitter.pending_ms &&
+	       transmitter.pending_apc == cal->apc && !transmitter.fault ? cal->apc : 0;
+#else
 	return hz == BUILTIN_FM_HZ && level == 0 && transmitter.pending_ms &&
 	       !transmitter.fault ? hd2_fm_cal.apc : 0;
+#endif
 }
 
 static bool select_drive(uint16_t drive)
 {
+#if HD2_TEST16
+	const hd2_fm_cal_t *cal = hd2_drive_for(drive);
+#else
+	const hd2_fm_cal_t *cal = &hd2_fm_cal;
+#endif
 	uint32_t irq = hrc_irq_save();
 	bool ready = !shutting_down && knob.permitted && knob.seen_on && !knob.off_samples &&
 		     hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH) &&
 		     selected == RADIO_MODE_FM && signal_valid && receiver.tuned &&
-		     receiver.hz == BUILTIN_FM_HZ && hd2_fm_cal.hz == BUILTIN_FM_HZ;
-	bool ok = hd2_fm_select(&transmitter, drive, &hd2_fm_cal, ready);
+		     receiver.hz == BUILTIN_FM_HZ && cal && cal->hz == BUILTIN_FM_HZ;
+	bool ok = hd2_fm_select(&transmitter, drive, cal, ready);
 	hrc_irq_restore(irq);
 	return ok;
 }
@@ -56,7 +70,7 @@ static void modulate(const hd2_fm_cal_t *cal)
 	hrc_pin_out(UHF_SELECT, true);
 	hrc_pin_out(MIC_GATE, true);
 	hrc7000_set_mic_gain(&modem, cal->mic_db);
-#if !HD2_TEST15
+#if !HD2_TEST15 && !HD2_TEST16
 	hrc7000_wr(&modem, C7_SIG_CENTER, hrc7000_sig_center(cal->center));
 	hrc7000_wr(&modem, C7_RF_MOD_BIAS, hrc7000_mod_bias(cal->center, cal->balance));
 #endif
@@ -75,8 +89,13 @@ static void fm_idle(void)
 static bool enable_drive(uint16_t apc)
 {
 	uint32_t irq = hrc_irq_save();
+#if HD2_TEST16
+	const hd2_fm_cal_t *cal = active_profile;
+#else
+	const hd2_fm_cal_t *cal = &hd2_fm_cal;
+#endif
 	bool ok = transmitter.armed && !transmitter.stopped && held() &&
-		  apc && apc == hd2_fm_cal.apc && !transmitter.fault;
+		  cal && apc && apc == cal->apc && !transmitter.fault;
 	if (ok) {
 		DAC_DATA_B = 0;
 		IO_DIPLEX2 &= ~IO_DIPLEX2_DAC_B;
@@ -112,15 +131,26 @@ static void tx_off(void)
 static bool tx(uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone)
 {
 	uint32_t irq = hrc_irq_save();
+#if HD2_TEST16
+	const hd2_fm_cal_t *cal = hd2_fm_take_level(&transmitter, level);
+	bool permitted = cal != NULL;
+	if (permitted)
+		active_profile = cal;
+#else
 	bool permitted = hd2_fm_take(&transmitter);
+	const hd2_fm_cal_t *cal = &hd2_fm_cal;
+#endif
 	hrc_irq_restore(irq);
-	if (!permitted || selected != RADIO_MODE_FM || !signal_valid || !held() || !hd2_fm_profile_complete(&hd2_fm_cal, hz) ||
+	if (!permitted || selected != RADIO_MODE_FM || !signal_valid || !held() || !hd2_fm_profile_complete(cal, hz) ||
 	    hz != BUILTIN_FM_HZ || transmitter.armed || transmitter.fault ||
-	    level != 0 || width != RADIO_BW_12K5 || (tone && tone->value))
+#if !HD2_TEST16
+	    level != 0 ||
+#endif
+	    width != RADIO_BW_12K5 || (tone && tone->value))
 		return false;
 	signal_valid = false;
 	route();
-	bool keyed = hd2_fm_begin(&transmitter, &receiver, &hw, &hd2_fm_cal, hz, width, level, tone);
+	bool keyed = hd2_fm_begin(&transmitter, &receiver, &hw, cal, hz, width, level, tone);
 	if (!keyed && !receiver.tuned)
 		(void)rx(hz, RADIO_BW_12K5, NULL);
 	return keyed;

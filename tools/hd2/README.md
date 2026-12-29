@@ -15,6 +15,7 @@ This branch starts at RadioFoundry commit `fa816895`, the upstream revision used
 - GPS produced a 3D fix. The FM receiver passed speech on 462.6375 MHz. Test 14 starts at squelch 1 and FM gain 10/16. The physical volume control is separate. The earlier audio experiments are selectable from Diagnostics. A faint idle hiss was reported.
 - The running application accepted the RAM updater, displayed block progress and restarted after verification. The normal build preserves the existing stock voice windows. DMR voice remains unverified.
 - Test 15 installed with [experimental analog FM TX](FM-transmit.md) locked at startup. The driver was tested against a simulated bus. Power and modulation remain unmeasured.
+- Test 16 adds four experimental FM levels and checks the selection against the PC request. Offline verification passed. Hardware testing is pending.
 
 ## Offline checks
 
@@ -36,6 +37,10 @@ The script checks that both legacy targets that overlap recovery are refused. It
 For the separately pinned Test 15 bench build, use `-Test15` alone. The image spans
 91 sectors starting at `0xD000` and has SHA-256 `d7988510a5d6967c0dd08a73bbcd50227e6c9b12e014596a238aa2cb738bb3ca`.
 Placement checks and the bench installer both take `--test15` to select this image.
+
+Use `-Test16` alone to build the four-level version and `--test16` for placement
+checks and staging. It covers the same 91 sectors. The 371436-byte image has
+SHA-256 `f219b3ee37eb80c9b80d9e15d5db013d096c97ab79098e7fd16a08c992297b07`.
 
 ## Source map
 

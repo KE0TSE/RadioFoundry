@@ -35,7 +35,7 @@ def verify(backup):
     native = dict(switchTest=[],quietTest=sqlflags,receiverTest=['boards/hd2/receiver.c','drivers/rf/at1846s/at1846s.c',
                                'drivers/rf/subaudio/subaudio.c','drivers/input/quadrature/quadrature.c'],
                   flashAddressTest=['drivers/flash/spi_nor/spi_nor.c'],stockSlotTest=[])
-    native['fmBenchTest']=native['receiverTest']+['boards/hd2/fm_tx.c']
+    native['fmBenchTest']=native['receiverTest']+['boards/hd2/fm_tx.c','-DHD2_TEST16=1']
     if not backup:
         del native['stockSlotTest']
         print('Skipping stockSlotTest without private inputs',flush=True)

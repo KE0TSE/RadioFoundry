@@ -5,6 +5,16 @@
 // Narrow analog FM only. Hardware reference: HD2 Developer Handbook,
 // analog FM chapter. Power control remains off through tuning and PLL lock.
 #include "fm_tx.h"
+#if HD2_TEST16
+#include "fm_levels.h"
+
+const hd2_fm_cal_t *hd2_fm_take_level(hd2_fm_tx_t *tx, uint8_t level)
+{
+	const hd2_fm_cal_t *cal = hd2_level_for(level);
+	// A mismatch consumes the attempt. Never substitute a different level.
+	return hd2_fm_take(tx) && cal && cal->apc == tx->pending_apc ? cal : NULL;
+}
+#endif
 
 static bool active(const hd2_fm_tx_t *tx, const hd2_fm_hw_t *hw)
 {
@@ -19,6 +29,9 @@ bool hd2_fm_select(hd2_fm_tx_t *tx, uint16_t drive, const hd2_fm_cal_t *cal, boo
 	if (!ready || tx->armed || tx->fault || !cal || drive != cal->apc ||
 	    !hd2_fm_profile_complete(cal, cal->hz))
 		return false;
+#if HD2_TEST16
+	tx->pending_apc = drive;
+#endif
 	tx->pending_ms = 30000;
 	return true;
 }
@@ -108,7 +121,12 @@ bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 	if (tx->armed || tx->fault || !hd2_fm_profile_complete(cal, hz) ||
 	    !rx->ready || !rx->tuned || rx->digital || !rx->control_valid ||
 	    (rx->control & ~0x80u) != 0x4826u || hz != rx->hz || width != RADIO_BW_12K5 ||
-	    level != 0 || (tone && tone->value) || !hw->held())
+#if HD2_TEST16
+	    level != cal->level ||
+#else
+	    level != 0 ||
+#endif
+	    (tone && tone->value) || !hw->held())
 		return false;
 
 	hw->cut();

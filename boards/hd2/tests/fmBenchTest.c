@@ -5,6 +5,9 @@
 // Execute the HD2 transmit driver with a fake bus and non-electrical controls.
 // The small sentinel values below test parameter flow only. They are not PA data.
 #include "fm_tx.h"
+#if HD2_TEST16
+#include "fm_levels.h"
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,15 +16,19 @@ static unsigned count, fail_at, drop_at, pll_reads, corrupt;
 static bool down, power, mic, drive, reject;
 static hd2_fm_tx_t tx;
 static hd2_receiver_t rx;
-static const hd2_fm_cal_t fixture = {462637500, 1, 1, 1, 1, 1, 1};
+static const hd2_fm_cal_t fixture = {
+	.hz = 462637500, .apc = 1, .balance = 1, .driver = 1, .center = 1, .limiter = 1, .mic_db = 1
+};
+static const hd2_fm_cal_t *expected;
 static bool held(void) { return down && power; }
 static void cut(void) { drive = mic = false; }
-static void modulate(const hd2_fm_cal_t *cal) { assert(cal == &fixture && !drive); mic = true; }
+static void modulate(const hd2_fm_cal_t *cal) { assert(cal == expected && !drive); mic = true; }
 static void idle(void) { assert(!drive && !mic); }
 static bool enable(uint16_t level)
 {
 	assert(held() && tx.armed && !tx.stopped && mic && !drive);
-	assert(regs[0x30] == 0x40c6 && regs[0x0d] == 0x8289 && level == fixture.apc);
+	assert(regs[0x30] == 0x40c6 && regs[0x0d] == 0x8289 && level == expected->apc);
+	assert(regs[0x0a] == ((expected->driver << 11) | 0x0420));
 	drive = !reject;
 	return drive;
 }
@@ -68,6 +75,7 @@ static void wait_ms(uint32_t ms)
 static const at1846s_bus_t bus = {.read=get, .write=put, .delay_ms=wait_ms};
 static void setup(void)
 {
+	expected = &fixture;
 	memset(regs,0,sizeof regs);
 	regs[0x0d] = 0x8289;
 	rx = (hd2_receiver_t){.ready=true,.tuned=true,.control_valid=true,.control=0x48a6,.hz=fixture.hz};
@@ -84,6 +92,35 @@ static bool press(void)
 }
 int main(void)
 {
+#if HD2_TEST16
+	const uint16_t counts[] = {96, 256, 512, 1024};
+	const uint8_t drivers[] = {8, 8, 15, 15};
+	assert(!hd2_drive_for(0) && !hd2_drive_for(97) && !hd2_drive_for(4095));
+	assert(!hd2_level_for(4) && !hd2_level_for(255));
+	for (unsigned i = 0; i < 4; i++) {
+		for (unsigned j = 0; j <= 4; j++) {
+			setup();
+			const hd2_fm_cal_t *cal = hd2_drive_for(counts[i]);
+			assert(cal && cal->level == i && cal->driver == drivers[i]);
+			assert(hd2_fm_select(&tx, counts[i], cal, true));
+			const hd2_fm_cal_t *taken = hd2_fm_take_level(&tx, j);
+			assert(!hd2_fm_take_level(&tx, i));
+			if (i != j) {
+				assert(!taken && !count && !drive && !mic);
+				continue;
+			}
+			assert(taken && taken->apc == counts[i] && taken->level == i);
+			expected = taken;
+			assert(hd2_fm_begin(&tx,&rx,&hw,taken,fixture.hz,RADIO_BW_12K5,j,NULL));
+			assert(drive && mic && !hd2_fm_select(&tx,counts[i],cal,true));
+			down = false;
+			wait_ms(1);
+			hd2_fm_poll(&tx,&rx,&hw);
+			assert(!drive && !mic && !tx.armed && !tx.fault && !tx.pending_ms);
+		}
+	}
+	puts("All four HD2 levels passed drive selection, mismatch, release and one-shot checks");
+#endif
 	setup();
 	hd2_fm_cal_t empty = {0};
 	assert(!hd2_fm_take(&tx));

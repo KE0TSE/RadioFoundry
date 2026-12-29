@@ -37,3 +37,30 @@ class TxWindow(unittest.TestCase):
         with self.assertRaises(ValueError):
             select(self.d,True,True)
         self.assertEqual(self.d.tx_drive.call_args_list,[call(96),call(0)])
+
+    def test_legacy_build_cannot_select_higher_levels(self):
+        for level in ("low", "med", "high", "invalid"):
+            with self.assertRaises(ValueError):
+                select(self.d, True, True, level)
+        self.d.tx_drive.assert_not_called()
+
+    def test_matching_power_only(self):
+        for index, (level, drive) in enumerate(zip(("xlow","low","med","high"),(96,256,512,1024))):
+            radio = {**self.ready, "board.tx_build":"16", "board.tx_pending_apc":"0",
+                     "power":str(index), "power_count":"4", "power_names":"XLow/Low/Med/High",
+                     "tx_hz":"462637500"}
+            confirmed = {**radio, "board.tx_enabled":"1", "board.tx_window_ms":"29995",
+                         "board.tx_pending_apc":str(drive)}
+            self.d.view.side_effect = [radio,radio,confirmed]
+            self.d.tx_drive.reset_mock()
+            with self.assertRaises(ValueError):
+                select(self.d, True, True, "high" if index == 0 else "xlow")
+            self.d.tx_drive.assert_not_called()
+            select(self.d, True, True, level)
+            self.d.tx_drive.assert_called_once_with(drive)
+            for change in ({"board.tx_pending_apc":"999"}, {"power":"255"}):
+                self.d.view.side_effect = [radio,{**confirmed,**change}]
+                self.d.tx_drive.reset_mock()
+                with self.assertRaises(ValueError):
+                    select(self.d, True, True, level)
+                self.assertEqual(self.d.tx_drive.call_args_list,[call(drive),call(0)])
