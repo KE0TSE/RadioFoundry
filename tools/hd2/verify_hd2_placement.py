@@ -160,7 +160,7 @@ if __name__ == "__main__":
     backups = Path(os.environ.get("LOCALAPPDATA","."))/"RadioFoundry/Backups"
     p = argparse.ArgumentParser(description=__doc__)
     builds = p.add_mutually_exclusive_group()
-    for version in ("test15", "test16", "test17"):
+    for version in ("test15", "test16", "test17", "test18"):
         builds.add_argument("--"+version, dest="bench", action="store_const", const=version)
     p.add_argument("--backup",type=Path,default=backups/"HD2-flash-20261229-093642")
     p.add_argument("--earlier",type=Path,default=backups/"HD2-flash-20261229-093343")

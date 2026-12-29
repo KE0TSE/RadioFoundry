@@ -9,7 +9,7 @@
 #include "fm_levels.h"
 #endif
 
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
 // Require a stable physical release after boot and between attempts. A key
 // held during startup or across a return to receive must not start another TX.
 enum { RELEASE_MS = 30 };
@@ -76,7 +76,7 @@ void hd2_fm_tick(hd2_fm_tx_t *tx, const hd2_fm_hw_t *hw)
 		tx->pending_ms--;
 	if (!tx->armed || tx->stopped)
 		return;
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
 	if (!hw->held()) {
 #else
 	if (!hw->held() || !tx->left_ms || --tx->left_ms == 0) {
@@ -110,6 +110,12 @@ void hd2_fm_end(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw)
 	dev->state = AT1846S_STATE_IDLE;
 	rx->tuned = rx->gain_valid = rx->control_valid = false;
 	rx->hz = 0;
+#if HD2_TEST18
+	// Both tx_off and the RF task's release poll can finish a call first.
+	// Whichever disarms TX must restore the last receive configuration once.
+	if (hw->resume_rx && !hw->resume_rx())
+		tx->fault = true;
+#endif
 }
 
 static bool controls_ok(at1846s_t *dev, uint16_t drive)
@@ -160,7 +166,7 @@ bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 		return false;
 
 	hw->cut();
-#if !HD2_TEST17
+#if !HD2_LOCAL_PTT
 	tx->left_ms = 3000;
 #endif
 	tx->blocked = false;

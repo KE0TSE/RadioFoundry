@@ -155,6 +155,11 @@ static const builtin_t builtin[] = {
 
 static uint8_t builtin_map[BUILTIN_COUNT];	// channel number - 1 -> builtin[] index
 static uint8_t builtin_count;
+#if BUILTIN_SESSION_POWER
+// A single built-in channel on a board without writable codeplug storage.
+_Static_assert(BUILTIN_COUNT == 1, "Session power needs one built-in channel");
+static uint8_t session_power = CODEPLUG_POWER_DEFAULT;
+#endif
 
 static bool have_flash(void)
 {
@@ -663,7 +668,11 @@ static bool builtin_channel(uint16_t number, channel_t *out)
 #ifdef BUILTIN_FM_TOT_S
 	out->tot_s = BUILTIN_FM_TOT_S;
 #endif
+#if BUILTIN_SESSION_POWER
+	out->power = session_power;
+#else
 	out->power = CODEPLUG_POWER_DEFAULT;
+#endif
 	out->rx_only = board_band_count() != 0 && !board_in_band(b->hz, true);
 	out->color_code = 1;
 	out->timeslot = 1;
@@ -1100,6 +1109,24 @@ bool codeplug_set_channel(uint16_t number, const channel_t *ch)
 	codeplug_tag_t tag;
 	uint8_t action = CODEPLUG_TAG_W_NONE;
 	storage_lock();
+#if BUILTIN_SESSION_POWER
+	if (source == CODEPLUG_BUILTIN && !have_flash()) {
+		// Refuse a mixed edit rather than reporting an unsaved field as saved.
+		channel_t current;
+		bool valid = builtin_channel(number, &current) &&
+			     (ch->power == CODEPLUG_POWER_DEFAULT || ch->power < board.power_count);
+		if (valid) {
+			current.power = ch->power;
+			valid = memcmp(&current, ch, sizeof current) == 0;
+		}
+		if (valid && session_power != ch->power) {
+			session_power = ch->power;
+			serial++;
+		}
+		storage_unlock();
+		return valid;
+	}
+#endif
 	// A channel shown may be rewritten in an unknown bank: its in-use bit is set already, the bitmap isn't written
 	bool ok = materialize() && (is_used(number) || bank_known(number)) &&
 		  flash_read(channel_addr(number), r, sizeof(r));

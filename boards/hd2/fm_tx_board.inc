@@ -28,7 +28,7 @@ static bool held(void)
 
 static uint16_t drive_level(uint32_t hz, uint8_t level)
 {
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
 	const hd2_fm_cal_t *cal = hd2_level_for(level);
 	return !transmitter.fault && hd2_fm_profile_complete(cal, hz) ? cal->apc : 0;
 #elif HD2_TEST16
@@ -41,7 +41,7 @@ static uint16_t drive_level(uint32_t hz, uint8_t level)
 #endif
 }
 
-#if !HD2_TEST17
+#if !HD2_LOCAL_PTT
 static bool select_drive(uint16_t drive)
 {
 #if HD2_TEST16
@@ -116,11 +116,28 @@ static bool enable_drive(uint16_t apc)
 	return ok;
 }
 
-static const hd2_fm_hw_t hw = { held, cut, modulate, fm_idle, enable_drive };
+#if HD2_TEST18
+static bool resume_rx(void)
+{
+	if (shutting_down || hrc_pin_read(HD2_PIN_SWITCH))
+		return true;
+	if (selected != RADIO_MODE_FM || receiver.requested != BUILTIN_FM_HZ ||
+	    !rx(receiver.requested, last_rx_width, &last_rx_tone))
+		return false;
+	resumed_calls++;
+	return true;
+}
+#endif
+static const hd2_fm_hw_t hw = {
+	.held = held, .cut = cut, .modulate = modulate, .idle = fm_idle, .enable = enable_drive,
+#if HD2_TEST18
+	.resume_rx = resume_rx,
+#endif
+};
 
 void hd2_tx_tick(void)
 {
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
 	bool ready = signal_valid && !shutting_down && knob.permitted && knob.seen_on &&
 		     !hrc_pin_read(HD2_PIN_SWITCH);
 	hd2_fm_sample_release(&transmitter, ready, hrc_pin_read(HD2_PIN_PTT));
@@ -143,7 +160,7 @@ static bool tx(uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *to
 {
 	uint32_t irq = hrc_irq_save();
 #if HD2_MULTI_LEVEL
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
 	const hd2_fm_cal_t *cal = hd2_fm_press(&transmitter, level, held() && !knob.off_samples);
 #else
 	const hd2_fm_cal_t *cal = hd2_fm_take_level(&transmitter, level);
@@ -166,7 +183,9 @@ static bool tx(uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *to
 	signal_valid = false;
 	route();
 	bool keyed = hd2_fm_begin(&transmitter, &receiver, &hw, cal, hz, width, level, tone);
+#if !HD2_TEST18
 	if (!keyed && !receiver.tuned)
 		(void)rx(hz, RADIO_BW_12K5, NULL);
+#endif
 	return keyed;
 }

@@ -32,7 +32,19 @@ static bool enable(uint16_t level)
 	drive = !reject;
 	return drive;
 }
-static const hd2_fm_hw_t hw = {held, cut, modulate, idle, enable};
+static const hd2_fm_hw_t hw = {
+	.held = held, .cut = cut, .modulate = modulate, .idle = idle, .enable = enable
+};
+#if HD2_TEST18
+static unsigned page, restores;
+static uint16_t bank1[128];
+static bool resume_rx(void)
+{
+	assert(!tx.armed && !drive && !mic && rx.requested == fixture.hz);
+	restores++;
+	return hd2_receiver_tune(&rx, RADIO_MODE_FM, rx.requested, RADIO_BW_12K5, NULL);
+}
+#endif
 static bool transfer(void)
 {
 	if (++count == drop_at) {
@@ -45,6 +57,17 @@ static bool put(void *ctx, uint8_t reg, uint16_t word)
 {
 	(void)ctx;
 	if (!transfer()) return false;
+#if HD2_TEST18
+	if (reg == 0x7f) {
+		page = word;
+		assert(page <= 1);
+		return true;
+	}
+	if (page) {
+		bank1[reg] = word;
+		return true;
+	}
+#endif
 	if (!hd2_receive_word(reg, word)) {
 		assert(!drive && tx.armed && (word == 0x4046 || word == 0x40c6));
 		if (!held() || tx.stopped) {
@@ -59,6 +82,12 @@ static bool get(void *ctx, uint8_t reg, uint16_t *word)
 {
 	(void)ctx;
 	if (!transfer()) return false;
+#if HD2_TEST18
+	if (page) {
+		*word = bank1[reg];
+		return true;
+	}
+#endif
 	*word = regs[reg];
 	if (reg == 0x0d) {
 		pll_reads++;
@@ -92,7 +121,36 @@ static bool press(void)
 }
 int main(void)
 {
-#if HD2_TEST17
+#if HD2_TEST18
+	setup();
+	hd2_fm_hw_t repeated = hw;
+	repeated.resume_rx = resume_rx;
+	regs[0] = 0x1846;
+	assert(hd2_receiver_start(&rx, &bus));
+	assert(hd2_receiver_tune(&rx, RADIO_MODE_FM, fixture.hz, RADIO_BW_12K5, NULL));
+	for (unsigned i = 0; i < 12; ++i) {
+		uint8_t level = i % 4;
+		down = false;
+		for (unsigned j = 0; j < 30; ++j)
+			hd2_fm_sample_release(&tx, rx.tuned, !down);
+		down = true;
+		expected = hd2_fm_press(&tx, level, held());
+		assert(expected && hd2_fm_begin(&tx, &rx, &repeated, expected, fixture.hz, RADIO_BW_12K5, level, NULL));
+		assert(drive && mic);
+		down = false;
+		if (i % 2) {
+			wait_ms(1);
+			hd2_fm_poll(&tx, &rx, &repeated);
+		}
+		hd2_fm_end(&tx, &rx, &repeated);
+		assert(restores == i + 1 && !drive && !mic && !tx.armed && !tx.fault);
+		assert(rx.tuned && rx.hz == fixture.hz && rx.control_valid && rx.control == 0x4826);
+		radio_status_t st;
+		assert(hd2_receiver_status(&rx, &st) && hd2_receiver_mute(&rx, true));
+	}
+	puts("12 consecutive PTT cycles retuned RX exactly once on both release paths");
+#endif
+#if HD2_LOCAL_PTT
 	setup();
 	for (unsigned i = 0; i < 1000; ++i)
 		hd2_fm_sample_release(&tx, true, false);
@@ -196,7 +254,7 @@ int main(void)
 	assert(regs[0x29]==0x70 && regs[0x2a]==0xf2d8);
 	unsigned startup = count;
 	assert(pll_reads == 2);
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
 	wait_ms(30000); assert(drive && !tx.stopped);
 	down = false;
 #else

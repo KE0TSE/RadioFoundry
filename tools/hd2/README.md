@@ -17,6 +17,7 @@ This branch starts at RadioFoundry commit `fa816895`, the upstream revision used
 - Test 15 installed with [experimental analog FM TX](FM-transmit.md) locked at startup. The driver was tested against a simulated bus. Power and modulation remain unmeasured.
 - Test 16 booted with four experimental FM levels and checked the selection against the PC request.
 - Test 17 uses physical PTT on the built-in channel with TX timeout Off by default. See [FM transmit](FM-transmit.md) for limits and checks.
+- Test 18 restores receive after PTT and supports session-only channel power edits. XLow was saved and read back on the radio. Repeated PTT has been tested in simulation only.
 
 ## Offline checks
 
@@ -46,6 +47,11 @@ SHA-256 `f219b3ee37eb80c9b80d9e15d5db013d096c97ab79098e7fd16a08c992297b07`.
 Use `-Test17` alone for physical PTT and `--test17` for placement and installation.
 The 371152-byte application starts at 0xD000 and takes 91 sectors.
 SHA-256 `4a8c69f6b3117e38fc1a9335d22a0d3c4fa65765450867503eb528b3895d9b07`.
+
+Use `-Test18` alone for the receive restoration and session power fixes, then
+`--test18` for placement and installation. The 371348-byte application starts
+at 0xD000 and takes 91 sectors.
+SHA-256 `1cf09b0399c81123baa7af0f221f568b0f3ac7afaeee79d14b2da4558de62c49`.
 
 ## Source map
 

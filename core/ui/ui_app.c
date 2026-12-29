@@ -1053,7 +1053,11 @@ bool ui_try_save_channel(void)
 	} else if (!(ui_svc_features() & UI_FEAT_SAVE_CHANNEL)) {
 		ui_toast(TR(CHAN_TOAST_SAVING_UNAVAILABLE, "Channel saving unavailable"));
 	} else if (ui_svc_save_channel()) {
+#if BUILTIN_SESSION_POWER
+		ui_toast("Set until restart");
+#else
 		ui_toast(TR(CHAN_TOAST_SAVED_TO_CHANNEL, "Saved to channel"));
+#endif
 		return true;
 	} else {
 		ui_toast(TR(CHAN_TOAST_SAVE_BUSY, "Save busy: try again"));
@@ -1690,6 +1694,10 @@ static void quick_activate(int tile)
 		break;
 #endif
 	case QT_POWER: {
+#if BUILTIN_SESSION_POWER
+		uint8_t next = view->power + 1u < board.power_count ? view->power + 1u : 0u;
+		radio_req_power(1);
+#else
 		// A cycle tile over three steps, low / the board's default / high (or the second level when the
 		// default is lowest or highest and at least three levels exist), each press the next one up, wrapping
 		// (information-architecture.md 5). Other levels come from the channel
@@ -1700,6 +1708,7 @@ static void quick_activate(int tile)
 		uint8_t next = view->power < mid ? mid : view->power < hi ? hi : 0;
 		for (int n = next - view->power; n != 0; n += n > 0 ? -1 : 1)
 			radio_req_power(n > 0 ? 1 : -1);
+#endif
 		static char msg[16];
 		sbuf_t b;
 		sb_init(&b, msg, sizeof msg);

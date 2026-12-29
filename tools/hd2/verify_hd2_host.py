@@ -35,14 +35,20 @@ def verify(backup):
     native = dict(switchTest=[],quietTest=sqlflags,receiverTest=['boards/hd2/receiver.c','drivers/rf/at1846s/at1846s.c',
                                'drivers/rf/subaudio/subaudio.c','drivers/input/quadrature/quadrature.c'],
                   flashAddressTest=['drivers/flash/spi_nor/spi_nor.c'],stockSlotTest=[])
-    native['fmBenchTest']=native['receiverTest']+['boards/hd2/fm_tx.c','-DHD2_TEST16=1']
+    native['fmBenchTest']=native['receiverTest']+['boards/hd2/fm_tx.c']
+    native['sessionPowerTest']=['-DBUILTIN_SESSION_POWER=1','-DBUILTIN_FM_HZ=462637500u',
+        '-DBUILTIN_FM_LABEL="FM 462.6375"', '-Wno-unused-parameter', 'core/codeplug/codeplug.c',
+        'core/codeplug/codeplug_kv.c','core/codeplug/codeplug_tag.c','core/codeplug/dmr_iddb.c',
+        'core/storage/storage.c','-lm']
     if not backup:
         del native['stockSlotTest']
         print('Skipping stockSlotTest without private inputs',flush=True)
     for name,extra in native.items():
         if name=='fmBenchTest':
-            subprocess.run(flags+[f'{board}/tests/{name}.c',*extra[:-1],'-DHD2_TEST17=1','-o',name],check=True)
-            subprocess.run(['./'+name],check=True)
+            for version in (16,17,18):
+                subprocess.run(flags+[f'{board}/tests/{name}.c',*extra,f'-DHD2_TEST{version}=1','-o',name],check=True)
+                subprocess.run(['./'+name],check=True)
+            continue
         subprocess.run(flags+[f'{board}/tests/{name}.c',*extra,'-o',name],check=True)
         if name=='stockSlotTest':
             for filename in ['application-only.bin','storage-offline.bin']:

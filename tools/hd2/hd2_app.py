@@ -28,6 +28,7 @@ BENCH = {
     'test15': (371112, 'd7988510a5d6967c0dd08a73bbcd50227e6c9b12e014596a238aa2cb738bb3ca'),
     'test16': (371436, 'f219b3ee37eb80c9b80d9e15d5db013d096c97ab79098e7fd16a08c992297b07'),
     'test17': (371152, '4a8c69f6b3117e38fc1a9335d22a0d3c4fa65765450867503eb528b3895d9b07'),
+    'test18': (371348, '1cf09b0399c81123baa7af0f221f568b0f3ac7afaeee79d14b2da4558de62c49'),
 }
 
 
@@ -90,8 +91,10 @@ def stage():
                                        'GPS fix and satellite view','Channel selector','Runtime update entry'],
                unavailable=['RF transmission','Persistent settings','Calibrated battery meter'])
     if BUILD_ID in BENCH:
-        if BUILD_ID == 'test17':
+        if BUILD_ID in ('test17', 'test18'):
             doc['enabled'].append('Physical PTT, four unmeasured FM levels, TX timeout off by default')
+            if BUILD_ID == 'test18':
+                doc['enabled'].append('Retune after PTT, session-only power saving and four-level Quick Power')
         else:
             doc['enabled'].append('Single-attempt narrow FM TX bench mode, locked at startup')
         if BUILD_ID == 'test16':

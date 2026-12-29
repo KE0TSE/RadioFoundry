@@ -415,6 +415,12 @@ static void set_mode(radio_mode_t mode)
 	board_rf_safe();
 }
 
+#if HD2_TEST18
+static radio_bw_t last_rx_width;
+static subtone_t last_rx_tone;
+static uint32_t resumed_calls;
+#endif
+
 static bool rx(uint32_t frequency, radio_bw_t bandwidth, const subtone_t *tone)
 {
 #if HD2_TX_BENCH
@@ -427,6 +433,10 @@ static bool rx(uint32_t frequency, radio_bw_t bandwidth, const subtone_t *tone)
 	receiver.attenuated = mode == STAGED_SQL || ((mode == GAIN_SQL || mode == CHIP_SQL) && !want_audio);
 	if (shutting_down || !hd2_receiver_tune(&receiver, selected, frequency, bandwidth, tone))
 		return false;
+#if HD2_TEST18
+	last_rx_width = bandwidth;
+	last_rx_tone = tone ? *tone : (subtone_t){0};
+#endif
 #if CONFIG_DMR
 	if (selected == RADIO_MODE_DMR)
 		hrc_dmr_rx_restart();
@@ -523,7 +533,7 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 6: dl_fmt(buf, len, "rf_noise=%u", (unsigned)receiver.noise); break;
 	case 7: dl_fmt(buf, len, "audio_fm=%u", (unsigned)hrc_pin_read(ANALOG_PATH)); break;
 	case 8: dl_fmt(buf, len, "battery_adc=%u", (unsigned)hrc_adc_read(BAT_ADC)); break;
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
 	case 9: dl_fmt(buf, len, "tx_enabled=%u", (unsigned)!transmitter.fault); break;
 #elif HD2_TEST16
 	case 9: dl_fmt(buf, len, "tx_enabled=%u", (unsigned)((transmitter.pending_ms || transmitter.armed) &&
@@ -558,8 +568,13 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 28: dl_fmt(buf, len, "tx_cancelled=%u", (unsigned)transmitter.cancellations); break;
 	case 29: dl_fmt(buf, len, "tx_left_ms=%u", (unsigned)transmitter.left_ms); break;
 	case 30: dl_fmt(buf, len, "tx_window_ms=%u", (unsigned)transmitter.pending_ms); break;
-#if HD2_TEST17
+#if HD2_LOCAL_PTT
+#if HD2_TEST18
+	case 31: dl_fmt(buf, len, "tx_build=18"); break;
+	case 33: dl_fmt(buf, len, "tx_rx_restores=%u", (unsigned)resumed_calls); break;
+#else
 	case 31: dl_fmt(buf, len, "tx_build=17"); break;
+#endif
 	case 32: dl_fmt(buf, len, "tx_released_ms=%u", (unsigned)transmitter.released_ms); break;
 #elif HD2_TEST16
 	case 31: dl_fmt(buf, len, "tx_build=16"); break;
@@ -581,7 +596,7 @@ static const hal_radio_t radio = {
 	.tx = tx,
 #if HD2_TX_BENCH
 	.tx_off = tx_off,
-#if !HD2_TEST17
+#if !HD2_LOCAL_PTT
 	.tx_drive = select_drive,
 #endif
 	.tx_drive_level = drive_level,

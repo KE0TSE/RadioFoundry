@@ -5,6 +5,22 @@
 
 ## Status
 
+**Test 18** restores receive after PTT. Test 17 could leave the radio idle
+with a valid channel on screen but a hardware frequency of zero, no valid RX
+sample and no PTT release credit. The board now restores the previous receive
+frequency, bandwidth and tone when TX ends, whether the radio task or the
+release handler finishes first. The simulated radio completed 12 consecutive
+cycles across all four levels. A live RF test is still pending.
+
+All 91 application sectors verified on one HD2. The channel editor changed
+Power from Radio's to XLow and showed XLow after closing and reopening.
+The debug link confirmed `ch.power=0`, `power_name=XLow` and valid receive at
+462.6375 MHz. The built-in channel keeps power in RAM until restart. Edits to
+other channel fields still require codeplug storage. Quick Power now cycles
+through all four settings. The timeout still defaults to Off.
+
+## Physical PTT
+
 **Test 17 uses the physical PTT without a PC unlock.** On the built-in
 462.6375 MHz narrow FM channel the TX timeout defaults to Off. Holding PTT
 can transmit continuously. Settings → Talk & listen → TX timeout allows a
@@ -112,8 +128,9 @@ positions, 18 early PTT releases, lock loss, wrong channel or mode, tones,
 power-off and timeout. The simulated Test 15 to 16 upgrade preserved protected
 ranges and reproduced the entire stock image on rollback. Both images use
 91 sectors ending before 0x68000. Test 17 uses the same extent and passed the
-simulated upgrade from Test 16 and full stock restore. Use the matching
-`--test15`, `--test16` or `--test17`
+simulated upgrade from Test 16 and full stock restore. Test 18 passed the
+same checks from Test 17. Use the matching
+`--test15`, `--test16`, `--test17` or `--test18`
 for both installation and rollback. The installer defaults to Test 14.
 
 A calibrated profile requires measured drive, RF driver setting, modulation balance, center, limiter and microphone gain. A known-good factory tuning map or stock measurements with a rated 50 Ω load and calibrated RF instruments would let us identify those settings. Confirm power, deviation, frequency, unwanted emissions and return to receive under load before relying on the implementation. No RF output has been measured. For US GMRS use see [47 CFR §95.1761](https://www.law.cornell.edu/cfr/text/47/95.1761) and [§95.1767](https://www.law.cornell.edu/cfr/text/47/95.1767).

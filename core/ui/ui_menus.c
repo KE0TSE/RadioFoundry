@@ -3533,7 +3533,11 @@ static void ced_save(bool as_new)
 		TR(CHAN_TOAST_SAVED, "Saved channel "));
 	sb_u32(&b, num, 1);
 	ced_new = false;
+#if BUILTIN_SESSION_POWER
+	ui_toast("Set until restart");
+#else
 	ui_toast(msg);
+#endif
 }
 
 // The tone typed so far. CTCSS in Hz with the last digit the tenths ("885" 88.5); under 60 Hz it reads as whole Hz
