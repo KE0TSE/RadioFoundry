@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
-// FM and DMR receive for the radio task (docs/spec/hardware-hd2v3.md 7.11, 7.12, 7.14). There is no transmitter here: tx()
-// refuses every request in both modes without touching a pin, the DMR glue is built receive only (HRC_DMR_RX_ONLY), and
-// weather.c refuses the RF chip's transmit bit.
+// FM and DMR for the radio task (docs/spec/hardware-hd2v3.md 7.11, 7.12, 7.14). The transmitter is in tx_full.c. Without it
+// (HD2_TX=off) tx() refuses every request in both modes without touching a pin, the DMR glue is built receive only
+// (HRC_DMR_RX_ONLY), and weather.c refuses the RF chip's transmit bit.
 #include "board.h"
 #include "hal_time.h"
 #include "hd2_full.h"
@@ -52,7 +52,7 @@ static void init(void)
 	hd2_sound_init();	// again: the modem's set-up left the codec's line out on
 	hd2_audio_init();
 	hd2_rf_start();
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	hd2_tx_init();
 #endif
 }
@@ -63,7 +63,7 @@ static void set_mode(radio_mode_t mode)
 	bool want_dmr = CONFIG_DMR && mode == RADIO_MODE_DMR;
 	if (want_dmr == dmr)
 		return;
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	hd2_tx_stop();
 #endif
 	dmr = want_dmr;
@@ -97,14 +97,13 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 	want.tone = tone_type(tone);
 	want.value = tone != NULL ? tone->value : 0;
 	want.set = true;
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	hd2_tx_stop();
 #endif
 	return tune();
 }
 
-#if HD2_TX_CARRIER
-// While PTT itself is held (tx_full.c). There is one power level. The bandwidth and the tone are used with HD2_TX=fm only
+#if HD2_TRANSMIT
 static void end_tx(void)
 {
 	hd2_tx_stop();
@@ -112,26 +111,33 @@ static void end_tx(void)
 		tune();
 }
 
+// A step of the setting is 2 dB, and one of stock's steps moves the RF chip's gain by one count
+volatile int8_t hd2_mic_db;
+static void mic_gain(int8_t db)
+{
+	hd2_mic_db = db;
+}
+
+uint8_t hd2_mic_gain(int gain, int offset, int top)
+{
+	int g = gain + offset;
+	return (uint8_t)(g < 0 ? 0 : g > top ? top : g);
+}
+
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
-	(void)power;
-#if HD2_TX_DMR
+	bool ok;
 	if (dmr) {
-		if (hd2_tx_start_dmr(hz, hd2_dmr_own_id()))
-			return true;
-		end_tx();
-		return false;
+		ok = hd2_tx_start_dmr(hz, power, hd2_dmr_own_id(), hd2_dmr_by_user());
+	} else {
+		hd2_voice_t voice = { .bw = bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5, .tone = tone_type(tone),
+				      .value = tone != NULL ? tone->value : 0, .mic = hd2_cal.mic };
+		voice.mic.gain = hd2_mic_gain(voice.mic.gain, hd2_mic_db / 2, 60);
+		ok = hd2_tx_start(hz, power, &voice);
 	}
-#endif
-	hd2_voice_t voice = { .bw = bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5, .tone = tone_type(tone),
-			      .value = tone != NULL ? tone->value : 0 };
-#if HD2_TX_FM
-	voice.mic = hd2_cal.mic;
-#endif
-	if (hd2_tx_start(hz, !dmr, &voice))
-		return true;
-	end_tx();
-	return false;
+	if (!ok)
+		end_tx();
+	return ok;
 }
 
 static void tx_off(void)
@@ -192,7 +198,7 @@ static uint8_t watch(void)
 	if (dmr)
 		hd2_dmr_watch();
 #endif
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	if (hd2_tx_poll()) {
 		end_tx();
 		radio_req_ptt(false);	// over for the core and the screen too, if PTT is still down after a cut
@@ -212,6 +218,9 @@ void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *lost_count)
 const hal_radio_t hd2_radio = {
 	.init = init, .set_mode = set_mode, .rx = rx, .tx = tx, .tx_off = tx_off,
 	.status = status, .rx_watch = watch, .audio = hd2_audio,
+#if HD2_TRANSMIT
+	.mic_gain = mic_gain,
+#endif
 #if RFOUNDRY_NO_PCM
 	.beep_tone = hd2_tone, .beep_lead_ms = 20
 #endif

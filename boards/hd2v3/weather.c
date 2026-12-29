@@ -16,6 +16,11 @@
 #include "bus/i2c_gpio/i2c_gpio.h"
 
 extern const i2c_gpio_t hd2_rf_bus;
+#if HD2_TRANSMIT
+static i2c_gpio_t rf_bus;	// hd2_rf_bus, and faster once the chip has answered with its ID
+#else
+#define rf_bus hd2_rf_bus
+#endif
 static bool fault;
 
 static bool fail_closed(void)
@@ -34,7 +39,7 @@ static bool fail_closed(void)
 
 // Only register write path. No RX table needs this bit on either page.
 // Never trust the page cache across a reset or a failed page select.
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 // The one value with the transmit bit that may pass, once, while hd2_rf_carrier has set it. 0: none
 static uint16_t armed;
 #define ARMED(value) (armed != 0 && (value) == armed)
@@ -45,7 +50,7 @@ static bool locked_write(void *ctx, uint8_t reg, uint16_t value)
 	(void)ctx;
 	if (fault)
 		return false;
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	bool transmit = reg == 0x30 && ARMED(value);
 	armed = transmit ? 0 : armed;
 	if (reg >= 0x80 || (reg == 0x30 && (value & 0x40) && !transmit))
@@ -55,7 +60,7 @@ static bool locked_write(void *ctx, uint8_t reg, uint16_t value)
 		return fail_closed();
 #endif
 	uint8_t packet[] = {reg, value >> 8, value & 255};
-	return i2c_gpio_write(&hd2_rf_bus, 0x71, packet, sizeof packet) || fail_closed();
+	return i2c_gpio_write(&rf_bus, 0x71, packet, sizeof packet) || fail_closed();
 }
 
 static bool read_reg(void *ctx, uint8_t reg, uint16_t *value)
@@ -64,7 +69,7 @@ static bool read_reg(void *ctx, uint8_t reg, uint16_t *value)
 	uint8_t bytes[2];
 	if (fault)
 		return false;
-	if (!i2c_gpio_write_read(&hd2_rf_bus, 0x71, &reg, 1, bytes, 2))
+	if (!i2c_gpio_write_read(&rf_bus, 0x71, &reg, 1, bytes, 2))
 		return fail_closed();
 	*value = (bytes[0] << 8) | bytes[1];
 	return true;
@@ -329,7 +334,7 @@ bool hd2_rf_ok(void)
 	return !fault;
 }
 
-#if HD2_TX_FM
+#if HD2_TRANSMIT
 static uint8_t kept_n;		// registers a transmission changed
 #endif
 
@@ -337,25 +342,31 @@ bool hd2_rf_start(void)
 {
 	silence();
 	receiving = tuned = false;
-#if HD2_TX_FM
+#if HD2_TRANSMIT
 	kept_n = 0;	// the chip's reset takes it all back
 #endif
 	fault = false;
 	hrc_pin_out(HD2_RX_EN, false);
 	hrc_pin_in(HD2_RF_SDA);
 	hrc_pin_out(HD2_RF_SCL, true);
-	hal_delay_us(hd2_rf_bus.half_us);
+#if HD2_TRANSMIT
+	rf_bus = hd2_rf_bus;
+#endif
+	hal_delay_us(rf_bus.half_us);
 	at1846s_attach(&chip, &bus);
 	uint16_t id = 0;
 	if (!hrc_pin_read(HD2_RF_SDA) || !at1846s_read(&chip, 0, 0, &id) || id != CHIP_ID)
 		return fail_closed();
+#if HD2_TRANSMIT
+	rf_bus.half_us = 2;	// a DMR burst's key-up is five writes. Stock's is about 1 us (7.16)
+#endif
 	return at1846s_init(&chip) && at1846s_init_finish(&chip) && at1846s_read(&chip, 0, 0x39, &reset_r39) && !fault;
 }
 
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 static uint32_t dmr_rx_hz;	// where a burst goes back to
 #endif
-#if HD2_TX_FM
+#if HD2_TRANSMIT
 static void voice_back(void);
 #else
 static void voice_back(void) {}	// a carrier changes nothing that a tune doesn't write
@@ -413,7 +424,7 @@ bool hd2_rf_tune_dmr(uint32_t hz)
 	chip_off_speaker();
 	receiving = tuned = false;
 	voice_back();
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 	dmr_rx_hz = hz;
 #endif
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_DMR, AT1846S_BW_12K5) || !dmr_values() || fault) {
@@ -424,13 +435,12 @@ bool hd2_rf_tune_dmr(uint32_t hz)
 	return true;
 }
 
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 bool hd2_rf_receiving(void)
 {
 	return receiving && !fault;
 }
 
-#if HD2_TX_FM
 // What a transmission changes in the chip beyond the values that every tune writes: kept before it, put back by the next tune
 static struct {
 	uint8_t reg;
@@ -490,12 +500,11 @@ static bool open_microphone(void)
 	hrc_pin_out(HD2_FM_AUDIO, true);
 	return true;
 }
-#endif
 
-#if HD2_TX_DMR
 // 7.16 "DMR transmit". Radio task: the values of a whole transmission, the receiver still on. The deviation of the chip's own
 // audio is 0, since the modem modulates its oscillators. write_us: how long one register write takes here
 static uint32_t burst_hz;
+static uint16_t on_air[8];	// kept[]'s registers during the transmission's bursts
 
 hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint32_t *write_us)
 {
@@ -512,6 +521,8 @@ hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint
 	for (unsigned i = 0; i < sizeof values / sizeof values[0]; ++i)
 		if (!at1846s_write_force(&chip, 0, values[i][0], values[i][1]))
 			return HD2_CARRIER_FAILED;
+	for (unsigned i = 0; i < sizeof regs; ++i)
+		on_air[i] = chip.cache[0][regs[i]];
 	*write_us = (hal_micros() - from) / (sizeof values / sizeof values[0]) + 1;
 	if (!at1846s_read(&chip, 0, 0x0A, driver) || fault)
 		return HD2_CARRIER_FAILED;
@@ -519,6 +530,15 @@ hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint
 		return HD2_CARRIER_DRIVER;
 	return hrc_pin_read(HD2_SPEAKER_AMP) && hrc_pin_read(HD2_ACCESSORY_AMP) && !hrc_pin_read(HD2_FM_AUDIO) ?
 	       HD2_CARRIER_ON : HD2_CARRIER_SPEAKER;
+}
+
+// Radio task, no burst on: the values to receive a repeater with, as a tune left them, or the bursts' again. 0x40 is with the bursts
+bool hd2_rf_dmr_listen(bool listen)
+{
+	bool ok = !fault;
+	for (unsigned i = 0; ok && i < kept_n; ++i)
+		ok = kept[i].reg == 0x40 || at1846s_write(&chip, 0, kept[i].reg, listen ? kept[i].value : on_air[i]);
+	return ok;
 }
 
 // The RF task, each burst: HD2_BURST_WRITES register writes, then the pins (tx_full.c)
@@ -551,7 +571,6 @@ bool hd2_rf_burst_off(void)
 	}
 	return ok;
 }
-#endif
 
 // Key-up steps 1 and 2 (7.16). As stock, the chip keeps its FM receive values: audio_values, written again whatever the
 // cache holds. 0x0A, believed to set the chip's own transmit driver, is then read from the chip: the shared driver starts
@@ -564,21 +583,13 @@ hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *dr
 	enable(false);
 	if (fault || chip.mode != AT1846S_MODE_FM || chip.bw < 0 || !at1846s_set_state(&chip, AT1846S_STATE_IDLE))
 		return HD2_CARRIER_FAILED;
-#if HD2_TX_FM
 	bool ready = voice_values(voice->bw, voice->tone, voice->value, &voice->mic);
-#else
-	(void)voice;
-	bool ready = audio_values() && at1846s_set_rx_tone(&chip, AT1846S_TONE_NONE, 0) &&
-		     at1846s_set_tx_tone(&chip, AT1846S_TONE_NONE, 0);
-#endif
 	if (!ready || !at1846s_set_freq(&chip, hz, hz) || !at1846s_read(&chip, 0, 0x0A, driver) || fault)
 		return HD2_CARRIER_FAILED;
 	if (*driver != HD2_TX_DRIVER)
 		return HD2_CARRIER_DRIVER;
-#if HD2_TX_FM
 	if (!open_microphone())
 		return HD2_CARRIER_SPEAKER;
-#endif
 	armed = at1846s_state_value(chip.bw, AT1846S_STATE_FM_TX);
 	bool ok = at1846s_set_state(&chip, AT1846S_STATE_FM_TX);
 	armed = 0;

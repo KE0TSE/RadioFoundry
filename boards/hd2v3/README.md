@@ -34,13 +34,13 @@ Use `make -C boards/hd2v3 objects` with the repository's C-SKY compiler to check
 ## Full image
 
 `make BOARD=hd2v3` from the repository root builds the complete firmware for this radio. It receives FM and DMR and has no
-transmitter. The FM-only builds before it ran on the owner's radio. **DMR receive has never run on a radio.** Installing it is a
-separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
+transmitter unless built with `HD2_TX=on`. FM and DMR receive with voice work on the owner's radio. Installing a build is a separate
+decision for the owner ([HANDOFF.md](HANDOFF.md)).
 
 | Part | State |
 |---|---|
 | Receive | FM, 12.5 and 25 kHz, 136-174 and 400-480 MHz, CTCSS and DCS, squelch, scan, both sound outputs |
-| DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. Voice when the owner's own codec is in its slot. **Silent** without one, and the screen says so. Nothing is ever encoded |
+| DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. Voice when the owner's own codec is in its slot. **Silent** without one, and the screen says so. Encoded only with `HD2_TX=on` |
 | P25, NXDN and YSF receive | On the shared soft modem, untested. P25 voice and YSF VW use the firmware's own decoder; NXDN and the other YSF voice need the codec in its slot |
 | Transmit | In the default build refused in `full/radio_full.c` in every mode. `BOARD_RX_ONLY` builds the shared modem glue receive only, so neither its transmit code nor a voice encoder is in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
@@ -95,58 +95,41 @@ updating. These lines are on the first page, under the keys and the signal level
 | `le ab rs` | Late entries, abnormal slots, receiver restarts |
 | `cc1 ts2` | Color code and time slot of the last burst. 0 until one is heard |
 
-### The bench carrier
+### Transmit
 
-`make BOARD=hd2v3 HD2_TX=carrier` builds the first transmitter step ([spec 7.16](../../docs/spec/hardware-hd2v3.md#716-transmit-key-up-order-drive-and-power)).
-**Passed on the radio on both bands. Use it only with a dummy load on the antenna socket, and only after the owner's word at the time.** The default build, `HD2_TX=off`,
-holds none of this code. `make -C boards/hd2v3 image-check HD2_TX=carrier` checks the image, and `full-test HD2_TX=carrier` runs the host test.
+`make BOARD=hd2v3 HD2_TX=on` builds the everyday firmware: everything above, with FM and DMR transmit
+([spec 7.16](../../docs/spec/hardware-hd2v3.md#716-transmit-key-up-order-drive-and-power)). The default, `HD2_TX=off`, holds none of that code. `full-test` and
+`image-check` take the same choice. FM and DMR voice at 0.5 W passed on the radio with earlier bench builds. **This build, its higher levels,
+data and repeaters have not been keyed yet: first with a dummy load, and after the owner's word.**
 
 | Rule | Value |
 |---|---|
-| What is sent | A carrier without audio or tones, while PTT itself is held on an FM channel or the VFO in FM |
-| Level | The 0.5 W column of the radio's own table, 20 % of the drive's range at the very most |
-| Length | 2 s at most, ended by a hardware timer. The core is told, so the screen returns to receive |
-| Again | After PTT has been up for 0.1 s and 3 s have passed |
+| Power | `0.5W`, `Low`, `Mid`, `High` from the radio's own table, 52 % of the drive's range at the very most. A level whose table values make no sense is refused with `no level`. Unset is Low |
+| Stored channels | Every channel power stored while the board had one level becomes Low, once, at the first start |
+| Battery | Refused under 7.0 V. Under 7.2 V, Mid and High are sent as Low. Read just before the key-up, so without load |
 | Frequencies | Inside 144 to 148 and 420 to 450 MHz, the edges themselves refused |
-| Refused | Battery under 7.0 V, a power table missing or outside 5 to 20 %, an RF chip fault, any other mode, anything that isn't PTT |
+| Voice | While PTT itself is held, after it has been up for 0.1 s. FM with the channel's bandwidth and CTCSS or DCS. DMR with its talkgroup, color code and slot, and never without a DMR ID |
+| Data | DMR texts, call alerts and radio checks that the user sends. Nothing else goes without PTT |
+| Length | 180 s by a hardware timer, 30 s for data, besides the menu's time-out. A DMR call may finish for 1 s after PTT. One DMR burst: 35 ms |
+| Again | 0.3 s after a normal end, 3 s after a cut or a failure |
+| Mic gain | The setting's middle is the radio's own gain. A step is one count on FM, 2 dB on DMR |
 
-The fourth Diagnostics page (`*` three times) shows the last attempt: the result or the reason for a refusal, the frequency and the number
-of transmissions, the drive in percent and DAC counts, the length in ms, and the RF chip's registers 0x30 read on air (7046 or 6046) and
-0x0A read before (4380, else the key-up is refused with `driver`).
+Each DMR burst has its own key-up and key-down (`platform/hrc7000/dmr_rfburst.h`). While a repeater is waited for, the RF chip gets its receive values
+back. **Refused, since the core sends them by itself:** answers to texts, calls and radio checks (the other radio sees no delivery), the emergency
+alarm and its open microphone, roaming's wake-up of a repeater, and positions in calls. `hd2_dmr` in `full/dmr_full.c` is the one gate. P25,
+NXDN and YSF have no transmitter.
 
-### FM voice on the bench
+The fourth Diagnostics page (`*` three times) shows the last attempt:
 
-`make BOARD=hd2v3 HD2_TX=fm` sends the microphone on FM, at the same 0.5 W and under the rules above but for these. **Never keyed. The dummy load and
-the owner's word at the time are needed again.**
-
-| Rule | Value |
+| Line | Meaning |
 |---|---|
-| What is sent | The microphone, with the channel's bandwidth and its CTCSS tone or DCS code. No turn-off tail |
-| Levels | Microphone gain, deviation and sub-audio from the radio's own tuning data if its six records agree, else stock's defaults. The mic gain setting has no effect yet |
-| Length | 30 s at most. After a cut the core is told, so the screen returns to receive |
-| Again | 0.3 s after PTT ended it, 3 s after a cut or a failure |
-
-The fourth Diagnostics page has one line more: registers 0x41, 0x59, 0x58 and 0x3A read on air. Expected with stock's defaults: `41=431B 59=09D0`,
-`58=8085` with a tone or `840D` without, and a `3A` that starts with 4.
-
-### DMR voice on the bench
-
-`make BOARD=hd2v3 HD2_TX=dmr` is the FM voice build with DMR voice calls added, on simplex and through a repeater. **Never keyed. The dummy load and
-the owner's word at the time are needed again.** It needs the voice codec in its slot, like DMR receive with sound.
-
-| Rule | Value |
-|---|---|
-| What is sent | A voice call with the channel's talkgroup, color code and slot, and the DMR ID from the settings. Before it, a repeater's wake-up |
-| What isn't | Texts, status, data, positions, alarms, answers to other radios, and P25, NXDN, YSF. `hd2_dmr` in `full/dmr_full.c` is the one gate |
-| Start | Only with PTT itself held after a fresh press. Without a DMR ID it is refused with `no DMR ID` |
-| Bursts | The transmitter goes on and off for every burst (`platform/hrc7000/dmr_rfburst.h`). A timer of its own ends any burst at 35 ms |
-| End | The call may finish for 1 s after PTT is up, then `PTT up` ends it. 30 s at most for all of it |
-| Levels | Microphone gain and modulation from the radio's own tuning data if they make sense, else stock's defaults |
-
-After a DMR call the fourth Diagnostics page shows `30=4046 0A=4381`. Its fifth line reads zeros, since those registers are read on FM only. Two more lines
-follow: the bursts sent with the shortest and longest time from the modem's signal to full power in us, and how many ended late (0 is
-right), then the lead in tenths of a ms, one RF chip write in us, and whether the levels are the radio's own (`ok`) or the defaults (`def`). The
-longest time has to stay under the lead plus 850 us.
+| `tx sent blocked0` | The result or the reason for a refusal, and how many of the core's own DMR transmissions were refused |
+| `tx Hz … keyed` | Frequency, and transmissions since start-up |
+| `Low 16.00% dac655 ok15` | Level (`held` if the battery lowered it), drive, and the usable levels as a sum: 1, 2, 4, 8 from the lowest |
+| `tx ms 30= 0A=` | Length, then RF chip registers read back: 7046 or 6046 and 4380 on FM, 4046 and 4381 on DMR |
+| `41= 59= 58= 3A=` | More of them, FM only |
+| `bursts up / late` | DMR bursts, shortest and longest time to full power in us, bursts that ended late (0 is right) |
+| `lead write us` | DMR lead in tenths of a ms, one RF chip write in us, and whether the DMR levels are the radio's own. The longest `up` has to stay under the lead plus 850 us. The next transmission's lead grows if it didn't |
 
 ### Diagnostics for sound
 

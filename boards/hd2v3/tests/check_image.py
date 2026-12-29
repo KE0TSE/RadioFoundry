@@ -2,9 +2,9 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 """Check the finished full image (make -C boards/hd2v3 image-check): where it lies, what it may not contain, who may
-write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|carrier|fm|dmr],
-the image's HD2_TX: off has no transmitter, carrier the code of tx_full.c and no more, fm also its microphone and sub-audio, dmr
-also the shared DMR transmitter behind the board's gate, and the codec's encoder"""
+write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|on], the
+image's HD2_TX: off has no transmitter, on the code of tx_full.c, the shared DMR transmitter behind the board's gate and the codec's
+encoder"""
 import re
 import subprocess
 import sys
@@ -23,9 +23,8 @@ def require(condition, message):
 
 prefix, elf, image = sys.argv[1], sys.argv[2], Path(sys.argv[3]).read_bytes()
 profile = sys.argv[4] if len(sys.argv) > 4 else 'off'
-require(profile in ('off', 'carrier', 'fm', 'dmr'), f'profile {profile}')
-carrier = profile != 'off'  # any transmitter
-dmr = profile == 'dmr'
+require(profile in ('off', 'on'), f'profile {profile}')
+transmit = profile == 'on'
 
 
 def tool(name, *args):
@@ -69,29 +68,24 @@ banned = re.compile(r'^(hrc7000_fm_tx|hrc7000_dmr_(tx_|set_embedded|set_burst)|h
                     r'hrc7000_codec_dac_to_tx|hrc_dac_b_power|hrc_modem_analog_init|hrc_audio_pcm_tx_gate|'
                     r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|enc_start$|encode_run$|imbe_enc|mbe_est|'
                     r'hrc_rfburst|hrc_afsk|hotspot_(init|task|poll)|i2c_gpio_recover|hd2_weather|hd2_v3_)')
-# The transmitting builds' own, and the tone selector: the carrier only clears the tones with it
-CARRIER = {'hd2_tx_start', 'hd2_tx_stop', 'hd2_tx_poll', 'hd2_tx_power_off', 'hd2_rf_carrier', 'hd2_rf_transmitting', 'hd2_cal_half_watt',
+# The transmitting build's own, and the tone selector
+TRANSMITTER = {'hd2_tx_start', 'hd2_tx_stop', 'hd2_tx_poll', 'hd2_tx_power_off', 'hd2_rf_carrier', 'hd2_rf_transmitting', 'hd2_cal_power',
            'pa_drive', 'pa_power', 'raise', 'limit', 'kill', 'ramp'}
-if carrier:
-    for name in CARRIER - {'raise', 'ramp', 'kill', 'limit'}:
+if transmit:
+    for name in TRANSMITTER - {'raise', 'ramp', 'kill', 'limit'}:
         at(name)
 else:
-    require(not any(n in symbols for n in CARRIER) and not any(n.startswith('hd2_tx') for n in symbols),
+    require(not any(n in symbols for n in TRANSMITTER) and not any(n.startswith('hd2_tx') for n in symbols),
             'transmitter code in the image')
-VOICE = {'hd2_rf_voice_words', 'voice_values', 'voice_saved', 'open_microphone'}
-if profile in ('fm', 'dmr'):
-    at('hd2_rf_voice_words')
-else:
-    require(not VOICE & set(symbols), 'the microphone path in the image')
 DMR_TX = re.compile(r'hrc7000_dmr_(tx_|set_embedded|set_burst)|hrc_rfburst|hrc_audio_pcm_tx_gate$|enc_start$|encode_run$')
 DMR_GATE = {'hd2_tx_start_dmr', 'hd2_tx_may_begin', 'hd2_dmr', 'hd2_burst', 'hd2_rf_dmr_begin', 'hd2_rf_burst_on', 'hd2_rf_burst_off',
-            'hd2_dmr_levels', 'burst_limit', 'gate_begin', 'gate_queue'}
-if dmr:
+            'hd2_dmr_levels', 'burst_limit', 'gate_begin', 'gate_queue', 'hd2_rf_voice_words', 'hd2_dmr_by_user'}
+if transmit:
     for name in DMR_GATE | {'hrc_rfburst_arm', 'enc_flags'}:
         at(name)
 else:
     require(not DMR_GATE & set(symbols), 'the DMR transmitter in the image')
-found = sorted(n for n in symbols if banned.match(n) and not (carrier and n == 'at1846s_set_tx_tone') and not (dmr and DMR_TX.match(n)))
+found = sorted(n for n in symbols if banned.match(n) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))))
 require(not found, 'must not be in the image: ' + ', '.join(found))
 SLOT, SLOT_END, RUN, RUN_END = (at(f'__codec_{n}') for n in ('slot', 'slot_end', 'run_lo', 'run_hi'))
 require(ENTRY + len(image) <= SLOT < SLOT_END <= TESTED_END, 'the image reaches into the codec slot')
@@ -140,15 +134,15 @@ for name, only in (('i2c_gpio_write', 'locked_write'), ('i2c_gpio_write_read', '
         require(owner == only, f'{name} is reachable from {owner}')
 
 # The PA drive is DAC channel B. Only the safe state, which switches it off, and the modem's bias on channel C touch the DACs
-require(dac_users == {'board_rf_safe', 'af_bias_on', 'af_bias_off'} | (set(pa_code) if carrier else set()),
+require(dac_users == {'board_rf_safe', 'af_bias_on', 'af_bias_off'} | (set(pa_code) if transmit else set()),
         f'the DACs are used by {dac_users}')
-if carrier:
-    # pa_drive stores to channel B once, right after the ceiling: 819 is 20 % of 4095, and the smaller of the two is stored
+if transmit:
+    # pa_drive stores to channel B once, right after the ceiling: 2129 is 52 % of 4095, and the smaller of the two is stored
     code = pa_code['pa_drive']
     stores = [i for i, op in enumerate(code) if op.startswith('st.')]
     require(len(stores) == 1, f'pa_drive: {len(stores)} stores')
     last = ' ; '.join(code[stores[0] - 4:stores[0] + 1])
-    require(re.fullmatch(r'movi (r\d+), 819 ; cmphs \1, (r\d+) ; incf \2, \1, 0 ; movih (r\d+), 5135 ; st\.w \2, \(\3, 0xc\)', last),
+    require(re.fullmatch(r'movi (r\d+), 2129 ; cmphs \1, (r\d+) ; incf \2, \1, 0 ; movih (r\d+), 5135 ; st\.w \2, \(\3, 0xc\)', last),
             f'pa_drive: the ceiling is not where it was: {last}')
     # and nothing jumps past it
     targets = [int(op.split()[-1], 16) for op in code if re.match(r'(b|j)\w* .*0x', op)]
@@ -188,6 +182,6 @@ require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 for i in
 ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
-      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {dict(off="no transmitter", carrier="CARRIER TRANSMITTER, 0.5 W for 2 s", fm="FM VOICE TRANSMITTER, 0.5 W for 30 s", dmr="FM AND DMR VOICE TRANSMITTER, 0.5 W for 30 s, with the codec's encoder")[profile]}, '
-      f'no {"" if dmr else "encoder, "}codec bytes, '
+      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {"FM AND DMR TRANSMITTER, up to 52 % drive, codec encoder" if transmit else "no transmitter, no encoder"}, '
+      f'no codec bytes, '
       'stub or debug link')

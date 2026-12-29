@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 # HD2 V3 feature defaults: FM and DMR receive, the menus, stored settings and channels, and the CPS on the programming
-# cable. No transmitter (radio_full.c and HRC_DMR_RX_ONLY refuse every transmission) and no voice codec in this build: DMR
+# cable. No transmitter by default (HD2_TX below) and no voice codec in this build: DMR
 # calls show on the screen and stay silent until the owner's own codec is merged into its slot (memory.ld)
 CONFIG_DMR ?= y
 # DMR features that need a transmitter
@@ -14,16 +14,13 @@ CONFIG_DMR_TRUNK_TX ?= n
 CONFIG_ZONE_SHARE ?= n
 # The IP gateway, and the network services over it
 CONFIG_NET_PPP ?= n
-# The transmitter: off refuses everything. carrier, for the bench with a dummy load and the owner's word, sends an
-# unmodulated 0.5 W carrier for 2 s at most (full/tx_full.c, spec 7.16). fm sends FM voice at 0.5 W the same way, 30 s.
-# dmr adds DMR voice calls to that
+# The transmitter (full/tx_full.c, spec 7.16): off refuses everything, on sends FM and DMR at four power levels
 HD2_TX ?= off
-$(if $(filter off carrier fm dmr,$(HD2_TX)),,$(error HD2_TX is off, carrier, fm or dmr, not $(HD2_TX)))
-# HD2_TX_CARRIER: the key-up with its guards. HD2_TX_FM: with the microphone and sub-audio on it
-MCU_DEFS += -DHD2_TX_CARRIER=$(if $(filter carrier fm dmr,$(HD2_TX)),1,0) -DHD2_TX_FM=$(if $(filter fm dmr,$(HD2_TX)),1,0)
-MCU_DEFS += -DHD2_TX_DMR=$(if $(filter dmr,$(HD2_TX)),1,0)
-# BOARD_RX_ONLY stays for everything but the DMR glue and the codec's encoder
-MCU_DEFS += $(if $(filter dmr,$(HD2_TX)),-DHRC_DMR_RX_ONLY=0)
+$(if $(filter off on,$(HD2_TX)),,$(error HD2_TX is off or on, not $(HD2_TX)))
+MCU_DEFS += -DHD2_TRANSMIT=$(if $(filter on,$(HD2_TX)),1,0)
+# BOARD_RX_ONLY stays for everything but the DMR glue and the codec's encoder. The data service names a TMS ACK a reply, so the
+# board can tell it from the user's own text (dmr_full.c)
+MCU_DEFS += $(if $(filter on,$(HD2_TX)),-DHRC_DMR_RX_ONLY=0 -DDMR_DATA_TMS_ACK_IS_REPLY=1)
 # Bench choices (docs/spec/hardware-hd2v3.md 7.14). The modem's receive mode word: make HD2_DMR_RF_MODE=0x...
 # The RF chip's DMR registers: stock's words, which decode on the radio, or the shared driver's table, which didn't, with
 # make HD2_DMR_WORDS=shared

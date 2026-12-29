@@ -17,7 +17,7 @@ enum {
 	LENGTH = CENTER + 4 + 2 * CENTERS
 };
 
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 static void load_dmr(void);
 #endif
 
@@ -27,7 +27,7 @@ void hd2_cal_load(void)
 {
 	uint8_t data[LENGTH];
 	hd2_cal = (hd2_cal_t){ .center = HD2_CENTER_DEFAULT };
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 	load_dmr();
 #endif
 	if (!hrc_flash_spi0.read(AT, data, sizeof data))
@@ -40,7 +40,7 @@ void hd2_cal_load(void)
 		hd2_cal.center_ok &= (unsigned)(p[2 * i] << 8 | p[2 * i + 1]) == t;
 	if (hd2_cal.center_ok)
 		hd2_cal.center = (uint8_t)t;
-#if HD2_TX_FM
+#if HD2_TRANSMIT
 	// Which band and spacing each is for isn't known, so only if they agree and make sense
 	const uint8_t *d = data + DEVIATION + 4;
 	hd2_cal.mic_ok = !memcmp(data + DEVIATION, "TDEV", 4) && d[0] >= 1 && d[0] <= 60 && d[1] == 0 && d[2] >= 10 &&
@@ -48,17 +48,20 @@ void hd2_cal_load(void)
 	for (unsigned i = 1; i < 6; ++i)
 		hd2_cal.mic_ok &= !memcmp(d, d + 5 * i, 5);
 	hd2_cal.mic = hd2_cal.mic_ok ? (hd2_mic_t){ d[0], d[2], d[3], d[4] } : (hd2_mic_t){ 27, 39, 16, 16 };
-#endif
-#if HD2_TX_CARRIER
-	hd2_cal.half_ok = !memcmp(data + POWER, "TPWR", 4);
-	for (unsigned i = 0; i < HD2_POWER_POINTS; ++i) {
-		hd2_cal.half[i] = data[POWER + 4 + 4 * i + 3];
-		hd2_cal.half_ok &= hd2_cal.half[i] >= 5 && hd2_cal.half[i] <= 20;
-	}
+	// A level counts if it is inside stock's range and above the one below it, at every point around the two bands sent on
+	static const uint8_t column[HD2_LEVELS] = {3, 0, 1, 2}, least[] = {5, 8, 15, 30}, most[] = {20, 22, 40, HD2_POWER_TOP};
+	hd2_cal.levels_ok = memcmp(data + POWER, "TPWR", 4) ? 0 : (1u << HD2_LEVELS) - 1;
+	for (unsigned i = 0; i < HD2_POWER_POINTS; ++i)
+		for (unsigned n = 0; n < HD2_LEVELS; ++n) {
+			uint8_t *at = hd2_cal.power[i], v = at[n] = data[POWER + 4 + 4 * i + column[n]];
+			bool used = i == 1 || i == 2 || (i >= 14 && i <= 17);	// 142, 148 and 420 to 450 MHz
+			if (used && (v < least[n] || v > most[n] || (n && v <= at[n - 1])))
+				hd2_cal.levels_ok &= (uint8_t)~(1u << n);
+		}
 #endif
 }
 
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 static const uint32_t points[HD2_POWER_POINTS] = {	// Hz
 	136000000, 142000000, 148000000, 154000000, 161000000, 167000000, 173800000,
 	220000000, 230000000, 240000000, 250000000, 260000000,
@@ -79,12 +82,11 @@ static uint32_t between(const uint8_t *table, unsigned stride, uint32_t hz)
 	return 0;
 }
 
-uint32_t hd2_cal_half_watt(uint32_t hz)
+uint32_t hd2_cal_power(uint32_t hz, uint8_t level)
 {
-	return hd2_cal.half_ok ? between(hd2_cal.half, 1, hz) : 0;
+	return level < HD2_LEVELS && hd2_cal.levels_ok >> level & 1 ? between(&hd2_cal.power[0][level], HD2_LEVELS, hz) : 0;
 }
 
-#if HD2_TX_DMR
 void hd2_cal_dmr(uint32_t hz, uint8_t *gain, uint8_t *first, uint8_t *second)
 {
 	uint8_t *out[] = {gain, first, second};
@@ -113,5 +115,4 @@ static void load_dmr(void)
 		hd2_cal.dmr[i][1] = hd2_cal.dmr[i][2] = level;
 	}
 }
-#endif
 #endif

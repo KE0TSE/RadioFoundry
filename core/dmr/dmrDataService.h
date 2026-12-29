@@ -385,6 +385,10 @@ void dmrDataServiceGetStats(dmrDataStats_t *stats);
 const char *dmrDataServiceTxKindName(uint8_t kind);
 // What the list being started now is for, as dmrDataServiceTxKindName gives it (the host's txStart may log it)
 const char *dmrDataServiceTxStartingName(void);
+// 1: that name is "reply" for a TMS ACK sent as confirmed IP too, for a board that sends only what the user asked for
+#ifndef DMR_DATA_TMS_ACK_IS_REPLY
+#define DMR_DATA_TMS_ACK_IS_REPLY	0
+#endif
 void dmrDataServiceResetStats(void);
 
 #endif

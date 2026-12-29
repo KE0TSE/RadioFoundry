@@ -11,13 +11,15 @@
 #include "rf_link.h"
 #if CONFIG_DMR
 #include "dmr_glue.h"
+#include "dmr/dmrDataService.h"
+#include "pins.h"
 #include "vocoder.h"
 #endif
 
 hrc7000_t hd2_modem;
 
 #if CONFIG_DMR
-_Static_assert(HRC_DMR_RX_ONLY == !HD2_TX_DMR && RFOUNDRY_RX_ONLY == 1, "DMR alone may transmit, in its build alone");
+_Static_assert(HRC_DMR_RX_ONLY == !HD2_TRANSMIT && RFOUNDRY_RX_ONLY == 1, "DMR alone may transmit, in its build alone");
 
 // AF receive with averaging, AF gain 0x4C, RX IQ inverted, two-point, bit 7 clear: stock's word with bit 11 set. The other
 // one is 0x034C9060 (7.14)
@@ -33,7 +35,7 @@ enum {
 	PHASE_OUT = 0x128	// the largest and smallest AF phase, 14-bit signed (modem-hrc7000.md 2.1)
 };
 
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 static const hrc_dmr_board_t glue = { .burst = &hd2_burst };
 #else
 static const hrc_dmr_board_t glue = {0};	// receive only
@@ -44,10 +46,10 @@ static uint16_t bias;		// channel C as read back, 0 off
 static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio task
 #endif
 
-#if HD2_TX_DMR
-// The one gate for everything DMR that could transmit: a transmission begins only while tx_full.c has one on, which takes a
-// fresh press of PTT, and PTT is still held. Only the bursts of a voice call pass, and the wake-up of a repeater before it. No
-// data, text, status, acknowledgment, registration, alarm or position, whoever asks
+#if HD2_TRANSMIT
+// The one gate for everything DMR that could transmit. A transmission begins only while tx_full.c has one on, and with PTT held
+// or for what the user asked the data service for. Then only its own bursts pass, and the wake-up of a repeater before them.
+// Nothing that the core sends by itself: answers, acknowledgments, registration, positions, alarms, probes
 hal_dmr_modem_t hd2_dmr;
 static uint32_t own_id;
 
@@ -71,17 +73,47 @@ static void gate_configure(const dmr_config_t *cfg)
 	hrc_dmr.configure(cfg);
 }
 
+bool hd2_dmr_by_user(void)
+{
+	// "ip" is a text that wants its delivery confirmed: this build has no gateway. The name is only good while a list is starting
+	// or on air
+	if (!dmrDataServiceIsBusy() || dmrDataServicePendingIsOwn())
+		return false;
+	const char *what = dmrDataServiceTxStartingName();
+	return !strcmp(what, "sms") || !strcmp(what, "ip") || !strcmp(what, "signal");
+}
+_Static_assert(!CONFIG_DMR_IP_GATEWAY && !CONFIG_NET_PPP && DMR_DATA_TMS_ACK_IS_REPLY, "every ip list is the user's text");
+
+static bool voice_ok, data_ok;	// what the transmission begun last may hold
+
 static bool gate_begin(dmr_timing_t timing, int8_t ts, dmr_access_t access)
 {
-	return hd2_tx_may_begin() && hrc_dmr.tx_begin(timing, ts, access);
+	voice_ok = !hrc_pin_read(HD2_PTT);
+	data_ok = hd2_dmr_by_user();
+	return hd2_tx_may_begin(data_ok) && hrc_dmr.tx_begin(timing, ts, access);
 }
 
 static bool gate_queue(const dmr_tx_burst_t *b)
 {
-	bool voice = b->kind == DMR_BURST_VOICE || b->kind == DMR_BURST_VOICE_LC_HEADER || b->kind == DMR_BURST_TERMINATOR_LC ||
-		     b->kind == DMR_BURST_PI_HEADER;
-	bool wake = b->kind == DMR_BURST_CSBK && (b->payload[0] & 0x3F) == 0x38;	// BS_Dwn_Act (TS 102 361-2)
-	return (voice || wake) && hd2_tx_live() && hrc_dmr.tx_queue(b);
+	bool ok = false;
+	switch (b->kind) {
+	case DMR_BURST_VOICE: case DMR_BURST_VOICE_LC_HEADER: case DMR_BURST_PI_HEADER:
+		ok = voice_ok;
+		break;
+	case DMR_BURST_TERMINATOR_LC:	// a data list may end with one
+		ok = voice_ok || data_ok;
+		break;
+	case DMR_BURST_CSBK:
+		ok = data_ok || (b->payload[0] & 0x3F) == 0x38;	// BS_Dwn_Act, the wake-up (TS 102 361-2)
+		break;
+	case DMR_BURST_MBC_HEADER: case DMR_BURST_MBC_CONT: case DMR_BURST_DATA_HEADER: case DMR_BURST_RATE_12_DATA:
+	case DMR_BURST_RATE_34_DATA: case DMR_BURST_RATE_1_DATA: case DMR_BURST_USBD:
+		ok = data_ok;
+		break;
+	default:
+		break;
+	}
+	return ok && hd2_tx_live() && hrc_dmr.tx_queue(b);
 }
 
 static void gate_embedded(const uint8_t lc[9])
@@ -118,6 +150,7 @@ void hd2_dmr_levels(uint32_t hz, uint8_t lead)
 	if (hz) {
 		uint8_t first, second;
 		hd2_cal_dmr(hz, &gain, &first, &second);
+		gain = hd2_mic_gain(gain, hd2_mic_db, 42);	// dB (modem-hrc7000.md)
 		bias_word = (bias_word & 0xFFFF0000u) | (uint32_t)second << 8 | first;
 	}
 	hrc7000_wr(&hd2_modem, C7_RF_MOD_BIAS, bias_word);
@@ -134,7 +167,7 @@ void hd2_modem_init(void)
 	hrc7000_fm_idle(&hd2_modem);
 #if CONFIG_DMR
 	hrc_dmr_board_init(&hd2_modem, &glue);
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 	gate_init();
 #endif
 #endif
@@ -180,13 +213,13 @@ void hd2_dmr_leave(void)
 	af_bias_off();
 }
 
-// The shared codec host (platform/hrc7000/vocoder.c). Its encoder is used with HD2_TX=dmr only
+// The shared codec host (platform/hrc7000/vocoder.c). Its encoder is used with HD2_TX=on only
 static bool codec_present(void) { return hrc_vocoder.present(); }
 static void codec_reset(void) { hrc_vocoder.reset(); }
 static const char *codec_profile(void) { return hrc_vocoder.profile(); }
 static void *codec_lend(size_t *len) { return hrc_vocoder.lend(len); }
 
-#if !HD2_TX_DMR
+#if !HD2_TRANSMIT
 static void encode(const int16_t pcm[VOCODER_FRAME_SAMPLES], uint8_t bits[VOCODER_BITS])
 {
 	(void)pcm;
@@ -211,7 +244,7 @@ static void decode(const uint8_t bits[VOCODER_BITS], int16_t pcm[VOCODER_FRAME_S
 const hal_vocoder_t hd2_vocoder = {
 	.present = codec_present, .reset = codec_reset, .encode = encode, .decode = decode, .profile = codec_profile,
 	.lend = codec_lend,
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 	.options = codec_options, .set_options = codec_set_options,
 #endif
 };
@@ -312,7 +345,7 @@ void hd2_diag_reset(void)
 #if CONFIG_DMR
 	swing = false;
 	frames = 0;
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	hd2_tx_diag_reset();
 #endif
 	hd2_pcm_stats_reset();

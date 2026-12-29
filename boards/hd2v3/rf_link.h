@@ -29,10 +29,10 @@ bool hd2_rf_ok(void);
 bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value);
 // Tune and receive a DMR channel, the audio to the modem and nothing to the speaker
 bool hd2_rf_tune_dmr(uint32_t hz);
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 bool hd2_rf_receiving(void);
 // Receiver off, sound off, the chip on hz and transmitting without audio. Only tx_full.c, which holds the PA. hd2_rf_tune
-// ends it, whatever it returned. voice: HD2_TX=fm, else not used. driver: register 0x0A as the chip gives it back, before the chip transmits
+// ends it, whatever it returned. driver: register 0x0A as the chip gives it back, before the chip transmits
 enum { HD2_TX_DRIVER = 0x4380 };	// stock's, the only one a transmission may have
 typedef enum {
 	HD2_CARRIER_ON, HD2_CARRIER_FAILED,
@@ -49,7 +49,6 @@ typedef struct {
 	hd2_mic_t mic;
 } hd2_voice_t;
 hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *driver);
-#if HD2_TX_DMR
 enum {
 	HD2_TX_DRIVER_DMR = 0x4381,	// as HD2_TX_DRIVER, for DMR
 	HD2_BURST_WRITES = 5		// register writes in hd2_rf_burst_on
@@ -57,8 +56,8 @@ enum {
 hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint32_t *write_us);
 bool hd2_rf_burst_on(void);	// the RF task's two. The radio task keeps off the chip meanwhile (hd2_tx_live)
 bool hd2_rf_burst_off(void);
-#endif
-bool hd2_rf_voice_words(uint16_t words[4]);	// HD2_TX=fm: registers 0x41, 0x59, 0x58 and 0x3A as the chip gives them back
+bool hd2_rf_dmr_listen(bool listen);	// between a transmission's bursts, while a repeater is waited for
+bool hd2_rf_voice_words(uint16_t words[4]);	// registers 0x41, 0x59, 0x58 and 0x3A as the chip gives them back
 // The chip answers and still transmits. control: register 0x30
 bool hd2_rf_transmitting(uint16_t *control);
 #endif

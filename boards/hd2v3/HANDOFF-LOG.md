@@ -536,3 +536,9 @@ past detail matters. Add new entries at the end.
   TIMER_PA, the transmission 30 s on TIMER_AFSK. The lead comes from the RF chip's write time, measured at each start. In `dmr_glue.c` the air
   interface now follows `RFOUNDRY_RX_ONLY` too, other boards' objects are unchanged. The host test runs the real burst code with lost interrupts, a lost
   task, bus faults and cuts at the steps of both ramps. Never keyed.
+
+- December 28 · clean code session, offline only. **`HD2_TX=on`, the everyday build**, replaces the bench builds carrier, fm and dmr. Four levels from TPWR with
+  a limit per level and a ceiling of 52 %, channel powers from the one-level board become Low, a low battery holds Mid and High down. RF chip bus at
+  2 us a half bit after the ID is read (this build only). The DMR lead has 600 us of margin and grows with the slowest key-up measured, to 3.5 ms at most. 180 s limit
+  in six rounds of TIMER_AFSK. DMR data that the user sends passes the gate, the core's own doesn't. In `core/dmr/dmrDataService.c` the name of a TMS ACK is
+  "reply" behind `DMR_DATA_TMS_ACK_IS_REPLY`, 0 for every other board. Never keyed.

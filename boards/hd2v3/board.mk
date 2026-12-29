@@ -2,11 +2,11 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 # Ailunce HD2 V3: HR_C7000 SoC + RDA1846S (AT1846S driver) + ST7735S-class 160x128 on i8080. FM and DMR
-# receive only; DMR not tried on a radio (HANDOFF.md). The bring-up checks stay in this directory's Makefile
+# receive, and transmit with HD2_TX=on (config.mk). The bring-up checks stay in this directory's Makefile
 PLATFORM   := hrc7000
 # Outside the registry: no board.toml, so no release, flasher, site or CI list has this board (tools/boards.py board_dirs)
 BOARD_UNLISTED := y
-# No transmitter: the shared modem glue refuses every transmission, and neither its transmit code nor a voice encoder is
+# No transmitter by default (HD2_TX in config.mk): the shared modem glue refuses every transmission, and neither its transmit code nor a voice encoder is
 # linked
 BOARD_RX_ONLY := y
 # Behind the stock bootloader (docs/spec/hardware-hd2v3.md 1), 2 MB program flash (7.8)

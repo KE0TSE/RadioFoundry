@@ -17,7 +17,7 @@
 #include "modem/hrc7000/hrc7000.h"
 #include "ui/fmt.h"
 #include "rf_link.h"
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
 #include "dmr_rfburst.h"
 #include "hal_dmr_modem.h"
 #endif
@@ -45,18 +45,16 @@ void hd2_display_repair(void);
 
 // The radio's tuning data (cal_full.c). Before hd2_modem_init
 enum { HD2_CENTER_DEFAULT = 0x80, HD2_POWER_POINTS = 24 };
+enum { HD2_HALF_WATT, HD2_LOW, HD2_MID, HD2_HIGH, HD2_LEVELS };	// board.power_names
+enum { HD2_POWER_TOP = 52 };	// percent: the hard ceiling, just above the most that stock ever uses (7.16)
 typedef struct {
 	uint8_t center;		// the modem's center t
 	bool center_ok;		// from the radio, else the default
-#if HD2_TX_CARRIER
-	bool half_ok;		// the power table was found and its 0.5 W column is 5 to 20 % throughout
-	uint8_t half[HD2_POWER_POINTS];
-#endif
-#if HD2_TX_FM
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
+	uint8_t levels_ok;	// bit n: level n was found and is sane, else it is refused
+	uint8_t power[HD2_POWER_POINTS][HD2_LEVELS];	// percent
 	bool dmr_ok;		// dmr is the radio's own, else stock's default
 	uint8_t dmr[HD2_POWER_POINTS][3];
-#endif
 	bool mic_ok;		// mic is the radio's own, else stock's default
 	hd2_mic_t mic;
 #endif
@@ -64,18 +62,20 @@ typedef struct {
 extern hd2_cal_t hd2_cal;
 void hd2_cal_load(void);
 
-#if HD2_TX_CARRIER
-uint32_t hd2_cal_half_watt(uint32_t hz);	// the 0.5 W drive in hundredths of a percent, 0 none
-#if HD2_TX_DMR
+#if HD2_TRANSMIT
+uint32_t hd2_cal_power(uint32_t hz, uint8_t level);	// the drive in hundredths of a percent, 0 none
 void hd2_cal_dmr(uint32_t hz, uint8_t *gain, uint8_t *first, uint8_t *second);
-#endif
 uint32_t hd2_battery_now_mv(void);		// not averaged
 
 // The transmitter (tx_full.c). Radio task only, but for power_off and the diagnostics
 typedef struct {
 	const char *result;	// of the last attempt, or why it was refused
 	uint32_t hz, count;	// transmissions since start-up
-	uint16_t percent100, drive, ms;
+	uint32_t blocked;	// DMR transmissions refused that the core wanted by itself
+	uint8_t level;		// as sent. held: a low battery made it Low
+	bool held;
+	uint16_t percent100, drive;
+	uint32_t ms;
 	uint16_t control, driver;	// the RF chip's 0x30 on air, and its 0x0A read before
 	bool keyed;
 	uint32_t bursts, up_min, up_max, late;	// DMR: bursts sent, the key-up in us (dmr_rfburst.h)
@@ -84,16 +84,17 @@ typedef struct {
 	uint16_t words[4];	// FM voice: 0x41, 0x59, 0x58 and 0x3A read on air
 } hd2_tx_diag_t;
 void hd2_tx_init(void);
-bool hd2_tx_start(uint32_t hz, bool fm, const hd2_voice_t *voice);
-#if HD2_TX_DMR
-// DMR voice: a transmission of bursts, each keyed by the shared RF task (dmr_rfburst.h)
+bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice);
+// DMR: a transmission of bursts, each keyed by the shared RF task (dmr_rfburst.h). by_user: hd2_dmr_by_user()
 extern const hrc_rfburst_board_t hd2_burst;
-bool hd2_tx_start_dmr(uint32_t hz, uint32_t own_id);
-bool hd2_tx_may_begin(void);	// a DMR transmission is on and PTT is held: the modem's gate (dmr_full.c)
+bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user);
+bool hd2_tx_may_begin(bool by_user);	// a DMR transmission is on, and PTT is held or by_user: the modem's gate (dmr_full.c)
+bool hd2_dmr_by_user(void);	// the data service starts or sends something that the user asked for
+extern volatile int8_t hd2_mic_db;	// the Mic gain setting against the table's gains
+uint8_t hd2_mic_gain(int gain, int offset, int top);
 extern hal_dmr_modem_t hd2_dmr;	// the glue's modem behind that gate
 uint32_t hd2_dmr_own_id(void);	// 0: no DMR stack runs, or no ID
 void hd2_dmr_levels(uint32_t hz, uint8_t lead);	// the modem's words for a transmission on hz; 0: for receiving
-#endif
 void hd2_tx_stop(void);
 bool hd2_tx_poll(void);
 bool hd2_tx_live(void);

@@ -3040,6 +3040,12 @@ const char *dmrDataServiceTxKindName(uint8_t kind)
 
 const char *dmrDataServiceTxStartingName(void)
 {
+#if CONFIG_DMR_TMS && DMR_DATA_TMS_ACK_IS_REPLY
+	if ((txKind == TXK_IP) && ipx.tmsAck)
+	{
+		return txKindNames[TXK_REPLY];
+	}
+#endif
 	return dmrDataServiceTxKindName(txKind);
 }
 

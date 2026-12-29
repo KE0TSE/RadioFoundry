@@ -60,7 +60,7 @@ FULL_DEFS = $(shell $(if $(HD2_TX),HD2_TX=$(HD2_TX)) $(if $(HD2_DMR_WORDS),HD2_D
 FULL_SRC := $(wildcard full/*.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3.c radio_hd2v3.c \
 	$(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c $(LCD)/st7735.c $(KEYS)/keymatrix.c \
 	$(ROOT)/drivers/modem/hrc7000/hrc7000.c $(wildcard $(ROOT)/drivers/flash/spi_nor/*.c) \
-	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c platform/hrc7000/audio_pcm.c $(if $(filter dmr,$(HD2_TX)),platform/hrc7000/dmr_rfburst.c) platform/hrc7000/vocoder.c \
+	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c platform/hrc7000/audio_pcm.c $(if $(filter on,$(HD2_TX)),platform/hrc7000/dmr_rfburst.c) platform/hrc7000/vocoder.c \
 	core/dmr/fec/dmrFec.c core/dmr/fec/dmrSoftComb.c) \
 	$(ROOT)/drivers/modem/hrc7000/hrc7000_air.c $(wildcard $(addprefix $(ROOT)/core/,air/air_softmodem.c \
 	air/air_framer.c radio/tones.c dmr/ambe/ambeFec.c $(foreach m,p25 nxdn ysf,$(m)/$(m)_[!c]*.c $(m)/$(m)_call.c) fec/*.c)) $(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
@@ -145,7 +145,7 @@ ram-check: v3-check
 	if grep -Ei " [Tt] (i2c_gpio_recover|.*(tx_tone|tx_tail|set_tx|pa_enable|dac_|speaker|flash_|audio_init|codec|modem|beep|mic_|vox|pcm|i2s|tone_play).*)" "$$tmp/symbols"; then exit 1; fi; \
 	python3 -B tests/check_ram.py "$$tmp/panel.elf"
 
-# The full image, built and checked: HD2_TX=carrier for the bench transmitter. Not in any release or flasher list, and nothing here sends it to a radio.
+# The full image, built and checked: HD2_TX=on for the one with a transmitter. Not in any release or flasher list, and nothing here sends it to a radio.
 FULL_IMAGE := $(ROOT)/build/hd2v3/rfoundry_hd2v3
 .PHONY: image-check
 image-check:

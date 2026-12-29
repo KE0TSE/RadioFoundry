@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
 // The third Diagnostics page: where codec sound stops, from the clocks to the amplifier. Reads only.
+#include "board.h"
 #include "hd2_full.h"
 #include "platform.h"
 
@@ -29,7 +30,7 @@ static void codec_regs(sbuf_t *b, const uint8_t *regs)
 // The fourth page, one empty line after the third's
 static bool tx_line(unsigned i, sbuf_t *b)
 {
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	hd2_tx_diag_t t;
 	hd2_tx_diag(&t);
 	switch (i) {
@@ -38,32 +39,32 @@ static bool tx_line(unsigned i, sbuf_t *b)
 	case 1:
 		sb_str(b, "tx ");
 		sb_str(b, t.result);
+		hd2_number(b, " blocked", (int32_t)t.blocked);
 		return true;
 	case 2:
 		hd2_number(b, "tx Hz ", (int32_t)t.hz);
 		hd2_number(b, " keyed", (int32_t)t.count);
 		return true;
 	case 3:
-		hd2_number(b, "tx drive ", t.percent100 / 100);
+		sb_str(b, board.power_names[t.level]);
+		sb_str(b, t.held ? " held " : " ");
+		sb_u32(b, t.percent100 / 100u, 1);
 		sb_chr(b, '.');
 		sb_u32(b, t.percent100 % 100u, 2);
 		hd2_number(b, "% dac", t.drive);
-		sb_str(b, hd2_cal.half_ok ? " table ok" : " no table");
+		hd2_number(b, " ok", hd2_cal.levels_ok);	// 15: all four levels
 		return true;
 	case 4:
-		hd2_number(b, "tx ms ", t.ms);
+		hd2_number(b, "tx ms ", (int32_t)t.ms);
 		hex(b, " 30=", t.control, 4);
 		hex(b, " 0A=", t.driver, 4);
 		return true;
-#if HD2_TX_FM
 	case 5:
 		hex(b, "41=", t.words[0], 4);
 		hex(b, " 59=", t.words[1], 4);
 		hex(b, " 58=", t.words[2], 4);
 		hex(b, " 3A=", t.words[3], 4);
 		return true;
-#endif
-#if HD2_TX_DMR
 	case 6:
 		hd2_number(b, "bursts", (int32_t)t.bursts);
 		hd2_number(b, " up", (int32_t)t.up_min);
@@ -75,7 +76,6 @@ static bool tx_line(unsigned i, sbuf_t *b)
 		hd2_number(b, " write us", t.write_us);
 		sb_str(b, hd2_cal.dmr_ok ? " levels ok" : " levels def");
 		return true;
-#endif
 	}
 #endif
 	(void)i;
@@ -155,7 +155,7 @@ bool hd2_sound_line(uint8_t i, char *buf, uint8_t len)
 		hd2_number(&b, " opened", (int32_t)p.opened);
 		return true;
 	default:
-		return HD2_TX_CARRIER && tx_line(i - 11, &b);
+		return HD2_TRANSMIT && tx_line(i - 11, &b);
 	}
 }
 #endif

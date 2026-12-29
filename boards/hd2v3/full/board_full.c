@@ -18,17 +18,23 @@
 
 _Static_assert(HRC_CPU_HZ == 168000000u && HRC_APB_HZ == 84000000u, "HD2 clock profile");
 
-// Receive only: no band may transmit, and hd2_radio.tx refuses whatever is asked. With HD2_TX=carrier the two amateur bands
+// Receive only: no band may transmit, and hd2_radio.tx refuses whatever is asked. With HD2_TX=on the two amateur bands
 // may, and come first: a frequency's last entry is the band the VFO scans
 static const band_t bands[] = {
-#if HD2_TX_CARRIER
+#if HD2_TRANSMIT
 	{ 144000000, 148000000, true },
 	{ 420000000, 450000000, true },
 #endif
 	{ 136000000, 174000000, false },
 	{ 400000000, 480000000, false },
 };
-static const char *const power_names[] = { HD2_TX_CARRIER ? "0.5W" : "Off" };
+#if HD2_TRANSMIT
+static const char *const power_names[HD2_LEVELS] = { "0.5W", "Low", "Mid", "High" };
+// Channels stored when the board had its one level start again at Low, whatever power their bytes named
+static const uint8_t power_legacy[] = { HD2_LOW };
+#else
+static const char *const power_names[] = { "Off" };
+#endif
 
 static const keymap_entry_t keymap[] = {
 	{ KEY_MENU, ACT_SELECT, ACT_SELECT, false, false, 0 },
@@ -67,11 +73,16 @@ static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
 const board_t board = {
 	.name = "HD2-V3",
 	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_DMR ? CAP_DMR : 0) |
-		(HD2_TX_CARRIER ? CAP_BEEP_NOT_IN_FM_TX : 0) | (HD2_TX_DMR ? CAP_BEEP_NOT_ON_AIR : 0),
+		(HD2_TRANSMIT ? CAP_BEEP_NOT_IN_FM_TX | CAP_BEEP_NOT_ON_AIR : 0),
 	.bands = bands,
 	.band_count = sizeof bands / sizeof bands[0],
-	.power_count = 1,
+	.power_count = sizeof power_names / sizeof power_names[0],
 	.power_names = power_names,
+#if HD2_TRANSMIT
+	.power_default = HD2_LOW,
+	.power_legacy_count = 1,
+	.power_legacy = power_legacy,
+#endif
 	.display = &hd2_full_display,
 	.input = &hd2_input,
 	.keymap = keymap,
@@ -92,9 +103,9 @@ const board_t board = {
 	.diag_reset = hd2_diag_reset,
 #endif
 #if CONFIG_DMR
-	// Receive only (HRC_DMR_RX_ONLY). Without a codec in its slot calls show and stay silent
-#if HD2_TX_DMR
-	.dmr = &hd2_dmr,	// voice while PTT is held, nothing else (dmr_full.c)
+	// Without a codec in its slot calls show and stay silent
+#if HD2_TRANSMIT
+	.dmr = &hd2_dmr,	// what the user sends, nothing else (dmr_full.c)
 #else
 	.dmr = &hrc_dmr,
 #endif

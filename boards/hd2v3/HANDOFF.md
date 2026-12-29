@@ -4,34 +4,20 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026 · Last tested code 24109c20e430fc507090567a822903e742bc6cf0 (offline only). Last run on the radio: 6c113e32.
+Updated December 28, 2026
 
 ## Resume here
 
-Port MM ComTech to the Retevis / Ailunce HD2 GPS. Owner KE0TSE
-prefers the existing programming cable, no soldering, minimal steps and
-brief milestone updates. The first hardware goal is a TX-disabled panel
-and input diagnostic. The owner's extended V3.2.1 application file
-has been reproduced byte for byte. The later copy ending in `(1).bin`
-matches stock despite its patched label. Use content checks for identity.
-A private archive now preserves both application variants and the core
-snapshot. KE0TSE confirmed the installed 32-channel application by
-readback. Recovery steps 1 and 2 passed on the real radio. The owner
-holds the private 2 MiB program backup. No restore has been tested.
-Step 3 passed on the real radio on December 28, with two clock checks
-corrected in a bench build: MM COMTECH on the screen, buttons read, knob
-shutdown works. 85279d3 incorporates both comparisons and adds key
-and UART diagnostics. It ran on the real radio: picture, all 16 front
-keys, the top key, PTT, both side buttons and the knob (spec 7.9).
-e041022 adds the measured input map and a single RF ID read. It passed
-on the radio: RF ID 1846, knob clicks counted right both ways. ee15ddf adds the TX lock and
-NOAA signal sweep from RAM. **It received on the radio**: 162.475 MHz stood
-30 above the other channels. 24109c20 adds sound from RAM.
-**56193c9e, the first full firmware, is installed on the owner's radio and
-works**, FM receive only (December 28). Both chips are backed up and the
-program chip restore passed. The owner's channels are on the radio.
-**DMR receive with voice is written and passes every offline check. It has
-not run on the radio.** Next is that run, items 1 and 1b below. No release exists.
+Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The full firmware is installed on his radio through the stock
+bootloader and the programming cable. Both chips are backed up.
+
+| State | What |
+|---|---|
+| Works on the radio | FM and DMR receive with voice, keys, screen, beeps, the owner's channels. FM and DMR voice transmit at 0.5 W on 2 m and 70 cm into a dummy load, with bench builds since folded into the next line |
+| Written, passes every offline check, never installed | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
+| Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
+
+**Next step:** item 1 of "Next work" below. `HD2_TX=off` is still the default build.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -46,8 +32,7 @@ not run on the radio.** Next is that run, items 1 and 1b below. No release exist
   Do not upload user files to others.
 - Keep this work in the KE0TSE fork on `mmcomtech-hd2v3`. Do not send
   findings, documentation or code upstream or open an upstream pull request.
-- Keep the working extended application intact. No writes, erase, IAP
-  selection, RF transmission or substitute image from another model.
+- The owner installs every image himself, and gives his word before each new kind of transmission. Never an image of another model.
 
 ## Roles from here on
 
@@ -158,26 +143,6 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 - Written for that, offline only: 160 ms of silence before the first beep (`HD2_BEEP_LEAD_MS`), and the output kept open for 5 s after a
   key, a beep or a reception. `HD2_CODEC_START=steps` is the default. To try: one key after 10 s of rest, then several quickly.
 
-## Transmit, first step (owner's OK to write it, December 28)
-
-The owner has a dummy load and a power meter. Each new kind of transmission still needs his word at the time. Facts and guards: spec 7.16.
-
-- Build choice `HD2_TX`: `off` (default, as now: refused everywhere) or `carrier`. Only `carrier` links any transmit code.
-- `carrier`: PTT on an FM channel sends an unmodulated carrier at the 0.5 W level for at most 2 s, then nothing until PTT is released and 3 s have
-  passed. Microphone path closed, no tones. DMR and data stay refused.
-- Written, offline only, never keyed: `full/tx_full.c`, README "The bench carrier". First try: 146.520 and 446.000 MHz simplex, one press each.
-  Look for the meter's reading, the frequency on a second receiver, `sent` or `cut at 2 s` on Diagnostics, and FM receive working after it.
-- It passed. Next, written, offline only, never keyed: `HD2_TX=fm`, README "FM voice on the bench". First try: a channel without a tone, then one with
-  CTCSS and one with DCS, heard on a second radio with the same tone. Listen for level, hum and clicks. Then FM and DMR receive again.
-- Next, written, offline only, never keyed: `HD2_TX=dmr`, README "DMR voice on the bench". First try: simplex on 446.000 and 146.520 MHz, color code 1, a
-  second DMR radio listening. Look at the two new lines on Diagnostics, then DMR and FM receive again. A repeater last.
-- After that: levels.
-- `dmr` lifts `HRC_DMR_RX_ONLY` alone (config.mk). `BOARD_RX_ONLY` stays for the rest of the modem code, so P25, NXDN and YSF have no transmit half.
-- Guards that may change for `carrier` only: `BOARD_RX_ONLY` stays set for the modem code (no modem transmit yet), so the carrier path is board code. `locked_write`
-  may let 0x30 bit 6 through only while the carrier code has armed it; every other caller is still refused. `check_image.py` gets a second profile that
-  allows exactly that code, DAC B writes under the ceiling, and pins 0x23 and 0x36. The `off` image must still pass today's check unchanged.
-- Guards that stay in both: storage limits, `board_rf_safe` on every crash and reset path, no modem, codec encoder, DMR, tone or data transmission.
-
 ## Questions for the spec side
 
 From the carrier step (December 28), each with the default used:
@@ -194,8 +159,7 @@ From DMR transmit (December 28), each with the default used:
 1. 7.16 gives 0x30 = 0x4046 for a burst, while our DMR receive value is 0x6026: bit 13 differs. Is it really off on air? Default: 0x4006 and
    0x4046 for the burst, 0x6006 and 0x6026 back in receive.
 2. Stock's default levels between the ends of each band. Default: a straight line, 87 to 66 and 29 to 22.
-3. While the radio waits for a repeater's downlink, the RF chip already has the transmission's values (0x44 = 0x0AD1, 0x0A = 0x4381) with its
-   receiver on. Does stock receive between its bursts that way? Default: yes.
+3. Settled in the code: while a repeater is waited for, the RF chip has its plain receive values.
 
 From the codec start (December 28): our clock set-up doesn't write the second PLL, 0x018. Spec 7.1 has stock write 0x10A80C0C there. After
 the stock bootloader it is whatever that left. Does the audio codec's clock come from it, and when does stock set SYS_SOFT_RSTN bit 4
@@ -250,38 +214,23 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **DMR receive without voice** (hardware spec 7.14): written, offline only.
-   To do, with the owner's OK: install the default build and check that FM, sound
-   and beeps are as before. Then a DMR channel with traffic: the call on the
-   screen, no sound, and a photo of Diagnostics (MENU, 6, 7) during the call.
-   README "DMR on the bench" explains each line and has the two build choices.
-   - `swing` stays at a few counts: the RF chip's audio doesn't reach the modem.
-     Try `HD2_DMR_WORDS=stock`.
-   - `swing` over 2,000 but `tk` stands still or `V` and `H` stay 0: audio
-     arrives without sync. Try the same, then `HD2_DMR_RF_MODE=0x034C9060`.
-   - `V` counts but `crc` too: levels. Send the photo to the spec side.
-   **1b. DMR receive with voice** (spec 7.13): code side written, offline only. The install page merges the codec from the
-   owner's backup into 0x030D6000..0x030EC000 (spec side). On the radio, after 1's checks:
-   - Beeps: they now use the PCM stream, not the path heard before. Check key beeps on an FM and a DMR channel.
-   - Diagnostics, second page (`*`): `codec 321`. `codec none` means the slot is empty or failed its check.
-   - A DMR call: `frames` climbs by 50 a second. Voice from the built-in speaker, the knob sets it, silence after the call.
-   - `frames` climbs without sound: the audio path. Beeps on that channel tell which half.
-   **1c. P25, NXDN and YSF receive**: written, offline only. The board stays in its DMR set-up (RF chip words, audio bias), and the
-   shared soft modem reads the modem's receive copy. `BOARD_RX_ONLY` leaves the transmit half and the voice encoders out. To try:
-   on the VFO, `*` then 4 steps the mode. Tune a known signal of that mode. Without one, Diagnostics' `swing` still shows whether audio arrives.
-   After that, each with the owner's OK: GPS, broadcast FM, transmit into a dummy load.
-   Rules of the first full build still hold: storage writes only in 2 to 8 MiB,
-   bootloader and stock's data never written, no release, flasher or workflow
-   entry. Still to try on the radio: the accessory output.
-2. Keep the full program backup private. Its CRC does not prove a restore,
-   external contacts coverage or calibration recovery. Check separately
-   for a contacts export and CPS project. No repeated IAP probe needed.
-3. Section 7.9 records measured clock, screen, battery and switch results.
-   PTC0 function, keypad illumination control, exact PWM frequency and
-   row settling time remain open. Keep PTC0 high at startup.
-4. For any future file comparison use the pinned CPS revision below.
-   Keep the stock and extended images separate. The extended zone
-   records are incompatible with a stock 16-channel interpretation.
+1. **Install and try `HD2_TX=on`**, dummy load connected, the owner's word first. In this order, a photo of the fourth Diagnostics page after each:
+   1. Receive as before: FM, a DMR call with voice, key beeps. The channels are there and show Low. `ok15` on the page: all four levels usable.
+   2. FM on 146.550 and 446.050 at 0.5W, Low, Mid, High, 5 s each, meter noted. Let the radio cool between the High ones. Stop if a level reads lower than the one
+      below it, or the radio restarts.
+   3. DMR simplex at Low on both bands with a second radio: `late` 0, the longest `up` under lead x 100 + 850 us. Then receive again.
+   4. CTCSS and DCS on transmit, then Mic gain at 0, 5 and 10.
+   5. A text, a call alert and a radio check to the second radio. An answer from it shows that the way back works.
+   6. An antenna, and a repeater or hotspot: awake first, then asleep, so that it must be woken.
+   When all of it passes, make `on` the default in config.mk.
+2. If `up` is still too long: `SPREAD_US` in `full/tx_full.c`. If a radio gives RF chip faults since this build: the bus speed, `rf_bus.half_us` in
+   `weather.c`, back to 5.
+3. The core's own DMR transmissions, still refused by `gate_queue` and `hd2_dmr_by_user` in `full/dmr_full.c`: acknowledgments of texts first, then the emergency
+   alarm. Each needs the owner's decision.
+4. P25, NXDN and YSF receive on a known signal: on the VFO, `*` then 4 steps the mode. Then GPS, broadcast FM and the accessory output.
+
+Standing rules: storage writes only in 2 to 8 MiB, bootloader and stock's data never written, no codec or stock bytes and no radio's own calibration values in the
+repository, no release, flasher or workflow entry until the owner asks. Keep the backups private.
 
 ## Owner observations and hardware inventory
 
@@ -335,7 +284,9 @@ make -C boards/hd2v3 layout-check
 git submodule update --init third_party/FreeRTOS-Kernel
 make -C boards/hd2v3 v3-check
 make -C boards/hd2v3 ram-check
+make -C boards/hd2v3 full-test HD2_TX=on
 make -C boards/hd2v3 image-check
+make -C boards/hd2v3 image-check HD2_TX=on
 python3 tools/check_doc_links.py
 ```
 
