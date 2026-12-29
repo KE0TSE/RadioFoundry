@@ -43,8 +43,10 @@ stock after a one-sector application test.
 
 ## Development order
 
-- [ ] First, validate [analog FM transmit](../../../tools/hd2/FM-transmit.md) on a calibrated bench.
-- [ ] Then run the web updater locally with Web Serial. Implement both entry paths,
+- [x] Verify [analog FM transmit](../../../tools/hd2/FM-transmit.md) and return to receive.
+- [ ] Verify P25 and DMR voice receive with clear test signals.
+- [ ] Measure FM power and deviation on a calibrated bench.
+- [ ] Run the web updater locally with Web Serial. Implement both entry paths,
       cancel and release BREAK cleanly, show progress and verify firmware and protected sectors.
 - [ ] Add a separate codeplug workflow. Compare two backups, validate format and
       write bounds, preview changes, verify readback and test rollback. Preserve calibration.
@@ -56,7 +58,9 @@ stock after a one-sector application test.
 - The [RAM probe](probe.c) ran at `0x10000` and reported all 20 controls.
   A stock CPS restart did not reliably enter the ROM.
 - Test 14 received narrow FM speech on 462.6375 MHz and GPS produced a 3D fix
-  over UART2 at 9600 baud. DMR voice and TX remain unverified.
+  over UART2 at 9600 baud.
+- Test 18 passed clear FM speech to a second radio, repeated PTT and return to
+  receive. P25 and DMR voice remain unverified.
 - The 2 MiB program flash starts at `0x03000000`. Use 4 KiB sectors.
   The exact erase behavior of the official updater is unknown.
 
@@ -65,8 +69,8 @@ stock after a one-sector application test.
 | `0..0xC000` | Preserve factory loader |
 | `0xC000..0xD000` | Preserve version record |
 | `0xD000..0x67000` | Test 14 application, 90 verified sectors |
-| `0x67000..0x68000` | Test 15 adds one sector, 91 verified in total |
-| `0x68000..0x6F000` | Additional linker space outside Test 15 |
+| `0x67000..0x68000` | Tests 15–18 use one extra sector, 91 verified in total |
+| `0x68000..0x6F000` | Additional linker space outside Test 18 |
 | `0x6F000..0x200000` | Preserve remainder including [stock voice windows](../../../tools/hd2/hd2_codec.py) |
 
 The separate 64 MiB data chip contains settings and possible calibration data.

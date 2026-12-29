@@ -10,7 +10,12 @@ with a valid channel on screen but a hardware frequency of zero, no valid RX
 sample and no PTT release credit. The board now restores the previous receive
 frequency, bandwidth and tone when TX ends, whether the radio task or the
 release handler finishes first. The simulated radio completed 12 consecutive
-cycles across all four levels. A live RF test is still pending.
+cycles across all four levels.
+
+On one HD2 V2 GPS, the operator confirmed clear speech on a second radio,
+repeated PTT without refusal and normal receive after release. This was a
+functional test on 462.6375 MHz narrow FM. Output power and deviation remain
+unmeasured. The four levels were exercised together only in simulation.
 
 All 91 application sectors verified on one HD2. The channel editor changed
 Power from Radio's to XLow and showed XLow after closing and reopening.

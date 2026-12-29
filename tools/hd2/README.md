@@ -6,7 +6,7 @@
 
 [Programming mode and factory recovery](../../boards/hd2/bringup/README.md#programming-mode) · [Analog FM transmit](FM-transmit.md) · [Development order](../../boards/hd2/bringup/README.md#development-order)
 
-This branch starts at RadioFoundry commit `fa816895`, the upstream revision used for the original HD2 port. It combines the Mac bring-up work with the Windows experiments through Test 15. Hardware observations apply to one V2 GPS unit with stock V2.1.3 GPS. **No general-purpose installer is provided.**
+This branch starts at RadioFoundry commit `fa816895`, the upstream revision used for the original HD2 port. It combines the Mac bring-up work with the Windows experiments through Test 18. Hardware observations apply to one V2 GPS unit with stock V2.1.3 GPS. **No general-purpose installer is provided.**
 
 ## What worked on the bench
 
@@ -17,7 +17,7 @@ This branch starts at RadioFoundry commit `fa816895`, the upstream revision used
 - Test 15 installed with [experimental analog FM TX](FM-transmit.md) locked at startup. The driver was tested against a simulated bus. Power and modulation remain unmeasured.
 - Test 16 booted with four experimental FM levels and checked the selection against the PC request.
 - Test 17 uses physical PTT on the built-in channel with TX timeout Off by default. See [FM transmit](FM-transmit.md) for limits and checks.
-- Test 18 restores receive after PTT and supports session-only channel power edits. XLow was saved and read back on the radio. Repeated PTT has been tested in simulation only.
+- Test 18 passed clear speech to a second radio, repeated PTT and return to receive. XLow was saved and read back for the session. RF power remains unmeasured.
 
 ## Offline checks
 
