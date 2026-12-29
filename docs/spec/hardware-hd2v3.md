@@ -527,6 +527,11 @@ else 128.
 Modem words for transmit: SIG_CENTER = (t << 24) \| (t << 16) with t from FreqErr; RF_MOD_BIAS_CTRL low bytes = the two modulation
 levels from DMR TxDev, bits 25:16 = the receive DC from t. FM transmit takes the microphone through 0x31 = 1 (7.12).
 
+RF chip words on FM transmit: stock writes **nothing to 0x0A, 0x44, 0x39 or 0x33** between FM receive and FM transmit, so they keep its FM receive values:
+**0x0A = 0x4380** and 0x44 = 0x0AAF. No write of 0x7C20 to 0x0A was found anywhere in the image (its values are 0x4C20 at set-up, 0x4380 FM, 0x4381 DMR). In this chip family
+0x0A bits 14 to 11 are believed to set the transmit driver's current: 8 for stock, 15 for the shared 0x7C20. **Never transmit with 0x7C20 here.** For an FM
+transmission stock also writes 0x41 = 0x4700 and sets the deviation in 0x59; the voice step needs those.
+
 First transmissions, in this order, each with the owner's word at the time and **a dummy load on the antenna socket**:
 
 1. FM carrier without audio, 0.5 W level, one key-up of at most 2 s, on 2 m and then 70 cm. Checks: carrier on frequency, meter reading, no reset, clean key-down.
