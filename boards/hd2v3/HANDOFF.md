@@ -169,7 +169,10 @@ The owner has a dummy load and a power meter. Each new kind of transmission stil
   Look for the meter's reading, the frequency on a second receiver, `sent` or `cut at 2 s` on Diagnostics, and FM receive working after it.
 - It passed. Next, written, offline only, never keyed: `HD2_TX=fm`, README "FM voice on the bench". First try: a channel without a tone, then one with
   CTCSS and one with DCS, heard on a second radio with the same tone. Listen for level, hum and clicks. Then FM and DMR receive again.
-- After that: DMR, then levels.
+- Next, written, offline only, never keyed: `HD2_TX=dmr`, README "DMR voice on the bench". First try: simplex on 446.000 and 146.520 MHz, color code 1, a
+  second DMR radio listening. Look at the two new lines on Diagnostics, then DMR and FM receive again. A repeater last.
+- After that: levels.
+- `dmr` lifts `HRC_DMR_RX_ONLY` alone (config.mk). `BOARD_RX_ONLY` stays for the rest of the modem code, so P25, NXDN and YSF have no transmit half.
 - Guards that may change for `carrier` only: `BOARD_RX_ONLY` stays set for the modem code (no modem transmit yet), so the carrier path is board code. `locked_write`
   may let 0x30 bit 6 through only while the carrier code has armed it; every other caller is still refused. `check_image.py` gets a second profile that
   allows exactly that code, DAC B writes under the ceiling, and pins 0x23 and 0x36. The `off` image must still pass today's check unchanged.
@@ -185,6 +188,14 @@ From the carrier step (December 28), each with the default used:
    and clears 15:14. The shared values are used.
 4. The ramp's step time. Default: 50 us up and 25 us down, 3 ms and 1.5 ms in all.
 5. DAC channel B's pad (IO_DIPLEX2 bit 28) between transmissions: does stock leave it routed? Default: routed and powered only on air.
+
+From DMR transmit (December 28), each with the default used:
+
+1. 7.16 gives 0x30 = 0x4046 for a burst, while our DMR receive value is 0x6026: bit 13 differs. Is it really off on air? Default: 0x4006 and
+   0x4046 for the burst, 0x6006 and 0x6026 back in receive.
+2. Stock's default levels between the ends of each band. Default: a straight line, 87 to 66 and 29 to 22.
+3. While the radio waits for a repeater's downlink, the RF chip already has the transmission's values (0x44 = 0x0AD1, 0x0A = 0x4381) with its
+   receiver on. Does stock receive between its bursts that way? Default: yes.
 
 From the codec start (December 28): our clock set-up doesn't write the second PLL, 0x018. Spec 7.1 has stock write 0x10A80C0C there. After
 the stock bootloader it is whatever that left. Does the audio codec's clock come from it, and when does stock set SYS_SOFT_RSTN bit 4

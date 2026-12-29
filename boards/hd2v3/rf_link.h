@@ -49,6 +49,15 @@ typedef struct {
 	hd2_mic_t mic;
 } hd2_voice_t;
 hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *driver);
+#if HD2_TX_DMR
+enum {
+	HD2_TX_DRIVER_DMR = 0x4381,	// as HD2_TX_DRIVER, for DMR
+	HD2_BURST_WRITES = 5		// register writes in hd2_rf_burst_on
+};
+hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint32_t *write_us);
+bool hd2_rf_burst_on(void);	// the RF task's two. The radio task keeps off the chip meanwhile (hd2_tx_live)
+bool hd2_rf_burst_off(void);
+#endif
 bool hd2_rf_voice_words(uint16_t words[4]);	// HD2_TX=fm: registers 0x41, 0x59, 0x58 and 0x3A as the chip gives them back
 // The chip answers and still transmits. control: register 0x30
 bool hd2_rf_transmitting(uint16_t *control);

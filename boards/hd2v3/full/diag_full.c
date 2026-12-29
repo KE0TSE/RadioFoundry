@@ -63,6 +63,19 @@ static bool tx_line(unsigned i, sbuf_t *b)
 		hex(b, " 3A=", t.words[3], 4);
 		return true;
 #endif
+#if HD2_TX_DMR
+	case 6:
+		hd2_number(b, "bursts", (int32_t)t.bursts);
+		hd2_number(b, " up", (int32_t)t.up_min);
+		hd2_number(b, "/", (int32_t)t.up_max);
+		hd2_number(b, " late", (int32_t)t.late);
+		return true;
+	case 7:
+		hd2_number(b, "lead", t.lead);
+		hd2_number(b, " write us", t.write_us);
+		sb_str(b, hd2_cal.dmr_ok ? " levels ok" : " levels def");
+		return true;
+#endif
 	}
 #endif
 	(void)i;

@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "FreeRTOS.h"
 #include "board.h"
 #include "bus/i2c_gpio/i2c_gpio.h"
@@ -88,6 +90,11 @@ const hal_stream_t hrc_host_uart_stream;
 
 static bool level[96], output[96];
 static bool key_down[KEY_COUNT];
+#if HD2_TX_DMR
+#define HD2_MODEM &hd2_dmr
+#else
+#define HD2_MODEM &hrc_dmr
+#endif
 #ifdef HD2_BEEP_LEAD_MS
 #define HD2_LEAD HD2_BEEP_LEAD_MS
 #else
@@ -95,13 +102,14 @@ static bool key_down[KEY_COUNT];
 #endif
 #define LCDC_TIMING REG32(LCDC_BASE + 0x10)
 
+static bool on_call;	// a DMR transmission is on: between its bursts the drive's DAC stays powered, at 0
 static void safe(void)
 {
 	assert(output[HD2_PA_EN] && !level[HD2_PA_EN]);
 	assert(output[HD2_TX_ON] && !level[HD2_TX_ON]);
-	assert(DAC_DATA_B == 0 && (DAC_PD_CTRL & DAC_B_OFF));
+	assert(DAC_DATA_B == 0 && (on_call || (DAC_PD_CTRL & DAC_B_OFF)));
 	assert(REG32(HRC7000_REG_BASE + C7_FM_PTT) == 0);
-	assert(!(REG32(HRC7000_REG_BASE + C7_LAYER2_TXRX_CTRL) & 0x80)); // the modem's next slot is never a transmit slot
+	assert(!(REG32(HRC7000_REG_BASE + C7_LAYER2_TXRX_CTRL) & 0x80) || on_call); // the modem's next slot is never a transmit slot
 }
 
 static bool bus_is_gpio(void)
@@ -184,6 +192,13 @@ void hrc_pin_in(uint8_t pin)
 static hrc_irq_fn knob_isr, mic_isr, fifo_isr, modem_isr[4];	// system, slot TX, slot RX, RF TX
 static hrc_irq_fn limit_isr;	// the transmission's own timer
 static uint32_t limit_due;
+#if HD2_TX_DMR
+#define LIMIT_TIMER TIMER_AFSK
+static hrc_irq_fn burst_isr, wait_isr, rfrx_isr;	// one burst's own limit, the RF task's waits, the modem's RF RX
+static uint32_t burst_due, wait_due;
+#else
+#define LIMIT_TIMER TIMER_BOARD
+#endif
 static bool stream_on;		// the microphone interrupt, which paces the PCM stream
 static uint32_t fifo_due;	// the FIFO timer's one-shot, 0 off
 void hrc_pin_irq(uint8_t pin, bool on, bool both, bool rising)
@@ -200,7 +215,12 @@ void hrc_irq_register(uint8_t source, hrc_irq_fn fn)
 	switch (source) {
 	case IRQ_PCM_WR: mic_isr = fn; break;
 	case IRQ_TIMER6: fifo_isr = fn; break;
-#if HD2_TX_CARRIER
+#if HD2_TX_DMR
+	case IRQ_TIMER4: limit_isr = fn; break;
+	case IRQ_TIMER3: burst_isr = fn; break;	// the glue's own first, then the board's
+	case IRQ_TIMER5: wait_isr = fn; break;
+	case IRQ_MODEM_RF_RX: rfrx_isr = fn; break;
+#elif HD2_TX_CARRIER
 	case IRQ_TIMER5: limit_isr = fn; break;
 #endif
 	case IRQ_MODEM_SYS: modem_isr[0] = fn; break;
@@ -223,7 +243,18 @@ void hrc_modem_irqs_restore(uint32_t saved) { modem_on = saved; }
 uint32_t hrc_micros(void) { return now_us; }
 void hrc_timer_oneshot(uint8_t n, uint32_t us)
 {
-	if (HD2_TX_CARRIER && n == TIMER_BOARD) {
+#if HD2_TX_DMR
+	if (n == TIMER_PA) {
+		assert(us == 35000);
+		burst_due = now_us + us;
+		return;
+	}
+	if (n == TIMER_BOARD) {
+		wait_due = now_us + us;
+		return;
+	}
+#endif
+	if (HD2_TX_CARRIER && n == LIMIT_TIMER) {
 		assert(us == (HD2_TX_FM ? 30000000 : 2000000));
 		limit_due = now_us + us;
 		return;
@@ -232,6 +263,7 @@ void hrc_timer_oneshot(uint8_t n, uint32_t us)
 	fifo_due = now_us + us;
 }
 
+#if !HD2_TX_DMR
 // What the glue would call to transmit
 void hrc_rfburst_init(hrc7000_t *m, const hrc_rfburst_board_t *b) { (void)m; (void)b; assert(!"a burst hook"); }
 void hrc_rfburst_switch(bool tx, bool continuous, uint32_t us)
@@ -239,15 +271,17 @@ void hrc_rfburst_switch(bool tx, bool continuous, uint32_t us)
 	(void)tx; (void)continuous; (void)us;
 	assert(!"a burst");
 }
+#endif
 
 static struct {
 	void (*fn)(void *);
 	jmp_buf end;
 	bool ran, woken;
-} tasks[2], *task_now;		// the DMR glue's, the audio task
+	uint32_t bits;
+} tasks[3], *task_now;		// the DMR glue's, the audio task, the RF task
 int test_task_new(void (*fn)(void *), const char *name, TaskHandle_t *task)
 {
-	unsigned i = !strcmp(name, "audio");
+	unsigned i = !strcmp(name, "audio") ? 1 : !strcmp(name, "dmrrf") ? 2 : 0;
 	assert(!tasks[i].fn && (i || !strcmp(name, "dmr")));
 	tasks[i].fn = fn;
 	*task = &tasks[i];
@@ -268,6 +302,41 @@ static void task_once(unsigned i)
 }
 static void dmr_task_once(void) { task_once(0); }
 
+static bool rf_lost;		// the RF task doesn't run
+static void rf_task_run(void)
+{
+	while (tasks[2].woken && !rf_lost && task_now != &tasks[2]) {
+		task_once(2);
+		task_now = NULL;
+	}
+}
+void test_notify_bits(TaskHandle_t task, uint32_t bits)
+{
+	assert(task == &tasks[2]);
+	tasks[2].bits |= bits;
+	tasks[2].woken = true;
+}
+int test_notify_wait(uint32_t *bits, uint32_t ms)
+{
+	uint32_t from = now_us;
+	while (!tasks[2].bits) {
+		if (ms == portMAX_DELAY)
+			longjmp(tasks[2].end, 1);
+		if (now_us - from >= ms * 1000)
+			return pdFALSE;
+		hal_delay_us(10);
+	}
+	*bits = tasks[2].bits;
+	tasks[2].bits = 0;
+	return pdTRUE;
+}
+void test_task_delay(uint32_t ms)
+{
+	rf_task_run();
+	now_us += ms * 1000;
+	on_delay_us(0);
+}
+
 // The chip clears the list when it is written back; memory can't
 void test_task_notify(TaskHandle_t task)
 {
@@ -277,9 +346,15 @@ void test_task_notify(TaskHandle_t task)
 }
 void hrc_timer_stop(uint8_t n)
 {
-	assert(n == TIMER_PCM || n == TIMER_PA || (HD2_TX_CARRIER && n == TIMER_BOARD));
-	if (n == TIMER_BOARD)
+	assert(n == TIMER_PCM || n == TIMER_PA || (HD2_TX_CARRIER && (n == LIMIT_TIMER || n == TIMER_BOARD)));
+	if (n == LIMIT_TIMER)
 		limit_due = 0;
+#if HD2_TX_DMR
+	if (n == TIMER_PA)
+		burst_due = 0;
+	if (n == TIMER_BOARD)
+		wait_due = 0;
+#endif
 	if (n == TIMER_PCM)
 		fifo_due = 0;
 }
@@ -293,6 +368,7 @@ uint16_t hrc_adc_read(uint8_t ch) { assert(ch == HD2_BATTERY_ADC); return adc_ra
 static uint16_t rf[2][128];
 static unsigned rf_page, rf_writes, rf_nack;
 static bool rf_deaf;		// no read answers
+static unsigned write_takes;	// us
 static uint16_t driver_reads;	// what 0x0A gives back instead of what it holds, 0 none
 static uint8_t signal_now = 80, noise_now = 35;
 static uint16_t flags_now;
@@ -305,6 +381,9 @@ bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_
 	assert(!amp_heard() || !level[HD2_FM_AUDIO]);	// the speaker never hears the chip being set up
 	assert(p[0] != 0x30 || !(p[2] & 0x40) || tx_word(p[1] << 8 | p[2])); // the chip's transmit bit
 	safe();
+	now_us += write_takes;
+	if (write_takes)
+		on_delay_us(0);
 	if (++rf_writes == rf_nack)
 		return false;
 	if (p[0] == 0x30 && p[2] == 1)
@@ -417,7 +496,8 @@ bool hrc_ssi_xfer(uint32_t base, const uint8_t *tx, uint8_t *rx, uint32_t len)
 			case 0x03:
 				// Of stock's areas the image reads the tuning data's start, once
 				assert(at < 4 || any_read || chip_addr() + at - 4 >= OURS ||
-				       (chip_addr() == 0x40 && at - 4 < 150));
+				       (chip_addr() == 0x40 && at - 4 < 150) ||
+				       (HD2_TX_DMR && chip_addr() == 0x40 + 1025 && at - 4 < 76));
 				out = at >= 4 ? chip[(chip_addr() + at - 4) % CHIP_SIZE] : 0xff; break;
 			}
 		}
@@ -1104,10 +1184,12 @@ static void test_voice(bool codec)
 	assert(v->present() == codec);
 	assert(codec ? !strcmp(v->profile(), "hd2v3-321") : !v->profile());
 	memset(bits, 1, sizeof bits);
-	v->encode(pcm, bits);	// never reaches the codec, whose encoder stops this test
+	v->encode(pcm, bits);	// with HD2_TX=dmr only, else never reaches the codec, whose encoder stops this test
 	for (unsigned i = 0; i < sizeof bits; ++i)
-		assert(!bits[i]);
+		assert(bits[i] == (HD2_TX_DMR && codec && !i));	// the stand-in encoder sets the first bit
+#if !HD2_TX_DMR
 	hrc_vocoder.encode(pcm, bits);
+#endif
 	board.diag_reset();
 	diag_has(codec ? "codec 321 frames0" : "codec none frames0");
 
@@ -1264,7 +1346,7 @@ static void test_dmr(bool codec)
 	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
 	radio_status_t st;
 	static uint16_t fm[2][2][128];
-	assert(board.caps & CAP_DMR && board.dmr && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && board.air == &hrc_air && !board.afsk);
+	assert(board.caps & CAP_DMR && board.dmr == (HD2_TX_DMR ? HD2_MODEM : &hrc_dmr) && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && board.air == &hrc_air && !board.afsk);
 	assert(!r->dmr_tx_end);
 
 	for (int bw = RADIO_BW_12K5; bw <= RADIO_BW_25K; ++bw) {
@@ -1340,7 +1422,7 @@ static void test_dmr(bool codec)
 		for (int access = DMR_ACCESS_IMPOLITE; access <= DMR_ACCESS_POLITE_ALL; ++access)
 			for (int8_t ts = 0; ts <= 2; ++ts) {
 				assert(!m->tx_begin(timing, ts, access));
-				assert(!m->tx_queue(&burst) && m->tx_queue_space() == 0 && m->tx_fill(&burst) == -1);
+				assert(!m->tx_queue(&burst) && (HD2_TX_DMR || m->tx_queue_space() == 0) && m->tx_fill(&burst) == -1);
 				m->set_embedded_lc(lc);
 				m->set_burst_f(NULL);
 				m->tx_listen();
@@ -1563,6 +1645,12 @@ static void note(char c)
 static bool key_narrow;
 static subtone_t key_tone = {TONE_CTCSS, 1000};
 
+static bool burst_word(uint16_t value);
+static void burst_pin(uint8_t pin, bool high);
+#if HD2_TX_DMR
+static void modem_irqs(void);
+#endif
+
 static bool in_air(void)
 {
 	return level[HD2_PA_EN] || level[HD2_TX_ON];
@@ -1570,6 +1658,8 @@ static bool in_air(void)
 
 static bool tx_word(uint16_t value)
 {
+	if (on_call)
+		return burst_word(value);
 	assert(expected && value == (key_narrow ? 0x6046 : 0x7046) && !level[HD2_RX_EN] && !amp_heard());
 	assert(level[HD2_FM_AUDIO] == HD2_TX_FM);	// the microphone
 	uint32_t word = (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a];
@@ -1592,6 +1682,10 @@ static bool tx_word(uint16_t value)
 
 static void tx_pin(uint8_t pin, bool high)
 {
+	if (on_call) {
+		burst_pin(pin, high);
+		return;
+	}
 	if (high) {
 		assert(expected && limit_due && rf[0][0x30] == (key_narrow ? 0x6046 : 0x7046) && !level[HD2_RX_EN] && DAC_DATA_B == 0);
 		assert(!(DAC_PD_CTRL & DAC_B_OFF) && !(IO_DIPLEX2 & IO_DIPLEX2_DAC_B));
@@ -1609,11 +1703,21 @@ static void on_delay_us(uint32_t us)
 {
 	if (us && in_air()) {
 		assert(DAC_DATA_B <= 819 && level[HD2_PA_EN] && level[HD2_TX_ON]);
-		note(DAC_DATA_B > drive_seen ? 'u' : DAC_DATA_B < drive_seen ? 'd' : '=');
+		if (!on_call)
+			note(DAC_DATA_B > drive_seen ? 'u' : DAC_DATA_B < drive_seen ? 'd' : '=');
 		drive_seen = DAC_DATA_B;
 	}
 	if (us && act && ++delays == act_at)
 		act();
+#if HD2_TX_DMR
+	modem_irqs();
+	if (wait_due && (int32_t)(now_us - wait_due) >= 0)
+		wait_isr();
+	if (burst_due && (int32_t)(now_us - burst_due) >= 0) {
+		burst_isr();
+		sync_pins();
+	}
+#endif
 	if (limit_due && (int32_t)(now_us - limit_due) >= 0) {
 		limit_isr();
 		sync_pins();
@@ -1687,6 +1791,15 @@ static void cut_now(void)
 	safe();
 	assert(!in_air());
 }
+
+#if HD2_TX_DMR
+static void cut_dmr(void)
+{
+	limit_isr();
+	sync_pins();
+	assert(!in_air() && DAC_DATA_B == 0);
+}
+#endif
 
 static void power_off_now(void)
 {
@@ -1771,6 +1884,458 @@ static void test_voice_tx(void)
 	}
 	memset(chip + 0x40 + 100, 0xff, 4);
 	hd2_cal_load();
+}
+#endif
+
+#if !HD2_TX_DMR
+static bool burst_word(uint16_t value) { (void)value; return false; }
+static void burst_pin(uint8_t pin, bool high) { (void)pin; (void)high; }
+#else
+static uint32_t call_hz, call_rx, pa_from, pa_longest, next_slot, rftx_at, rfrx_at, rfrx_next;
+static unsigned bursts_seen, voices, tx_done;
+static bool no_rftx, no_rfrx, no_slots, feed;
+
+static bool burst_word(uint16_t value)
+{
+	assert(value == 0x4046 && rf[0][0x30] == 0x4006 && hd2_tx_live() && limit_due);
+	assert(!level[HD2_RX_EN] && !level[HD2_FM_AUDIO] && !amp_heard() && REG32(SYS_BASE + 0x88) == 0);
+	uint32_t word = (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a];
+	assert(word == at1846s_freq_word(call_hz) && rf[0][0x0a] == 0x4381 && rf[0][0x44] == 0x0ad1);
+	assert(rf[0][0x40] == 0x30 && !(rf[0][0x59] >> 6) && rf[0][0x58] == 0xbcfd && rf[0][0x41] == 0x471b);
+	return true;
+}
+
+static void burst_pin(uint8_t pin, bool high)
+{
+	assert(DAC_DATA_B == 0);
+	if (high) {
+		assert(hd2_tx_live() && burst_due && limit_due && rf[0][0x30] == 0x4046 && !level[HD2_RX_EN]);
+		assert(!(DAC_PD_CTRL & DAC_B_OFF) && !(IO_DIPLEX2 & IO_DIPLEX2_DAC_B));
+	}
+	if (pin == HD2_TX_ON && high) {
+		assert(level[HD2_PA_EN] && level[HD2_UHF] == (call_hz >= 400000000));
+		pa_from = now_us;
+		bursts_seen++;
+	} else if (pin == HD2_TX_ON) {
+		pa_longest = now_us - pa_from > pa_longest ? now_us - pa_from : pa_longest;
+	}
+}
+
+static void on_call_event(const dmr_event_t *ev, void *ctx)
+{
+	assert(ctx == &tx_done);
+	tx_done += ev->kind == DMR_EV_TX_DONE;
+}
+
+// The modem's slots every 30 ms, its RF TX interrupt the lead before a burst, and RF RX 2.6 ms before its slot ends
+static void modem_irqs(void)
+{
+	if (!on_call || !next_slot)
+		return;
+	if ((int32_t)(now_us - next_slot) >= 0) {
+		next_slot += 30000;
+		if (!no_slots) {
+			modem_isr[1]();
+			modem_isr[2]();
+			if (MODEM(C7_LAYER2_TXRX_CTRL) & 0x80) {
+				rftx_at = next_slot - hd2_modem.rf_tx_lead * 100;
+				rfrx_next = next_slot + 30000 - 2600;
+			}
+		}
+	}
+	if (rftx_at && (int32_t)(now_us - rftx_at) >= 0) {
+		rftx_at = 0;
+		rfrx_at = rfrx_next;
+		if (!no_rftx)
+			modem_isr[3]();
+	}
+	if (rfrx_at && (int32_t)(now_us - rfrx_at) >= 0) {
+		rfrx_at = 0;
+		if (!no_rfrx)
+			rfrx_isr();
+	}
+}
+
+// Time on a DMR channel: the interrupts, the tasks, the radio's watch
+static void pass(unsigned ms)
+{
+	static uint32_t poll;
+	const hal_dmr_modem_t *m = board.dmr;
+	for (uint32_t end = now_us + ms * 1000; (int32_t)(end - now_us) > 0;) {
+		now_us += 50;
+		on_delay_us(0);
+		while (feed && m->tx_queue_space() > 4) {
+			dmr_tx_burst_t b = {.kind = DMR_BURST_VOICE, .voice_index = voices % 6, .len = 27};
+			if (!m->tx_queue(&b))
+				break;
+			voices++;
+		}
+		rf_task_run();
+		sync_pins();
+		if (now_us - poll >= 10000) {
+			poll = now_us;
+			dmr_task_once();
+			task_now = NULL;
+			board.radio->rx_watch();
+			sync_pins();
+		}
+		assert(!amp_heard() || !hd2_tx_live());
+		if (!in_air())
+			assert(DAC_DATA_B == 0);
+		else
+			assert(now_us - pa_from < 35200);
+	}
+}
+
+static uint16_t dmr_regs[2][128];
+static uint32_t dmr_modem_words[4];
+static void modem_words(uint32_t *w)
+{
+	w[0] = MODEM(C7_RF_CONTROL);
+	w[1] = MODEM(C7_RF_MOD_BIAS);
+	w[2] = MODEM(C7_SIG_CENTER);
+	w[3] = ((const uint8_t *)(uintptr_t)(HRC7000_BUF_BASE + C7_CODEC))[C7_CODEC_GCR_ADCL];
+}
+
+static bool call_start(uint32_t hz)
+{
+	next_slot = now_us + 30000;
+	rftx_at = rfrx_at = 0;
+	bursts_seen = voices = 0;
+	pa_longest = 0;
+	call_hz = hz;
+	on_call = true;
+	bool ok = board.radio->tx(hz, RADIO_BW_12K5, 0, NULL);
+	sync_pins();
+	if (!ok) {
+		on_call = false;
+		return false;
+	}
+	const dmr_tx_burst_t header = {.kind = DMR_BURST_VOICE_LC_HEADER, .len = 12};
+	assert(board.dmr->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE) && board.dmr->tx_queue(&header));
+	feed = true;
+	return true;
+}
+
+// The core's end of a call, once the stack is off the air or the board has cut it
+static void call_end(void)
+{
+	feed = false;
+	board.radio->tx_off();
+	sync_pins();
+	on_call = false;
+	assert(!in_air() && !hd2_tx_live() && !limit_due && !burst_due && IO_DIPLEX2 & IO_DIPLEX2_DAC_B);
+	safe();
+	expect_bias(true);
+	uint32_t now[4];
+	modem_words(now);
+	assert(!memcmp(now, dmr_modem_words, sizeof now) && MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR && modem_on);
+	for (unsigned p = 0; p < 2; ++p)
+		for (unsigned g = 0; g < 128; ++g)
+			if (rf[p][g] != dmr_regs[p][g]) {
+				fprintf(stderr, "DMR %u:%02x is %04x, was %04x\n", p, g, rf[p][g], dmr_regs[p][g]);
+				assert(0);
+			}
+	assert(level[HD2_RX_EN] && level[HD2_UHF] == (call_rx >= 400000000));
+}
+
+static void dmr_ready(void)
+{
+	ptt(false);
+	pass(3200);
+	assert(!in_air() && !hd2_tx_live());
+	no_rftx = no_rfrx = no_slots = rf_lost = false;
+}
+
+static void lose_task(void) { rf_lost = true; }
+
+static void test_dmr_tx(void)
+{
+	const hal_radio_t *r = board.radio;
+	const hal_dmr_modem_t *m = board.dmr;
+	const subtone_t none = {TONE_NONE, 0};
+	dmr_config_t cfg = {.own_id = 1234567, .cc = 1, .repeater = false};
+	hd2_tx_diag_t t;
+	radio_status_t st;
+	char line[40];
+	static uint16_t fm[2][128];
+	write_takes = 430;
+	assert(m == &hd2_dmr);
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	memcpy(fm, rf, sizeof fm);
+	r->set_mode(RADIO_MODE_DMR);
+	call_rx = 440000000;
+	assert(r->rx(call_rx, RADIO_BW_12K5, &none));
+	memcpy(dmr_regs, rf, sizeof rf);
+	modem_words(dmr_modem_words);
+
+	// No ID, or no stack: refused. So is all but voice, and voice without PTT
+	dmr_ready();
+	ptt(true);
+	assert(!call_start(446000000) && !strcmp(result(), "no DMR ID"));
+	cfg.own_id = 0;
+	assert(m->start(&cfg, on_call_event, &tx_done));
+	dmr_ready();
+	ptt(true);
+	assert(!call_start(446000000) && !strcmp(result(), "no DMR ID"));
+	cfg.own_id = 1234567;
+	m->configure(&cfg);
+	assert(!hd2_dmr_own_id());	// configured without one: the stack is started again
+	m->stop();
+	assert(m->start(&cfg, on_call_event, &tx_done));
+	dmr_ready();
+	assert(!call_start(446000000) && !strcmp(result(), "no fresh PTT") && !m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE));
+	const uint32_t bad[] = {144000000, 148000000, 162475000, 420000000, 450000000, 462562500};
+	for (unsigned i = 0; i < 6; ++i) {
+		dmr_ready();
+		ptt(true);
+		assert(!call_start(bad[i]) && !strcmp(result(), "band"));
+	}
+	dmr_ready();
+	ptt(true);
+	driver_reads = 0x7c21;
+	assert(!call_start(446000000) && !strcmp(result(), "driver") && !bursts_seen);
+	driver_reads = 0;
+	call_end();
+
+	// A call on both bands, through a repeater's split too: every burst keyed, on time, and the end after PTT
+	const uint32_t good[] = {446000000, 146520000, 445000000};
+	for (unsigned i = 0; i < 3; ++i) {
+		dmr_ready();
+		ptt(true);
+		tx_done = 0;
+		assert(call_start(good[i]));
+		for (unsigned kind = 0; kind < 32; ++kind) {	// what may not go out, even now
+			dmr_tx_burst_t b = {.kind = (uint8_t)kind, .len = 12, .payload = {0x9f}};
+			if (kind != DMR_BURST_VOICE && kind != DMR_BURST_VOICE_LC_HEADER && kind != DMR_BURST_TERMINATOR_LC &&
+			    kind != DMR_BURST_PI_HEADER)
+				assert(!m->tx_queue(&b));
+		}
+		uint32_t words[4];
+		modem_words(words);
+		assert(words[2] == dmr_modem_words[2] && words[3] == 0x84 && words[1] >> 16 == dmr_modem_words[1] >> 16);
+		assert((words[1] & 0xff) == (words[1] >> 8 & 0xff) && (words[1] & 0xff) >= (i == 1 ? 80 : 25));
+		pass(2000);
+		r->status(&st);
+		assert(st.noise == UINT8_MAX && !m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE));	// one at a time
+		hd2_tx_diag(&t);
+		assert(bursts_seen >= 31 && bursts_seen <= 34 && t.bursts == bursts_seen && t.late == 0 && t.control == 0x4046);
+		assert(t.driver == 0x4381 && t.drive <= 819 && t.write_us >= 430 && t.write_us < 440);
+		assert(t.up_max <= t.lead * 100u + 850 && t.up_min > 2000 && t.lead <= 25);
+		pass(600);
+		ptt(false);
+		feed = false;
+		m->tx_end();
+		assert(!m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE));
+		pass(1000);
+		assert(tx_done == 1 && !in_air() && pa_longest > 27500 && pa_longest < 31000);
+		call_end();
+		assert(!strcmp(result(), "sent"));
+		for (unsigned k = 0; k < 7; ++k)
+			assert(board.diag_line(36 + k, line, sizeof line) && line[0] && strlen(line) <= 34);
+		assert(!board.diag_line(43, line, sizeof line));
+		diag_has("bursts");
+	}
+
+	// PTT up and a stack that goes on: cut after a second. PTT held: cut at 30 s
+	dmr_ready();
+	ptt(true);
+	assert(call_start(446000000));
+	pass(515);	// in the middle of a burst
+	ptt(false);
+	core_released = 0;
+	pass(900);
+	assert(hd2_tx_live());
+	pass(200);
+	assert(!hd2_tx_live() && !in_air() && !strcmp(result(), "PTT up") && core_released);
+	call_end();
+	dmr_ready();
+	ptt(true);
+	assert(call_start(446000000));
+	pass(29900);
+	assert(hd2_tx_live());
+	pass(200);
+	assert(!hd2_tx_live() && !in_air() && !strcmp(result(), "cut at 30 s"));
+	unsigned n = bursts_seen;
+	pass(500);
+	assert(bursts_seen == n);
+	call_end();
+	ptt(true);
+	assert(!call_start(446000000));
+
+	// Interrupts that don't come: no RF TX, no bursts. No RF RX, the slot ends the burst. Neither, the burst's own timer
+	dmr_ready();
+	ptt(true);
+	no_rftx = true;
+	assert(call_start(446000000));
+	pass(500);
+	assert(!bursts_seen && !in_air());
+	call_end();
+	dmr_ready();
+	ptt(true);
+	no_rfrx = true;
+	assert(call_start(446000000));
+	pass(1000);
+	assert(bursts_seen >= 14 && pa_longest < 33000 && hd2_tx_live());
+	call_end();
+	for (unsigned i = 0; i < 2; ++i) {	// the slots stop, or the RF task is lost, while a burst is up
+		dmr_ready();
+		ptt(true);
+		assert(call_start(446000000));
+		pass(400);
+		while (!in_air())
+			pass(1);
+		if (i)
+			lose_task();
+		else
+			no_slots = no_rfrx = true;
+		pass(60);
+		assert(!in_air() && !hd2_tx_live() && !strcmp(result(), "burst over 35 ms"));
+		rf_lost = false;
+		no_slots = false;
+		pass(100);
+		assert(!in_air());
+		call_end();
+	}
+
+	// The RF chip fails at any write of the call, or is silent
+	for (unsigned k = 1; k <= 60; ++k) {
+		dmr_ready();
+		ptt(true);
+		rf_writes = 0;
+		rf_nack = k;
+		bool ok = call_start(446000000);
+		if (ok)
+			pass(400);
+		rf_nack = 0;
+		assert(!in_air() && !hd2_tx_live() && !hd2_rf_ok() && !strcmp(result(), "RF chip failed"));
+		feed = on_call = false;
+		safe();
+		now_us += 5000000;
+		r->status(&st);
+		assert(hd2_rf_ok());
+		call_end();
+	}
+	dmr_ready();
+	ptt(true);
+	assert(call_start(446000000));
+	rf_deaf = true;
+	pass(200);
+	rf_deaf = false;
+	assert(!in_air() && !strcmp(result(), "RF chip lost") && bursts_seen == 1);
+	feed = on_call = false;
+	now_us += 5000000;
+	r->status(&st);
+	call_end();
+
+	// A cut in the ramps, then the mode changes in the middle of a burst
+	for (unsigned k = 1; k <= 130; k += 3) {
+		dmr_ready();
+		ptt(true);
+		assert(call_start(446000000));
+		while (!rftx_at)
+			pass(1);
+		delays = 0;
+		act_at = k;
+		act = cut_dmr;
+		pass(110);
+		act = NULL;
+		assert(!in_air() && !hd2_tx_live() && !strcmp(result(), "cut at 30 s"));
+		call_end();
+	}
+	// Switched off in the middle of a burst: off at once, for good. In a copy of the test, since there is no way back
+	fflush(NULL);
+	pid_t copy = fork();
+	assert(copy >= 0);
+	if (!copy) {
+		dmr_ready();
+		ptt(true);
+		assert(call_start(446000000));
+		pass(200);
+		while (!in_air())
+			pass(1);
+		power_off_now();
+		sync_pins();
+		assert(!in_air() && DAC_DATA_B == 0 && (DAC_PD_CTRL & DAC_B_OFF));
+		unsigned was = bursts_seen;
+		pass(1000);
+		assert(bursts_seen == was && !in_air() && DAC_DATA_B == 0);
+		_exit(0);
+	}
+	int left = 1;
+	assert(waitpid(copy, &left, 0) == copy && !left);
+	dmr_ready();
+	ptt(true);
+	assert(call_start(446000000));
+	pass(200);
+	while (!in_air())
+		pass(1);
+	feed = false;
+	r->set_mode(RADIO_MODE_FM);
+	sync_pins();
+	on_call = false;
+	assert(!in_air() && !hd2_tx_live());
+	safe();
+	write_takes = 0;
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	expect_fm(fm);
+
+	// P25, NXDN and YSF still only receive
+	r->set_mode(RADIO_MODE_DMR);
+	assert(r->rx(446000000, RADIO_BW_12K5, &none));
+	// Once more a call, then a received one and a beep are heard
+	call_rx = 446000000;
+	memcpy(dmr_regs, rf, sizeof rf);
+	write_takes = 430;
+	assert(m->start(&cfg, on_call_event, &tx_done));
+	dmr_ready();
+	ptt(true);
+	assert(call_start(446000000));
+	pass(500);
+	call_end();
+	ptt(false);
+	write_takes = 0;
+	for (unsigned i = 0; i < 2; ++i) {
+		fifo_clear();
+		play(!i);
+		run(300);
+		assert(amp_heard() == (i || hrc_vocoder.present()));
+		play_end();
+		run(600);
+		assert(!amp_heard());
+	}
+	m->stop();
+	assert(board.air->open(&p25_air_mode.profile, on_air, NULL) && !(board.air->fit(&p25_air_mode.profile) & AIR_FIT_TX));
+	ready();
+	ptt(true);
+	assert(!r->tx(446000000, RADIO_BW_12K5, 0, NULL) && !strcmp(result(), "no DMR ID") && !board.air->tx_begin());
+	board.air->close();
+	r->set_mode(RADIO_MODE_FM);
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+
+	// The radio's own DMR levels, or stock's
+	uint8_t *d = chip + 0x40 + 1025, gain, first, second;
+	for (unsigned i = 0; i < 7; ++i) {
+		static const uint8_t wrong[][3] = {{64, 50, 50}, {8, 9, 9}, {8, 111, 110}, {8, 50, 56}, {8, 56, 50}};
+		memcpy(d, i == 1 ? "DTDX" : "DTDE", 4);
+		for (unsigned k = 0; k < 24; ++k) {
+			d[4 + 3 * k] = 8;
+			d[5 + 3 * k] = 40 + 10 * (k & 1);
+			d[6 + 3 * k] = 42 + 10 * (k & 1);
+		}
+		if (i >= 2)
+			memcpy(d + 4 + 3 * 23, wrong[i - 2], 3);
+		hd2_cal_load();
+		hd2_cal_dmr(445000000, &gain, &first, &second);
+		assert(hd2_cal.dmr_ok == !i && (i ? gain == 4 && first == second && first == 27 :
+						    gain == 8 && first == 45 && second == 47));
+	}
+	memset(d, 0xff, 4);
+	hd2_cal_load();
+	hd2_cal_dmr(136000000, &gain, &first, &second);
+	assert(first == 87);
+	hd2_cal_dmr(173800000, &gain, &first, &second);
+	assert(first == 66);
 }
 #endif
 
@@ -2049,7 +2614,7 @@ static void test_carrier(void)
 	ready();
 	r->set_mode(RADIO_MODE_DMR);
 	assert(r->rx(446000000, RADIO_BW_12K5, &none));
-	refused(446000000, "not FM");
+	refused(446000000, HD2_TX_DMR ? "no DMR ID" : "not FM");
 	r->set_mode(RADIO_MODE_FM);
 	assert(r->rx(146520000, RADIO_BW_25K, &none));
 	ready();
@@ -2070,13 +2635,16 @@ static void test_carrier(void)
 	char line[40];
 	for (unsigned i = 0; i < 4; ++i)
 		assert(board.diag_line(36 + i, line, sizeof line) && line[0]);
-	assert(board.diag_line(40, line, sizeof line) == HD2_TX_FM && !board.diag_line(41, line, sizeof line));
+	assert(board.diag_line(40, line, sizeof line) == HD2_TX_FM && board.diag_line(41, line, sizeof line) == HD2_TX_DMR);
 	diag_has("tx Hz 146520000 keyed");
 	diag_has("tx drive 10.50% dac429 table ok");
 	diag_has(" 30=7046 0A=4380");
 
 #if HD2_TX_FM
 	test_voice_tx();
+#endif
+#if HD2_TX_DMR
+	test_dmr_tx();
 #endif
 	// Switched off in the middle of the ramp: never again
 	ready();
@@ -2112,11 +2680,13 @@ static uint8_t *const slot_at = (uint8_t *)0x030d6000;
 static void make_slot(const char *how)
 {
 	static const uint8_t back[] = {0xc3}, trap[] = {0x0f, 0x0b},
+		one[] = {0x66, 0xc7, 0x07, 0x01, 0x00, 0xc3},	// 1 to the first of RDI
+	       
 		fill[] = {0x89, 0xf1, 0x66, 0xb8, 0x00, 0x10, 0xf3, 0x66, 0xab, 0xc3}; // ESI times 0x1000 to RDI
 	codec_slot_t h = {
 		.magic = CODEC_SLOT_MAGIC, .version = CODEC_SLOT_V2, .code_off = sizeof h, .code_len = CODE_LEN,
 		.code_ram = STOCK_RUN, .tab_off = sizeof h + CODE_LEN, .tab_len = TAB_LEN, .tab_ram = 0x180010b4,
-		.decode = 0x20, .encode = 0x40, .enc_init = 0x40, .enc_set = 0x40, .dec_init = 0x10, .dec_set = 0x10,
+		.decode = 0x20, .encode = 0x40, .enc_init = HD2_TX_DMR ? 0x10 : 0x40, .enc_set = HD2_TX_DMR ? 0x10 : 0x40, .dec_init = 0x10, .dec_set = 0x10,
 		.fec_init = 0x10, .stock_tag = 321, .rel_off = sizeof h + CODE_LEN + TAB_LEN, .rel_count = 3
 	};
 	const uint32_t sig[] = {0x152514d8, 0x74c776cd};
@@ -2127,6 +2697,8 @@ static void make_slot(const char *how)
 	memcpy(code + 0x10, back, sizeof back);
 	memcpy(code + 0x20, fill, sizeof fill);
 	memcpy(code + 0x40, trap, sizeof trap);
+	if (HD2_TX_DMR)
+		memcpy(code + 0x40, one, sizeof one);
 	for (uint32_t i = 0; i < 3; ++i) {
 		uint32_t at = 0x100 + 4 * i, to = STOCK_RUN + 0x2000 * i;
 		memcpy(code + at, &to, 4);
@@ -2197,6 +2769,6 @@ int main(int argc, char **argv)
 	test_off();
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
 	printf("storage limits, keys, screen, power, receive, beeps, DMR, P25, NXDN and YSF receive, %s\n",
-	       HD2_TX_CARRIER ? HD2_TX_FM ? "FM voice and all its limits" : "the carrier and all its limits" : "transmit refused");
+	       HD2_TX_CARRIER ? HD2_TX_DMR ? "FM and DMR voice and all their limits" : HD2_TX_FM ? "FM voice and all its limits" : "the carrier and all its limits" : "transmit refused");
 	return 0;
 }

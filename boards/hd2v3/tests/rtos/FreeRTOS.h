@@ -15,7 +15,16 @@ typedef void *TaskHandle_t;
 #define pdTRUE 1
 #define pdFALSE 0
 #define pdPASS 1
-#define vTaskDelay(ticks) ((void)(ticks))
+typedef uint32_t TickType_t;
+void test_task_delay(uint32_t ms);
+#define vTaskDelay(ticks) test_task_delay(ticks)
+// The RF task's notifications: bits, and a wait that lets time pass
+enum { eSetBits };
+int test_notify_wait(uint32_t *bits, uint32_t ms);
+void test_notify_bits(TaskHandle_t task, uint32_t bits);
+#define xTaskNotifyWait(in, out, bits, wait) test_notify_wait(bits, wait)
+#define xTaskNotifyFromISR(task, bits, how, woken) ((void)(woken), test_notify_bits(task, bits))
+#define xTaskNotify(task, bits, how) test_notify_bits(task, bits)
 #define pdMS_TO_TICKS(ms) (ms)
 typedef int BaseType_t;
 // The DMR glue's task and the audio task: run by the test for one round (test_task_wait ends it)

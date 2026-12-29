@@ -67,7 +67,7 @@ static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
 const board_t board = {
 	.name = "HD2-V3",
 	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_DMR ? CAP_DMR : 0) |
-		(HD2_TX_CARRIER ? CAP_BEEP_NOT_IN_FM_TX : 0),
+		(HD2_TX_CARRIER ? CAP_BEEP_NOT_IN_FM_TX : 0) | (HD2_TX_DMR ? CAP_BEEP_NOT_ON_AIR : 0),
 	.bands = bands,
 	.band_count = sizeof bands / sizeof bands[0],
 	.power_count = 1,
@@ -93,7 +93,11 @@ const board_t board = {
 #endif
 #if CONFIG_DMR
 	// Receive only (HRC_DMR_RX_ONLY). Without a codec in its slot calls show and stay silent
+#if HD2_TX_DMR
+	.dmr = &hd2_dmr,	// voice while PTT is held, nothing else (dmr_full.c)
+#else
 	.dmr = &hrc_dmr,
+#endif
 	.audio = &hd2_pcm,
 	.vocoder = &hd2_vocoder,
 #if CONFIG_AIR

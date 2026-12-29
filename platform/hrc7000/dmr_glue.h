@@ -17,7 +17,7 @@
 #include "hal_baseband.h"
 #endif
 
-// 1: a board that only receives (BOARD_RX_ONLY in its board.mk). The glue refuses every transmission, DMR's and the air interface's,
+// 1: a board that only receives (BOARD_RX_ONLY in its board.mk; HRC_DMR_RX_ONLY=0 beside it lifts that for DMR alone). The glue refuses every transmission, DMR's and the air interface's,
 // and never calls the board's RF, PA and burst hooks, whatever hrc_dmr_board_t holds
 #ifndef HRC_DMR_RX_ONLY
 #define HRC_DMR_RX_ONLY	RFOUNDRY_RX_ONLY

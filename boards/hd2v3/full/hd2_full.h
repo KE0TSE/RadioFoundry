@@ -17,6 +17,10 @@
 #include "modem/hrc7000/hrc7000.h"
 #include "ui/fmt.h"
 #include "rf_link.h"
+#if HD2_TX_DMR
+#include "dmr_rfburst.h"
+#include "hal_dmr_modem.h"
+#endif
 
 // Bits of hd2_input.scan(): the matrix positions in hd2_key_name's order, then the keys with a pin of their own.
 enum {
@@ -49,6 +53,10 @@ typedef struct {
 	uint8_t half[HD2_POWER_POINTS];
 #endif
 #if HD2_TX_FM
+#if HD2_TX_DMR
+	bool dmr_ok;		// dmr is the radio's own, else stock's default
+	uint8_t dmr[HD2_POWER_POINTS][3];
+#endif
 	bool mic_ok;		// mic is the radio's own, else stock's default
 	hd2_mic_t mic;
 #endif
@@ -58,6 +66,9 @@ void hd2_cal_load(void);
 
 #if HD2_TX_CARRIER
 uint32_t hd2_cal_half_watt(uint32_t hz);	// the 0.5 W drive in hundredths of a percent, 0 none
+#if HD2_TX_DMR
+void hd2_cal_dmr(uint32_t hz, uint8_t *gain, uint8_t *first, uint8_t *second);
+#endif
 uint32_t hd2_battery_now_mv(void);		// not averaged
 
 // The transmitter (tx_full.c). Radio task only, but for power_off and the diagnostics
@@ -67,10 +78,22 @@ typedef struct {
 	uint16_t percent100, drive, ms;
 	uint16_t control, driver;	// the RF chip's 0x30 on air, and its 0x0A read before
 	bool keyed;
-	uint16_t words[4];	// HD2_TX=fm: 0x41, 0x59, 0x58 and 0x3A read on air
+	uint32_t bursts, up_min, up_max, late;	// DMR: bursts sent, the key-up in us (dmr_rfburst.h)
+	uint8_t lead;		// DMR: the modem's lead, 100 us steps
+	uint16_t write_us;	// and one register write
+	uint16_t words[4];	// FM voice: 0x41, 0x59, 0x58 and 0x3A read on air
 } hd2_tx_diag_t;
 void hd2_tx_init(void);
 bool hd2_tx_start(uint32_t hz, bool fm, const hd2_voice_t *voice);
+#if HD2_TX_DMR
+// DMR voice: a transmission of bursts, each keyed by the shared RF task (dmr_rfburst.h)
+extern const hrc_rfburst_board_t hd2_burst;
+bool hd2_tx_start_dmr(uint32_t hz, uint32_t own_id);
+bool hd2_tx_may_begin(void);	// a DMR transmission is on and PTT is held: the modem's gate (dmr_full.c)
+extern hal_dmr_modem_t hd2_dmr;	// the glue's modem behind that gate
+uint32_t hd2_dmr_own_id(void);	// 0: no DMR stack runs, or no ID
+void hd2_dmr_levels(uint32_t hz, uint8_t lead);	// the modem's words for a transmission on hz; 0: for receiving
+#endif
 void hd2_tx_stop(void);
 bool hd2_tx_poll(void);
 bool hd2_tx_live(void);

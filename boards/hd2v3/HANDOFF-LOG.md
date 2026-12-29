@@ -530,3 +530,9 @@ past detail matters. Add new entries at the end.
   its CTCSS or DCS. What a transmission changes in the RF chip is saved before it and put back by the next tune. The host test compares every
   register of FM and DMR receive before and after, over 64 combinations of tones and bandwidths. The RF chip is looked at every 250 ms on
   air, not every 10, so its bus isn't heard. After a cut the core gets a PTT release, in the carrier build too. Never keyed.
+
+- December 28 · clean code session, offline only. **DMR voice** behind `HD2_TX=dmr`, on the shared per-burst scheme (`dmr_rfburst.h`). One gate in
+  `full/dmr_full.c` starts a transmission only with PTT held and passes only voice and a repeater's wake-up. The PA has a 35 ms limit per burst on
+  TIMER_PA, the transmission 30 s on TIMER_AFSK. The lead comes from the RF chip's write time, measured at each start. In `dmr_glue.c` the air
+  interface now follows `RFOUNDRY_RX_ONLY` too, other boards' objects are unchanged. The host test runs the real burst code with lost interrupts, a lost
+  task, bus faults and cuts at the steps of both ramps. Never keyed.

@@ -129,6 +129,25 @@ the owner's word at the time are needed again.**
 The fourth Diagnostics page has one line more: registers 0x41, 0x59, 0x58 and 0x3A read on air. Expected with stock's defaults: `41=431B 59=09D0`,
 `58=8085` with a tone or `840D` without, and a `3A` that starts with 4.
 
+### DMR voice on the bench
+
+`make BOARD=hd2v3 HD2_TX=dmr` is the FM voice build with DMR voice calls added, on simplex and through a repeater. **Never keyed. The dummy load and
+the owner's word at the time are needed again.** It needs the voice codec in its slot, like DMR receive with sound.
+
+| Rule | Value |
+|---|---|
+| What is sent | A voice call with the channel's talkgroup, color code and slot, and the DMR ID from the settings. Before it, a repeater's wake-up |
+| What isn't | Texts, status, data, positions, alarms, answers to other radios, and P25, NXDN, YSF. `hd2_dmr` in `full/dmr_full.c` is the one gate |
+| Start | Only with PTT itself held after a fresh press. Without a DMR ID it is refused with `no DMR ID` |
+| Bursts | The transmitter goes on and off for every burst (`platform/hrc7000/dmr_rfburst.h`). A timer of its own ends any burst at 35 ms |
+| End | The call may finish for 1 s after PTT is up, then `PTT up` ends it. 30 s at most for all of it |
+| Levels | Microphone gain and modulation from the radio's own tuning data if they make sense, else stock's defaults |
+
+After a DMR call the fourth Diagnostics page shows `30=4046 0A=4381`. Its fifth line reads zeros, since those registers are read on FM only. Two more lines
+follow: the bursts sent with the shortest and longest time from the modem's signal to full power in us, and how many ended late (0 is
+right), then the lead in tenths of a ms, one RF chip write in us, and whether the levels are the radio's own (`ok`) or the defaults (`def`). The
+longest time has to stay under the lead plus 850 us.
+
 ### Diagnostics for sound
 
 **The third page** (`*` twice) shows where codec sound stops. Press a few keys with key beeps on, or wait for a call, then take a photo.

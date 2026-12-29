@@ -12,9 +12,14 @@ enum {
 	POWER = 0,		// TPWR: 24 frequencies of Low, Medium, High, 0.5 W, in percent
 	DEVIATION = 100,	// TDEV: six records of microphone gain, deviation (high, low), CTCSS and DCS deviation
 	CENTER = 134,		// FERR: six 16-bit values, high byte first
+	DMR_DEVIATION = 1025,	// DTDE
 	CENTERS = 6,
 	LENGTH = CENTER + 4 + 2 * CENTERS
 };
+
+#if HD2_TX_DMR
+static void load_dmr(void);
+#endif
 
 hd2_cal_t hd2_cal = { .center = HD2_CENTER_DEFAULT };
 
@@ -22,6 +27,9 @@ void hd2_cal_load(void)
 {
 	uint8_t data[LENGTH];
 	hd2_cal = (hd2_cal_t){ .center = HD2_CENTER_DEFAULT };
+#if HD2_TX_DMR
+	load_dmr();
+#endif
 	if (!hrc_flash_spi0.read(AT, data, sizeof data))
 		return;
 	const uint8_t *p = data + CENTER + 4;
@@ -51,21 +59,59 @@ void hd2_cal_load(void)
 }
 
 #if HD2_TX_CARRIER
-uint32_t hd2_cal_half_watt(uint32_t hz)
+static const uint32_t points[HD2_POWER_POINTS] = {	// Hz
+	136000000, 142000000, 148000000, 154000000, 161000000, 167000000, 173800000,
+	220000000, 230000000, 240000000, 250000000, 260000000,
+	401000000, 410000000, 420000000, 430000000, 440000000, 450000000, 469000000, 480000000, 490000000, 500000000,
+	510000000, 520000000
+};
+
+// Hundredths, on a straight line between the two points around hz. 0: outside a band's points
+static uint32_t between(const uint8_t *table, unsigned stride, uint32_t hz)
 {
-	static const uint32_t points[HD2_POWER_POINTS] = {	// Hz
-		136000000, 142000000, 148000000, 154000000, 161000000, 167000000, 173800000,
-		220000000, 230000000, 240000000, 250000000, 260000000,
-		401000000, 410000000, 420000000, 430000000, 440000000, 450000000, 469000000, 480000000, 490000000, 500000000,
-		510000000, 520000000
-	};
-	for (unsigned i = 0; hd2_cal.half_ok && i + 1 < HD2_POWER_POINTS; ++i) {
+	for (unsigned i = 0; i + 1 < HD2_POWER_POINTS; ++i) {
 		if (i == 6 || i == 11 || hz < points[i] || hz > points[i + 1])
 			continue;	// no line across a gap between bands
-		int32_t rise = (hd2_cal.half[i + 1] - hd2_cal.half[i]) * 100;
+		int32_t from = table[i * stride], rise = (table[(i + 1) * stride] - from) * 100;
 		int32_t part = (int32_t)((int64_t)rise * (hz - points[i]) / (points[i + 1] - points[i]));
-		return (uint32_t)(hd2_cal.half[i] * 100 + part);
+		return (uint32_t)(from * 100 + part);
 	}
 	return 0;
 }
+
+uint32_t hd2_cal_half_watt(uint32_t hz)
+{
+	return hd2_cal.half_ok ? between(hd2_cal.half, 1, hz) : 0;
+}
+
+#if HD2_TX_DMR
+void hd2_cal_dmr(uint32_t hz, uint8_t *gain, uint8_t *first, uint8_t *second)
+{
+	uint8_t *out[] = {gain, first, second};
+	for (unsigned i = 0; i < 3; ++i)
+		*out[i] = (uint8_t)((between(&hd2_cal.dmr[0][i], 3, hz) + 50) / 100);
+}
+
+// DTDE: 24 records of codec microphone gain and the two modulation levels
+static void load_dmr(void)
+{
+	uint8_t data[4 + sizeof hd2_cal.dmr];
+	hd2_cal.dmr_ok = hrc_flash_spi0.read(AT + DMR_DEVIATION, data, sizeof data) && !memcmp(data, "DTDE", 4);
+	memcpy(hd2_cal.dmr, data + 4, sizeof hd2_cal.dmr);
+	for (unsigned i = 0; i < HD2_POWER_POINTS; ++i) {
+		const uint8_t *r = hd2_cal.dmr[i];
+		hd2_cal.dmr_ok &= r[0] <= 63 && r[1] >= 10 && r[1] <= 110 && r[2] >= 10 && r[2] <= 110 && r[1] <= r[2] + 5 &&
+				  r[2] <= r[1] + 5;
+	}
+	// Stock's default is known at the ends of each band (7.16), so a line between them. 220 MHz is never sent on
+	for (unsigned i = 0; !hd2_cal.dmr_ok && i < HD2_POWER_POINTS; ++i) {
+		bool uhf = i >= 12;
+		uint32_t lo = uhf ? 401000000 : 136000000, hi = uhf ? 520000000 : 173800000, top = uhf ? 29 : 87, bottom = uhf ? 22 : 66;
+		uint32_t at = points[i] > hi ? hi : points[i];
+		uint8_t level = (uint8_t)(top - ((top - bottom) * ((at - lo) / 1000) + (hi - lo) / 2000) / ((hi - lo) / 1000));
+		hd2_cal.dmr[i][0] = 4;
+		hd2_cal.dmr[i][1] = hd2_cal.dmr[i][2] = level;
+	}
+}
+#endif
 #endif

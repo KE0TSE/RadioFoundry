@@ -15,11 +15,15 @@ CONFIG_ZONE_SHARE ?= n
 # The IP gateway, and the network services over it
 CONFIG_NET_PPP ?= n
 # The transmitter: off refuses everything. carrier, for the bench with a dummy load and the owner's word, sends an
-# unmodulated 0.5 W carrier for 2 s at most (full/tx_full.c, spec 7.16). fm sends FM voice at 0.5 W the same way, 30 s
+# unmodulated 0.5 W carrier for 2 s at most (full/tx_full.c, spec 7.16). fm sends FM voice at 0.5 W the same way, 30 s.
+# dmr adds DMR voice calls to that
 HD2_TX ?= off
-$(if $(filter off carrier fm,$(HD2_TX)),,$(error HD2_TX is off, carrier or fm, not $(HD2_TX)))
+$(if $(filter off carrier fm dmr,$(HD2_TX)),,$(error HD2_TX is off, carrier, fm or dmr, not $(HD2_TX)))
 # HD2_TX_CARRIER: the key-up with its guards. HD2_TX_FM: with the microphone and sub-audio on it
-MCU_DEFS += -DHD2_TX_CARRIER=$(if $(filter carrier fm,$(HD2_TX)),1,0) -DHD2_TX_FM=$(if $(filter fm,$(HD2_TX)),1,0)
+MCU_DEFS += -DHD2_TX_CARRIER=$(if $(filter carrier fm dmr,$(HD2_TX)),1,0) -DHD2_TX_FM=$(if $(filter fm dmr,$(HD2_TX)),1,0)
+MCU_DEFS += -DHD2_TX_DMR=$(if $(filter dmr,$(HD2_TX)),1,0)
+# BOARD_RX_ONLY stays for everything but the DMR glue and the codec's encoder
+MCU_DEFS += $(if $(filter dmr,$(HD2_TX)),-DHRC_DMR_RX_ONLY=0)
 # Bench choices (docs/spec/hardware-hd2v3.md 7.14). The modem's receive mode word: make HD2_DMR_RF_MODE=0x...
 # The RF chip's DMR registers: stock's words, which decode on the radio, or the shared driver's table, which didn't, with
 # make HD2_DMR_WORDS=shared

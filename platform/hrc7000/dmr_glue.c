@@ -38,6 +38,9 @@
 #error "HRC_DMR_RX_ONLY with CONFIG_HOTSPOT_SPLIT: its base station half transmits"
 #endif
 
+// The air interface (P25, NXDN, YSF) transmits only where nothing is receive only: a board may lift HRC_DMR_RX_ONLY for DMR alone
+#define AIR_RX_ONLY		(HRC_DMR_RX_ONLY || RFOUNDRY_RX_ONLY)
+
 #define DMR_TASK_PRIORITY	(configMAX_PRIORITIES - 2)
 #define DMR_TASK_STACK		512	// words: the stack's callback runs on it
 #define DMR_POLL_MS		10
@@ -401,7 +404,7 @@ bool hrc_dmr_tx_active(void)
 {
 #if CONFIG_AIR
 	if (air_on) {
-		return !HRC_DMR_RX_ONLY && active && hrc7000_air_tx_active(AIR);
+		return !AIR_RX_ONLY && active && hrc7000_air_tx_active(AIR);
 	}
 #endif
 	return active && hrc7000_dmr_is_transmitting(&eng);
@@ -414,7 +417,7 @@ void hrc_dmr_tx_drop(void)
 	}
 #if CONFIG_AIR
 	if (air_on) {
-		if (HRC_DMR_RX_ONLY)
+		if (AIR_RX_ONLY)
 			return;
 		hrc7000_air_tx_abort(AIR);	// PA off now, TX_DONE to the session, receiving
 		return;
@@ -599,7 +602,7 @@ HRC_FLASHFUNC static void air_event(const air_event_t *ev, void *ctx)
 
 HRC_FLASHFUNC static uint32_t air_fit(const air_profile_t *p)
 {
-	uint32_t f = air_softmodem_rx_fit(p, copy()) | (HRC_DMR_RX_ONLY ? 0 : hrc7000_air_tx_fit(p));
+	uint32_t f = air_softmodem_rx_fit(p, copy()) | (AIR_RX_ONLY ? 0 : hrc7000_air_tx_fit(p));
 	// Untested until the board says its receive and transmit were checked on air (modem-hrc7000.md 10.4)
 	return f != 0 && (brd == NULL || !brd->air_verified) ? f | AIR_FIT_UNTESTED : f;
 }
@@ -645,17 +648,17 @@ HRC_FLASHFUNC static void air_rx_restart(void)
 
 HRC_FLASHFUNC static bool air_tx_begin(void)
 {
-	if (HRC_DMR_RX_ONLY || !active || !air_on) {
+	if (AIR_RX_ONLY || !active || !air_on) {
 		return false;
 	}
 	hrc_audio_pcm_tx_gate();	// the prompt FIFO also feeds the modulator (as tx_begin)
 	return hrc7000_air_tx_begin(AIR);
 }
 
-HRC_FLASHFUNC static bool air_tx_queue(const air_tx_chunk_t *c) { return !HRC_DMR_RX_ONLY && air_on && hrc7000_air_tx_queue(AIR, c); }
-HRC_FLASHFUNC static uint8_t air_tx_space(void) { return !HRC_DMR_RX_ONLY && air_on ? hrc7000_air_tx_space(AIR) : 0; }
-HRC_FLASHFUNC static void air_tx_end(void) { if (!HRC_DMR_RX_ONLY && air_on) hrc7000_air_tx_end(AIR); }
-HRC_FLASHFUNC static void air_tx_abort(void) { if (!HRC_DMR_RX_ONLY && air_on) hrc7000_air_tx_abort(AIR); }
+HRC_FLASHFUNC static bool air_tx_queue(const air_tx_chunk_t *c) { return !AIR_RX_ONLY && air_on && hrc7000_air_tx_queue(AIR, c); }
+HRC_FLASHFUNC static uint8_t air_tx_space(void) { return !AIR_RX_ONLY && air_on ? hrc7000_air_tx_space(AIR) : 0; }
+HRC_FLASHFUNC static void air_tx_end(void) { if (!AIR_RX_ONLY && air_on) hrc7000_air_tx_end(AIR); }
+HRC_FLASHFUNC static void air_tx_abort(void) { if (!AIR_RX_ONLY && air_on) hrc7000_air_tx_abort(AIR); }
 uint32_t hrc_air_now_us(void) { return hrc_micros(); }
 
 static bool air_rx_load(uint32_t *work_us, uint32_t *span_us)

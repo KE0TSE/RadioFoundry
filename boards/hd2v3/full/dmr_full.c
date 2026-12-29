@@ -17,7 +17,7 @@
 hrc7000_t hd2_modem;
 
 #if CONFIG_DMR
-_Static_assert(HRC_DMR_RX_ONLY == 1, "this board has no transmitter");
+_Static_assert(HRC_DMR_RX_ONLY == !HD2_TX_DMR && RFOUNDRY_RX_ONLY == 1, "DMR alone may transmit, in its build alone");
 
 // AF receive with averaging, AF gain 0x4C, RX IQ inverted, two-point, bit 7 clear: stock's word with bit 11 set. The other
 // one is 0x034C9060 (7.14)
@@ -33,11 +33,97 @@ enum {
 	PHASE_OUT = 0x128	// the largest and smallest AF phase, 14-bit signed (modem-hrc7000.md 2.1)
 };
 
-static const hrc_dmr_board_t receive_only = {0};
+#if HD2_TX_DMR
+static const hrc_dmr_board_t glue = { .burst = &hd2_burst };
+#else
+static const hrc_dmr_board_t glue = {0};	// receive only
+#endif
 static int16_t top, bottom;	// the widest AF swing since DMR was entered or the counters were reset
 static bool swing;		// they are set
 static uint16_t bias;		// channel C as read back, 0 off
 static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio task
+#endif
+
+#if HD2_TX_DMR
+// The one gate for everything DMR that could transmit: a transmission begins only while tx_full.c has one on, which takes a
+// fresh press of PTT, and PTT is still held. Only the bursts of a voice call pass, and the wake-up of a repeater before it. No
+// data, text, status, acknowledgment, registration, alarm or position, whoever asks
+hal_dmr_modem_t hd2_dmr;
+static uint32_t own_id;
+
+static bool gate_start(const dmr_config_t *cfg, dmr_event_cb_t cb, void *ctx)
+{
+	own_id = cfg->own_id;
+	bool ok = hrc_dmr.start(cfg, cb, ctx);
+	own_id = ok ? own_id : 0;
+	return ok;
+}
+
+static void gate_stop(void)
+{
+	own_id = 0;
+	hrc_dmr.stop();
+}
+
+static void gate_configure(const dmr_config_t *cfg)
+{
+	own_id = own_id ? cfg->own_id : 0;
+	hrc_dmr.configure(cfg);
+}
+
+static bool gate_begin(dmr_timing_t timing, int8_t ts, dmr_access_t access)
+{
+	return hd2_tx_may_begin() && hrc_dmr.tx_begin(timing, ts, access);
+}
+
+static bool gate_queue(const dmr_tx_burst_t *b)
+{
+	bool voice = b->kind == DMR_BURST_VOICE || b->kind == DMR_BURST_VOICE_LC_HEADER || b->kind == DMR_BURST_TERMINATOR_LC ||
+		     b->kind == DMR_BURST_PI_HEADER;
+	bool wake = b->kind == DMR_BURST_CSBK && (b->payload[0] & 0x3F) == 0x38;	// BS_Dwn_Act (TS 102 361-2)
+	return (voice || wake) && hd2_tx_live() && hrc_dmr.tx_queue(b);
+}
+
+static void gate_embedded(const uint8_t lc[9])
+{
+	if ((lc[0] & 0x3F) != 8)	// GPS Info: the call's own LC stays
+		hrc_dmr.set_embedded_lc(lc);
+}
+
+static bool gate_listen_split(void) { return false; }
+static int8_t gate_fill(const dmr_tx_burst_t *b) { (void)b; return -1; }	// an SFR's
+
+static void gate_init(void)
+{
+	hd2_dmr = hrc_dmr;
+	hd2_dmr.start = gate_start;
+	hd2_dmr.stop = gate_stop;
+	hd2_dmr.configure = gate_configure;
+	hd2_dmr.tx_begin = gate_begin;
+	hd2_dmr.tx_queue = gate_queue;
+	hd2_dmr.set_embedded_lc = gate_embedded;
+	hd2_dmr.tx_listen_split = gate_listen_split;
+	hd2_dmr.tx_fill = gate_fill;
+}
+
+uint32_t hd2_dmr_own_id(void)
+{
+	return own_id;
+}
+
+void hd2_dmr_levels(uint32_t hz, uint8_t lead)
+{
+	uint32_t bias_word = hrc7000_mod_bias(hd2_cal.center, HRC7000_MODCAL_DEFAULT);
+	uint8_t gain = HD2_CODEC_MIC_DB;
+	if (hz) {
+		uint8_t first, second;
+		hd2_cal_dmr(hz, &gain, &first, &second);
+		bias_word = (bias_word & 0xFFFF0000u) | (uint32_t)second << 8 | first;
+	}
+	hrc7000_wr(&hd2_modem, C7_RF_MOD_BIAS, bias_word);
+	hrc7000_codec_wr(&hd2_modem, C7_CODEC_GCR_ADCL, 0x80 | gain);
+	hrc7000_set_rf_tx_lead(&hd2_modem, lead);	// 0: as the power-on set-up
+}
 #endif
 
 void hd2_modem_init(void)
@@ -47,7 +133,10 @@ void hd2_modem_init(void)
 	hd2_codec_start();
 	hrc7000_fm_idle(&hd2_modem);
 #if CONFIG_DMR
-	hrc_dmr_board_init(&hd2_modem, &receive_only);
+	hrc_dmr_board_init(&hd2_modem, &glue);
+#if HD2_TX_DMR
+	gate_init();
+#endif
 #endif
 }
 
@@ -91,17 +180,26 @@ void hd2_dmr_leave(void)
 	af_bias_off();
 }
 
-// The shared codec host (platform/hrc7000/vocoder.c), but for its encoder
+// The shared codec host (platform/hrc7000/vocoder.c). Its encoder is used with HD2_TX=dmr only
 static bool codec_present(void) { return hrc_vocoder.present(); }
 static void codec_reset(void) { hrc_vocoder.reset(); }
 static const char *codec_profile(void) { return hrc_vocoder.profile(); }
 static void *codec_lend(size_t *len) { return hrc_vocoder.lend(len); }
 
-static void no_encode(const int16_t pcm[VOCODER_FRAME_SAMPLES], uint8_t bits[VOCODER_BITS])
+#if !HD2_TX_DMR
+static void encode(const int16_t pcm[VOCODER_FRAME_SAMPLES], uint8_t bits[VOCODER_BITS])
 {
 	(void)pcm;
 	memset(bits, 0, VOCODER_BITS);
 }
+#else
+static void encode(const int16_t pcm[VOCODER_FRAME_SAMPLES], uint8_t bits[VOCODER_BITS])
+{
+	hrc_vocoder.encode(pcm, bits);
+}
+static uint32_t codec_options(void) { return hrc_vocoder.options(); }
+static void codec_set_options(uint32_t o) { hrc_vocoder.set_options(o); }
+#endif
 
 static void decode(const uint8_t bits[VOCODER_BITS], int16_t pcm[VOCODER_FRAME_SAMPLES])
 {
@@ -111,8 +209,11 @@ static void decode(const uint8_t bits[VOCODER_BITS], int16_t pcm[VOCODER_FRAME_S
 }
 
 const hal_vocoder_t hd2_vocoder = {
-	.present = codec_present, .reset = codec_reset, .encode = no_encode, .decode = decode, .profile = codec_profile,
-	.lend = codec_lend
+	.present = codec_present, .reset = codec_reset, .encode = encode, .decode = decode, .profile = codec_profile,
+	.lend = codec_lend,
+#if HD2_TX_DMR
+	.options = codec_options, .set_options = codec_set_options,
+#endif
 };
 
 static void phase(int16_t *high, int16_t *low)

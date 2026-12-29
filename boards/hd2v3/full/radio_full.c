@@ -115,6 +115,14 @@ static void end_tx(void)
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
 	(void)power;
+#if HD2_TX_DMR
+	if (dmr) {
+		if (hd2_tx_start_dmr(hz, hd2_dmr_own_id()))
+			return true;
+		end_tx();
+		return false;
+	}
+#endif
 	hd2_voice_t voice = { .bw = bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5, .tone = tone_type(tone),
 			      .value = tone != NULL ? tone->value : 0 };
 #if HD2_TX_FM
