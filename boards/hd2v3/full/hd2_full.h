@@ -15,6 +15,7 @@
 #include "hal_vocoder.h"
 #include "config.h"
 #include "modem/hrc7000/hrc7000.h"
+#include "ui/fmt.h"
 
 // Bits of hd2_input.scan(): the matrix positions in hd2_key_name's order, then the keys with a pin of their own.
 enum {
@@ -40,6 +41,14 @@ void hd2_display_repair(void);
 // The modem, for the beeps and DMR (dmr_full.c). Its set-up runs once, before anything else here uses it.
 void hd2_modem_init(void);
 extern hrc7000_t hd2_modem;
+// The audio codec started as stock does (codec_full.c), about 0.4 s with the amplifiers off
+typedef struct {
+	uint16_t ms;	// how long the codec took to say that it is ready
+	bool ready;	// it did, within the limit
+} hd2_codec_t;
+extern hd2_codec_t hd2_codec;
+void hd2_codec_start(void);
+enum { HD2_CODEC_MIC_DB = 14, HD2_CODEC_DAC_CODE = 0x39 };	// stock's gains: GCR_ADCL 0x8E, GCR_DACL 0xB9
 
 // DMR receive (dmr_full.c). Radio task only, but for the diagnostics
 void hd2_dmr_enter(void);
@@ -47,6 +56,8 @@ void hd2_dmr_leave(void);
 void hd2_dmr_watch(void);	// keeps the widest AF swing, every 20 ms in DMR
 bool hd2_diag_line(uint8_t i, char *buf, uint8_t len);
 void hd2_diag_reset(void);
+void hd2_number(sbuf_t *b, const char *label, int32_t v);
+bool hd2_sound_line(uint8_t i, char *buf, uint8_t len);	// its third page (diag_full.c)
 void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *faults);	// the last reading, RF bus faults so far
 
 // The speaker: FM sound, or beeps and DMR voice from the codec (audio_full.c; tone_full.c without DMR). Radio task only.
@@ -57,5 +68,14 @@ void hd2_audio_mode(bool dmr);
 void hd2_audio_cut(void);	// silent now, and what is playing stays so
 void hd2_tone(uint16_t hz, uint8_t level);	// tone_full.c only
 extern const hal_audio_t hd2_pcm;		// audio_full.c only
+typedef struct {
+	uint32_t starts, fails;		// the stream's start calls, and those refused
+	uint32_t blocks;		// 20 ms blocks its callback was asked for
+	uint32_t opened;		// times the amplifier opened for the codec
+	uint16_t mic;			// the highest microphone sample
+	bool last_ok, routed, loud;	// the last start, and now
+} hd2_pcm_stats_t;
+void hd2_pcm_stats(hd2_pcm_stats_t *st);
+void hd2_pcm_stats_reset(void);
 extern const hal_vocoder_t hd2_vocoder;		// decodes, never encodes (dmr_full.c)
 #endif

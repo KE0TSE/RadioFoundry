@@ -153,8 +153,14 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 - Without the modem's bias: no sync. With it (ba9eeca7) and `HD2_DMR_WORDS=stock`: **calls decode**, caller on the screen, no CRC errors.
   With the shared RF table: no caller. Stock's words become the default.
 - No voice and no key beeps. `codec 321 frames 0`. Beeps have never played from flash. See spec 7.15: start the codec as stock does.
+- Written, offline only: that start (`HD2_CODEC_START`), stock's RF words as the default, and a third Diagnostics page for sound
+  (README "DMR on the bench"). Next: install, press keys, photograph that page. If DMR stops decoding, try `HD2_CODEC_START=steps`.
 
 ## Questions for the spec side
+
+From the codec start (December 28): our clock set-up doesn't write the second PLL, 0x018. Spec 7.1 has stock write 0x10A80C0C there. After
+the stock bootloader it is whatever that left. Does the audio codec's clock come from it, and when does stock set SYS_SOFT_RSTN bit 4
+again in the steps of 7.15? Default: 0x018 is left alone and shown on the page, and bit 4 is set at the end.
 
 Open, from the DMR receive code (December 28). The build uses the default in each line until there is an answer:
 

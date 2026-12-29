@@ -20,7 +20,8 @@ CONFIG_P25 ?= n
 CONFIG_NXDN ?= n
 CONFIG_YSF ?= n
 # Bench choices (docs/spec/hardware-hd2v3.md 7.14). The modem's receive mode word: make HD2_DMR_RF_MODE=0x...
-# The RF chip's DMR registers: the shared driver's table, or stock's words with make HD2_DMR_WORDS=stock
+# The RF chip's DMR registers: stock's words, which decode on the radio, or the shared driver's table, which didn't, with
+# make HD2_DMR_WORDS=shared
 ifneq ($(HD2_DMR_RF_MODE),)
 MCU_DEFS += -DHD2_DMR_RF_MODE=$(HD2_DMR_RF_MODE)
 endif
@@ -28,8 +29,12 @@ endif
 ifneq ($(HD2_DMR_AF_BIAS),)
 MCU_DEFS += -DHD2_DMR_AF_BIAS=$(HD2_DMR_AF_BIAS)
 endif
-HD2_DMR_WORDS ?= shared
+HD2_DMR_WORDS ?= stock
 $(if $(filter shared stock,$(HD2_DMR_WORDS)),,$(error HD2_DMR_WORDS is shared or stock, not $(HD2_DMR_WORDS)))
+# The audio codec's start (7.15): stock's steps, then stock's blocks out of reset (full) or the shared driver's (steps)
+HD2_CODEC_START ?= full
+$(if $(filter full steps,$(HD2_CODEC_START)),,$(error HD2_CODEC_START is full or steps, not $(HD2_CODEC_START)))
+MCU_DEFS += -DHD2_CODEC_START_FULL=$(if $(filter full,$(HD2_CODEC_START)),1,0)
 MCU_DEFS += -DHD2_DMR_STOCK_WORDS=$(if $(filter stock,$(HD2_DMR_WORDS)),1,0)
 CONFIG_APRS ?= n
 # Neither the RAM stub, which can write the program flash, nor the debug link, whose register and pin commands could

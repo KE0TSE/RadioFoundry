@@ -9,7 +9,6 @@
 #include "hd2_full.h"
 #include "platform.h"
 #include "rf_link.h"
-#include "ui/fmt.h"
 #if CONFIG_DMR
 #include "dmr_glue.h"
 #include "vocoder.h"
@@ -46,6 +45,7 @@ void hd2_modem_init(void)
 {
 	hrc7000_attach(&hd2_modem, (volatile uint32_t *)HRC7000_REG_BASE, (volatile uint8_t *)HRC7000_BUF_BASE);
 	hrc7000_power_on_init(&hd2_modem, 0x80, 0); // registers only: DAC channel B stays as board_rf_safe left it
+	hd2_codec_start();
 	hrc7000_fm_idle(&hd2_modem);
 #if CONFIG_DMR
 	hrc_dmr_board_init(&hd2_modem, &receive_only);
@@ -79,7 +79,7 @@ void hd2_dmr_enter(void)
 {
 	swing = false;
 	af_bias_on();
-	hrc7000_dmr_enter(&hd2_modem, hrc7000_mod_bias(TX_CENTER, HRC7000_MODCAL_DEFAULT), 0);
+	hrc7000_dmr_enter(&hd2_modem, hrc7000_mod_bias(TX_CENTER, HRC7000_MODCAL_DEFAULT), HD2_CODEC_MIC_DB);
 	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);
 	hrc_dmr_enter();
 }
@@ -138,7 +138,7 @@ void hd2_dmr_watch(void)
 #if CONFIG_DIAG
 // The first lines answer the first question on a new radio: does the signal reach the RF chip, does its audio reach the
 // modem, does the modem sync. Then the glue's counters, the first of them on the same page
-static void number(sbuf_t *b, const char *label, int32_t v)
+void hd2_number(sbuf_t *b, const char *label, int32_t v)
 {
 	sb_str(b, label);
 	if (v < 0) {
@@ -147,6 +147,8 @@ static void number(sbuf_t *b, const char *label, int32_t v)
 	}
 	sb_u32(b, (uint32_t)v, 1);
 }
+
+enum { SOUND_PAGE = 24 };	// the third page: 12 lines each on this panel
 
 bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 {
@@ -158,9 +160,9 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 		uint8_t signal, noise;
 		uint16_t lost;
 		hd2_radio_diag(&signal, &noise, &lost);
-		number(&b, "rf s", signal);
-		number(&b, " n", noise);
-		number(&b, " lost", lost);
+		hd2_number(&b, "rf s", signal);
+		hd2_number(&b, " n", noise);
+		hd2_number(&b, " lost", lost);
 		return true;
 	}
 #if CONFIG_DMR
@@ -168,20 +170,20 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 	switch (i) {
 	case 1:	// a few counts apart: no audio reaches the modem. Over a thousand each way: a DMR signal does
 		phase(&high, &low);
-		number(&b, "af hi", high);
-		number(&b, " lo", low);
+		hd2_number(&b, "af hi", high);
+		hd2_number(&b, " lo", low);
 		return true;
 	case 2:
-		number(&b, "swing", swing ? top - bottom : 0);
-		number(&b, " max", swing ? top : 0);
-		number(&b, " min", swing ? bottom : 0);
+		hd2_number(&b, "swing", swing ? top - bottom : 0);
+		hd2_number(&b, " max", swing ? top : 0);
+		hd2_number(&b, " min", swing ? bottom : 0);
 		return true;
 	case 3:	// this build's choices (config.mk), for comparing builds from photos. The engine moves bit 12 of the word
 		sb_str(&b, "mode ");
 		for (int s = 28; s >= 0; s -= 4)
 			sb_chr(&b, "0123456789ABCDEF"[hrc7000_rd(&hd2_modem, C7_RF_MODE) >> s & 15]);
 		sb_str(&b, HD2_DMR_STOCK_WORDS ? " rf stock" : " rf shared");
-		number(&b, " bias", bias);
+		hd2_number(&b, " bias", bias);
 		return true;
 	case 4 + HRC_DMR_DIAG_LINES:	// on the second page: the codec's stock version (321), and that it runs
 		sb_str(&b, "codec ");
@@ -189,10 +191,14 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 			sb_u32(&b, hrc_vocoder_tag(), 1);
 		else
 			sb_str(&b, "none");
-		number(&b, " frames", (int32_t)(frames & INT32_MAX));
+		hd2_number(&b, " frames", (int32_t)(frames & INT32_MAX));
 		return true;
 	default:
-		return i - 4 < HRC_DMR_DIAG_LINES && hrc_dmr_stats_line(i - 4, buf, len);
+		if (i < 4 + HRC_DMR_DIAG_LINES)
+			return hrc_dmr_stats_line(i - 4, buf, len);
+		if (i >= SOUND_PAGE)
+			return hd2_sound_line(i - SOUND_PAGE, buf, len);
+		return true;	// empty: the sound lines start a page of their own
 	}
 #else
 	return false;
@@ -204,6 +210,7 @@ void hd2_diag_reset(void)
 #if CONFIG_DMR
 	swing = false;
 	frames = 0;
+	hd2_pcm_stats_reset();
 	hrc_dmr_stats_reset();
 #endif
 }

@@ -497,3 +497,8 @@ past detail matters. Add new entries at the end.
   FM. Its two functions in full/dmr_full.c are the only users of the DACs besides `board_rf_safe`. The image check follows every store in them: never
   channel B's level, always its power-down bit. The host test checks the same in every path. Diagnostics shows the level read
   back. Not run on a radio.
+
+- December 28 · clean code session, offline only. **The audio codec's start** as spec 7.15 in full/codec_full.c, after the shared power-on
+  set-up, the wait for LINEOUT_CTRL bit 31 limited to 500 ms, the amplifiers off. Stock's RF words are the default. Entering DMR
+  rewrote the microphone gain to 0 dB; it keeps stock's 0x8E now. Third Diagnostics page for sound. The sound chain from the stream's
+  start to the amplifier was read again without finding a fault that explains the silence from flash. Not run on a radio.

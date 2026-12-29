@@ -66,12 +66,13 @@ sets the loudness. An FM only build (`CONFIG_DMR=n`) keeps the beeps' own path (
 
 ### DMR on the bench
 
-Three choices are open until DMR is tried on the radio ([spec 7.14](../../docs/spec/hardware-hd2v3.md#714-dmr-receive)).
+These choices can be changed for a bench build ([spec 7.14](../../docs/spec/hardware-hd2v3.md#714-dmr-receive)).
 
 | Choice | Default | Other |
 |---|---|---|
 | The modem's receive mode word | 0x034C9860 | `make BOARD=hd2v3 HD2_DMR_RF_MODE=0x034C9060` |
-| The RF chip's DMR registers | The shared driver's table | `make BOARD=hd2v3 HD2_DMR_WORDS=stock` |
+| The RF chip's DMR registers | Stock's words, which decode on the radio | `make BOARD=hd2v3 HD2_DMR_WORDS=shared` |
+| The audio codec's start ([spec 7.15](../../docs/spec/hardware-hd2v3.md#715-the-socs-audio-codec-start-up)) | Stock's steps, then stock's blocks out of reset (0x1FC) | `make BOARD=hd2v3 HD2_CODEC_START=steps`: the same steps, ending at the shared 0x190 |
 | The bias on the modem's audio input, DAC channel C | 1825 | `make BOARD=hd2v3 HD2_DMR_AF_BIAS=N` |
 
 Open **Diagnostics** with MENU, 6 (Tools), 7. `*` shows the next page, EXIT leaves. Do this on a DMR channel. The page keeps
@@ -82,7 +83,7 @@ updating. These lines are on the first page, under the keys and the signal level
 | `rf s85 n35 lost0` | The RF chip's signal and noise, and how often the receiver was lost |
 | `af hi1216 lo-1149` | PHASE_OUT now, the audio's highest and lowest value at the modem. A few counts apart: no audio reaches the modem. Over a thousand each way: a DMR signal does |
 | `swing2365 max1216 min-1149` | The widest PHASE_OUT values since the radio entered DMR |
-| `mode 034C8860 rf shared bias1825` | This build's choices, and the bias read back from the DAC (0 outside DMR). The engine clears bit 12 (0x1000) while it listens for any color code |
+| `mode 034C8860 rf stock bias1825` | This build's choices, and the bias read back from the DAC (0 outside DMR). The engine clears bit 12 (0x1000) while it listens for any color code |
 | `DMR on+cb tk` | The modem runs. `tk` counts timeslots and climbs by 33 a second once it has sync |
 | `ts`, `si` | Its timeslot and system interrupts |
 | `V H T I` | Voice bursts, call headers, call ends, idle bursts |
@@ -90,6 +91,20 @@ updating. These lines are on the first page, under the keys and the signal level
 | `codec 321 frames…` | On the second page. The stock version of the codec in the slot, and the voice frames decoded: 50 a second in a call. `codec none`: no slot, or one that failed its check |
 | `le ab rs` | Late entries, abnormal slots, receiver restarts |
 | `cc1 ts2` | Color code and time slot of the last burst. 0 until one is heard |
+
+**The third page** (`*` twice) shows where codec sound stops. Press a few keys with key beeps on, or wait for a call, then take a photo.
+
+| Line | Meaning |
+|---|---|
+| `clk 004= 018=`, `clk 024= rst=` | Clock registers and SYS_SOFT_RSTN |
+| `aud= line=` | AUDIO_CONTROL and LINEOUT_CTRL |
+| `cr 08=C0 …`, two lines | Codec registers read back. As started: 08, 09 = C0, 0B = 00, 13 = 40, 1F = B9, 25 = 8E |
+| `codec full wait0 ready` | The start, how long the codec stayed busy in ms, and whether it finished |
+| `pcm start3 fail0 last ok` | The PCM stream's starts and refusals |
+| `blk150 ov0 un0 mic120` | 20 ms blocks, 50 a second while it runs. Starts with `blk0`: no microphone interrupts, so the codec isn't running |
+| `vo in bad fr pk` | DMR voice frames from the call, uncorrectable, played, and the loudest decoded sample |
+| `beeps none stall` | Beeps started, dropped, and given up because no block came |
+| `spk route loud opened` | The stream wants the speaker, has made a sound, and how often the amplifier opened for it |
 
 `board.mk` sets `BOARD_UNLISTED := y` and there is no `board.toml`, so no release, site, flasher or CI list has the board.
 

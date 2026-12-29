@@ -15,7 +15,9 @@
 #include "bus/i2c_gpio/i2c_gpio.h"
 #include "config.h"
 #include "codec_slot.h"
+#include "dmr/ambe/ambeVoice.h"
 #include "dmr_glue.h"
+#include "radio/beep.h"
 #include "vocoder.h"
 #include "full/hd2_full.h"
 #include "modem/hrc7000/hrc7000.h"
@@ -29,7 +31,13 @@ static unsigned lock_depth;
 uint32_t hal_millis(void) { return now_us / 1000; }
 uint32_t hal_micros(void) { return now_us; }
 void hal_delay_us(uint32_t us) { now_us += us; }
-void hal_delay_ms(uint32_t ms) { now_us += ms * 1000; }
+static void (*on_delay)(uint32_t ms);
+void hal_delay_ms(uint32_t ms)
+{
+	now_us += ms * 1000;
+	if (on_delay)
+		on_delay(ms);
+}
 SemaphoreHandle_t test_lock_new(void) { return calloc(1, sizeof(int)); }
 void test_lock(SemaphoreHandle_t lock, int by)
 {
@@ -53,6 +61,11 @@ void sb_u32(sbuf_t *b, uint32_t v, int digits)
 	snprintf(t, sizeof t, "%0*u", digits, v);
 	sb_str(b, t);
 }
+void ambeVoiceGetStats(ambe_voice_stats_t *out)
+{
+	*out = (ambe_voice_stats_t){ .rx_in = 1234567, .rx_bad = 12, .rx_frames = 99999, .rx_peak = 32767 };
+}
+void beep_get_stats(beep_stats_t *out) { *out = (beep_stats_t){ .played = 7, .no_stream = 2, .stalls = 1 }; }
 const hal_system_t hrc_system;
 const hal_stream_t hrc_host_uart_stream;
 
@@ -1001,6 +1014,77 @@ static void test_voice(bool codec)
 	safe();
 }
 
+// Stock's start-up steps (spec 7.15), seen at each pause
+static unsigned pauses, busy_ms;
+static void at_pause(uint32_t ms)
+{
+	const uint8_t *c = (const uint8_t *)(uintptr_t)(HRC7000_BUF_BASE + C7_CODEC);
+	unsigned vic = c[C7_CODEC_CR_VIC] & 3;
+	assert(!amp_heard() && !(MODEM(C7_SYS_SOFT_RSTN) & 0x10));
+	if (ms == 10) {
+		assert(pauses == 3 && c[C7_CODEC_CR_DAC] & 0x80 && !(c[C7_CODEC_CR_DAC] & 0x10));
+		busy_ms -= busy_ms ? 10 : 0;
+		if (!busy_ms)
+			MODEM(C7_LINEOUT_CTRL) &= ~(1u << 31);
+		return;
+	}
+	switch (pauses++) {
+	case 0: assert(ms >= 2 && vic == 3); break;
+	case 1: assert(ms >= 100 && vic == 2); break;
+	case 2:
+		assert(ms >= 100 && vic == 0 && c[C7_CODEC_CR_CK] == 0x40 && !c[C7_CODEC_CR_MIC1]);
+		assert(c[C7_CODEC_CR_MIC2] & 0x40 && c[C7_CODEC_AICR_ADC] == 0xc0 && (c[C7_CODEC_CR_ADC] & 0x90) == 0x80);
+		break;
+	case 3:
+		assert(ms >= 100 && !(c[C7_CODEC_CR_ADC] & 0x90) && !(c[C7_CODEC_CR_DAC] & 0x90));
+		assert(c[C7_CODEC_AICR_DAC] == 0xc0);
+		break;
+	default: assert(0);
+	}
+}
+
+static void test_codec_start(void)
+{
+	uint8_t *c = (uint8_t *)(uintptr_t)(HRC7000_BUF_BASE + C7_CODEC);
+	const uint32_t want = HD2_CODEC_START_FULL ? 0x1fc : 0x190;
+	// As the radio's start-up left it
+	assert(MODEM(C7_SYS_SOFT_RSTN) == want && MODEM(C7_LINEOUT_CTRL) == 0 && hd2_codec.ready);
+	assert(c[C7_CODEC_GCR_DACL] == 0xb9 && c[C7_CODEC_GCR_ADCL] == 0x8e);
+	board.radio->audio(false);
+	const struct {
+		unsigned busy, waited;
+	} tries[] = {{0, 0}, {120, 120}, {100000, 500}};
+	for (unsigned i = 0; i < 3; ++i) {
+		c[C7_CODEC_CR_ADC] = c[C7_CODEC_CR_DAC] = 0xff;	// what the steps must clear
+		MODEM(C7_SYS_SOFT_RSTN) = 0xfffffff3;	// what is out of reset stays out
+		MODEM(C7_LINEOUT_CTRL) = tries[i].busy ? 1u << 31 : 0;
+		busy_ms = tries[i].busy;
+		pauses = 0;
+		on_delay = at_pause;
+		hd2_codec_start();
+		on_delay = NULL;
+		assert(pauses == 4 && hd2_codec.ms == tries[i].waited && hd2_codec.ready == (i < 2));
+		assert(MODEM(C7_SYS_SOFT_RSTN) == (0xffffffe3u | want) && MODEM(C7_LINEOUT_CTRL) == 0);
+	}
+	MODEM(C7_SYS_SOFT_RSTN) = want;
+	safe();
+}
+
+// The third page, on a radio that has played something. Reading it changes nothing
+static void test_sound_page(void)
+{
+	static uint32_t before[0x600 / 4], after[0x600 / 4];
+	char line[40];
+	memcpy(before, (void *)(uintptr_t)HRC7000_REG_BASE, sizeof before);
+	for (unsigned i = 0; i < 11; ++i) {
+		assert(board.diag_line(24 + i, line, sizeof line) && line[0] && strlen(line) <= 36);
+	}
+	assert(!board.diag_line(35, line, sizeof line));
+	assert(board.diag_line(23, line, sizeof line) && !line[0]);
+	memcpy(after, (void *)(uintptr_t)HRC7000_REG_BASE, sizeof after);
+	assert(!memcmp(before, after, sizeof after));
+}
+
 static void test_dmr(bool codec)
 {
 	const hal_radio_t *r = board.radio;
@@ -1166,6 +1250,7 @@ static void test_dmr(bool codec)
 	r->status(&st);
 	assert(MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM && (rf[0][0x30] & 0x80) && level[HD2_RX_EN]);
 	assert(rf[0][0x58] == 0x8005);
+	test_sound_page();
 	board.diag_reset();
 	diag_has("V0 H0 ");
 	assert(r->rx(162475000, RADIO_BW_25K, &none));
@@ -1269,6 +1354,7 @@ int main(int argc, char **argv)
 	test_display();
 	test_power();
 	test_radio();
+	test_codec_start();
 	test_dmr(codec);
 	test_off();
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
