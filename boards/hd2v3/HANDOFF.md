@@ -167,7 +167,9 @@ The owner has a dummy load and a power meter. Each new kind of transmission stil
   passed. Microphone path closed, no tones. DMR and data stay refused.
 - Written, offline only, never keyed: `full/tx_full.c`, README "The bench carrier". First try: 146.520 and 446.000 MHz simplex, one press each.
   Look for the meter's reading, the frequency on a second receiver, `sent` or `cut at 2 s` on Diagnostics, and FM receive working after it.
-- After it passes: FM voice, then DMR, then levels.
+- It passed. Next, written, offline only, never keyed: `HD2_TX=fm`, README "FM voice on the bench". First try: a channel without a tone, then one with
+  CTCSS and one with DCS, heard on a second radio with the same tone. Listen for level, hum and clicks. Then FM and DMR receive again.
+- After that: DMR, then levels.
 - Guards that may change for `carrier` only: `BOARD_RX_ONLY` stays set for the modem code (no modem transmit yet), so the carrier path is board code. `locked_write`
   may let 0x30 bit 6 through only while the carrier code has armed it; every other caller is still refused. `check_image.py` gets a second profile that
   allows exactly that code, DAC B writes under the ceiling, and pins 0x23 and 0x36. The `off` image must still pass today's check unchanged.
@@ -178,9 +180,9 @@ The owner has a dummy load and a power meter. Each new kind of transmission stil
 From the carrier step (December 28), each with the default used:
 
 1. Answered (spec 7.16): stock keeps 0x0A = 0x4380 and 0x44 = 0x0AAF. The carrier does too, and reads 0x0A back before it keys.
-2. For FM voice: stock's words on transmit for the audio path and deviation (0x3A, 0x40, 0x41, 0x42, 0x43, 0x58, 0x59), and which part of TxDev and TxGain goes
-   where. Is 0x31 = 1 all that opens the microphone, or is there a bias or supply pin too?
-3. CTCSS and DCS on transmit: from the RF chip, as the shared driver does it, or from the HR_C7000?
+2. Answered (spec 7.16 "FM voice"). Our receive table holds 0x3A = 0x00C3, whose bits 14:12 are 0, so the voice step sets them to 4 itself.
+3. Answered: the RF chip. The shared driver writes CTCSS and no tone as stock. For DCS it writes 0x4D = 0 where stock has 0x3480, and it sets 0x4E bits 8:6
+   and clears 15:14. The shared values are used.
 4. The ramp's step time. Default: 50 us up and 25 us down, 3 ms and 1.5 ms in all.
 5. DAC channel B's pad (IO_DIPLEX2 bit 28) between transmissions: does stock leave it routed? Default: routed and powered only on air.
 

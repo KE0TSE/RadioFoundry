@@ -55,6 +55,14 @@ static bool tx_line(unsigned i, sbuf_t *b)
 		hex(b, " 30=", t.control, 4);
 		hex(b, " 0A=", t.driver, 4);
 		return true;
+#if HD2_TX_FM
+	case 5:
+		hex(b, "41=", t.words[0], 4);
+		hex(b, " 59=", t.words[1], 4);
+		hex(b, " 58=", t.words[2], 4);
+		hex(b, " 3A=", t.words[3], 4);
+		return true;
+#endif
 	}
 #endif
 	(void)i;

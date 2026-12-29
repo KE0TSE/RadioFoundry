@@ -329,10 +329,17 @@ bool hd2_rf_ok(void)
 	return !fault;
 }
 
+#if HD2_TX_FM
+static bool voiced;		// the chip holds a transmission's values
+#endif
+
 bool hd2_rf_start(void)
 {
 	silence();
 	receiving = tuned = false;
+#if HD2_TX_FM
+	voiced = false;	// the chip's reset takes it all back
+#endif
 	fault = false;
 	hrc_pin_out(HD2_RX_EN, false);
 	hrc_pin_in(HD2_RF_SDA);
@@ -344,6 +351,12 @@ bool hd2_rf_start(void)
 		return fail_closed();
 	return at1846s_init(&chip) && at1846s_init_finish(&chip) && at1846s_read(&chip, 0, 0x39, &reset_r39) && !fault;
 }
+
+#if HD2_TX_FM
+static void voice_back(void);
+#else
+static void voice_back(void) {}	// a carrier changes nothing that a tune doesn't write
+#endif
 
 // What a DMR channel needs over the shared driver's DMR table. The values FM sound left (audio_values) go back first.
 static bool dmr_values(void)
@@ -380,6 +393,7 @@ bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t val
 	// throughout, and the chip is muted again until the squelch opens.
 	chip_off_speaker();
 	receiving = tuned = false;
+	voice_back();
 	leave_dmr();
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_FM, bw) || !mute(true) || !audio_values() ||
 	    !at1846s_set_rx_tone(&chip, tone, value) || fault) {
@@ -395,6 +409,7 @@ bool hd2_rf_tune_dmr(uint32_t hz)
 	// Not muted: the modem listens to the output that the mute bit stops. The speaker's source stays the codec
 	chip_off_speaker();
 	receiving = tuned = false;
+	voice_back();
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_DMR, AT1846S_BW_12K5) || !dmr_values() || fault) {
 		enable(false);
 		return false;
@@ -409,22 +424,83 @@ bool hd2_rf_receiving(void)
 	return receiving && !fault;
 }
 
+#if HD2_TX_FM
+// What a voice transmission changes in the chip beyond audio_values: saved before it, put back by the next tune
+static const uint8_t voice_regs[] = {0x3A, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x59};
+static uint16_t voice_saved[sizeof voice_regs];
+
+// 7.16 "FM voice". 0x3A bits 14:12 = 4 select the microphone: stock's FM receive value has them, the shared table doesn't
+static bool voice_values(at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value, const hd2_mic_t *mic)
+{
+	for (unsigned i = 0; i < sizeof voice_regs; ++i) {
+		// Changes nothing, but leaves the register in the driver's cache
+		if (!at1846s_modify(&chip, 0, voice_regs[i], 0xFFFF, 0))
+			return false;
+		voice_saved[i] = chip.cache[0][voice_regs[i]];
+	}
+	voiced = true;
+	uint16_t sub = tone == AT1846S_TONE_NONE || tone == AT1846S_TONE_CTCSS ? mic->ctcss : mic->dcs;
+	return at1846s_set_bandwidth(&chip, bw) && at1846s_set_mode(&chip, AT1846S_MODE_FM) && audio_values() &&
+	       at1846s_set_tx_tone(&chip, tone, value) &&
+	       at1846s_modify(&chip, 0, 0x3A, 0x8FFF, 0x4000) &&
+	       at1846s_write(&chip, 0, 0x59, (uint16_t)(mic->deviation << 6 | sub)) &&
+	       at1846s_write(&chip, 0, 0x58, tone == AT1846S_TONE_NONE ? 0x840D : 0x8085) &&
+	       at1846s_write(&chip, 0, 0x41, (uint16_t)(0x4300 | mic->gain));
+}
+
+static void voice_back(void)
+{
+	bool ok = true;
+	for (unsigned i = 0; voiced && ok && i < sizeof voice_regs; ++i)
+		ok = at1846s_write(&chip, 0, voice_regs[i], voice_saved[i]);
+	voiced = false;	// after a failure the chip is started again
+}
+
+bool hd2_rf_voice_words(uint16_t words[4])
+{
+	static const uint8_t regs[] = {0x41, 0x59, 0x58, 0x3A};
+	bool ok = !fault;
+	for (unsigned i = 0; ok && i < 4; ++i)
+		ok = at1846s_read(&chip, 0, regs[i], &words[i]);
+	return ok;
+}
+
+// The microphone to the RF chip, only with both amplifiers off as the pins show: the same switch feeds the speaker
+static bool open_microphone(void)
+{
+	if (!hrc_pin_read(HD2_SPEAKER_AMP) || !hrc_pin_read(HD2_ACCESSORY_AMP))
+		return false;
+	hrc_pin_out(HD2_FM_AUDIO, true);
+	return true;
+}
+#endif
+
 // Key-up steps 1 and 2 (7.16). As stock, the chip keeps its FM receive values: audio_values, written again whatever the
 // cache holds. 0x0A, believed to set the chip's own transmit driver, is then read from the chip: the shared driver starts
-// it at 0x7C20, near full. No sub-audio. The microphone's path stays closed: silence() left the audio source on the codec,
-// whose line out is off
-hd2_carrier_t hd2_rf_carrier(uint32_t hz, uint16_t *driver)
+// it at 0x7C20, near full. Without voice there is no sub-audio, and the microphone's path stays closed: silence() left the
+// audio source on the codec, whose line out is off
+hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *driver)
 {
 	silence();
 	receiving = tuned = false;
 	enable(false);
-	if (fault || chip.mode != AT1846S_MODE_FM || chip.bw < 0 || !at1846s_set_state(&chip, AT1846S_STATE_IDLE) ||
-	    !audio_values() || !at1846s_set_rx_tone(&chip, AT1846S_TONE_NONE, 0) ||
-	    !at1846s_set_tx_tone(&chip, AT1846S_TONE_NONE, 0) || !at1846s_set_freq(&chip, hz, hz) ||
-	    !at1846s_read(&chip, 0, 0x0A, driver) || fault)
+	if (fault || chip.mode != AT1846S_MODE_FM || chip.bw < 0 || !at1846s_set_state(&chip, AT1846S_STATE_IDLE))
+		return HD2_CARRIER_FAILED;
+#if HD2_TX_FM
+	bool ready = voice_values(voice->bw, voice->tone, voice->value, &voice->mic);
+#else
+	(void)voice;
+	bool ready = audio_values() && at1846s_set_rx_tone(&chip, AT1846S_TONE_NONE, 0) &&
+		     at1846s_set_tx_tone(&chip, AT1846S_TONE_NONE, 0);
+#endif
+	if (!ready || !at1846s_set_freq(&chip, hz, hz) || !at1846s_read(&chip, 0, 0x0A, driver) || fault)
 		return HD2_CARRIER_FAILED;
 	if (*driver != HD2_TX_DRIVER)
 		return HD2_CARRIER_DRIVER;
+#if HD2_TX_FM
+	if (!open_microphone())
+		return HD2_CARRIER_SPEAKER;
+#endif
 	armed = at1846s_state_value(chip.bw, AT1846S_STATE_FM_TX);
 	bool ok = at1846s_set_state(&chip, AT1846S_STATE_FM_TX);
 	armed = 0;

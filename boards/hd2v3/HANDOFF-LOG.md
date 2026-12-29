@@ -525,3 +525,8 @@ past detail matters. Add new entries at the end.
 
 - December 28 · clean code session, offline only. **The carrier keeps the FM receive values**, 0x0A = 0x4380 and 0x44 = 0x0AAF included, written
   again at each key-up. 0x0A is read from the chip before its transmit bit is set, and anything else refuses with `driver`. Never keyed.
+
+- December 28 · clean code session, offline only. **FM voice** behind `HD2_TX=fm`: the carrier's key-up with the microphone, the channel's bandwidth and
+  its CTCSS or DCS. What a transmission changes in the RF chip is saved before it and put back by the next tune. The host test compares every
+  register of FM and DMR receive before and after, over 64 combinations of tones and bandwidths. The RF chip is looked at every 250 ms on
+  air, not every 10, so its bus isn't heard. After a cut the core gets a PTT release, in the carrier build too. Never keyed.

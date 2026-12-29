@@ -10,6 +10,7 @@
 enum {
 	AT = 0x40,
 	POWER = 0,		// TPWR: 24 frequencies of Low, Medium, High, 0.5 W, in percent
+	DEVIATION = 100,	// TDEV: six records of microphone gain, deviation (high, low), CTCSS and DCS deviation
 	CENTER = 134,		// FERR: six 16-bit values, high byte first
 	CENTERS = 6,
 	LENGTH = CENTER + 4 + 2 * CENTERS
@@ -31,6 +32,15 @@ void hd2_cal_load(void)
 		hd2_cal.center_ok &= (unsigned)(p[2 * i] << 8 | p[2 * i + 1]) == t;
 	if (hd2_cal.center_ok)
 		hd2_cal.center = (uint8_t)t;
+#if HD2_TX_FM
+	// Which band and spacing each is for isn't known, so only if they agree and make sense
+	const uint8_t *d = data + DEVIATION + 4;
+	hd2_cal.mic_ok = !memcmp(data + DEVIATION, "TDEV", 4) && d[0] >= 1 && d[0] <= 60 && d[1] == 0 && d[2] >= 10 &&
+			 d[2] <= 80 && d[3] >= 1 && d[3] <= 40 && d[4] >= 1 && d[4] <= 40;
+	for (unsigned i = 1; i < 6; ++i)
+		hd2_cal.mic_ok &= !memcmp(d, d + 5 * i, 5);
+	hd2_cal.mic = hd2_cal.mic_ok ? (hd2_mic_t){ d[0], d[2], d[3], d[4] } : (hd2_mic_t){ 27, 39, 16, 16 };
+#endif
 #if HD2_TX_CARRIER
 	hd2_cal.half_ok = !memcmp(data + POWER, "TPWR", 4);
 	for (unsigned i = 0; i < HD2_POWER_POINTS; ++i) {

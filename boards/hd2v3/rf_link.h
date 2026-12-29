@@ -32,10 +32,24 @@ bool hd2_rf_tune_dmr(uint32_t hz);
 #if HD2_TX_CARRIER
 bool hd2_rf_receiving(void);
 // Receiver off, sound off, the chip on hz and transmitting without audio. Only tx_full.c, which holds the PA. hd2_rf_tune
-// ends it, whatever it returned. driver: register 0x0A as the chip gives it back, before the chip transmits
+// ends it, whatever it returned. voice: HD2_TX=fm, else not used. driver: register 0x0A as the chip gives it back, before the chip transmits
 enum { HD2_TX_DRIVER = 0x4380 };	// stock's, the only one a transmission may have
-typedef enum { HD2_CARRIER_ON, HD2_CARRIER_FAILED, HD2_CARRIER_DRIVER } hd2_carrier_t;	// DRIVER: 0x0A holds something else
-hd2_carrier_t hd2_rf_carrier(uint32_t hz, uint16_t *driver);
+typedef enum {
+	HD2_CARRIER_ON, HD2_CARRIER_FAILED,
+	HD2_CARRIER_DRIVER,	// 0x0A holds something else
+	HD2_CARRIER_SPEAKER	// an amplifier is on, so the microphone stays closed
+} hd2_carrier_t;
+typedef struct {
+	uint8_t gain, deviation, ctcss, dcs;	// the tuning data's TDEV record (7.16)
+} hd2_mic_t;
+typedef struct {
+	at1846s_bw_t bw;
+	at1846s_tone_t tone;	// the tone or code to send, and its value as at1846s_set_tx_tone takes it
+	uint16_t value;
+	hd2_mic_t mic;
+} hd2_voice_t;
+hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *driver);
+bool hd2_rf_voice_words(uint16_t words[4]);	// HD2_TX=fm: registers 0x41, 0x59, 0x58 and 0x3A as the chip gives them back
 // The chip answers and still transmits. control: register 0x30
 bool hd2_rf_transmitting(uint16_t *control);
 #endif

@@ -20,6 +20,7 @@
 #include "nxdn/nxdn.h"
 #include "p25/p25.h"
 #include "radio/beep.h"
+#include "radio/radio.h"
 #include "vocoder.h"
 #include "ysf/ysf.h"
 #include "full/hd2_full.h"
@@ -74,6 +75,12 @@ void ambeVoiceGetStats(ambe_voice_stats_t *out)
 	*out = (ambe_voice_stats_t){ .rx_in = 1234567, .rx_bad = 12, .rx_frames = 99999, .rx_peak = 32767 };
 }
 void beep_get_stats(beep_stats_t *out) { *out = (beep_stats_t){ .played = 7, .no_stream = 2, .stalls = 1 }; }
+static unsigned core_released;	// the board told the core that PTT is up
+void radio_req_ptt(bool down)
+{
+	assert(!down);
+	core_released++;
+}
 const hal_system_t hrc_system;
 const hal_stream_t hrc_host_uart_stream;
 
@@ -217,7 +224,7 @@ uint32_t hrc_micros(void) { return now_us; }
 void hrc_timer_oneshot(uint8_t n, uint32_t us)
 {
 	if (HD2_TX_CARRIER && n == TIMER_BOARD) {
-		assert(us == 2000000);
+		assert(us == (HD2_TX_FM ? 30000000 : 2000000));
 		limit_due = now_us + us;
 		return;
 	}
@@ -1538,6 +1545,8 @@ static void tx_pin(uint8_t pin, bool high) { (void)pin; (void)high; assert(!"a t
 static bool tx_word(uint16_t value) { (void)value; return false; }
 static void test_carrier(void) { assert(!limit_isr && !limit_due); }
 #else
+#define LIMIT_MS (HD2_TX_FM ? 30000u : 2000u)
+#define CUT (HD2_TX_FM ? "cut at 30 s" : "cut at 2 s")
 static char trace[600];		// the transmitter's steps, a letter each
 static uint32_t expected, drive_seen, pins_at;	// the frequency a key-up may use, 0 none
 static unsigned delays, act_at;	// the count of delays, and the one where act() runs
@@ -1551,6 +1560,9 @@ static void note(char c)
 	trace[n + 1] = 0;
 }
 
+static bool key_narrow;
+static subtone_t key_tone = {TONE_CTCSS, 1000};
+
 static bool in_air(void)
 {
 	return level[HD2_PA_EN] || level[HD2_TX_ON];
@@ -1558,11 +1570,21 @@ static bool in_air(void)
 
 static bool tx_word(uint16_t value)
 {
-	assert(expected && value == 0x7046 && !level[HD2_RX_EN] && !level[HD2_FM_AUDIO] && !amp_heard());
+	assert(expected && value == (key_narrow ? 0x6046 : 0x7046) && !level[HD2_RX_EN] && !amp_heard());
+	assert(level[HD2_FM_AUDIO] == HD2_TX_FM);	// the microphone
 	uint32_t word = (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a];
-	assert(word == at1846s_freq_word(expected) && rf[0][0x30] == 0x7006);
+	assert(word == at1846s_freq_word(expected) && rf[0][0x30] == (value & ~0x40));
 	assert(rf[0][0x0a] == 0x4380 && rf[0][0x44] == 0x0aaf);	// stock's driver, whatever came before
+#if HD2_TX_FM
+	const hd2_mic_t *m = &hd2_cal.mic;
+	bool dcs = key_tone.type == TONE_DCS || key_tone.type == TONE_DCS_INV, none = key_tone.type == TONE_NONE;
+	assert((rf[0][0x4e] & 0x600) == (dcs ? 0x400 : none ? 0 : 0x600));
+	assert(rf[0][0x4a] == (dcs ? 0x3480 : none ? 0 : key_tone.value * 10));
+	assert(rf[0][0x59] == (m->deviation << 6 | (dcs ? m->dcs : m->ctcss)) && rf[0][0x41] == (0x4300 | m->gain));
+	assert(rf[0][0x58] == (none ? 0x840d : 0x8085) && (rf[0][0x3a] & 0x7000) == 0x4000);
+#else
 	assert(rf[0][0x4a] == 0 && !(rf[0][0x4e] & 0x600));	// no sub-audio
+#endif
 	safe();
 	note('T');
 	return true;
@@ -1571,7 +1593,7 @@ static bool tx_word(uint16_t value)
 static void tx_pin(uint8_t pin, bool high)
 {
 	if (high) {
-		assert(expected && limit_due && rf[0][0x30] == 0x7046 && !level[HD2_RX_EN] && DAC_DATA_B == 0);
+		assert(expected && limit_due && rf[0][0x30] == (key_narrow ? 0x6046 : 0x7046) && !level[HD2_RX_EN] && DAC_DATA_B == 0);
 		assert(!(DAC_PD_CTRL & DAC_B_OFF) && !(IO_DIPLEX2 & IO_DIPLEX2_DAC_B));
 		if (pin == HD2_TX_ON)
 			assert(level[HD2_PA_EN] && level[HD2_UHF] == (expected >= 400000000));
@@ -1626,9 +1648,8 @@ static void ready(void)
 
 static bool key(uint32_t hz)
 {
-	const subtone_t tone = {TONE_CTCSS, 1000};
 	expected = hz;
-	bool ok = board.radio->tx(hz, RADIO_BW_25K, 0, &tone);
+	bool ok = board.radio->tx(hz, key_narrow ? RADIO_BW_12K5 : RADIO_BW_25K, 0, &key_tone);
 	expected = 0;
 	sync_pins();
 	return ok;
@@ -1674,6 +1695,84 @@ static void power_off_now(void)
 	safe();
 	assert(!in_air());
 }
+
+#if HD2_TX_FM
+// FM and DMR receive hold the same registers after a transmission as before it, whatever was sent and heard
+static void test_voice_tx(void)
+{
+	const hal_radio_t *r = board.radio;
+	const subtone_t tones[] = {{TONE_NONE, 0}, {TONE_CTCSS, 885}, {TONE_DCS, 023}, {TONE_DCS_INV, 0754}};
+	static uint16_t before[2][128], dmr[2][128];
+	for (unsigned i = 0; i < 4 * 4 * 2 * 2; ++i) {
+		const subtone_t *heard = &tones[i & 3];
+		bool narrow = i & 32;
+		key_tone = tones[i >> 2 & 3];
+		key_narrow = i & 16;
+		assert(r->rx(146520000, narrow ? RADIO_BW_12K5 : RADIO_BW_25K, heard));
+		r->set_mode(RADIO_MODE_DMR);
+		assert(r->rx(446000000, RADIO_BW_12K5, &tones[0]));
+		memcpy(dmr, rf, sizeof dmr);
+		r->set_mode(RADIO_MODE_FM);
+		assert(r->rx(146520000, narrow ? RADIO_BW_12K5 : RADIO_BW_25K, heard));
+		memcpy(before, rf, sizeof before);
+		ready();
+		ptt(true);
+		assert(key(446000000) && level[HD2_FM_AUDIO] && !amp_heard());
+		hd2_tx_diag_t t;
+		hd2_tx_diag(&t);
+		assert(t.words[0] == 0x431b && t.words[1] == 0x09d0 && t.words[2] == (key_tone.type ? 0x8085 : 0x840d));
+		r->tx_off();
+		sync_pins();
+		assert(!level[HD2_FM_AUDIO]);
+		expect_fm(before);
+		// ... and straight into DMR
+		ready();
+		ptt(true);
+		assert(key(146520000));
+		r->set_mode(RADIO_MODE_DMR);
+		sync_pins();
+		assert(!in_air() && !level[HD2_FM_AUDIO]);
+		assert(r->rx(446000000, RADIO_BW_12K5, &tones[0]));
+		for (unsigned p = 0; p < 2; ++p)
+			for (unsigned g = 0; g < 128; ++g)
+				if (rf[p][g] != dmr[p][g]) {
+					fprintf(stderr, "DMR %u:%02x is %04x, was %04x\n", p, g, rf[p][g], dmr[p][g]);
+					assert(0);
+				}
+		r->set_mode(RADIO_MODE_FM);
+		assert(r->rx(146520000, RADIO_BW_25K, &tones[0]));
+	}
+	key_tone = (subtone_t){TONE_CTCSS, 1000};
+	key_narrow = false;
+
+	// The tuning data's microphone record: the radio's own if all agree and make sense, else stock's
+	const uint8_t own[5] = {30, 0, 41, 14, 18}, stock[5] = {27, 0, 39, 16, 16};
+	for (unsigned i = 0; i < 12; ++i) {
+		static const uint8_t wrong[][2] = {{0, 0}, {0, 61}, {1, 1}, {2, 9}, {2, 81}, {3, 0}, {3, 41}, {4, 0}, {4, 41}};
+		uint8_t *d = chip + 0x40 + 100;
+		memcpy(d, i == 1 ? "TDEX" : "TDEV", 4);
+		for (unsigned k = 0; k < 6; ++k) {
+			memcpy(d + 4 + 5 * k, own, 5);
+			if (i >= 3)
+				d[4 + 5 * k + wrong[i - 3][0]] = wrong[i - 3][1];
+		}
+		if (i == 2)
+			d[4 + 25]++;
+		hd2_cal_load();
+		const uint8_t *want = i ? stock : own;
+		assert(hd2_cal.mic_ok == !i && hd2_cal.mic.gain == want[0] && hd2_cal.mic.deviation == want[2] &&
+		       hd2_cal.mic.ctcss == want[3] && hd2_cal.mic.dcs == want[4]);
+		if (i < 2) {	// tx_word checks that these are what is sent
+			ready();
+			ptt(true);
+			assert(key(146520000));
+			r->tx_off();
+		}
+	}
+	memset(chip + 0x40 + 100, 0xff, 4);
+	hd2_cal_load();
+}
+#endif
 
 static void test_carrier(void)
 {
@@ -1739,7 +1838,7 @@ static void test_carrier(void)
 		ptt(true);
 		assert(key(146520000));
 		if (stuck) {
-			now_us += 1990000;
+			now_us += LIMIT_MS * 1000 - 10000;
 			hal_delay_us(1000);
 			assert(in_air());
 			hal_delay_us(9000);
@@ -1747,16 +1846,21 @@ static void test_carrier(void)
 			assert(!in_air() && DAC_DATA_B == 0 && rf[0][0x30] == 0x7046);
 			safe();
 		}
-		run(stuck ? 25 : 2100);
-		assert(now_us - pins_at < 2130000 && !strcmp(result(), "cut at 2 s"));
+		run(stuck ? 25 : LIMIT_MS + 100);
+		assert(now_us - pins_at < LIMIT_MS * 1000 + 130000 && !strcmp(result(), CUT));
 		expect_rest(fm);
 		hd2_tx_diag_t t;
 		hd2_tx_diag(&t);
-		assert(t.ms >= 1990 && t.ms <= 2004);	// this model looks at the timer only in delays
+		assert(t.ms >= LIMIT_MS - 10 && t.ms <= LIMIT_MS + 4);	// this model looks at the timer only in delays
+		assert(core_released);	// the screen stops showing transmit
+		core_released = 0;
 		// Nothing more while PTT stays down, or within 3 s of the end
 		assert(!key(146520000) && !strcmp(result(), "no fresh PTT"));
-		run(5000);
+		run(1000);
 		assert(!key(146520000) && !strcmp(result(), "no fresh PTT") && !in_air());
+		ptt(false);
+		run(150);
+		refused(146520000, "wait");
 		r->tx_off();
 		expect_rest(fm);
 	}
@@ -1765,10 +1869,10 @@ static void test_carrier(void)
 	assert(key(146520000));
 	run(100);
 	ptt(false);
-	run(200);
-	refused(146520000, "wait 3 s");
-	run(2600);
-	refused(146520000, "wait 3 s");
+	run(120);
+	refused(146520000, "wait");
+	run(HD2_TX_FM ? 120 : 2680);
+	refused(146520000, "wait");
 	run(400);
 	ptt(true);
 	assert(key(146520000));
@@ -1902,7 +2006,7 @@ static void test_carrier(void)
 		rf_deaf = true;
 		if (early)
 			assert(!key(146520000));	// the check after the ramp
-		run(25);
+		run(HD2_TX_FM ? 260 : 25);	// the look at the chip
 		sync_pins();
 		assert(!in_air() && !strcmp(result(), early ? "RF chip failed" : "RF chip lost"));
 		safe();
@@ -1915,7 +2019,7 @@ static void test_carrier(void)
 	ptt(true);
 	assert(key(146520000));
 	rf[0][0x30] = 0x7006;	// the chip lost its state
-	run(25);
+	run(HD2_TX_FM ? 260 : 25);	// the look at the chip
 	assert(!in_air() && !strcmp(result(), "RF chip lost"));
 
 	// The timer at any point of the key-up and the key-down: off at once, and nothing comes up again
@@ -1937,7 +2041,7 @@ static void test_carrier(void)
 		act = cut_now;
 		r->tx_off();
 		act = NULL;
-		assert(trace[strlen(trace) - 1] == 'L' && !strcmp(result(), "cut at 2 s"));
+		assert(trace[strlen(trace) - 1] == 'L' && !strcmp(result(), CUT));
 		expect_rest(fm);
 	}
 
@@ -1966,11 +2070,14 @@ static void test_carrier(void)
 	char line[40];
 	for (unsigned i = 0; i < 4; ++i)
 		assert(board.diag_line(36 + i, line, sizeof line) && line[0]);
-	assert(!board.diag_line(40, line, sizeof line));
+	assert(board.diag_line(40, line, sizeof line) == HD2_TX_FM && !board.diag_line(41, line, sizeof line));
 	diag_has("tx Hz 146520000 keyed");
 	diag_has("tx drive 10.50% dac429 table ok");
 	diag_has(" 30=7046 0A=4380");
 
+#if HD2_TX_FM
+	test_voice_tx();
+#endif
 	// Switched off in the middle of the ramp: never again
 	ready();
 	ptt(true);
@@ -2090,6 +2197,6 @@ int main(int argc, char **argv)
 	test_off();
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
 	printf("storage limits, keys, screen, power, receive, beeps, DMR, P25, NXDN and YSF receive, %s\n",
-	       HD2_TX_CARRIER ? "the carrier and all its limits" : "transmit refused");
+	       HD2_TX_CARRIER ? HD2_TX_FM ? "FM voice and all its limits" : "the carrier and all its limits" : "transmit refused");
 	return 0;
 }

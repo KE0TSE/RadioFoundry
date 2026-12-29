@@ -98,14 +98,14 @@ updating. These lines are on the first page, under the keys and the signal level
 ### The bench carrier
 
 `make BOARD=hd2v3 HD2_TX=carrier` builds the first transmitter step ([spec 7.16](../../docs/spec/hardware-hd2v3.md#716-transmit-key-up-order-drive-and-power)).
-**It has never been keyed. Use it only with a dummy load on the antenna socket, and only after the owner's word at the time.** The default build, `HD2_TX=off`,
+**Passed on the radio on both bands. Use it only with a dummy load on the antenna socket, and only after the owner's word at the time.** The default build, `HD2_TX=off`,
 holds none of this code. `make -C boards/hd2v3 image-check HD2_TX=carrier` checks the image, and `full-test HD2_TX=carrier` runs the host test.
 
 | Rule | Value |
 |---|---|
 | What is sent | A carrier without audio or tones, while PTT itself is held on an FM channel or the VFO in FM |
 | Level | The 0.5 W column of the radio's own table, 20 % of the drive's range at the very most |
-| Length | 2 s at most, ended by a hardware timer. The screen shows transmit until PTT is released |
+| Length | 2 s at most, ended by a hardware timer. The core is told, so the screen returns to receive |
 | Again | After PTT has been up for 0.1 s and 3 s have passed |
 | Frequencies | Inside 144 to 148 and 420 to 450 MHz, the edges themselves refused |
 | Refused | Battery under 7.0 V, a power table missing or outside 5 to 20 %, an RF chip fault, any other mode, anything that isn't PTT |
@@ -113,6 +113,21 @@ holds none of this code. `make -C boards/hd2v3 image-check HD2_TX=carrier` check
 The fourth Diagnostics page (`*` three times) shows the last attempt: the result or the reason for a refusal, the frequency and the number
 of transmissions, the drive in percent and DAC counts, the length in ms, and the RF chip's registers 0x30 read on air (7046 or 6046) and
 0x0A read before (4380, else the key-up is refused with `driver`).
+
+### FM voice on the bench
+
+`make BOARD=hd2v3 HD2_TX=fm` sends the microphone on FM, at the same 0.5 W and under the rules above but for these. **Never keyed. The dummy load and
+the owner's word at the time are needed again.**
+
+| Rule | Value |
+|---|---|
+| What is sent | The microphone, with the channel's bandwidth and its CTCSS tone or DCS code. No turn-off tail |
+| Levels | Microphone gain, deviation and sub-audio from the radio's own tuning data if its six records agree, else stock's defaults. The mic gain setting has no effect yet |
+| Length | 30 s at most. After a cut the core is told, so the screen returns to receive |
+| Again | 0.3 s after PTT ended it, 3 s after a cut or a failure |
+
+The fourth Diagnostics page has one line more: registers 0x41, 0x59, 0x58 and 0x3A read on air. Expected with stock's defaults: `41=431B 59=09D0`,
+`58=8085` with a tone or `840D` without, and a `3A` that starts with 4.
 
 ### Diagnostics for sound
 

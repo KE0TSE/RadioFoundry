@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
-// The first transmitter step (docs/spec/hardware-hd2v3.md 7.16, HANDOFF.md): an unmodulated carrier at the radio's own 0.5 W
-// level while PTT is held, 2 s at most. Only in a build with HD2_TX=carrier. No microphone, tone, modem or data.
+// The transmitter (docs/spec/hardware-hd2v3.md 7.16, HANDOFF.md), at the radio's own 0.5 W level while PTT is held. With
+// HD2_TX=carrier an unmodulated carrier, 2 s at most. With HD2_TX=fm FM voice with the channel's sub-audio, 30 s at most. No
+// modem, data or tone calls.
 //
 // live means that the pins and the drive may be up. The limit timer's interrupt, a power off and every failure clear it and
 // switch both off. Every step that raises something checks it with interrupts off, so
@@ -20,8 +21,10 @@
 #endif
 
 enum {
-	LIMIT_US = 2000000,	// from before the first pin to the cut
-	REST_MS = 3000,		// after a transmission
+	LIMIT_US = HD2_TX_FM ? 30000000 : 2000000,	// from before the first pin to the cut
+	REST_MS = 3000,		// after a transmission, but
+	REST_SENT_MS = HD2_TX_FM ? 300 : REST_MS,	// after one that PTT ended
+	CHECK_MS = HD2_TX_FM ? 250 : 0,	// between looks at the RF chip on air: its bus could be heard in the voice
 	RELEASED_MS = 100,	// PTT up this long before a press counts
 	BATTERY_MIN_MV = 7000,
 	DRIVE_MAX = 20 * 4095 / 100,	// the hard ceiling of this build, 819
@@ -29,6 +32,7 @@ enum {
 	// Stock's steps are 8 and 4 turns of a delay loop of unknown length. Ours: 3 ms up, 1.5 ms down
 	UP_US = 50, DOWN_US = 25
 };
+#define CUT (HD2_TX_FM ? "cut at 30 s" : "cut at 2 s")
 _Static_assert(DRIVE_MAX == 819, "20 % of the DAC's range");
 
 static volatile bool live, was_cut, stopped;	// stopped: the radio is switching off, for good
@@ -36,7 +40,7 @@ static volatile uint32_t began_us, ended_us;
 static bool pressed_anew;	// PTT was released since start-up and since the last attempt
 static bool up;			// PTT read as released
 static uint32_t up_since, rest_from;
-static bool resting;
+static uint32_t rest_ms, checked_at;	// rest_ms 0: none due
 static uint32_t pad;		// channel B's pad as start-up found it
 static hd2_tx_diag_t last = { .result = "none" };
 
@@ -120,7 +124,7 @@ static void finish(const char *result)
 	pa_power(false);
 	last.result = result;
 	last.ms = last.keyed ? (uint16_t)((ended_us - began_us) / 1000u) : 0;
-	resting = true;
+	rest_ms = REST_MS;
 	rest_from = hal_millis();
 }
 
@@ -155,8 +159,8 @@ static const char *refusal(uint32_t hz, bool fm, bool fresh)
 		return "not FM";
 	if (hrc_pin_read(HD2_PTT) || !fresh)
 		return "no fresh PTT";
-	if (resting && hal_millis() - rest_from < REST_MS)
-		return "wait 3 s";
+	if (hal_millis() - rest_from < rest_ms)
+		return "wait";
 	if (!(hz > 144000000u && hz < 148000000u) && !(hz > 420000000u && hz < 450000000u))
 		return "band";
 	if (hd2_battery_now_mv() < BATTERY_MIN_MV)
@@ -166,7 +170,7 @@ static const char *refusal(uint32_t hz, bool fm, bool fresh)
 	return hd2_rf_ok() ? NULL : "RF chip";
 }
 
-bool hd2_tx_start(uint32_t hz, bool fm)
+bool hd2_tx_start(uint32_t hz, bool fm, const hd2_voice_t *voice)
 {
 	bool fresh = pressed_anew;
 	pressed_anew = false;	// whatever comes of it, the next one takes a new press
@@ -183,9 +187,9 @@ bool hd2_tx_start(uint32_t hz, bool fm)
 	live = true;
 	hrc_timer_oneshot(TIMER_BOARD, LIMIT_US);
 	// 7.16 steps 1 and 2: the receiver off, the RF chip on the frequency and transmitting
-	hd2_carrier_t rf = hd2_rf_carrier(hz, &last.driver);
+	hd2_carrier_t rf = hd2_rf_carrier(hz, voice, &last.driver);
 	if (rf != HD2_CARRIER_ON) {
-		finish(rf == HD2_CARRIER_DRIVER ? "driver" : "RF chip failed");
+		finish(rf == HD2_CARRIER_DRIVER ? "driver" : rf == HD2_CARRIER_SPEAKER ? "speaker on" : "RF chip failed");
 		was_cut = false;
 		return false;
 	}
@@ -196,11 +200,16 @@ bool hd2_tx_start(uint32_t hz, bool fm)
 	// 5
 	if (last.keyed)
 		ramp(last.drive, true);
-	if (!live || !hd2_rf_transmitting(&last.control)) {
+	bool ok = live && hd2_rf_transmitting(&last.control);
+#if HD2_TX_FM
+	ok = ok && hd2_rf_voice_words(last.words);
+#endif
+	if (!ok || !live) {
 		finish(was_cut ? "cut in key-up" : "RF chip failed");
 		was_cut = false;
 		return false;
 	}
+	checked_at = hal_millis();
 	last.count++;
 	last.result = "on air";
 	return true;
@@ -210,7 +219,7 @@ void hd2_tx_stop(void)
 {
 	if (was_cut) {
 		was_cut = false;
-		finish("cut at 2 s");
+		finish(CUT);
 		return;
 	}
 	if (!live)
@@ -224,7 +233,9 @@ void hd2_tx_stop(void)
 	hrc_irq_restore(s);
 	bool cut = was_cut;
 	was_cut = false;
-	finish(cut ? "cut at 2 s" : "sent");
+	finish(cut ? CUT : "sent");
+	if (!cut)
+		rest_ms = REST_SENT_MS;
 }
 
 // Every 10 ms or so. True: the transmission is over and the RF chip wants its receive set-up
@@ -244,7 +255,10 @@ bool hd2_tx_poll(void)
 		hd2_tx_stop();
 		return true;
 	}
-	if (live && !hd2_rf_transmitting(&last.control)) {
+	if (!live || now - checked_at + 1 <= CHECK_MS)
+		return false;
+	checked_at = now;
+	if (!hd2_rf_transmitting(&last.control)) {
 		finish("RF chip lost");
 		return true;
 	}

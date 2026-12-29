@@ -8,6 +8,7 @@
 #include "hal_time.h"
 #include "hd2_full.h"
 #include "platform.h"
+#include "radio/radio.h"
 #include "rf_link.h"
 
 enum { RETRY_MS = 5000 };
@@ -78,17 +79,22 @@ static void set_mode(radio_mode_t mode)
 	failed_at = hal_millis() - RETRY_MS;
 }
 
-static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
+static at1846s_tone_t tone_type(const subtone_t *tone)
 {
 	static const at1846s_tone_t types[] = {
 		[TONE_NONE] = AT1846S_TONE_NONE, [TONE_CTCSS] = AT1846S_TONE_CTCSS,
 		[TONE_DCS] = AT1846S_TONE_DCS, [TONE_DCS_INV] = AT1846S_TONE_DCS_INV
 	};
+	return tone != NULL && tone->type <= TONE_DCS_INV ? types[tone->type] : AT1846S_TONE_NONE;
+}
+
+static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
+{
 	if (!board_in_band(hz, false))
 		return false;
 	want.hz = hz;
 	want.bw = bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5;
-	want.tone = tone != NULL && tone->type <= TONE_DCS_INV ? types[tone->type] : AT1846S_TONE_NONE;
+	want.tone = tone_type(tone);
 	want.value = tone != NULL ? tone->value : 0;
 	want.set = true;
 #if HD2_TX_CARRIER
@@ -98,7 +104,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 }
 
 #if HD2_TX_CARRIER
-// A carrier while PTT itself is held (tx_full.c). The channel's power, bandwidth and tone don't matter to it
+// While PTT itself is held (tx_full.c). There is one power level. The bandwidth and the tone are used with HD2_TX=fm only
 static void end_tx(void)
 {
 	hd2_tx_stop();
@@ -108,10 +114,13 @@ static void end_tx(void)
 
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
-	(void)bw;
 	(void)power;
-	(void)tone;
-	if (hd2_tx_start(hz, !dmr))
+	hd2_voice_t voice = { .bw = bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5, .tone = tone_type(tone),
+			      .value = tone != NULL ? tone->value : 0 };
+#if HD2_TX_FM
+	voice.mic = hd2_cal.mic;
+#endif
+	if (hd2_tx_start(hz, !dmr, &voice))
 		return true;
 	end_tx();
 	return false;
@@ -176,8 +185,10 @@ static uint8_t watch(void)
 		hd2_dmr_watch();
 #endif
 #if HD2_TX_CARRIER
-	if (hd2_tx_poll())
+	if (hd2_tx_poll()) {
 		end_tx();
+		radio_req_ptt(false);	// over for the core and the screen too, if PTT is still down after a cut
+	}
 	next = hd2_tx_live() && next > 10 ? 10 : next;
 #endif
 	return next;

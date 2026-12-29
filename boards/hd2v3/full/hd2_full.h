@@ -16,6 +16,7 @@
 #include "config.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "ui/fmt.h"
+#include "rf_link.h"
 
 // Bits of hd2_input.scan(): the matrix positions in hd2_key_name's order, then the keys with a pin of their own.
 enum {
@@ -47,6 +48,10 @@ typedef struct {
 	bool half_ok;		// the power table was found and its 0.5 W column is 5 to 20 % throughout
 	uint8_t half[HD2_POWER_POINTS];
 #endif
+#if HD2_TX_FM
+	bool mic_ok;		// mic is the radio's own, else stock's default
+	hd2_mic_t mic;
+#endif
 } hd2_cal_t;
 extern hd2_cal_t hd2_cal;
 void hd2_cal_load(void);
@@ -55,16 +60,17 @@ void hd2_cal_load(void);
 uint32_t hd2_cal_half_watt(uint32_t hz);	// the 0.5 W drive in hundredths of a percent, 0 none
 uint32_t hd2_battery_now_mv(void);		// not averaged
 
-// The carrier (tx_full.c). Radio task only, but for power_off and the diagnostics
+// The transmitter (tx_full.c). Radio task only, but for power_off and the diagnostics
 typedef struct {
 	const char *result;	// of the last attempt, or why it was refused
 	uint32_t hz, count;	// transmissions since start-up
 	uint16_t percent100, drive, ms;
 	uint16_t control, driver;	// the RF chip's 0x30 on air, and its 0x0A read before
 	bool keyed;
+	uint16_t words[4];	// HD2_TX=fm: 0x41, 0x59, 0x58 and 0x3A read on air
 } hd2_tx_diag_t;
 void hd2_tx_init(void);
-bool hd2_tx_start(uint32_t hz, bool fm);
+bool hd2_tx_start(uint32_t hz, bool fm, const hd2_voice_t *voice);
 void hd2_tx_stop(void);
 bool hd2_tx_poll(void);
 bool hd2_tx_live(void);
