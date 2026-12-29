@@ -150,9 +150,9 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## DMR bench result, December 28
 
-Both DMR test builds (shared and stock RF words): strong signal, `af` pinned at -2427, `swing` 130, `tk` 0. The RF chip's audio doesn't
-reach the modem because its bias, DAC channel C, was off (spec 7.14, corrected). Fixed in the code, offline only: entering DMR sets the bias
-and leaving it switches the channel off. Channel B (PA drive) stays at 0 and powered down. Next: the same DMR test with this build.
+- Without the modem's bias: no sync. With it (ba9eeca7) and `HD2_DMR_WORDS=stock`: **calls decode**, caller on the screen, no CRC errors.
+  With the shared RF table: no caller. Stock's words become the default.
+- No voice and no key beeps. `codec 321 frames 0`. Beeps have never played from flash. See spec 7.15: start the codec as stock does.
 
 ## Questions for the spec side
 

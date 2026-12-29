@@ -420,6 +420,7 @@ masks, thresholds, 0x424 = 0x551010, RF_RECV_DELAY 0x36B0 and IF words as the sh
 
 | Item | Stock on this radio |
 |---|---|
+| **Bench, December 28** | With the bias (below) and stock's RF chip words, `HD2_DMR_WORDS=stock`: calls decode, 333 voice bursts, no CRC errors, color code, slot and caller right at -67 dBm. With the shared RF table: no caller. **Stock's words are the ones to use** |
 | RF_MODE (0x104) | AF receive with averaging, **AF gain 0x4C**, RX IQ inverted, two-point, bit 7 clear: 0x034C9860, or 0x034C9060 with bit 11 clear. It sets bit 11 in one of its work modes only (which one wasn't traced). The first is the RT10's word |
 | RF_CONTROL (0x110) | 0x00040A09, or 0x00040F09 in the mode that sets bit 11 |
 | ADC_CONTROL, DAC_CONTROL | ADC \|= 0x41C3. DAC: bit 31 set, bits 5 and 2 cleared |
@@ -449,3 +450,24 @@ table; stock's words are the fallback if the modem doesn't sync.
 How to tell on the radio: PHASE_OUT (0x128) swings about its center by more than a thousand counts on a DMR signal when the
 audio reaches the modem. In the FM bench runs it stayed at 0x3B433B43, with the modem in FM; that says nothing about DMR.
 
+### 7.15 The SoC's audio codec: start-up
+
+Bench, December 28: codec beeps play when our code runs from RAM after the ROM loader (7.12). From flash, after the stock bootloader,
+no build has ever beeped, by either beep path, and with DMR decoding and the voice codec found, no voice frame reaches it: `codec 321
+frames 0`. FM sound, which doesn't use the codec, works. Working assumption: the codec doesn't start in the full image. Not proven.
+
+Stock starts it in steps with pauses. Codec registers are the byte registers at 0x160009C0. Its set-up, in order:
+
+| Step | Write | Then wait |
+|---|---|---|
+| 1 | CR_VIC (0x12) \|= 3 | |
+| 2 | SYS_SOFT_RSTN bit 4 = 0 | 2 ms |
+| 3 | CR_VIC bit 0 = 0 | 100 ms |
+| 4 | CR_VIC bit 1 = 0. CR_CK (0x13) = 0x40. CR_MIC1 (0x0B) = 0. CR_MIC2 (0x0C) \|= 0x40. AICR_ADC (0x09) = 0xC0. CR_ADC (0x0F) bit 4 = 0 | 100 ms |
+| 5 | CR_ADC bit 7 = 0. AICR_DAC (0x08) = 0xC0. CR_DAC (0x0D) bit 4 = 0 | until LINEOUT_CTRL bit 31 reads 0, polled every 10 ms |
+| 6 | CR_DAC bit 7 = 0 | 100 ms |
+| 7 | GCR_DACL (0x1F) = 0xB9, GCR_ADCL (0x25) = 0x8E, LINEOUT_CTRL = 0 until there is sound | |
+
+The waits are read as milliseconds rounded up to the 10 ms tick. The first set-up at power-on also clears SYS_SOFT_RSTN bit 3, and skips step
+1. At every DMR receive set-up stock writes SYS_SOFT_RSTN = 0xFFFFFFFC, so every block but the ones of bits 0 and 1 is out of reset.
+The shared power-on set-up writes all codec registers at once while bit 4 is 0, with no pause, and ends at 0x190.
