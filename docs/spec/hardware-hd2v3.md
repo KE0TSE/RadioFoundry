@@ -558,6 +558,27 @@ gain by its distance from 10. Narrow and wide use the same numbers: the chip's b
 **Bench, December 28 (97b09077, dummy load):** the carrier keys on 2 m and 70 cm, 0x0A reads back 0x4380 and 0x30 0x7046, and a second radio receives it on
 446.050 and 146.550. The owner's meter shows about the same with stock on its 0.5 W setting, and 0.0 W on 70 cm with both.
 
+#### DMR transmit
+
+Stock runs the **whole key-up and key-down of 7.16 for every burst**, in a task woken by the modem's RF TX and RF RX interrupts: the scheme of
+`platform/hrc7000/dmr_rfburst.h`. No step order differs from FM. RF_CONTROL 0x00040A09: RF TX interrupt 1.0 ms ahead.
+
+| Item | Stock |
+|---|---|
+| Modulation | from the HR_C7000's two modulation outputs, not through the RF chip's audio: RF chip deviation is **0** (0x59 bits 15:6), pin 0x31 = 0, line out off |
+| RF chip, once a transmission | its DMR receive values stay (0x0A = 0x4381, 0x44 = 0x0AD1, 0x33 = 0x45F5, 0x39 = 0x0F24, 0x3A = 0x0009 with the receive bits); 0x58 = 0xBCFD; 0x59 = 0 << 6 with the low bits kept; 0x41 = 0x4700 with the gain in bits 6:0 |
+| RF chip, each burst | 0x40 = 0x30 (receive on DMR has 0x31), 0x30 with bits 7 to 5 clear, 0x05, 0x29, 0x2A for the transmit frequency, no offset, then 0x30 bit 6 = 1 with bits 7 and 5 clear (0x4046). Receive again: 0x30, frequency, 0x30 bit 5, 0x40 = 0x31 |
+| RF_MODE | the receive value 0x034C9860 stays, so transmit IQ invert (bit 7) = 0 |
+| 0x108 | t << 24 \| t << 16, t = FreqErr |
+| 0x114 | bits 7:0 first modulation level, 15:8 second, 25:16 the receive DC as now |
+| Levels | `DTDE`, offset 1025: after the tag 24 records of 3 bytes **[codec microphone gain, first level, second level]** at TxPwr's 24 frequencies, a straight line between them. Default 4, 87, 87 at 136 MHz to 4, 66, 66 at 173.8; about 29 to 22 on UHF; the two levels differ by 1 at most |
+| Microphone | the codec's own input, gain register 0x160009E5 = 0x80 \| gain (0 to 63) |
+| Ramp | per step a delay loop of about 7 us up and 4 us down at 168 MHz plus software floating point: **about 0.5 to 0.7 ms up, 0.3 to 0.5 ms down** (estimated from the code, not measured) |
+| DAC channel C | 1825 all the time |
+| `DTXG`, `DRFT`, `DPAT` | can be empty on a radio that works, so nothing depends on them |
+
+The voice codec carved in 7.13 holds the encoder too (`encode`, `enc_init`, `enc_set`, `fec_init` in `codec-3.2.1.json`).
+
 First transmissions, in this order, each with the owner's word at the time and **a dummy load on the antenna socket**:
 
 1. FM carrier without audio, 0.5 W level, one key-up of at most 2 s, on 2 m and then 70 cm. Checks: carrier on frequency, meter reading, no reset, clean key-down.
