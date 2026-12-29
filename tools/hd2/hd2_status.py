@@ -16,10 +16,17 @@ import rfoundry_debug as rd
 FIELDS = {
     'board','uptime_ms','display','ms','state','screen','mode','tx','rx','tasks.heap_min_free',
     'dmr.built','dmr.active','dmr.codec','dmr.modem_voice','dmr.killed','voice.rx_frames',
+    'dmr.hear_all','dmr.hear_all_latch','voice.rx_in','voice.rx_concealed','voice.rx_silence',
+    'dmr.modem_stalls','dmr.modem_fault','dmr.modem_recovers','call.rx_calls','call.rx_calls_played',
+    'call.rx_voice_bursts','call.rx_lost_frames','voice.rx_bad','voice.rx_lost','voice.rx_underruns',
+    'p25.built','p25.on','p25.fit','p25.rx','p25.played','p25.rx_nac','p25.run.rx_nac',
+    'p25.begins','p25.begin_fails','p25.mem_lent','p25.rx_chunks','p25.units','p25.rx_calls',
+    'p25.voice','p25.voice_bad','p25v.built','p25v.in','p25v.frames','p25v.bad','p25v.concealed',
+    'p25v.calls','p25v.overflows','p25v.underruns','p25.rx_work_us','p25.rx_span_us',
     'pos.gps_present','pos.gps_on','pos.gps_nmea','pos.gps_baud','pos.gps_heard','pos.gps_fix',
     'pos.gps_sats','pos.age_s','pos.src','input.encoder_total',
 }
-SECTIONS = ('core','link','board','dmr','aprs_set','aprs','tasks')
+SECTIONS = ('core','link','board','dmr','dmr_stats','p25','aprs_set','aprs','tasks')
 
 
 def sample(debug):

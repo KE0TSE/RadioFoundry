@@ -44,7 +44,8 @@ stock after a one-sector application test.
 ## Development order
 
 - [x] Verify [analog FM transmit](../../../tools/hd2/FM-transmit.md) and return to receive.
-- [ ] Verify P25 and DMR voice receive with clear test signals.
+- [x] Start the DMR and conventional P25 receivers on hardware and return to FM.
+- [ ] Verify [digital speech](../../../tools/hd2/README.md#test-19-digital-receive) on clear DMR simplex and P25 Phase 1 calls.
 - [ ] Measure FM power and deviation on a calibrated bench.
 - [ ] Run the web updater locally with Web Serial. Implement both entry paths,
       cancel and release BREAK cleanly, show progress and verify firmware and protected sectors.
@@ -60,7 +61,7 @@ stock after a one-sector application test.
 - Test 14 received narrow FM speech on 462.6375 MHz and GPS produced a 3D fix
   over UART2 at 9600 baud.
 - Test 18 passed clear FM speech to a second radio, repeated PTT and return to
-  receive. P25 and DMR voice remain unverified.
+  receive. Test 19 switched through DMR, P25 and FM. Digital voice remains unverified.
 - The 2 MiB program flash starts at `0x03000000`. Use 4 KiB sectors.
   The exact erase behavior of the official updater is unknown.
 
@@ -70,7 +71,8 @@ stock after a one-sector application test.
 | `0xC000..0xD000` | Preserve version record |
 | `0xD000..0x67000` | Test 14 application, 90 verified sectors |
 | `0x67000..0x68000` | Tests 15–18 use one extra sector, 91 verified in total |
-| `0x68000..0x6F000` | Additional linker space outside Test 18 |
+| `0x68000..0x6A000` | Test 19 extends the application to 93 verified sectors. Use `--test19` for rollback |
+| `0x6A000..0x6F000` | Additional linker space outside Test 19 |
 | `0x6F000..0x200000` | Preserve remainder including [stock voice windows](../../../tools/hd2/hd2_codec.py) |
 
 The separate 64 MiB data chip contains settings and possible calibration data.

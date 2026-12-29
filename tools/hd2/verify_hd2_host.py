@@ -11,6 +11,8 @@ import tempfile
 
 
 TESTS = 'quadratureTest inputTest at1846sTest subaudioTest nmeaLineTest gpsRxTest gpsBaudTest gpsSetupTest gpsPowerTest dmrCallTest dmrRxChainTest stubEntryTest stubLinkTest hrc7000RxChainTest hrc7000DmrTest hrc7000PcmTest hrc7000IrqStallTest aprsRadioTest dmrDataChainTest dmrDataTest dmrDataServiceTest debuglinkDmrDataTest uiFlowTest spiNorTest settingsTest codeplugTest'.split()
+TESTS += ('hrc7000AirTest airSoftmodemTest airFramerTest imbeVoiceTest p25Test '
+          'p25EngineTest radioCoreTestP25 ambeVoiceTest ambeFecTest').split()
 SRC = pathlib.Path(__file__).resolve().parent
 
 
@@ -45,7 +47,7 @@ def verify(backup):
         print('Skipping stockSlotTest without private inputs',flush=True)
     for name,extra in native.items():
         if name=='fmBenchTest':
-            for version in (16,17,18):
+            for version in (16,17,18,19):
                 subprocess.run(flags+[f'{board}/tests/{name}.c',*extra,f'-DHD2_TEST{version}=1','-o',name],check=True)
                 subprocess.run(['./'+name],check=True)
             continue

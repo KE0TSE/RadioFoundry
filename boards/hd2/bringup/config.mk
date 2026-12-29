@@ -6,7 +6,16 @@ override CONFIG_FM := y
 CONFIG_DMR ?= y
 override CONFIG_SUBTONE := y
 override CONFIG_AM_RX := n
+ifeq ($(HD2_TEST19),y)
+# Conventional Phase 1 and DMR share the HR_C7000 and voice workspace.
+override CONFIG_DMR := y
+override CONFIG_P25 := y
+override CONFIG_P25_TRUNK := n
+override CONFIG_P25_PHASE2 := n
+LTO := 1
+else
 override CONFIG_P25 := n
+endif
 override CONFIG_NXDN := n
 override CONFIG_YSF := n
 override CONFIG_DMR_PRIVACY := n

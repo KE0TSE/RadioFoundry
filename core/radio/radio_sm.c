@@ -1684,6 +1684,10 @@ static bool tx_held(const radio_sm_t *sm)
 
 static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
+#if RADIO_DIGITAL_RX_ONLY
+	if (sm->view.ch.mode != RADIO_MODE_FM)
+		return false;
+#endif
 	if (tx_held(sm)) {
 		return false;
 	}
@@ -1697,6 +1701,10 @@ static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t pow
 static uint8_t tx_check(const radio_sm_t *sm)
 {
 	const channel_t *ch = &sm->view.ch;
+#if RADIO_DIGITAL_RX_ONLY
+	if (ch->mode != RADIO_MODE_FM)
+		return TXDENY_RX_ONLY;
+#endif
 	// A trunked channel's frequencies are the system's: checked when it keys (p25t_tick, p25t_burst)
 	bool trunk = ch->kind == CODEPLUG_KIND_P25_TRUNK;
 	if (sm->set.tx_inhibit || (!trunk && !tx_limit_allows(ch->tx_hz))) {
@@ -2417,6 +2425,14 @@ static void dmr_begin(radio_sm_t *sm)
 	}
 	sm->dmr_rx_hz = sm->view.ch.rx_hz;
 	dmr_load_channel(sm);
+#if DMR_MONITOR_ON_ENTRY
+	// Let the usual Hear All control change this after entry.
+	if (!sm->dmr_running) {
+		sm->hear_all_latch = true;
+		sm->latch_vfo = sm->view.vfo;
+		sm->latch_ch = sm->view.channel_number;
+	}
+#endif
 	dmr_configure(sm);
 	if (!sm->dmr_running && board.dmr != NULL) {
 		sm->dmr_running = dmr_call_start();

@@ -589,7 +589,10 @@ HRC_FLASHFUNC static void air_event(const air_event_t *ev, void *ctx)
 
 HRC_FLASHFUNC static uint32_t air_fit(const air_profile_t *p)
 {
-	uint32_t f = air_softmodem_rx_fit(p, copy()) | hrc7000_air_tx_fit(p);
+	uint32_t f = air_softmodem_rx_fit(p, copy());
+#if !RADIO_DIGITAL_RX_ONLY
+	f |= hrc7000_air_tx_fit(p);
+#endif
 	// Untested until the board says its receive and transmit were checked on air (modem-hrc7000.md 10.4)
 	return f != 0 && (brd == NULL || !brd->air_verified) ? f | AIR_FIT_UNTESTED : f;
 }

@@ -6,7 +6,10 @@
 #define HD2_FM_TX_H
 #include "receiver.h"
 
-#if HD2_TEST17 || HD2_TEST18
+#if HD2_TEST18 || HD2_TEST19
+#define HD2_RESTORE_RX 1
+#endif
+#if HD2_TEST17 || HD2_RESTORE_RX
 #define HD2_LOCAL_PTT 1
 #endif
 #if HD2_TEST16 || HD2_LOCAL_PTT
@@ -30,7 +33,7 @@ typedef struct {
 	void (*modulate)(const hd2_fm_cal_t *cal);
 	void (*idle)(void);
 	bool (*enable)(uint16_t apc);
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 	bool (*resume_rx)(void); // RF task, after the PA is off and TX is disarmed
 #endif
 } hd2_fm_hw_t;

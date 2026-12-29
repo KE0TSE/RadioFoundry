@@ -12,6 +12,24 @@ import hd2_app as app
 import test_hd2_trial as model
 
 
+def flash_symbols():
+    """LTO renames local symbols and moves them out of the board.o map entry."""
+    elf = (app.BUILD/'rfoundry_hd2.elf').read_bytes()
+    hdr = app.layout.ELF.unpack_from(elf)
+    sections = [struct.unpack_from('<10I',elf,hdr[6]+i*hdr[11]) for i in range(hdr[12])]
+    sym = struct.Struct('<IIIBBH')
+    for section in sections:
+        if section[1] != 2 or section[9] != sym.size:  # SHT_SYMTAB
+            continue
+        strings = sections[section[6]][4]
+        for off in range(section[4],section[4]+section[5],sym.size):
+            name,addr,size,info,_,index = sym.unpack_from(elf,off)
+            if index and size and app.layout.ENTRY <= addr < app.layout.ENTRY + app.SIZE:
+                start = strings+name
+                label = elf[start:elf.index(b'\0',start)].decode('ascii').split('.lto_priv.')[0]
+                yield label,addr,size,info & 15
+
+
 class Application(unittest.TestCase):
     def setUp(self):
         self.bench = model.Trial()
@@ -27,6 +45,12 @@ class Application(unittest.TestCase):
             app.transfer(self.link,self.stock,self.diag,self.data,mode)
 
     def test_status_led_is_callable(self):
+        if app.BUILD_ID == 'test19':
+            symbols = list(flash_symbols())
+            power, = [a for n,a,s,t in symbols if n=='power' and t==1 and s>=32]
+            led, = [a for n,a,s,t in symbols if n=='idle_led' and t==2]
+            self.assertEqual(struct.unpack_from('<I', self.data, power-app.layout.ENTRY+7*4)[0], led)
+            return
         mapping = (app.BUILD/'rfoundry_hd2.map').read_text(encoding='utf8')
         def address(name):
             matches = re.findall(r'(?m)^\s*\.'+name+r'\s+(0x[0-9a-f]+)\s+0x[0-9a-f]+\s+build/hd2/boards/hd2/board\.o$',mapping)
@@ -37,6 +61,17 @@ class Application(unittest.TestCase):
         led = struct.unpack_from('<I',self.data,power+7*4)[0]
         self.assertEqual(led,address(r'text\.idle_led'))
         self.assertGreaterEqual(led,app.layout.BASE+app.APP)
+
+    def test_digital_receive_bindings(self):
+        if app.BUILD_ID != 'test19':
+            self.skipTest('Test 19 digital receive image only')
+        symbols = list(flash_symbols())
+        start,size = [(a-app.layout.ENTRY,s) for n,a,s,t in symbols if n=='board' and t==1][0]
+        descriptor = self.data[start:start+size]
+        for provider in ('hrc_air','hrc_baseband','hrc_dmr','hrc_audio_pcm','hrc_vocoder'):
+            addr, = [a for n,a,s,t in symbols if n==provider and t==1]
+            self.assertIn(struct.pack('<I',addr),descriptor,provider)
+        self.assertTrue(any(n=='imbeVoiceRxStart' and t==2 for n,a,s,t in symbols))
 
     def test_install_returns_to_exact_stock(self):
         sectors, sums = self.link.sectors, self.link.sums

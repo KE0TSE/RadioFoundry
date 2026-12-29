@@ -29,6 +29,7 @@ BENCH = {
     'test16': (371436, 'f219b3ee37eb80c9b80d9e15d5db013d096c97ab79098e7fd16a08c992297b07'),
     'test17': (371152, '4a8c69f6b3117e38fc1a9335d22a0d3c4fa65765450867503eb528b3895d9b07'),
     'test18': (371348, '1cf09b0399c81123baa7af0f221f568b0f3ac7afaeee79d14b2da4558de62c49'),
+    'test19': (376844, '263f9dfc2a24c0d5e6e8e8354a4f5de24226c52d9ecd8708e592bed352d126f0'),
 }
 
 
@@ -40,7 +41,7 @@ def select_bench(version):
     BUILD = root/f'verified/hd2-{version}'
     OUTPUT = BUILD/'stage'
     NAME = f'RadioFoundry-HD2-V2-GPS-{version}-offset-D000.bin'
-    END = 0x68000
+    END = 0x6a000 if version == 'test19' else 0x68000
     BODY = range(APP+S, END, S)
     ALL = range(APP, END, S)
 
@@ -91,10 +92,14 @@ def stage():
                                        'GPS fix and satellite view','Channel selector','Runtime update entry'],
                unavailable=['RF transmission','Persistent settings','Calibrated battery meter'])
     if BUILD_ID in BENCH:
-        if BUILD_ID in ('test17', 'test18'):
+        if BUILD_ID in ('test17', 'test18', 'test19'):
             doc['enabled'].append('Physical PTT, four unmeasured FM levels, TX timeout off by default')
-            if BUILD_ID == 'test18':
+            if BUILD_ID in ('test18', 'test19'):
                 doc['enabled'].append('Retune after PTT, session-only power saving and four-level Quick Power')
+            if BUILD_ID == 'test19':
+                doc['enabled'].append('Clear conventional P25 Phase 1 and DMR voice receive, digital TX disabled')
+                doc['requires_hardware_test'].append('P25 Phase 1 and DMR voice on live signals')
+                doc['unavailable'].append('P25 TX, trunking and Phase 2')
         else:
             doc['enabled'].append('Single-attempt narrow FM TX bench mode, locked at startup')
         if BUILD_ID == 'test16':
@@ -324,7 +329,7 @@ if __name__=='__main__':
     builds = p.add_mutually_exclusive_group()
     for version in BENCH:
         builds.add_argument('--'+version, dest='bench', action='store_const', const=version,
-                            help='Use the pinned 91-sector '+version+' FM TX build')
+                            help='Use the pinned '+version+' image and matching sector range')
     p.add_argument('--restart',action='store_true',help='Request a software reset only after a verified install or restore')
     p.add_argument('mode',nargs='?',default='stage',choices=['stage','inspect','install','restore'])
     p.add_argument('--screen',action='store_true',help='Show verified block progress on the HD2 display')

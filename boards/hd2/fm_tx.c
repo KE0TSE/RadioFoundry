@@ -110,7 +110,7 @@ void hd2_fm_end(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw)
 	dev->state = AT1846S_STATE_IDLE;
 	rx->tuned = rx->gain_valid = rx->control_valid = false;
 	rx->hz = 0;
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 	// Both tx_off and the RF task's release poll can finish a call first.
 	// Whichever disarms TX must restore the last receive configuration once.
 	if (hw->resume_rx && !hw->resume_rx())

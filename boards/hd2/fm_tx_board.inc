@@ -116,7 +116,7 @@ static bool enable_drive(uint16_t apc)
 	return ok;
 }
 
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 static bool resume_rx(void)
 {
 	if (shutting_down || hrc_pin_read(HD2_PIN_SWITCH))
@@ -130,7 +130,7 @@ static bool resume_rx(void)
 #endif
 static const hd2_fm_hw_t hw = {
 	.held = held, .cut = cut, .modulate = modulate, .idle = fm_idle, .enable = enable_drive,
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 	.resume_rx = resume_rx,
 #endif
 };
@@ -183,7 +183,7 @@ static bool tx(uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *to
 	signal_valid = false;
 	route();
 	bool keyed = hd2_fm_begin(&transmitter, &receiver, &hw, cal, hz, width, level, tone);
-#if !HD2_TEST18
+#if !HD2_RESTORE_RX
 	if (!keyed && !receiver.tuned)
 		(void)rx(hz, RADIO_BW_12K5, NULL);
 #endif

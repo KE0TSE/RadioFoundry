@@ -6,7 +6,7 @@
 
 [Programming mode and factory recovery](../../boards/hd2/bringup/README.md#programming-mode) · [Analog FM transmit](FM-transmit.md) · [Development order](../../boards/hd2/bringup/README.md#development-order)
 
-This branch starts at RadioFoundry commit `fa816895`, the upstream revision used for the original HD2 port. It combines the Mac bring-up work with the Windows experiments through Test 18. Hardware observations apply to one V2 GPS unit with stock V2.1.3 GPS. **No general-purpose installer is provided.**
+This branch starts at RadioFoundry commit `fa816895`, the upstream revision used for the original HD2 port. It combines the Mac bring-up work with the Windows experiments through Test 19. Hardware observations apply to one V2 GPS unit with stock V2.1.3 GPS. **No general-purpose installer is provided.**
 
 ## What worked on the bench
 
@@ -18,6 +18,24 @@ This branch starts at RadioFoundry commit `fa816895`, the upstream revision used
 - Test 16 booted with four experimental FM levels and checked the selection against the PC request.
 - Test 17 uses physical PTT on the built-in channel with TX timeout Off by default. See [FM transmit](FM-transmit.md) for limits and checks.
 - Test 18 passed clear speech to a second radio, repeated PTT and return to receive. XLow was saved and read back for the session. RF power remains unmeasured.
+- Test 19 booted after the running-app update. DMR reported an active modem, codec available and Hear All enabled. Conventional P25 started with any NAC and processed 867 receive blocks. Switching back to FM stopped both digital receivers with zero reported RF errors. No digital voice frames were observed in this check.
+
+## Test 19 digital receive
+
+Use clear DMR simplex or conventional P25 Phase 1 within 136–174 or 400–480 MHz.
+Digital transmission, P25 trunking and Phase 2 are disabled. The existing experimental
+FM PTT is still available on the bench frequency. Leave PTT released for receive tests.
+
+1. From Home, press **Menu → 4 (Zones)**, select **VFO** and press **Menu**.
+2. Type the receive frequency without a decimal point and press **#** to tune.
+3. In the VFO, open **\* (Quick)** and press **4 (Mode)** to cycle FM → DMR → P25 → FM.
+   On a stored channel the same tile copies the channel to the VFO.
+4. DMR starts with **Hear All** enabled. P25 accepts any NAC (`0xF7E`) and all talkgroups.
+   Check speech on two separate clear calls at a low volume setting with the cable unplugged.
+
+For read-only checks with the cable connected, run `python tools/hd2/hd2_status.py --read --seconds 30`
+on the COM4 bench. Look for DMR voice frames or P25 units and decoded frames during a call.
+An advancing `p25.rx_chunks` counter alone only confirms that the receiver is processing samples.
 
 ## Offline checks
 
@@ -52,6 +70,11 @@ Use `-Test18` alone for the receive restoration and session power fixes, then
 `--test18` for placement and installation. The 371348-byte application starts
 at 0xD000 and takes 91 sectors.
 SHA-256 `1cf09b0399c81123baa7af0f221f568b0f3ac7afaeee79d14b2da4558de62c49`.
+
+Use `-Test19` alone for the digital receive build with link-time optimization.
+Select `--test19` for placement, installation and stock rollback so the last two
+sectors are included. The 376844-byte application starts at 0xD000 and takes 93 sectors.
+SHA-256 `263f9dfc2a24c0d5e6e8e8354a4f5de24226c52d9ecd8708e592bed352d126f0`.
 
 ## Source map
 

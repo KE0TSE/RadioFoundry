@@ -35,7 +35,7 @@ static bool enable(uint16_t level)
 static const hd2_fm_hw_t hw = {
 	.held = held, .cut = cut, .modulate = modulate, .idle = idle, .enable = enable
 };
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 static unsigned page, restores;
 static uint16_t bank1[128];
 static bool resume_rx(void)
@@ -57,7 +57,7 @@ static bool put(void *ctx, uint8_t reg, uint16_t word)
 {
 	(void)ctx;
 	if (!transfer()) return false;
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 	if (reg == 0x7f) {
 		page = word;
 		assert(page <= 1);
@@ -82,7 +82,7 @@ static bool get(void *ctx, uint8_t reg, uint16_t *word)
 {
 	(void)ctx;
 	if (!transfer()) return false;
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 	if (page) {
 		*word = bank1[reg];
 		return true;
@@ -121,7 +121,7 @@ static bool press(void)
 }
 int main(void)
 {
-#if HD2_TEST18
+#if HD2_RESTORE_RX
 	setup();
 	hd2_fm_hw_t repeated = hw;
 	repeated.resume_rx = resume_rx;
