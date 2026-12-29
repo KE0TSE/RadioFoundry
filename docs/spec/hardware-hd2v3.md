@@ -504,6 +504,22 @@ Level: **DAC B = percent x 4095 / 100**, percent 0 to 100, held there by a clamp
 with a straight line between the points, no extrapolation planned for our code. Four levels a point, in this order: Low, Medium, High, 0.5 W (order of the
 first three from their size; the fourth from the menu's 0.5 W switch, lowest in every row).
 
+**Between TxPwr and DAC B there is no further correction** (V3.2.1, FM and DMR, VHF and UHF; from the code, not measured):
+
+| Question | Finding |
+|---|---|
+| Interpolation | In floating point, on the transmit frequency. The result is cut to a **whole percent**, held to 100. Beyond a band's first or last point: that point's value |
+| Percent to DAC B | whole number percent x 4095 / 100, cut to a whole number. One calculation for every band, no offset, minimum or factor |
+| DAC B writes on transmit | only the ramp, which ends on that exact number. Nothing found that adjusts it during a transmission |
+| Battery voltage | not read anywhere in this path. The battery tuning record (`TBAT`) isn't read by it either (7.5) |
+| Temperature, forward power | no reading found in this path |
+| Separate PA bias | none found: no second DAC channel (C is the constant 1825 of the modem) and no pin besides 0x23, 0x33 and 0x36 |
+| RF chip | 0x0A is the same word on both bands, bits 5:0 = 0. The transmit tune writes only 0x40, 0x30, 0x05, 0x29 and 0x2A. 0x05 depends on the exact frequency, not on the band |
+| VHF against UHF | two differences: the table rows (split at 400 MHz) and pin 0x33 (0 VHF, 1 UHF) |
+| Level choice | the 0.5 W switch wins over the channel's Low, Medium or High. One exception by frequency: with an option set, the seven channels from 467.5625 to 467.7125 MHz always use **Low** |
+
+Not covered: whether stock refuses to transmit on a low battery, and any regulation in the PA hardware itself, which the image can't show.
+
 Default table in the image (the radio's own values replace it, from its tuning data):
 
 | Band | Points, MHz | 0.5 W | Low | Medium | High |
