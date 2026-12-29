@@ -41,6 +41,9 @@ static bool switch_on(void)
 static void latch(bool on)
 {
 	if (!on) {
+#if HD2_TX_CARRIER
+		hd2_tx_power_off();
+#endif
 		uint32_t s = hrc_irq_save();
 		board_rf_safe();
 		hrc_irq_restore(s);
@@ -56,6 +59,13 @@ static uint32_t read_mv(void)
 		sum += hrc_adc_read(HD2_BATTERY_ADC);
 	return sum / 10u * 993u / 1024u * 10u;	// whole counts, then whole 10 mV steps
 }
+
+#if HD2_TX_CARRIER
+uint32_t hd2_battery_now_mv(void)
+{
+	return read_mv();
+}
+#endif
 
 static uint16_t battery_mv(void)
 {

@@ -39,13 +39,40 @@ void hd2_keypad_lines(bool gpio);
 void hd2_display_repair(void);
 
 // The radio's tuning data (cal_full.c). Before hd2_modem_init
-enum { HD2_CENTER_DEFAULT = 0x80 };
+enum { HD2_CENTER_DEFAULT = 0x80, HD2_POWER_POINTS = 24 };
 typedef struct {
 	uint8_t center;		// the modem's center t
 	bool center_ok;		// from the radio, else the default
+#if HD2_TX_CARRIER
+	bool half_ok;		// the power table was found and its 0.5 W column is 5 to 20 % throughout
+	uint8_t half[HD2_POWER_POINTS];
+#endif
 } hd2_cal_t;
 extern hd2_cal_t hd2_cal;
 void hd2_cal_load(void);
+
+#if HD2_TX_CARRIER
+uint32_t hd2_cal_half_watt(uint32_t hz);	// the 0.5 W drive in hundredths of a percent, 0 none
+uint32_t hd2_battery_now_mv(void);		// not averaged
+
+// The carrier (tx_full.c). Radio task only, but for power_off and the diagnostics
+typedef struct {
+	const char *result;	// of the last attempt, or why it was refused
+	uint32_t hz, count;	// transmissions since start-up
+	uint16_t percent100, drive, ms, control;	// control: the RF chip's 0x30 on air
+	bool keyed;
+} hd2_tx_diag_t;
+void hd2_tx_init(void);
+bool hd2_tx_start(uint32_t hz, bool fm);
+void hd2_tx_stop(void);
+bool hd2_tx_poll(void);
+bool hd2_tx_live(void);
+void hd2_tx_power_off(void);	// before the power hold goes: nothing comes up again
+void hd2_tx_diag(hd2_tx_diag_t *d);
+void hd2_tx_diag_reset(void);
+#else
+static inline bool hd2_tx_live(void) { return false; }
+#endif
 
 // The modem, for the beeps and DMR (dmr_full.c). Its set-up runs once, before anything else here uses it.
 void hd2_modem_init(void);

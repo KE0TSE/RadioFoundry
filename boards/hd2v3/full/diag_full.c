@@ -26,6 +26,41 @@ static void codec_regs(sbuf_t *b, const uint8_t *regs)
 	}
 }
 
+// The fourth page, one empty line after the third's
+static bool tx_line(unsigned i, sbuf_t *b)
+{
+#if HD2_TX_CARRIER
+	hd2_tx_diag_t t;
+	hd2_tx_diag(&t);
+	switch (i) {
+	case 0:
+		return true;
+	case 1:
+		sb_str(b, "tx ");
+		sb_str(b, t.result);
+		return true;
+	case 2:
+		hd2_number(b, "tx Hz ", (int32_t)t.hz);
+		hd2_number(b, " keyed", (int32_t)t.count);
+		return true;
+	case 3:
+		hd2_number(b, "tx drive ", t.percent100 / 100);
+		sb_chr(b, '.');
+		sb_u32(b, t.percent100 % 100u, 2);
+		hd2_number(b, "% dac", t.drive);
+		sb_str(b, hd2_cal.half_ok ? " table ok" : " no table");
+		return true;
+	case 4:
+		hd2_number(b, "tx ms ", t.ms);
+		hex(b, " 30=", t.control, 4);
+		return true;
+	}
+#endif
+	(void)i;
+	(void)b;
+	return false;
+}
+
 bool hd2_sound_line(uint8_t i, char *buf, uint8_t len)
 {
 	static const uint8_t first[] = {C7_CODEC_AICR_DAC, C7_CODEC_AICR_ADC, C7_CODEC_CR_MIC1, C7_CODEC_CR_MIC2, C7_CODEC_CR_DAC};
@@ -98,7 +133,7 @@ bool hd2_sound_line(uint8_t i, char *buf, uint8_t len)
 		hd2_number(&b, " opened", (int32_t)p.opened);
 		return true;
 	default:
-		return false;
+		return HD2_TX_CARRIER && tx_line(i - 11, &b);
 	}
 }
 #endif

@@ -18,12 +18,17 @@
 
 _Static_assert(HRC_CPU_HZ == 168000000u && HRC_APB_HZ == 84000000u, "HD2 clock profile");
 
-// Receive only: no band may transmit, and hd2_radio.tx refuses whatever is asked.
+// Receive only: no band may transmit, and hd2_radio.tx refuses whatever is asked. With HD2_TX=carrier the two amateur bands
+// may, and come first: a frequency's last entry is the band the VFO scans
 static const band_t bands[] = {
+#if HD2_TX_CARRIER
+	{ 144000000, 148000000, true },
+	{ 420000000, 450000000, true },
+#endif
 	{ 136000000, 174000000, false },
 	{ 400000000, 480000000, false },
 };
-static const char *const power_names[] = { "Off" };
+static const char *const power_names[] = { HD2_TX_CARRIER ? "0.5W" : "Off" };
 
 static const keymap_entry_t keymap[] = {
 	{ KEY_MENU, ACT_SELECT, ACT_SELECT, false, false, 0 },
@@ -61,7 +66,8 @@ static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
 
 const board_t board = {
 	.name = "HD2-V3",
-	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_DMR ? CAP_DMR : 0),
+	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_DMR ? CAP_DMR : 0) |
+		(HD2_TX_CARRIER ? CAP_BEEP_NOT_IN_FM_TX : 0),
 	.bands = bands,
 	.band_count = sizeof bands / sizeof bands[0],
 	.power_count = 1,

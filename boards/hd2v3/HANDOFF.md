@@ -165,6 +165,8 @@ The owner has a dummy load and a power meter. Each new kind of transmission stil
 - Build choice `HD2_TX`: `off` (default, as now: refused everywhere) or `carrier`. Only `carrier` links any transmit code.
 - `carrier`: PTT on an FM channel sends an unmodulated carrier at the 0.5 W level for at most 2 s, then nothing until PTT is released and 3 s have
   passed. Microphone path closed, no tones. DMR and data stay refused.
+- Written, offline only, never keyed: `full/tx_full.c`, README "The bench carrier". First try: 146.520 and 446.000 MHz simplex, one press each.
+  Look for the meter's reading, the frequency on a second receiver, `sent` or `cut at 2 s` on Diagnostics, and FM receive working after it.
 - After it passes: FM voice, then DMR, then levels.
 - Guards that may change for `carrier` only: `BOARD_RX_ONLY` stays set for the modem code (no modem transmit yet), so the carrier path is board code. `locked_write`
   may let 0x30 bit 6 through only while the carrier code has armed it; every other caller is still refused. `check_image.py` gets a second profile that
@@ -172,6 +174,16 @@ The owner has a dummy load and a power meter. Each new kind of transmission stil
 - Guards that stay in both: storage limits, `board_rf_safe` on every crash and reset path, no modem, codec encoder, DMR, tone or data transmission.
 
 ## Questions for the spec side
+
+From the carrier step (December 28), each with the default used:
+
+1. RF chip 0x0A and 0x44 on transmit in stock (FM receive has 0x4380 and 0x0AAF). Default: the shared driver's 0x7C20 and 0x06CC. A meter
+   reading far from 0.5 W may come from 0x0A, so send it with the reading.
+2. For FM voice: stock's words on transmit for the audio path and deviation (0x3A, 0x40, 0x41, 0x42, 0x43, 0x58, 0x59), and which part of TxDev and TxGain goes
+   where. Is 0x31 = 1 all that opens the microphone, or is there a bias or supply pin too?
+3. CTCSS and DCS on transmit: from the RF chip, as the shared driver does it, or from the HR_C7000?
+4. The ramp's step time. Default: 50 us up and 25 us down, 3 ms and 1.5 ms in all.
+5. DAC channel B's pad (IO_DIPLEX2 bit 28) between transmissions: does stock leave it routed? Default: routed and powered only on air.
 
 From the codec start (December 28): our clock set-up doesn't write the second PLL, 0x018. Spec 7.1 has stock write 0x10A80C0C there. After
 the stock bootloader it is whatever that left. Does the audio codec's clock come from it, and when does stock set SYS_SOFT_RSTN bit 4

@@ -34,13 +34,26 @@ static bool fail_closed(void)
 
 // Only register write path. No RX table needs this bit on either page.
 // Never trust the page cache across a reset or a failed page select.
+#if HD2_TX_CARRIER
+// The one value with the transmit bit that may pass, once, while hd2_rf_carrier has set it. 0: none
+static uint16_t armed;
+#define ARMED(value) (armed != 0 && (value) == armed)
+#endif
+
 static bool locked_write(void *ctx, uint8_t reg, uint16_t value)
 {
 	(void)ctx;
 	if (fault)
 		return false;
+#if HD2_TX_CARRIER
+	bool transmit = reg == 0x30 && ARMED(value);
+	armed = transmit ? 0 : armed;
+	if (reg >= 0x80 || (reg == 0x30 && (value & 0x40) && !transmit))
+		return fail_closed();
+#else
 	if (reg >= 0x80 || (reg == 0x30 && (value & 0x40)))
 		return fail_closed();
+#endif
 	uint8_t packet[] = {reg, value >> 8, value & 255};
 	return i2c_gpio_write(&hd2_rf_bus, 0x71, packet, sizeof packet) || fail_closed();
 }
@@ -389,6 +402,39 @@ bool hd2_rf_tune_dmr(uint32_t hz)
 	receiving = true;
 	return true;
 }
+
+#if HD2_TX_CARRIER
+bool hd2_rf_receiving(void)
+{
+	return receiving && !fault;
+}
+
+// Key-up steps 1 and 2 (7.16). The shared driver's FM values, no sub-audio. The microphone's path stays closed: silence()
+// left the audio source on the codec, whose line out is off
+bool hd2_rf_carrier(uint32_t hz)
+{
+	silence();
+	receiving = tuned = false;
+	enable(false);
+	if (fault || chip.mode != AT1846S_MODE_FM || chip.bw < 0 || !at1846s_set_state(&chip, AT1846S_STATE_IDLE))
+		return false;
+	chip.mode = -1;		// every FM value again: audio_values changed some for the speaker
+	bool ok = at1846s_set_mode(&chip, AT1846S_MODE_FM) && at1846s_write(&chip, 0, 0x0A, 0x7C20) &&
+		  at1846s_write(&chip, 0, 0x39, reset_r39) && at1846s_set_rx_tone(&chip, AT1846S_TONE_NONE, 0) &&
+		  at1846s_set_tx_tone(&chip, AT1846S_TONE_NONE, 0) && at1846s_set_freq(&chip, hz, hz);
+	if (ok) {
+		armed = at1846s_state_value(chip.bw, AT1846S_STATE_FM_TX);
+		ok = at1846s_set_state(&chip, AT1846S_STATE_FM_TX);
+	}
+	armed = 0;
+	return ok && !fault;
+}
+
+bool hd2_rf_transmitting(uint16_t *control)
+{
+	return !fault && at1846s_read(&chip, 0, CTRL, control) && (*control & 0xE0) == 0x40;
+}
+#endif
 
 bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags)
 {

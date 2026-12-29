@@ -29,6 +29,14 @@ bool hd2_rf_ok(void);
 bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value);
 // Tune and receive a DMR channel, the audio to the modem and nothing to the speaker
 bool hd2_rf_tune_dmr(uint32_t hz);
+#if HD2_TX_CARRIER
+bool hd2_rf_receiving(void);
+// Receiver off, sound off, the chip on hz and transmitting without audio. Only tx_full.c, which holds the PA. False: failed,
+// perhaps half way. hd2_rf_tune ends it
+bool hd2_rf_carrier(uint32_t hz);
+// The chip answers and still transmits. control: register 0x30
+bool hd2_rf_transmitting(uint16_t *control);
+#endif
 // The signal and noise readings, and the chip's flags (AT1846S_FLAG_*)
 bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags);
 // Send a source to the output the accessory pin asks for, amplifiers off around every change. Call it again with the

@@ -515,3 +515,10 @@ past detail matters. Add new entries at the end.
 - December 28 · clean code session, offline only. **The modem's center from the radio's tuning data** (spec 7.16), read once at start, 150 bytes
   from 0x40 and nothing else of stock's areas (the host test's chip model checks that). Used for SIG_CENTER and RF_MOD_BIAS in every mode if
   all six values agree within 64 to 192, else 0x80. Not run on a radio.
+
+- December 28 · clean code session, offline only. **First transmit step** behind `HD2_TX=carrier`; `off` stays the default and holds none of it. Order,
+  pins and ramp as spec 7.16, the level from the radio's own table. `locked_write` lets one armed value with the transmit bit through, once; its
+  code in the `off` build is as before. The timer's interrupt switches drive and pins off without the radio task, and every step that raises
+  something checks that under the same lock. The host test runs the order, both bands, 120 cuts across the ramps, each RF chip write failing, a
+  silent chip on air, the release and rest rules, band edges, battery, bad tables, mode changes and a power off in the ramp. The image check
+  has a profile for each build and follows the only store to the drive. Never keyed.

@@ -51,6 +51,9 @@ static void init(void)
 	hd2_sound_init();	// again: the modem's set-up left the codec's line out on
 	hd2_audio_init();
 	hd2_rf_start();
+#if HD2_TX_CARRIER
+	hd2_tx_init();
+#endif
 }
 
 static void set_mode(radio_mode_t mode)
@@ -59,6 +62,9 @@ static void set_mode(radio_mode_t mode)
 	bool want_dmr = CONFIG_DMR && mode == RADIO_MODE_DMR;
 	if (want_dmr == dmr)
 		return;
+#if HD2_TX_CARRIER
+	hd2_tx_stop();
+#endif
 	dmr = want_dmr;
 	hd2_audio_mode(dmr);	// FM sound off. The core has stopped a call's voice; a beep plays on
 #if CONFIG_DMR
@@ -85,9 +91,37 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 	want.tone = tone != NULL && tone->type <= TONE_DCS_INV ? types[tone->type] : AT1846S_TONE_NONE;
 	want.value = tone != NULL ? tone->value : 0;
 	want.set = true;
+#if HD2_TX_CARRIER
+	hd2_tx_stop();
+#endif
 	return tune();
 }
 
+#if HD2_TX_CARRIER
+// A carrier while PTT itself is held (tx_full.c). The channel's power, bandwidth and tone don't matter to it
+static void end_tx(void)
+{
+	hd2_tx_stop();
+	if (want.set && !hd2_rf_receiving())
+		tune();
+}
+
+static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
+{
+	(void)bw;
+	(void)power;
+	(void)tone;
+	if (hd2_tx_start(hz, !dmr))
+		return true;
+	end_tx();
+	return false;
+}
+
+static void tx_off(void)
+{
+	end_tx();
+}
+#else
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
 	(void)hz;
@@ -101,10 +135,15 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 static void tx_off(void)
 {
 }
+#endif
 
 static void status(radio_status_t *st)
 {
 	// One failed bus transfer stops the chip for good (weather.c): set it up again, but not on every poll.
+	if (hd2_tx_live()) {	// the receiver is off
+		*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX };
+		return;
+	}
 	if (want.set && !receiving && hal_millis() - failed_at >= RETRY_MS) {
 		if (!hd2_rf_ok() && !hd2_rf_start())
 			failed_at = hal_millis();
@@ -135,6 +174,11 @@ static uint8_t watch(void)
 #if CONFIG_DMR
 	if (dmr)
 		hd2_dmr_watch();
+#endif
+#if HD2_TX_CARRIER
+	if (hd2_tx_poll())
+		end_tx();
+	next = hd2_tx_live() && next > 10 ? 10 : next;
 #endif
 	return next;
 }

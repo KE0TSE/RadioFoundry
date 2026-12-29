@@ -2,7 +2,8 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 """Check the finished full image (make -C boards/hd2v3 image-check): where it lies, what it may not contain, who may
-write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN"""
+write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|carrier], the image's
+HD2_TX: off has no transmitter, carrier the code of tx_full.c and no more"""
 import re
 import subprocess
 import sys
@@ -20,6 +21,9 @@ def require(condition, message):
 
 
 prefix, elf, image = sys.argv[1], sys.argv[2], Path(sys.argv[3]).read_bytes()
+profile = sys.argv[4] if len(sys.argv) > 4 else 'off'
+require(profile in ('off', 'carrier'), f'profile {profile}')
+carrier = profile == 'carrier'
 
 
 def tool(name, *args):
@@ -63,7 +67,16 @@ banned = re.compile(r'^(hrc7000_fm_tx|hrc7000_dmr_(tx_|set_embedded|set_burst)|h
                     r'hrc7000_codec_dac_to_tx|hrc_dac_b_power|hrc_modem_analog_init|hrc_audio_pcm_tx_gate|'
                     r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|enc_start$|encode_run$|imbe_enc|mbe_est|'
                     r'hrc_rfburst|hrc_afsk|hotspot_(init|task|poll)|i2c_gpio_recover|hd2_weather|hd2_v3_)')
-found = sorted(n for n in symbols if banned.match(n))
+# The carrier build's own, and in it the tone selector, which only ever clears the tones
+CARRIER = {'hd2_tx_start', 'hd2_tx_stop', 'hd2_tx_poll', 'hd2_tx_power_off', 'hd2_rf_carrier', 'hd2_rf_transmitting', 'hd2_cal_half_watt',
+           'pa_drive', 'pa_power', 'raise', 'limit', 'kill', 'ramp'}
+if carrier:
+    for name in CARRIER - {'raise', 'ramp', 'kill', 'limit'}:
+        at(name)
+else:
+    require(not any(n in symbols for n in CARRIER) and not any(n.startswith('hd2_tx') for n in symbols),
+            'transmitter code in the image')
+found = sorted(n for n in symbols if banned.match(n) and not (carrier and n == 'at1846s_set_tx_tone'))
 require(not found, 'must not be in the image: ' + ', '.join(found))
 SLOT, SLOT_END, RUN, RUN_END = (at(f'__codec_{n}') for n in ('slot', 'slot_end', 'run_lo', 'run_hi'))
 require(ENTRY + len(image) <= SLOT < SLOT_END <= TESTED_END, 'the image reaches into the codec slot')
@@ -82,6 +95,7 @@ require(bytes.fromhex('4444524302000000') not in image, 'a codec slot in the ima
 callers = {'i2c_gpio_write': set(), 'i2c_gpio_write_read': set()}
 literals = {}
 bias_code = {'af_bias_on': [], 'af_bias_off': []}
+pa_code = {'pa_drive': [], 'pa_power': []}
 dac_users = set()  # the DACs' block, 0x140F0000: named by the upper half of its address
 function = None
 for line in tool('objdump', '-d', '--no-show-raw-insn').splitlines():
@@ -91,8 +105,9 @@ for line in tool('objdump', '-d', '--no-show-raw-insn').splitlines():
         continue
     if re.search(r'\bmovih\s+\w+, 5135\b|0x140f[0-9a-f]{4}\b', line):
         dac_users.add(function)
-    if function in bias_code and '\t' in line:
-        bias_code[function].append(line.split('\t', 1)[1].split('//')[0].strip().replace('\t', ' '))
+    for code in (bias_code, pa_code):
+        if function in code and '\t' in line:
+            code[function].append(re.sub(r'\s+', ' ', line.split('\t', 1)[1].split('//')[0].strip()))
     for name in callers:
         if re.search(r'<%s>' % name, line) and function != name:
             callers[name].add(function)
@@ -110,7 +125,24 @@ for name, only in (('i2c_gpio_write', 'locked_write'), ('i2c_gpio_write_read', '
         require(owner == only, f'{name} is reachable from {owner}')
 
 # The PA drive is DAC channel B. Only the safe state, which switches it off, and the modem's bias on channel C touch the DACs
-require(dac_users == {'board_rf_safe', 'af_bias_on', 'af_bias_off'}, f'the DACs are used by {dac_users}')
+require(dac_users == {'board_rf_safe', 'af_bias_on', 'af_bias_off'} | (set(pa_code) if carrier else set()),
+        f'the DACs are used by {dac_users}')
+if carrier:
+    # pa_drive stores to channel B once, right after the ceiling: 819 is 20 % of 4095, and the smaller of the two is stored
+    code = pa_code['pa_drive']
+    stores = [i for i, op in enumerate(code) if op.startswith('st.')]
+    require(len(stores) == 1, f'pa_drive: {len(stores)} stores')
+    last = ' ; '.join(code[stores[0] - 4:stores[0] + 1])
+    require(re.fullmatch(r'movi (r\d+), 819 ; cmphs \1, (r\d+) ; incf \2, \1, 0 ; movih (r\d+), 5135 ; st\.w \2, \(\3, 0xc\)', last),
+            f'pa_drive: the ceiling is not where it was: {last}')
+    # and nothing jumps past it
+    targets = [int(op.split()[-1], 16) for op in code if re.match(r'(b|j)\w* .*0x', op)]
+    start = at('pa_drive')
+    lines = [int(m[1], 16) for m in re.finditer(r'^\s*([0-9a-f]+):\t', tool('objdump', '-d', '--no-show-raw-insn', '--disassemble=pa_drive'), re.M)]
+    place = lines[stores[0]]
+    require(all(t > place for t in targets), 'pa_drive: a jump to the store')
+    # pa_power never touches channel B's level
+    require(not any(re.match(r'st\.w .*, 0xc\)', op) for op in pa_code['pa_power']), "pa_power writes channel B's level")
 # Follow the constants in the bias code's registers: every store to the DACs is a known one. PD_CTRL (0) always with channel B's
 # power-down bit, PD_MODE_EN (4), channel C's level (0x10). Channel B's level (0xc) never
 for function, code in bias_code.items():
@@ -141,5 +173,5 @@ require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 for i in
 ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
-      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, no transmitter, encoder, codec bytes, '
+      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {"CARRIER TRANSMITTER, 0.5 W for 2 s" if carrier else "no transmitter"}, no encoder, codec bytes, '
       'stub or debug link')

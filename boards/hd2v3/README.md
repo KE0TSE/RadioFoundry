@@ -42,7 +42,7 @@ separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
 | Receive | FM, 12.5 and 25 kHz, 136-174 and 400-480 MHz, CTCSS and DCS, squelch, scan, both sound outputs |
 | DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. Voice when the owner's own codec is in its slot. **Silent** without one, and the screen says so. Nothing is ever encoded |
 | P25, NXDN and YSF receive | On the shared soft modem, untested. P25 voice and YSF VW use the firmware's own decoder; NXDN and the other YSF voice need the codec in its slot |
-| Transmit | Refused in `full/radio_full.c` in every mode. `BOARD_RX_ONLY` builds the shared modem glue receive only, so neither its transmit code nor a voice encoder is in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
+| Transmit | In the default build refused in `full/radio_full.c` in every mode. `BOARD_RX_ONLY` builds the shared modem glue receive only, so neither its transmit code nor a voice encoder is in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
 | Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
 | Left out | GPS, broadcast FM, Bluetooth, the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
@@ -94,6 +94,26 @@ updating. These lines are on the first page, under the keys and the signal level
 | `codec 321 frames…` | On the second page. The stock version of the codec in the slot, and the voice frames decoded: 50 a second in a call. `codec none`: no slot, or one that failed its check |
 | `le ab rs` | Late entries, abnormal slots, receiver restarts |
 | `cc1 ts2` | Color code and time slot of the last burst. 0 until one is heard |
+
+### The bench carrier
+
+`make BOARD=hd2v3 HD2_TX=carrier` builds the first transmitter step ([spec 7.16](../../docs/spec/hardware-hd2v3.md#716-transmit-key-up-order-drive-and-power)).
+**It has never been keyed. Use it only with a dummy load on the antenna socket, and only after the owner's word at the time.** The default build, `HD2_TX=off`,
+holds none of this code. `make -C boards/hd2v3 image-check HD2_TX=carrier` checks the image, and `full-test HD2_TX=carrier` runs the host test.
+
+| Rule | Value |
+|---|---|
+| What is sent | A carrier without audio or tones, while PTT itself is held on an FM channel or the VFO in FM |
+| Level | The 0.5 W column of the radio's own table, 20 % of the drive's range at the very most |
+| Length | 2 s at most, ended by a hardware timer. The screen shows transmit until PTT is released |
+| Again | After PTT has been up for 0.1 s and 3 s have passed |
+| Frequencies | Inside 144 to 148 and 420 to 450 MHz, the edges themselves refused |
+| Refused | Battery under 7.0 V, a power table missing or outside 5 to 20 %, an RF chip fault, any other mode, anything that isn't PTT |
+
+The fourth Diagnostics page (`*` three times) shows the last attempt: the result or the reason for a refusal, the frequency and the number
+of transmissions, the drive in percent and DAC counts, the length in ms, and the RF chip's register 0x30 read on air (7046 or 6046).
+
+### Diagnostics for sound
 
 **The third page** (`*` twice) shows where codec sound stops. Press a few keys with key beeps on, or wait for a call, then take a photo.
 

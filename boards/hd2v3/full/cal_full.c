@@ -9,6 +9,7 @@
 
 enum {
 	AT = 0x40,
+	POWER = 0,		// TPWR: 24 frequencies of Low, Medium, High, 0.5 W, in percent
 	CENTER = 134,		// FERR: six 16-bit values, high byte first
 	CENTERS = 6,
 	LENGTH = CENTER + 4 + 2 * CENTERS
@@ -30,4 +31,31 @@ void hd2_cal_load(void)
 		hd2_cal.center_ok &= (unsigned)(p[2 * i] << 8 | p[2 * i + 1]) == t;
 	if (hd2_cal.center_ok)
 		hd2_cal.center = (uint8_t)t;
+#if HD2_TX_CARRIER
+	hd2_cal.half_ok = !memcmp(data + POWER, "TPWR", 4);
+	for (unsigned i = 0; i < HD2_POWER_POINTS; ++i) {
+		hd2_cal.half[i] = data[POWER + 4 + 4 * i + 3];
+		hd2_cal.half_ok &= hd2_cal.half[i] >= 5 && hd2_cal.half[i] <= 20;
+	}
+#endif
 }
+
+#if HD2_TX_CARRIER
+uint32_t hd2_cal_half_watt(uint32_t hz)
+{
+	static const uint32_t points[HD2_POWER_POINTS] = {	// Hz
+		136000000, 142000000, 148000000, 154000000, 161000000, 167000000, 173800000,
+		220000000, 230000000, 240000000, 250000000, 260000000,
+		401000000, 410000000, 420000000, 430000000, 440000000, 450000000, 469000000, 480000000, 490000000, 500000000,
+		510000000, 520000000
+	};
+	for (unsigned i = 0; hd2_cal.half_ok && i + 1 < HD2_POWER_POINTS; ++i) {
+		if (i == 6 || i == 11 || hz < points[i] || hz > points[i + 1])
+			continue;	// no line across a gap between bands
+		int32_t rise = (hd2_cal.half[i + 1] - hd2_cal.half[i]) * 100;
+		int32_t part = (int32_t)((int64_t)rise * (hz - points[i]) / (points[i + 1] - points[i]));
+		return (uint32_t)(hd2_cal.half[i] * 100 + part);
+	}
+	return 0;
+}
+#endif

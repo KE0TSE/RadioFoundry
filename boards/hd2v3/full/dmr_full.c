@@ -211,6 +211,9 @@ void hd2_diag_reset(void)
 #if CONFIG_DMR
 	swing = false;
 	frames = 0;
+#if HD2_TX_CARRIER
+	hd2_tx_diag_reset();
+#endif
 	hd2_pcm_stats_reset();
 	hrc_dmr_stats_reset();
 #endif

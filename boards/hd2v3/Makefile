@@ -144,11 +144,11 @@ ram-check: v3-check
 	if grep -Ei " [Tt] (i2c_gpio_recover|.*(tx_tone|tx_tail|set_tx|pa_enable|dac_|speaker|flash_|audio_init|codec|modem|beep|mic_|vox|pcm|i2s|tone_play).*)" "$$tmp/symbols"; then exit 1; fi; \
 	python3 -B tests/check_ram.py "$$tmp/panel.elf"
 
-# The full image, built and checked. Not in any release or flasher list, and nothing here sends it to a radio.
+# The full image, built and checked: HD2_TX=carrier for the bench transmitter. Not in any release or flasher list, and nothing here sends it to a radio.
 FULL_IMAGE := $(ROOT)/build/hd2v3/rfoundry_hd2v3
 .PHONY: image-check
 image-check:
 	$(MAKE) -C $(ROOT) BOARD=hd2v3 all stack-check > $(OUT)/image.log 2>&1 || { tail -n 20 $(OUT)/image.log; exit 1; }
 	! grep -E 'warning:' $(OUT)/image.log
 	tail -n 1 $(OUT)/image.log
-	python3 -B tests/check_image.py $(CSKY_PREFIX) $(FULL_IMAGE).elf $(FULL_IMAGE).bin
+	python3 -B tests/check_image.py $(CSKY_PREFIX) $(FULL_IMAGE).elf $(FULL_IMAGE).bin $(or $(HD2_TX),off)
