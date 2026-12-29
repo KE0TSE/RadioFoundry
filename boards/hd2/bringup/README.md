@@ -3,6 +3,33 @@
 
 # Ailunce HD2 V2 GPS bring-up
 
+## Windows bench startup and web updater TODO
+
+Start on battery power with the radio on. Connect the three-pin programming cable and USB.
+Hold cable TX (pin B) low with serial BREAK at 115200 8N1. Once BREAK is active, prompt the
+operator to switch the knob off for 15 seconds and on again, keeping battery and cable in place.
+Wait for a quiet interval and startup marker, release BREAK and confirm the ROM exchange before
+uploading the RAM tool. A dark screen during programming is expected. For a stuck black screen
+after the operation has stopped, disconnect the cable and charger, switch off, remove the
+battery for 15 seconds, refit and start without the plug.
+
+- [ ] Port this sequence to the web updater for HD2 V2 GPS. Verify BREAK timing on CH340,
+      handle a repeating splash without relying on stock shutdown bytes and release BREAK on
+      cancellation. Preserve the factory loader and version sector below offset `0xD000`.
+- [ ] Query VERSION and STUB INFO on a running RadioFoundry first. Use the documented
+      [stub entry](../../../docs/spec/stub-entry.md) when supported, retaining the ROM path
+      for a non-running app. Never erase the HD2 version sector on either path.
+
+## Channel selector
+
+On the V2 GPS bench radio a GPIO capture of six clicks clockwise viewed from above and six
+back showed 24 transitions on PTB6 (A) and PTB5 (B). The clockwise sequence from 00 is
+`00 -> 01 -> 11 -> 10 -> 00`, with two edges per click and resting states 00 and 11.
+The board sends signed detents to the normal encoder UI through `CAP_ENCODER`. Check
+`input.enc_detents`, `input.enc_transitions` and `input.enc_illegal` on the debug link.
+The separate power switch stopped the probe heartbeat without revealing a switch input.
+Do not infer power-latch wiring from the selector.
+
 ## RadioFoundry application
 
 Build the application ELF with the repository's C-SKY toolchain and pinned submodules.
@@ -12,39 +39,78 @@ make -C boards/hd2/bringup app
 ```
 
 The build produces `build/hd2/rfoundry_hd2.elf`. It links the normal RadioFoundry core with the ST7735
-display, keypad, UART0 debug link at 115200 baud, and UART2 GPS at 9600 baud. RF, battery and power-latch
-control, and persistent storage are pending. The GPS pinout is specific to the GPS variant.
+display, keypad, channel selector, UART0 debug link and stub entry at 115200 baud,
+and UART2 GPS at 9600 baud. The GPS variant allows 30 seconds for initial NMEA detection.
+The V2 GPS bench board now includes an untested AT1846S receive path and the HR_C7000 DMR
+modem. Both bands are receive-only. The board refuses TX, keeps DAC B off and rejects AT1846S
+transmit control words. Battery voltage calibration and power-latch handling are still pending.
+
+## Test 04 dependencies
+
+The build targets this V2.1.3 GPS layout only. Its final 140 bytes describe the existing
+stock voice windows. No codec bytes are included. The table begins at flash offset `0x6F5D8`
+and is 11,600 bytes long. The 77,820-byte code window starts at `0x8AE20`. Keep every sector
+from `0x6F000` onward intact. Verify the version record, both full windows and the boot area
+before any write. At run time the platform checks the slot CRC and relocates three words.
+An invalid slot leaves DMR voice unavailable. The monitor shares the codec RAM. Entering
+the updater parks the codec until reboot.
+
+The reference is RadioFoundry's [RT10 map](../../../docs/spec/hardware-rt10.md). The
+owner's code matched the reference SHA-256 after normalizing three self references and
+81 table pointers to reference addresses. Use the HD2 table address `0x18001068`, keeping
+the original table pointers. The external bench audit is `hd2_codec.py`.
+
+FM uses the standard AT1846S driver and the [HD2 analog path](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/03-audio-path.md)
+on PTB4, PTB10 and PTB17. The first live test should verify `board.rf_id`, `board.rf_ready`,
+`board.rx_hz`, `board.rf_errors`, `dmr.codec` and `pos.gps_nmea` before evaluating reception.
+
+Storage is disabled by default. A separate `HD2_STORAGE=y` bench build uses a W25Q512JV
+with dedicated four-byte array commands, only after JEDEC EF 40 20. The write floor
+is `0x03E00000`. The region must be independently checked before using that build.
+The factory firmware may use currently erased space in future. There is no field-tested
+data restore procedure. Do not deploy the storage variant on that evidence alone.
 
 The ELF starts at `0x0300D000`. Keep it for application debugging.
 
-## First-stage candidate
+## Preserve the factory boot path
+
+Run the offline checks with the C-SKY toolchain.
 
 ```sh
-make -C boards/hd2/bringup first-stage candidate
+make -C boards/hd2/bringup check-layout
 ```
 
-This builds `build/hd2-bringup/hd2-first-stage.elf` and a 614400-byte raw candidate under
-`build/hd2-bringup/hd2-v2-gps-candidate.raw`. The raw candidate is for offline inspection. The web
-flasher expects vendor transport framing, and the board has no registered install target.
+The application build checks the ELF entry and all file-backed load segments, including
+initialized data copied to RAM. The checks also show how possible erase sizes affect the
+bytes preceding the application. The board has no registered install target. The ELF is for offline use.
 
-| Candidate address | Purpose |
+| Address range, end excluded | Purpose |
 | --- | --- |
-| `0x03000000` | HR_C7000 ROM header pointing to the first stage |
-| `0x03001000` | First-stage entry observed in the stock radio's ROM startup trace |
-| `0x0300D000` | RadioFoundry application |
-| `0x03096000` | End of the candidate image, exclusive |
-| `0x03200000` | Reported factory IAP region, with entry at `0x03201000` |
+| `0x03000000..0x0300D000` | Observed boot entry, updater strings and version record. Protection boundary unknown |
+| `0x0300D000..0x03096000` | Conservative application link window |
 
-The stage sets the PA drive to zero. With PTT and SK1 both held it jumps to the reported IAP entry.
-It also selects IAP if the application starts with an erased or zero word. Otherwise it jumps to
-RadioFoundry. The host test checks key selection and verifies that the recovery chord works without
-reading the application.
+The program chip on the GPS V2.1.3 bench unit reported C8 40 15 (2 MiB). The observed
+boot entry was `0x03001000`. The former recovery target of `0x03201000` lies beyond
+that chip's linear range. No independent recovery copy has been established. The old
+`first-stage` and `candidate` targets now stop. Do not use raw candidates from earlier
+builds. The 52 KiB before the linked entry is a layout observation, not a protection requirement.
 
-The candidate assumes that the vendor updater places file offset zero at `0x03000000`, as reported
-in the [HD2 boot notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/02-boot-flash-pipeline.md).
-The decoded GPS V2.1.3 rollback payload lacks the expected ROM header at its start, so that file alone
-does not establish the write address. Confirm the installed flash range with a readback and verify that
-the stage can reach the factory IAP before using the candidate on the radio.
+A link check cannot establish where the factory updater erases, what application
+metadata the loader requires, or whether the original recovery menu works with a
+different application. An erase rounded down to a 32 or 64 KiB boundary would overlap
+bytes below the entry. A 4 KiB boundary fits the layout, but the actual erase behavior
+is unverified. No installer or stock restore was tested with this build.
+
+The stock backup has a version record at offset `0xC008`. Its last occupied 4 KiB
+sector starts at `0xA2000`. The span from the linked entry offset `0xD000` to
+`0xA3000` is `0x96000` bytes. This matches the earlier candidate size, but one
+snapshot cannot show which bytes change during a factory update.
+
+Recovery succeeds only if a cold start with PTT and Side Key 1 still opens the
+factory updater independently of the new application, the matching official GPS V2
+package restores stock, and the radio cold-boots with the expected stock firmware
+ID. Inspect the affected ranges before any installation. Settings and channel
+retention are separate from that test.
 
 Bench checks after a verified boot path is available.
 
@@ -92,14 +158,16 @@ On the bench GPS V2.1.3, `END` brought up the Retevis splash and stock answered 
 again. The capture after the soft reboot contained serial data but no recognized ROM greeting.
 RAM probe startup after a software restart is unverified.
 
-The image is linked at `0x10000` for the RAM loader. The vendor updater writes persistent program flash
-and cannot run the RAM probe. The stock GPS V2.1.3 updater and codeplug backup are the rollback for this
-bench unit.
+The RAM probe links at `0x10000`. On the Windows bench the serial boot ROM accepted
+14 blocks, the color bars appeared and all 20 controls reported press and release.
+A full power removal can be needed to leave the probe. Disconnect the external cables
+and charging sources before removing the battery.
 
-On the GPS V2 used for bring-up, holding PTT and Side Key 1 at power-on lit the red LED and printed the
-vendor IAP menu at 57600 baud once the cable was connected. The stock GPS V2.1.3 image was restored
-through that menu and booted. The RAM probe uses the earlier power-on ROM handshake at 115200 baud.
-The ROM greeting was observed on one attempt, but the probe transfer did not complete.
+For a separate factory recovery check, the owner started the stock radio with the
+programming connector unplugged, holding PTT and Side Key 1 at power-on. The red LED
+stayed on. After connecting the plug, one carriage return at 57600 baud brought up
+the three menu options. No option was selected. This verifies the existing stock
+menu only. The vendor updater cannot load the RAM probe.
 
 The wiring comes from the public HD2 hardware notes, with the report's board revision still to be confirmed
 on hardware. [Peripheral notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/10-buses-peripherals.md),

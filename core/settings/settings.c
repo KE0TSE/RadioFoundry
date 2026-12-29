@@ -46,6 +46,16 @@ static bool held;			// settings_hold: nothing is saved until settings_release
 #define held	false
 #endif
 
+#ifndef DEFAULT_BACKLIGHT_S
+#define DEFAULT_BACKLIGHT_S SETTINGS_UNSET8
+#endif
+#ifndef DEFAULT_VFO_STEP_HZ
+#define DEFAULT_VFO_STEP_HZ 0u
+#endif
+#ifndef DEFAULT_BEEPS
+#define DEFAULT_BEEPS 1
+#endif
+
 void settings_defaults(settings_t *s)
 {
 	memset(s, 0, sizeof(*s));
@@ -54,8 +64,13 @@ void settings_defaults(settings_t *s)
 	s->vfo_ts = 1;
 	s->vfo_cc = 1;
 	s->brightness = 100;
-	s->backlight_s = SETTINGS_UNSET8;
-	s->beeps = 1;
+	s->backlight_s = DEFAULT_BACKLIGHT_S;
+	s->vfo_step_hz = DEFAULT_VFO_STEP_HZ;
+	s->beeps = DEFAULT_BEEPS;
+#ifdef DEFAULT_VOLUME_STEP
+	// Current settings encoding: high bit set, step plus one.
+	s->volume = 0x80u | (DEFAULT_VOLUME_STEP + 1u);
+#endif
 	s->hotspot_allowed = 1;
 	s->master_power = SETTINGS_UNSET8;
 	s->rs_reply_s = SETTINGS_UNSET8;

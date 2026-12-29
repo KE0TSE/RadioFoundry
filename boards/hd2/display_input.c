@@ -6,10 +6,12 @@
 #include "hal_input.h"
 #include "hal_time.h"
 #include "display/st7735/st7735.h"
+#include "input/quadrature/quadrature.h"
+#include "pins.h"
 #include "platform.h"
 #include "ui_io.h"
 
-// The input and UI tasks share PTC7–14. Hold ownership until the last LCD cycle has finished.
+// The input and UI tasks share PTC7-14. Hold ownership until the last LCD cycle has finished.
 static SemaphoreHandle_t bus_lock;
 
 static void bus_begin(void)
@@ -63,6 +65,63 @@ const hal_display_t hd2_display = {
 	.set_backlight = hrc_backlight,
 };
 
+// Both lines rest at the same level. Capture both edges in one bank read.
+#define ENC_STEPS 2u
+static quad_dec_t selector;
+static int32_t taken;
+static volatile bool selector_ready;
+
+static uint8_t selector_levels(void)
+{
+	uint32_t levels = REG32(GPIOB_BASE + GPIO_EXT);
+	return QUAD_AB(levels & hrc_gpio_bit(HD2_PIN_ENC_A), levels & hrc_gpio_bit(HD2_PIN_ENC_B));
+}
+
+// The 1 kHz tick is the sole owner of the decoder. Do not enable the
+// GPIOB edge IRQ. Once two edges coalesce in that bank the direction is
+// unknowable. On this selector the shortest measured edge spacing was 5 ms.
+_Static_assert(configTICK_RATE_HZ == 1000 && configUSE_TICK_HOOK, "HD2 selector requires 1 ms sampling");
+#ifndef HRC_ENCODER_TICK
+#error HD2 selector tick missing
+#endif
+
+void hrc_encoder_sample(void)
+{
+#if HD2_TX_BENCH
+	extern void hd2_tx_tick(void);
+	hd2_tx_tick();
+#endif
+	if (selector_ready)
+		quad_sample(&selector, selector_levels());
+}
+
+static void input_init(void)
+{
+	hd2_keys_init();
+	hrc_pin_in(HD2_PIN_ENC_A);
+	hrc_pin_in(HD2_PIN_ENC_B);
+	uint32_t irq = hrc_irq_save();
+	quad_init(&selector, ENC_STEPS, QUAD_REST_EQUAL, selector_levels());
+	taken = 0;
+	selector_ready = true;
+	hrc_irq_restore(irq);
+}
+
+static int8_t encoder(void)
+{
+	return quad_take(&selector, &taken);
+}
+
+static void encoder_stats(hal_encoder_stats_t *st)
+{
+	st->detents = selector.detents;
+	st->transitions = selector.transitions;
+	st->illegal = selector.illegal;
+	st->reversals = selector.reversals;
+	st->steps_per_detent = ENC_STEPS;
+	st->irq_watch = false;
+}
+
 static uint32_t scan(void)
 {
 	xSemaphoreTake(bus_lock, portMAX_DELAY);
@@ -72,8 +131,10 @@ static uint32_t scan(void)
 }
 
 const hal_input_t hd2_input = {
-	.init = hd2_keys_init,
+	.init = input_init,
 	.scan = scan,
+	.encoder = encoder,
+	.encoder_stats = encoder_stats,
 };
 
 const keymap_entry_t hd2_keymap[KEY_COUNT] = {

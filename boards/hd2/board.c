@@ -1,11 +1,26 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Ailunce HD2 V2 GPS hardware bring-up. Flash and RF have no active HAL paths.
+// Ailunce HD2 V2 GPS hardware bring-up. Default build is receive-only, without storage.
 #include "board.h"
 #include "config.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "platform.h"
 #include "ui_io.h"
+#include "receiver.h"
+#if HD2_TX_BENCH
+#include "fm_tx.h"
+static hd2_fm_tx_t transmitter;
+static void tx_off(void);
+#endif
+#include "power_hd2.h"
+#include "bus/i2c_gpio/i2c_gpio.h"
+#include "hal_time.h"
+#include "debuglink/dl_fmt.h"
+#if CONFIG_DMR
+#include "audio_pcm.h"
+#include "dmr_glue.h"
+#include "vocoder.h"
+#endif
 
 extern const hal_display_t hd2_display;
 extern const hal_input_t hd2_input;
@@ -23,6 +38,7 @@ static const hrc_gps_cfg_t gps_cfg = {
 	.power_pin = PIN_GPS_POWER,
 	.power_on_level = true,
 	.rxd_mux_clear = GPS_UART_MUX,
+	.listen_ms = 30000u,
 };
 
 HRC_RAMFUNC void board_rf_safe(void)
@@ -39,78 +55,525 @@ static void modem_idle(void)
 	hrc_barrier();
 }
 
+#define SCL 7u
+#define SDA 8u
+#define RF_ADDR 0x71u
+#define ANALOG_PATH 49u	// PTB17
+#define AUDIO_B4 36u	// PTB4, high during loud audio on this V2 GPS
+#define ROUTE_OFF 42u	// PTB10, low connects the selected source
+#define BAT_ADC 2u
+
+static hd2_switch_t knob;
+static volatile bool shutting_down;
+
 void board_early_init(void)
 {
+	knob = hd2_switch_init(REG32(GPIOB_BASE + GPIO_DDR), REG32(GPIOB_BASE + GPIO_DR));
+	board_rf_safe();
 	modem_idle();
 	hrc_pin_out(PIN_GPS_POWER, false);
 }
 
+#if HD2_STORAGE
+// Only the final 2 MiB of the 64 MiB data chip. All earlier writes fail in the SPI HAL.
+static const hal_flash_map_t map = {
+	.openfw_eeprom = 0x03E00000u,
+	.settings_addr = 0x03E10000u, .settings_size = 0x8000u,
+	.journal_addr = 0x03E18000u,
+	.openfw_flash = 0x03E20000u, .openfw_end = 0x04000000u,
+};
+static const hrc_flash_cfg_t flash_cfg = {
+	.cs_pin = 18, .write_floor = 0x03E00000u, .map = &map, .w25q512 = true,
+};
+#endif
+
 void board_init(void)
 {
+#if HD2_STORAGE
+	hrc_pin_out(18, true);
+	IO_DIPLEX1 = (IO_DIPLEX1 & ~0x1FFu) | 7u;
+	hrc_flash_spi0_configure(&flash_cfg);
+	(void)hrc_flash_spi0.init();
+#endif
+	hrc_pin_in(SCL);
+	hrc_pin_in(SDA);
+	IO_DIPLEX0 |= (1u << SCL) | (1u << SDA);
+	hrc_pin_out(AUDIO_B4, true);
+	hrc_pin_out(ROUTE_OFF, true);
+	hrc_pin_out(ANALOG_PATH, false);
+	hrc_adc_init();
 	hrc_gps_init(&gps_cfg);
-}
-
-static void idle_output(bool on)
-{
-	(void)on;
 }
 
 static bool switch_on(void)
 {
-	return true;	// Knob sense and the stock power latch need to be confirmed.
+	return hd2_switch_sample(&knob, hrc_pin_read(HD2_PIN_SWITCH));
 }
 
+static void latch(bool on)
+{
+	// Never configure a new output. Only release the loader's existing
+	// latch on a confirmed OFF. Leave timed auto power-off to the core.
+	if (on || knob.off_samples < 3 || !knob.permitted)
+		return;
+	uint32_t irq = hrc_irq_save();
+	shutting_down = true;
+	board_rf_safe();
+	modem_idle();
+	hrc_pin_write(AUDIO_B4, true);
+	hrc_pin_write(ROUTE_OFF, true);
+	hrc_pin_write(PIN_GPS_POWER, false);
+	hrc_pin_write(HD2_PIN_HOLD, false);
+	hrc_barrier();
+	hrc_irq_restore(irq);
+	// A powered accessory may keep the CPU alive. Reboot only after
+	// three stable ON samples. On battery the supply should already be gone.
+	unsigned stable = 0;
+	while (stable < 3) {
+		hal_delay_ms(100);
+		stable = hrc_pin_read(HD2_PIN_SWITCH) ? 0 : stable + 1;
+	}
+	hrc_pin_write(HD2_PIN_HOLD, true);
+	hrc_restart();
+}
+
+// The radio state machine calls both status LEDs unconditionally at startup.
+// Leave the pins alone until the HD2 LED wiring has been checked.
+static void idle_led(uint8_t which, bool on)
+{
+	(void)which;
+	(void)on;
+}
+
+// No MCU knob-position reading. The physical pot remains in series
+// with the receiver's adjustable gain (Settings > Sound > Volume).
+static int8_t volume_position(void) { return -1; }
+
 static const hal_power_t power = {
-	.latch = idle_output,
+	.volume = volume_position,
+	.latch = latch,
 	.switch_on = switch_on,
+	.led = idle_led,
 };
+
+// Open drain on both wires. The shared driver never waits on the peripheral.
+static void line(uint8_t pin, bool high)
+{
+	if (high)
+		hrc_pin_in(pin);
+	else
+		hrc_pin_out(pin, false);
+}
+
+static void scl(bool high) { line(SCL, high); }
+static void sda(bool high) { line(SDA, high); }
+static bool data_high(void) { return hrc_pin_read(SDA); }
+
+static const i2c_gpio_t i2c = {
+	.scl = scl, .sda = sda, .sda_in = data_high, .delay_us = hal_delay_us, .half_us = 5,
+};
+
+static uint32_t bus_failure;
+
+static bool read_reg(void *ctx, uint8_t reg, uint16_t *value)
+{
+	(void)ctx;
+	uint8_t b[2];
+	if (!i2c_gpio_write_read(&i2c, RF_ADDR, &reg, 1, b, sizeof(b))) {
+		if (!bus_failure)
+			bus_failure = 0x1000000u | ((unsigned)reg << 16);
+		return false;
+	}
+	*value = (uint16_t)((b[0] << 8) | b[1]);
+	return true;
+}
+
+static bool write_reg(void *ctx, uint8_t reg, uint16_t value)
+{
+	(void)ctx;
+	uint8_t b[] = { reg, (uint8_t)(value >> 8), (uint8_t)value };
+	bool permitted = hd2_receive_word(reg, value);
+#if HD2_TX_BENCH
+	if (reg == 0x30 && (value == 0x4046 || value == 0x40c6))
+		permitted = transmitter.armed && !transmitter.stopped && !shutting_down &&
+			    !hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH);
+#endif
+	bool ok = permitted && i2c_gpio_write(&i2c, RF_ADDR, b, sizeof(b));
+	if (!ok && !bus_failure)
+		bus_failure = 0x2000000u | ((unsigned)reg << 16) | value;
+	return ok;
+}
+
+static const at1846s_bus_t bus = { .read = read_reg, .write = write_reg, .delay_ms = hal_delay_ms };
+static hd2_receiver_t receiver;
+static hrc7000_t modem;
+static radio_mode_t selected;
+static volatile bool want_audio, pcm_active, signal_valid;
+static volatile bool fm_muted;
+static uint8_t audio_path;
+static bool analog_selected, gate_open, b4_low;
+static uint32_t fm_opens, fm_closes, last_close, brief_gaps;
+enum { KEEP_AMP = 1, KEEP_GATE, BOTH_SWITCH, GATE_ONLY, SOURCE_SQL, SOURCE_FIXED, GAIN_SQL, STAGED_SQL, CHIP_SQL };
+static volatile uint8_t strategy = CHIP_SQL, requested_strategy = CHIP_SQL;
+static bool connecting;
+
+static void route(void)
+{
+	uint32_t irq = hrc_irq_save();
+	bool fm = !shutting_down && selected == RADIO_MODE_FM;
+	bool audible = fm && signal_valid && want_audio && !fm_muted;
+	bool by_source = strategy == SOURCE_SQL || strategy == SOURCE_FIXED;
+	bool idle = fm && signal_valid && !want_audio && !pcm_active && !fm_muted;
+	// Mode 7 uses exactly mode 2's GPIO pattern. Apply attenuation on
+	// the radio task before connecting the path. PCM callbacks only route.
+	bool warm = fm && signal_valid && connecting && !fm_muted;
+	bool analog = fm && (audible || warm || (!pcm_active && !by_source));
+	uint8_t next = shutting_down || warm ? 0 : audible ? 1 : pcm_active ? 2 : 0;
+#if HD2_TX_BENCH
+	if (transmitter.armed)
+		next = 0;
+#endif
+	bool low = next == 2 || (audible && strategy != GATE_ONLY && strategy != SOURCE_FIXED) ||
+		   (idle && strategy == KEEP_AMP);
+	bool gate = next || warm || (idle && (strategy == KEEP_GATE || strategy == GAIN_SQL ||
+					      strategy == CHIP_SQL || by_source));
+	if (audio_path == 1 && next != 1) {
+		fm_closes++;
+		last_close = hal_millis();
+	}
+	if (next == 1 && audio_path != 1) {
+		fm_opens++;
+		if (fm_closes && hal_millis() - last_close < 250u)
+			brief_gaps++;
+	}
+	// Keep B10 connected for a key tone on the two continuous FM paths.
+	// Change the source with B4 high. Retunes and faults still disconnect.
+	bool change = analog_selected != analog;
+	bool continuous = strategy == GAIN_SQL || strategy == CHIP_SQL;
+	bool retain = fm && signal_valid && !fm_muted && gate &&
+		      (continuous || (by_source && !pcm_active && audio_path != 2));
+	if (b4_low && (!low || change)) {
+		hrc_pin_write(AUDIO_B4, true);
+		b4_low = false;
+	}
+	if (gate_open && (!gate || (change && !retain))) {
+		hrc_pin_write(ROUTE_OFF, true);
+		gate_open = false;
+	}
+	if (change) {
+		hrc_pin_write(ANALOG_PATH, analog);
+		analog_selected = analog;
+	}
+	if (gate && !gate_open) {
+		hrc_pin_write(ROUTE_OFF, false);
+		gate_open = true;
+	}
+	if (low && !b4_low) {
+		hrc_pin_write(AUDIO_B4, false);
+		b4_low = true;
+	}
+	audio_path = next;
+	hrc_irq_restore(irq);
+}
+
+// Called only by the radio task. Never run I2C in a PCM callback,
+// a UI callback or with interrupts masked. Retry failed writes on status.
+static void sync_audio(bool on)
+{
+	uint8_t mode = requested_strategy;
+	bool ready = !shutting_down && selected == RADIO_MODE_FM && signal_valid;
+	// Mode 8 idles with B10 disconnected (4) and the receiver at minimum
+	// gain (7). Reconnect at minimum before restoring speech. B4 stays high
+	// during the short lead, as on the measured mode 7 idle path.
+	if (ready && mode == STAGED_SQL && on && receiver.volume_step && audio_path != 1) {
+		ready = hd2_receiver_attenuate(&receiver, true);
+		if (ready) {
+			uint32_t psr = hrc_irq_save();
+			strategy = mode;
+			want_audio = false;
+			fm_muted = false;
+			connecting = true;
+			route();
+			hrc_irq_restore(psr);
+			hal_delay_ms(6);
+		}
+	}
+	// Mode 9 retains mode 7's B10 connection. Mute before lowering gain,
+	// and restore the selected level before unmuting. Leaving mode 9
+	// clears the chip mute even if no call arrives.
+	bool mute = mode == CHIP_SQL && !on;
+	bool quiet = !on && (mode == GAIN_SQL || mode == STAGED_SQL || mode == CHIP_SQL);
+	bool ok = ready && !shutting_down &&
+		  (!mute || hd2_receiver_mute(&receiver, true)) &&
+		  hd2_receiver_attenuate(&receiver, quiet) &&
+		  (mute || hd2_receiver_mute(&receiver, false));
+	uint32_t irq = hrc_irq_save();
+	connecting = false;
+	strategy = mode;
+	want_audio = on;
+	fm_muted = !ok || receiver.volume_step == 0;
+	route();
+	hrc_irq_restore(irq);
+}
+
+static void volume(uint8_t percent)
+{
+	if (shutting_down)
+		return;
+	bool staged = strategy == STAGED_SQL && selected == RADIO_MODE_FM && audio_path != 1;
+	if (staged)
+		receiver.attenuated = true;
+	bool ok = hd2_receiver_volume(&receiver, percent);
+	if (ok && (staged || strategy == CHIP_SQL)) {
+		sync_audio(want_audio);
+		return;
+	}
+	fm_muted = !ok || receiver.volume_step == 0;
+	route();
+}
+
+static void audio(bool on)
+{
+	sync_audio(on);
+}
+
+#if CONFIG_DMR
+static void pcm(bool on)
+{
+	// The audio task repeats the callback while feeding the prompt FIFO.
+	// Selecting the codec alone does not enable playback of queued samples.
+	uint32_t irq = hrc_irq_save();
+#if HD2_TX_BENCH
+	if (transmitter.armed)
+		on = false;
+#endif
+	if (pcm_active != on) {
+		pcm_active = on;
+		hrc_audio_pcm_ring(&modem, on);
+		route();
+	}
+	hrc_irq_restore(irq);
+}
+
+static void block_switch(bool tx)
+{
+	(void)tx;
+	board_rf_safe();
+}
+
+static const hrc_dmr_board_t hooks = {
+	.rf_switch = block_switch, .pa_on = board_rf_safe, .pa_delay_us = 28000u,
+};
+#endif
+
+static void init_radio(void)
+{
+	board_rf_safe();
+	hrc7000_attach(&modem, (volatile uint32_t *)HRC7000_REG_BASE, (volatile uint8_t *)HRC7000_BUF_BASE);
+	hrc7000_power_on_init(&modem, 128, 0);
+	modem_idle();
+#if CONFIG_DMR
+	hrc_dmr_board_init(&modem, &hooks);
+	hrc_audio_pcm_attach(&modem, pcm);
+#endif
+	selected = RADIO_MODE_FM;
+	route();
+	if (hrc_pin_read(SCL) && data_high())
+		(void)hd2_receiver_start(&receiver, &bus);
+	else
+		receiver.errors++;
+	board_rf_safe();
+}
 
 static void set_mode(radio_mode_t mode)
 {
-	(void)mode;
+#if HD2_TX_BENCH
+	if (transmitter.armed)
+		tx_off();
+#endif
+	if (selected == mode)
+		return;
+	signal_valid = false;
+	route();
+#if CONFIG_DMR
+	if (selected == RADIO_MODE_DMR)
+		hrc_dmr_leave();
+	if (mode == RADIO_MODE_DMR) {
+		hrc7000_dmr_enter(&modem, hrc7000_mod_bias(128, HRC7000_MODCAL_DEFAULT), 0);
+		hrc_dmr_enter();
+	} else
+#endif
+		hrc7000_fm_idle(&modem);
+	selected = mode;
+	route();
+	board_rf_safe();
 }
 
 static bool rx(uint32_t frequency, radio_bw_t bandwidth, const subtone_t *tone)
 {
-	(void)frequency;
-	(void)bandwidth;
-	(void)tone;
-	return false;
+#if HD2_TX_BENCH
+	if (transmitter.armed)
+		tx_off();
+#endif
+	signal_valid = false;
+	route();
+	uint8_t mode = requested_strategy;
+	receiver.attenuated = mode == STAGED_SQL || ((mode == GAIN_SQL || mode == CHIP_SQL) && !want_audio);
+	if (shutting_down || !hd2_receiver_tune(&receiver, selected, frequency, bandwidth, tone))
+		return false;
+#if CONFIG_DMR
+	if (selected == RADIO_MODE_DMR)
+		hrc_dmr_rx_restart();
+	else
+#endif
+	{
+		fm_muted = receiver.volume_step == 0;
+		hrc7000_fm_rx(&modem, bandwidth == RADIO_BW_25K);
+		hrc7000_audio_bits(&modem, 0, C7_AUDIO_FM_PLAY);
+	}
+	board_rf_safe();
+	return true;
 }
 
+#if HD2_TX_BENCH
+#include "fm_tx_board.inc"
+#else
 static bool tx(uint32_t frequency, radio_bw_t bandwidth, uint8_t level, const subtone_t *tone)
 {
 	(void)frequency;
 	(void)bandwidth;
 	(void)level;
 	(void)tone;
+	board_rf_safe();
 	return false;
 }
+#endif
 
 static void status(radio_status_t *result)
 {
-	*result = (radio_status_t){ 0 };
+	static uint32_t last_check;
+#if HD2_TX_BENCH
+	if (transmitter.armed && transmitter.stopped)
+		tx_off();
+#endif
+	signal_valid = hd2_receiver_status(&receiver, result);
+	sync_audio(want_audio);
+	// Refresh readbacks on the RF task, never on the UI task.
+	if (signal_valid && selected == RADIO_MODE_FM && hal_millis() - last_check >= 500u) {
+		last_check = hal_millis();
+		if (!at1846s_read(&receiver.chip, 0, 0x44, &receiver.gain) ||
+		    !at1846s_read(&receiver.chip, 0, 0x58, &receiver.filter)) {
+			receiver.gain = receiver.filter = 0xffffu;
+			receiver.errors++;
+		}
+	}
 }
 
+#if CONFIG_DIAG
+// Channel mode only. No flash writes and no RF tuning on key presses.
+static bool diag_digit(uint8_t digit)
+{
+	if (digit < KEEP_AMP || digit > CHIP_SQL || shutting_down || selected != RADIO_MODE_FM)
+		return false;
+	requested_strategy = digit;
+	return true;
+}
+
+// Tools > Diagnostics. GPIO_EXT is live, receiver registers are sampled
+// by the RF task only. No board I/O or decoder resets on menu entry.
+static bool diag_line(uint8_t i, char *buf, uint8_t len)
+{
+	hal_encoder_stats_t e = {0};
+	uint32_t port = REG32(GPIOB_BASE + GPIO_EXT);
+	switch (i) {
+	case 0: dl_fmt(buf, len, "FM%u B17=%u B10=%u B4=%u", (unsigned)(audio_path == 1),
+			(unsigned)((port >> 17) & 1u), (unsigned)((port >> 10) & 1u),
+			(unsigned)((port >> 4) & 1u)); break;
+	case 1: dl_fmt(buf, len, "Gain %u/16 ctrl %04X", (unsigned)receiver.volume_step,
+			receiver.control_valid ? (unsigned)receiver.control : 0xffffu); break;
+	case 2: dl_fmt(buf, len, "AF %04X filt %04X", (unsigned)receiver.gain, (unsigned)receiver.filter); break;
+	case 3: dl_fmt(buf, len, "mode %u gaps<250ms %u", (unsigned)strategy, (unsigned)brief_gaps); break;
+	case 4:
+		hd2_input.encoder_stats(&e);
+		dl_fmt(buf, len, "edges %u lost %u", (unsigned)e.transitions, (unsigned)e.illegal); break;
+	case 6: dl_fmt(buf, len, "open %u close %u", (unsigned)fm_opens, (unsigned)fm_closes); break;
+	case 5: dl_fmt(buf, len, "RF err %u hold %u", (unsigned)receiver.errors, (unsigned)knob.permitted); break;
+	default: return false;
+	}
+	return true;
+}
+#endif
+
+#if CONFIG_DEBUGLINK
+static bool view_line(uint8_t i, char *buf, uint8_t len)
+{
+	switch (i) {
+	case 0: dl_fmt(buf, len, "rf_id=0x%04x", (unsigned)receiver.id); break;
+	case 1: dl_fmt(buf, len, "rf_ready=%u", (unsigned)receiver.ready); break;
+	case 2: dl_fmt(buf, len, "rx_hz=%u", (unsigned)receiver.hz); break;
+	case 3: dl_fmt(buf, len, "rf_errors=%u", (unsigned)receiver.errors); break;
+	case 4: dl_fmt(buf, len, "rf_flags=0x%04x", (unsigned)receiver.flags); break;
+	case 5: dl_fmt(buf, len, "rf_rssi_raw=%u", (unsigned)receiver.signal); break;
+	case 6: dl_fmt(buf, len, "rf_noise=%u", (unsigned)receiver.noise); break;
+	case 7: dl_fmt(buf, len, "audio_fm=%u", (unsigned)hrc_pin_read(ANALOG_PATH)); break;
+	case 8: dl_fmt(buf, len, "battery_adc=%u", (unsigned)hrc_adc_read(BAT_ADC)); break;
+#if HD2_TX_BENCH
+	case 9: dl_fmt(buf, len, "tx_enabled=%u", (unsigned)(hd2_fm_profile_complete(&hd2_fm_cal, BUILTIN_FM_HZ) &&
+			!transmitter.fault)); break;
+#else
+	case 9: dl_fmt(buf, len, "tx_enabled=0"); break;
+#endif
+	case 10: dl_fmt(buf, len, "gps_power=%u", (unsigned)hrc_pin_read(PIN_GPS_POWER)); break;
+	case 11: dl_fmt(buf, len, "dmr_selected=%u", (unsigned)(selected == RADIO_MODE_DMR)); break;
+	case 12: dl_fmt(buf, len, "audio_path=%u", (unsigned)audio_path); break;
+	case 13: dl_fmt(buf, len, "rf_valid=%u", (unsigned)signal_valid); break;
+	case 14: dl_fmt(buf, len, "rf_step=%u", (unsigned)receiver.step); break;
+	case 15: dl_fmt(buf, len, "rf_requested=%u", (unsigned)receiver.requested); break;
+	case 16: dl_fmt(buf, len, "rf_word=0x%04x%04x", (unsigned)receiver.high, (unsigned)receiver.low); break;
+	case 17: dl_fmt(buf, len, "rf_ctrl=0x%04x", (unsigned)receiver.control); break;
+	case 18: dl_fmt(buf, len, "rf_bus=0x%08x", (unsigned)bus_failure); break;
+	case 19: dl_fmt(buf, len, "rf_pll=0x%04x", (unsigned)receiver.pll); break;
+	case 20: dl_fmt(buf, len, "rf_echo=%u", (unsigned)(receiver.tuned &&
+			(((uint32_t)receiver.high << 16) | receiver.low) == at1846s_freq_word(receiver.hz))); break;
+	case 21: dl_fmt(buf, len, "power_latch=%u", (unsigned)knob.permitted); break;
+	case 22: dl_fmt(buf, len, "power_off=%u", (unsigned)hrc_pin_read(HD2_PIN_SWITCH)); break;
+	case 23: dl_fmt(buf, len, "fm_policy=%u", (unsigned)strategy); break;
+	case 24: dl_fmt(buf, len, "fm_gain=0x%04x", (unsigned)receiver.gain); break;
+	case 25: dl_fmt(buf, len, "fm_step=%u", (unsigned)receiver.volume_step); break;
+	default: return false;
+	}
+	return true;
+}
+#endif
+
 static const hal_radio_t radio = {
-	.init = modem_idle,
+	.init = init_radio,
 	.set_mode = set_mode,
 	.rx = rx,
 	.tx = tx,
-	.tx_off = modem_idle,
+#if HD2_TX_BENCH
+	.tx_off = tx_off,
+#else
+	.tx_off = board_rf_safe,
+#endif
 	.status = status,
-	.audio = idle_output,
+	.audio = audio,
+	.volume = volume,
 };
 
-// VFO limits for exercising the UI while the RF front end is idle.
+// No transmit range in the normal build.
 static const band_t bands[] = {
 	{ 136000000u, 174000000u, false },
 	{ 400000000u, 480000000u, false },
+#if HD2_TX_BENCH
+	{ BUILTIN_FM_HZ, BUILTIN_FM_HZ, true },
+#endif
 };
 
 const board_t board = {
 	.name = "HD2-V2-GPS",
-	.caps = CAP_KEYPAD | CAP_GPS,
+	.volume_fm_gain = true,
+	.caps = CAP_KEYPAD | CAP_ENCODER | CAP_GPS | (CONFIG_DMR ? CAP_DMR : 0),
 	.bands = bands,
 	.band_count = sizeof(bands) / sizeof(bands[0]),
 	.display = &hd2_display,
@@ -121,7 +584,22 @@ const board_t board = {
 	.side_key_names = hd2_side_key_names,
 	.side_key_count = HD2_SIDE_KEY_COUNT,
 	.radio = &radio,
+#if CONFIG_DMR
+	.dmr = &hrc_dmr,
+	.audio = &hrc_audio_pcm,
+	.vocoder = &hrc_vocoder,
+#endif
+#if CONFIG_DIAG
+	.diag_line = diag_line,
+	.diag_digit = diag_digit,
+#endif
+#if CONFIG_DEBUGLINK
+	.view_line = view_line,
+#endif
 	.power = &power,
+#if HD2_STORAGE
+	.flash = &hrc_flash_spi0,
+#endif
 	.host_port = &hrc_host_uart_stream,
 	.system = &hrc_system,
 	.gps = &hrc_gps,

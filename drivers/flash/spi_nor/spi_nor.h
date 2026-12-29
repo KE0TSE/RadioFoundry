@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Generic SPI NOR flash (W25Q / GD25Q class, 3-byte addresses). The board supplies the bus (chip select and a
+// Generic SPI NOR flash (W25Q / GD25Q class, 3-byte by default, dedicated 4-byte commands on opt-in). The board supplies the bus (chip select and a
 // full-duplex transfer) and any locking; the driver only builds the command sequences.
 #ifndef SPI_NOR_H
 #define SPI_NOR_H
@@ -18,11 +18,14 @@ typedef struct {
 
 #define SPI_NOR_PAGE_SIZE	256u
 #define SPI_NOR_SECTOR_SIZE	4096u
-#define SPI_NOR_MAX_SIZE	0x1000000u	// what 3-byte addresses reach: a larger part is used as 16 MB
+#define SPI_NOR_MAX_SIZE	0x1000000u	// what 3-byte by default, dedicated 4-byte commands on opt-in reach: a larger part is used as 16 MB
 
 // Read the JEDEC ID (0x9F) and fill in manufacturer, device and size (at most SPI_NOR_MAX_SIZE). False if the bus fails
 // or nothing answers
 bool spi_nor_probe(spi_nor_t *nor);
+// Opt in to the dedicated four-byte commands after an exact W25Q512JV probe.
+// This never changes the chip's global addressing mode.
+bool spi_nor_w25q512(spi_nor_t *nor);
 bool spi_nor_read(const spi_nor_t *nor, uint32_t addr, void *buf, uint32_t len);
 // Program already erased bytes; split at page boundaries, waits for each page
 bool spi_nor_program(const spi_nor_t *nor, uint32_t addr, const void *buf, uint32_t len);

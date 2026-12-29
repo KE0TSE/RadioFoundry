@@ -132,6 +132,7 @@ typedef struct {
 	// ("P1", "P2"; docs/spec/ui.md 1); NULL: "*" and "#"
 	const char *quick_label;
 	const char *context_label;
+	bool volume_fm_gain;	// Software volume controls FM gain ahead of a separate analog knob.
 	// Optional: the key whose hold sends QUICK (the key lock) when it isn't the quick_label key ("MENU"), for the hints'
 	// "hold *"; NULL: quick_label
 	const char *lock_label;
@@ -163,6 +164,8 @@ typedef struct {
 	// splash until it is false, so it must end by itself. NULL: the splash has its fixed time only
 	bool (*boot_busy)(void);
 	const hal_stream_t *host_port;	// the link to a host computer (MMDVM hotspot, CPS); NULL if none
+	// Optional: handle a digit pressed on the diagnostic page in channel mode.
+	bool (*diag_digit)(uint8_t digit);
 	// Optional: line i of a board diagnostics page (raw readings for bench checks); false past the last line
 	bool (*diag_line)(uint8_t i, char *buf, uint8_t len);
 	// Optional: zero the counters behind diag_line (the debug link's RESET_COUNTERS)

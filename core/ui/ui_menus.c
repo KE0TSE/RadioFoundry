@@ -7397,6 +7397,10 @@ uint8_t ui_set_item_count(uint8_t g)
 // after the key, built in the language in use (by set_hidden, which set_nth asked), the same text either way
 static const char *set_name(const set_item_t *s, bool english)
 {
+	if (board.volume_fm_gain && s->type != ST_ACTION && s->id == UI_SET_VOLUME) {
+		tr_id_t gain = TRN(SET_LABEL_FM_GAIN, "FM gain");
+		return english ? tr_en(gain) : tr(gain);
+	}
 #if CONFIG_KEY_ASSIGN
 	if (s->name == TR_NONE)
 		return key_label[s->id - UI_SET_KEY_FIRST];

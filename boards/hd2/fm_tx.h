@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+
+#ifndef HD2_FM_TX_H
+#define HD2_FM_TX_H
+#include "receiver.h"
+
+// Single-frequency narrow FM fixture. No default drive or unit conversions.
+// Drive and modulation values are board measurements, never menu indexes.
+typedef struct {
+	uint32_t hz;
+	uint16_t apc, balance;
+	uint8_t driver, center, limiter, mic_db;
+} hd2_fm_cal_t;
+
+typedef struct {
+	bool (*held)(void);
+	void (*cut)(void); // independent of the serial bus, safe in an ISR
+	void (*modulate)(const hd2_fm_cal_t *cal);
+	void (*idle)(void);
+	bool (*enable)(uint16_t apc);
+} hd2_fm_hw_t;
+
+typedef struct {
+	volatile bool armed, stopped;
+	volatile uint16_t left_ms;
+	bool fault;
+} hd2_fm_tx_t;
+
+bool hd2_fm_profile_complete(const hd2_fm_cal_t *cal, uint32_t hz);
+bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
+		  const hd2_fm_cal_t *cal, uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone);
+void hd2_fm_end(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw);
+void hd2_fm_tick(hd2_fm_tx_t *tx, const hd2_fm_hw_t *hw);
+#endif

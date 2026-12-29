@@ -229,6 +229,7 @@ typedef struct {
 	uint8_t cs_pin;			// GPIO pin index of the chip select, low = selected
 	uint32_t write_floor;		// first byte the firmware may write or erase
 	const hal_flash_map_t *map;	// the core's areas
+	bool w25q512;			// require EF 40 20, dedicated four-byte array commands
 } hrc_flash_cfg_t;
 
 extern hal_flash_t hrc_flash_spi0;
@@ -436,7 +437,7 @@ size_t hrc_link_uart_write(const uint8_t *buf, size_t len);
 void hrc_link_uart_stats(hrc_link_uart_stats_t *st);
 
 // A GPS module's NMEA output on one of the UARTs, 9600 8N1, receive only (gps_hrc.c; hardware-dm32.md 12, hardware-db25d.md
-// 3.1). The module is powered and listened for for 5 s at start-up; one checksum-valid sentence makes it present (and
+// 3.1). The default start-up detection window is 5 s. One checksum-valid sentence makes it present (and
 // every sentence then goes to the position service, core/position), nothing heard powers it off and stops the UART
 typedef struct {
 	uint32_t uart_base;	// UART0_BASE ... UART2_BASE
@@ -444,6 +445,7 @@ typedef struct {
 	uint8_t power_pin;	// GPIO that switches the module's supply
 	bool power_on_level;	// the level on power_pin that powers the module
 	uint32_t rxd_mux_clear;	// IO_DIPLEX0 bits cleared to give the RXD pad to the UART; 0 = the board's io init has
+	uint32_t listen_ms;	// startup NMEA detection window, zero for the default
 } hrc_gps_cfg_t;
 void hrc_gps_init(const hrc_gps_cfg_t *cfg);
 extern const hal_gps_t hrc_gps;	// board_t.gps: once heard, the module's power follows the setting

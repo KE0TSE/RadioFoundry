@@ -4365,6 +4365,11 @@ msgid "Advanced"
 msgstr "高级"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_GAIN"
+msgid "FM gain"
+msgstr "FM 增益"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_NOT_ON_THIS_RADIO"
 msgid "Not on this radio"
 msgstr "本机不支持"

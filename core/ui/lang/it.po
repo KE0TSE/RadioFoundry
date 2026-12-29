@@ -4363,6 +4363,11 @@ msgid "Advanced"
 msgstr "Avanzate"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FM_GAIN"
+msgid "FM gain"
+msgstr "Guadagno FM"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_NOT_ON_THIS_RADIO"
 msgid "Not on this radio"
 msgstr "Non su questa radio"

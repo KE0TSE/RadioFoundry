@@ -105,7 +105,7 @@ static void gps_task(void *arg)
 void hrc_gps_init(const hrc_gps_cfg_t *c)
 {
 	cfg = c;
-	gps_rx_init(&rx, hal_millis(), LISTEN_MS);
+	gps_rx_init(&rx, hal_millis(), cfg->listen_ms ? cfg->listen_ms : LISTEN_MS);
 	present = false;
 	IO_DIPLEX0 &= ~cfg->rxd_mux_clear;
 	hrc_uart_setup(cfg->uart_base, GPS_BAUD);	// before the module is powered: its line is idle, the UART not busy

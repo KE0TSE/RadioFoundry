@@ -138,12 +138,16 @@ typedef struct {
 } builtin_t;
 
 static const builtin_t builtin[] = {
+#ifdef BUILTIN_FM_HZ
+	{ BUILTIN_FM_LABEL, BUILTIN_FM_HZ, RADIO_BW_12K5 },
+#else
 	{ "Simplex 145.500", 145500000u, RADIO_BW_25K },
 	{ "Simplex 146.520", 146520000u, RADIO_BW_25K },
 	{ "Simplex 146.550", 146550000u, RADIO_BW_25K },
 	{ "Simplex 433.500", 433500000u, RADIO_BW_12K5 },
 	{ "Simplex 446.000", 446000000u, RADIO_BW_12K5 },
 	{ "Simplex 446.500", 446500000u, RADIO_BW_12K5 },
+#endif
 };
 
 #define BUILTIN_COUNT	(sizeof(builtin) / sizeof(builtin[0]))
@@ -655,6 +659,9 @@ static bool builtin_channel(uint16_t number, channel_t *out)
 	out->rx_hz = out->tx_hz = b->hz;
 	out->mode = RADIO_MODE_FM;
 	out->bw = b->bw;
+#ifdef BUILTIN_FM_TOT_S
+	out->tot_s = BUILTIN_FM_TOT_S;
+#endif
 	out->power = CODEPLUG_POWER_DEFAULT;
 	out->rx_only = board_band_count() != 0 && !board_in_band(b->hz, true);
 	out->color_code = 1;

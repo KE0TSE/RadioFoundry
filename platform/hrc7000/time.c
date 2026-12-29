@@ -164,8 +164,14 @@ void hrc_symbol_timer_stop(void)
 	hrc_irq_enable(IRQ_TIMER4, false);
 }
 
+#ifdef HRC_ENCODER_TICK
+extern void hrc_encoder_sample(void);
+#endif
 void vApplicationTickHook(void)
 {
+#ifdef HRC_ENCODER_TICK
+	hrc_encoder_sample();
+#endif
 	fold();
 	hrc_irq_stack_check();
 }

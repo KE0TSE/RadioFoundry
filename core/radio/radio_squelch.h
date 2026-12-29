@@ -8,16 +8,24 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifndef RADIO_SQUELCH_DEFAULT
 #define RADIO_SQUELCH_DEFAULT	5
+#endif
 #define RADIO_SQUELCH_MAX	9
 
 // Software squelch on the chip's noise reading (1 dB units, larger = more noise). Level 0 is always open.
-// Level 1..9 opens when noise < RADIO_SQL_OPEN_L1 - (level - 1) * RADIO_SQL_DB_PER_STEP, so 1 = 64 (loose) .. 9 = 40 (tight),
+// Level 1..9 opens when noise < RADIO_SQL_OPEN_L1 - (level - 1) * RADIO_SQL_DB_PER_STEP, by default 1 = 64 (loose) .. 9 = 40 (tight),
 // and closes once noise stays RADIO_SQL_HYST_DB above that for RADIO_SQL_CLOSE_MS: RADIO_SQL_CLOSE_POLLS of the core's
 // polls (RADIO_POLL_MS), or as many of a receiver's own as make that time.
+#ifndef RADIO_SQL_OPEN_L1
 #define RADIO_SQL_OPEN_L1	64
+#endif
+#ifndef RADIO_SQL_DB_PER_STEP
 #define RADIO_SQL_DB_PER_STEP	3
+#endif
+#ifndef RADIO_SQL_HYST_DB
 #define RADIO_SQL_HYST_DB	3
+#endif
 #define RADIO_SQL_CLOSE_MS	50
 #define RADIO_SQL_CLOSE_POLLS	2
 // A carrier that goes: the noise jumps far over the line at once, while a fade crosses it by a little. A reading this

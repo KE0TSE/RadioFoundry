@@ -104,14 +104,39 @@ bool spi_nor_probe(spi_nor_t *nor)
 	return true;
 }
 
+#define W25Q512_SIZE 0x04000000u
+
+bool spi_nor_w25q512(spi_nor_t *nor)
+{
+	if (nor->manufacturer != 0xEF || nor->device != 0x4020 || nor->size != SPI_NOR_MAX_SIZE)
+		return false;
+	nor->size = W25Q512_SIZE;
+	return true;
+}
+
+// W25Q512JV instruction table 8.1.2. Only a part explicitly enabled by its
+// board uses these commands. The original security register commands stay 24-bit.
+static uint32_t array_cmd(const spi_nor_t *nor, uint8_t *p, uint8_t op, uint32_t addr)
+{
+	if (nor->size != W25Q512_SIZE) {
+		addr_bytes(p, op, addr);
+		return 4;
+	}
+	p[0] = op == CMD_READ ? 0x13 : op == CMD_PAGE_PROGRAM ? 0x12 : 0x21;
+	addr_bytes(p + 1, (uint8_t)(addr >> 24), addr);
+	return 5;
+}
+
 bool spi_nor_read(const spi_nor_t *nor, uint32_t addr, void *buf, uint32_t len)
 {
-	uint8_t hdr[4];
+	uint8_t hdr[5];
 	if (len == 0) {
 		return true;
 	}
-	addr_bytes(hdr, CMD_READ, addr);
-	return command(nor, hdr, sizeof(hdr), NULL, buf, len);
+	if (addr >= nor->size || len > nor->size - addr)
+		return false;
+	uint32_t bytes = array_cmd(nor, hdr, CMD_READ, addr);
+	return command(nor, hdr, bytes, NULL, buf, len);
 }
 
 bool spi_nor_read_security(const spi_nor_t *nor, uint32_t addr, void *buf, uint32_t len)
@@ -133,13 +158,15 @@ bool spi_nor_read_uid(const spi_nor_t *nor, uint8_t id[SPI_NOR_UID_LEN])
 
 bool spi_nor_program(const spi_nor_t *nor, uint32_t addr, const void *buf, uint32_t len)
 {
+	if (len && (addr >= nor->size || len > nor->size - addr))
+		return false;
 	const uint8_t *p = buf;
 	while (len > 0) {
 		uint32_t room = SPI_NOR_PAGE_SIZE - (addr % SPI_NOR_PAGE_SIZE);
 		uint32_t n = len < room ? len : room;
-		uint8_t hdr[4];
-		addr_bytes(hdr, CMD_PAGE_PROGRAM, addr);
-		if (!write_enable(nor) || !command(nor, hdr, sizeof(hdr), p, NULL, n) || !wait_ready(nor, PROGRAM_POLLS)) {
+		uint8_t hdr[5];
+		uint32_t bytes = array_cmd(nor, hdr, CMD_PAGE_PROGRAM, addr);
+		if (!write_enable(nor) || !command(nor, hdr, bytes, p, NULL, n) || !wait_ready(nor, PROGRAM_POLLS)) {
 			return false;
 		}
 		addr += n;
@@ -151,7 +178,9 @@ bool spi_nor_program(const spi_nor_t *nor, uint32_t addr, const void *buf, uint3
 
 bool spi_nor_erase_sector(const spi_nor_t *nor, uint32_t addr)
 {
-	uint8_t hdr[4];
-	addr_bytes(hdr, CMD_SECTOR_ERASE, addr & ~(SPI_NOR_SECTOR_SIZE - 1u));
-	return write_enable(nor) && command(nor, hdr, sizeof(hdr), NULL, NULL, 0) && wait_ready(nor, ERASE_POLLS);
+	uint8_t hdr[5];
+	if (addr >= nor->size)
+		return false;
+	uint32_t bytes = array_cmd(nor, hdr, CMD_SECTOR_ERASE, addr & ~(SPI_NOR_SECTOR_SIZE - 1u));
+	return write_enable(nor) && command(nor, hdr, bytes, NULL, NULL, 0) && wait_ready(nor, ERASE_POLLS);
 }

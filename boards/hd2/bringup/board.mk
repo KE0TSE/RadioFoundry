@@ -2,17 +2,35 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Bench build for the Ailunce HD2 V2 GPS, HR_C7000.
 PLATFORM := hrc7000
-APP_BASE := 0x0300D000
-# Candidate mapping from the live ROM trace and the HD2 boot notes.
-HD2_FLASH_BASE := 0x03000000
-HD2_STAGE_ENTRY := 0x03001000
-HD2_IAP_BASE := 0x03200000
-HD2_IAP_ENTRY := 0x03201000
-HD2_UPDATE_SIZE := 0x96000
+# Link at the proposed stock application entry. Physical erase behavior is unverified.
+override APP_BASE := 0x0300D000
+ifneq ($(strip $(BOOT_STAGE)),)
+$(error The HD2 bench build must preserve the factory bootloader)
+endif
 LDSCRIPT := boards/hd2/bringup/memory.ld
-BOARD_DIRS := boards/hd2 drivers/display/st7735 drivers/input/keymatrix
+BOARD_DIRS := boards/hd2 drivers/display/st7735 drivers/input/keymatrix drivers/input/quadrature
+BOARD_DIRS += drivers/bus/i2c_gpio drivers/rf/at1846s drivers/rf/subaudio drivers/modem/hrc7000
 BOARD_INC := boards/hd2
-# Reinitialize the clock for either stock handoff or a future first stage.
-MCU_DEFS := -DHRC_LOADER_CPU_HZ=72000000u
+# Reinitialize the clock after the stock handoff.
+MCU_DEFS := -DHRC_LOADER_CPU_HZ=72000000u -DHRC_ENCODER_TICK=1
+ifeq ($(HD2_TX_BENCH),y)
+ifeq ($(HD2_STORAGE),y)
+$(error The single-channel bench build uses the built-in channel)
+endif
+MCU_DEFS += -DHD2_TX_BENCH=1 -DBUILTIN_FM_TOT_S=3
+else
+MCU_DEFS += -DBUILTIN_FM_TOT_S=75
+endif
+# On this HD2 the first quiet level was 6 (open below 49). Close sooner
+# than the original 52 threshold, but retain a 1 dB dead band.
+MCU_DEFS += -DRADIO_SQUELCH_DEFAULT=1 -DRADIO_SQL_OPEN_L1=49 -DRADIO_SQL_DB_PER_STEP=2 -DRADIO_SQL_HYST_DB=1
 # Provisional value; the bench build has APRS disabled.
 APRS_TOCALL_ID := X
+# Only for a separate storage build after checking the owner's external flash backup.
+ifeq ($(HD2_STORAGE),y)
+BOARD_DIRS += drivers/flash/spi_nor
+MCU_DEFS += -DHD2_STORAGE=1 -DCODEPLUG_OPENFW_EEPROM_BASE=0x3E00000u -DCODEPLUG_OPENFW_FLASH_BASE=0x3E20000u
+else
+MCU_DEFS += -DBUILTIN_FM_HZ=462637500u -DBUILTIN_FM_LABEL='"FM 462.6375"'
+MCU_DEFS += -DDEFAULT_VFO_STEP_HZ=2500u -DDEFAULT_BACKLIGHT_S=20 -DDEFAULT_BEEPS=0 -DDEFAULT_VOLUME_STEP=10
+endif

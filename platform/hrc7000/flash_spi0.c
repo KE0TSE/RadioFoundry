@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Data flash on SPI0 (a 16 MB SPI NOR, GD25Q128, Puya PY25Q128HA or Boya class), chip select on a GPIO the board names and
+// Data flash on SPI0 (16 MB by default, optional W25Q512JV with four-byte commands), chip select on a GPIO the board names and
 // drives by hand (docs/spec/hardware-dm32.md 3.2, 10; hardware-dm1801pro.md 6.1). One mutex serializes every
 // transaction once the scheduler runs. Everything below the board's write floor belongs to the radio's own firmware:
 // reads only, writes and erases there are refused here, whatever the caller asks. Nothing past the probed size is read
@@ -59,10 +59,12 @@ static bool init(void)
 		lock = xSemaphoreCreateMutex();
 	}
 	hrc_pin_out(cfg->cs_pin, true);
-	hrc_ssi_init(SPI0_BASE, 4u);	// APB / 4 = 21 MHz (42 MHz is within the chip's rating; slower is safer)
+	hrc_ssi_init(SPI0_BASE, cfg->w25q512 ? 8u : 4u);	// APB / 8 for the 64 MiB part, / 4 otherwise
 	hal_delay_us(200);		// 160 us from power-up to the first command
 	take();
 	bool ok = spi_nor_probe(&nor) && nor.size != 0;
+	if (ok && cfg->w25q512)
+		ok = spi_nor_w25q512(&nor);
 	uint8_t id[SPI_NOR_UID_LEN];
 	if (ok && spi_nor_read_uid(&nor, id)) {
 		hrc_chip_set_uid(id, sizeof(id));
