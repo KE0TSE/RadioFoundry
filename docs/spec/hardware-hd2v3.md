@@ -579,6 +579,9 @@ Stock runs the **whole key-up and key-down of 7.16 for every burst**, in a task 
 
 The voice codec carved in 7.13 holds the encoder too (`encode`, `enc_init`, `enc_set`, `fec_init` in `codec-3.2.1.json`).
 
+**Bench, December 28, FM voice (HD2_TX=fm, dummy load):** clear voice on a second radio on 146.550 and 446.050, FM and DMR receive unchanged after it, and
+a press on a DMR channel refused. CTCSS and DCS on transmit not tried yet.
+
 First transmissions, in this order, each with the owner's word at the time and **a dummy load on the antenna socket**:
 
 1. FM carrier without audio, 0.5 W level, one key-up of at most 2 s, on 2 m and then 70 cm. Checks: carrier on frequency, meter reading, no reset, clean key-down.
