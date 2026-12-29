@@ -102,6 +102,7 @@ typedef struct {
 	const board_power_band_t *power_bands;
 	uint8_t power_band_count;
 	uint8_t power_default;
+	bool quick_power_all;	// Quick Settings steps through every level, including intermediate ones
 	// Optional, where a firmware change gave the radio another level count and the channels' saved power bytes would
 	// name other powers now: the count they were saved under, and power_legacy[i], the level now nearest in power to
 	// that count's level i. A settings record of that count (or of 0, from before the count was stored) has the
@@ -371,6 +372,18 @@ static inline int board_tx_band(uint32_t hz)
 
 // A repeater offset carries to a new RX frequency only within one transmit band: RX before and after and the TX it
 // gives all in it (a UHF offset means nothing on VHF, even where TX would land in a band)
+// Most boards offer three shortcuts. A board with distinct named steps can expose them all.
+static inline uint8_t board_quick_power_next(uint8_t current)
+{
+	uint8_t hi = board.power_count ? (uint8_t)(board.power_count - 1u) : 0;
+	if (board.quick_power_all)
+		return current < hi ? current + 1u : 0;
+	uint8_t mid = board.power_default;
+	if (board.power_count >= 3u && (mid == 0 || mid >= hi))
+		mid = 1u;
+	return current < mid ? mid : current < hi ? hi : 0;
+}
+
 // A power level's label at a transmit frequency (power_bands, else power_names); "?" for no such level
 static inline const char *board_power_name(uint8_t level, uint32_t tx_hz)
 {

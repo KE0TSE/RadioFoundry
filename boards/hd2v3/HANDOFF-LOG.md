@@ -542,3 +542,12 @@ past detail matters. Add new entries at the end.
   2 us a half bit after the ID is read (this build only). The DMR lead has 600 us of margin and grows with the slowest key-up measured, to 3.5 ms at most. 180 s limit
   in six rounds of TIMER_AFSK. DMR data that the user sends passes the gate, the core's own doesn't. In `core/dmr/dmrDataService.c` the name of a TMS ACK is
   "reply" behind `DMR_DATA_TMS_ACK_IS_REPLY`, 0 for every other board. Never keyed.
+
+- December 28 · Power tile 1 over fd3566b9. Owner reported 0 W, 0.05 W and 7.5 W on UHF at
+  0.5W, Low and High. Mid was missing. The shared Quick Settings tile jumped from the board default
+  (Low) to the highest index. HD2 Everyday now opts into a single step per press across all four
+  levels. Other boards retain their shortcuts. No change to factory data, drive, limits or TX defaults.
+  Tested the sequence, names and simulated DAC writes at 446.050 MHz with synthetic data. UI flow,
+  full-test on, RAM, layout and both image checks passed. Image builds selected the installed FreeRTOS
+  submodule only. Private install page uses the same write gate with new images and test text.
+  The revised build has not run on hardware. Check all four outputs before considering any correction.

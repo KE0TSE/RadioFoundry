@@ -14,10 +14,11 @@ bootloader and the programming cable. Both chips are backed up.
 | State | What |
 |---|---|
 | Works on the radio | FM and DMR receive with voice, keys, screen, beeps, the owner's channels. FM and DMR voice transmit at 0.5 W on 2 m and 70 cm into a dummy load, with bench builds since folded into the next line |
-| Written, passes every offline check, never installed | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
+| Everyday build under bench test, power tile fix tested offline | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
-**Next step:** item 1 of "Next work" below. `HD2_TX=off` is still the default build.
+**Next step** is the UHF power check in item 1. The original Quick Settings tile skipped Mid.
+The revised tile cycles through 0.5W, Low, Mid and High. Actual wattage remains unverified. `HD2_TX=off` is still the default build.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -216,7 +217,10 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **Install and try `HD2_TX=on`**, dummy load connected, the owner's word first. In this order, a photo of the fourth Diagnostics page after each:
+1. **Check the corrected Quick Settings tile first.** On the same UHF FM simplex channel with a full battery and dummy load,
+   record frequency, meter model/range, forward watts and Diagnostics page 4 for each step. Keep calibration values private.
+   Do not infer drive changes from watts alone. Review results before resuming the remaining Everyday checks.
+   **Install and try `HD2_TX=on`**, dummy load connected, the owner's word first. In this order, a photo of the fourth Diagnostics page after each:
    1. Receive as before: FM, a DMR call with voice, key beeps. The channels are there and show Low. `ok15` on the page: all four levels usable.
    2. FM on 146.550 and 446.050 at 0.5W, Low, Mid, High, 5 s each, meter noted. Let the radio cool between the High ones. Stop if a level reads lower than the one
       below it, or the radio restarts.

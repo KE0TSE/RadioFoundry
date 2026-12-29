@@ -80,6 +80,7 @@ const board_t board = {
 	.power_names = power_names,
 #if HD2_TRANSMIT
 	.power_default = HD2_LOW,
+	.quick_power_all = true,
 	.power_legacy_count = 1,
 	.power_legacy = power_legacy,
 #endif
