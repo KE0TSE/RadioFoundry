@@ -524,7 +524,8 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 7: dl_fmt(buf, len, "audio_fm=%u", (unsigned)hrc_pin_read(ANALOG_PATH)); break;
 	case 8: dl_fmt(buf, len, "battery_adc=%u", (unsigned)hrc_adc_read(BAT_ADC)); break;
 #if HD2_TX_BENCH
-	case 9: dl_fmt(buf, len, "tx_enabled=%u", (unsigned)(hd2_fm_profile_complete(&hd2_fm_cal, BUILTIN_FM_HZ) &&
+	case 9: dl_fmt(buf, len, "tx_enabled=%u", (unsigned)((transmitter.pending_ms || transmitter.armed) &&
+			hd2_fm_profile_complete(&hd2_fm_cal, BUILTIN_FM_HZ) &&
 			!transmitter.fault)); break;
 #else
 	case 9: dl_fmt(buf, len, "tx_enabled=0"); break;
@@ -551,6 +552,10 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 27: dl_fmt(buf, len, "tx_fault=%u", (unsigned)transmitter.fault); break;
 	case 28: dl_fmt(buf, len, "tx_cancelled=%u", (unsigned)transmitter.cancellations); break;
 	case 29: dl_fmt(buf, len, "tx_left_ms=%u", (unsigned)transmitter.left_ms); break;
+	case 30: dl_fmt(buf, len, "tx_window_ms=%u", (unsigned)transmitter.pending_ms); break;
+#if HD2_TEST15
+	case 31: dl_fmt(buf, len, "tx_build=15"); break;
+#endif
 #endif
 	default: return false;
 	}
@@ -565,6 +570,8 @@ static const hal_radio_t radio = {
 	.tx = tx,
 #if HD2_TX_BENCH
 	.tx_off = tx_off,
+	.tx_drive = select_drive,
+	.tx_drive_level = drive_level,
 #else
 	.tx_off = board_rf_safe,
 #endif

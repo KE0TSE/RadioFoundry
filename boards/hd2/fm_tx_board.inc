@@ -3,8 +3,17 @@
 // Copyright (c) 2026 jonmead
 
 // HD2 single-frequency bench adapter, included only in board.c.
-// No power curve assumed. The lab profile is supplied as a separate object.
+#if HD2_TEST15
+// Uncalibrated bench trial, not a wattage. HD2 handbook ch. 9 gives
+// the Extra Low DAC value. The smaller listed driver setting is a
+// hypothesis. Retain the existing C7000 FM defaults for the first test.
+static const hd2_fm_cal_t hd2_fm_cal = {
+	.hz = 462637500u, .apc = 96, .driver = 8, .center = 128,
+	.balance = HRC7000_MODCAL_DEFAULT, .limiter = HRC7000_FM_TX_LIMIT_DEF, .mic_db = 0,
+};
+#else
 extern const hd2_fm_cal_t hd2_fm_cal;
+#endif
 #define MIC_GATE 35u
 #define UHF_SELECT 51u
 
@@ -12,6 +21,24 @@ static bool held(void)
 {
 	return !shutting_down && knob.permitted && knob.seen_on &&
 	       !hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH);
+}
+
+static uint16_t drive_level(uint32_t hz, uint8_t level)
+{
+	return hz == BUILTIN_FM_HZ && level == 0 && transmitter.pending_ms &&
+	       !transmitter.fault ? hd2_fm_cal.apc : 0;
+}
+
+static bool select_drive(uint16_t drive)
+{
+	uint32_t irq = hrc_irq_save();
+	bool ready = !shutting_down && knob.permitted && knob.seen_on && !knob.off_samples &&
+		     hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH) &&
+		     selected == RADIO_MODE_FM && signal_valid && receiver.tuned &&
+		     receiver.hz == BUILTIN_FM_HZ && hd2_fm_cal.hz == BUILTIN_FM_HZ;
+	bool ok = hd2_fm_select(&transmitter, drive, &hd2_fm_cal, ready);
+	hrc_irq_restore(irq);
+	return ok;
 }
 
 static void cut(void)
@@ -29,8 +56,10 @@ static void modulate(const hd2_fm_cal_t *cal)
 	hrc_pin_out(UHF_SELECT, true);
 	hrc_pin_out(MIC_GATE, true);
 	hrc7000_set_mic_gain(&modem, cal->mic_db);
+#if !HD2_TEST15
 	hrc7000_wr(&modem, C7_SIG_CENTER, hrc7000_sig_center(cal->center));
 	hrc7000_wr(&modem, C7_RF_MOD_BIAS, hrc7000_mod_bias(cal->center, cal->balance));
+#endif
 	modem.fm_tx_limit[0] = cal->limiter;
 	hrc7000_set_subtone(&modem, true, HRC7000_TONE_NONE, 0);
 	hrc7000_fm_tx(&modem, false);
@@ -67,6 +96,8 @@ static const hd2_fm_hw_t hw = { held, cut, modulate, fm_idle, enable_drive };
 
 void hd2_tx_tick(void)
 {
+	if (transmitter.pending_ms && (shutting_down || hrc_pin_read(HD2_PIN_SWITCH)))
+		transmitter.pending_ms = 0;
 	hd2_fm_tick(&transmitter, &hw);
 }
 
@@ -80,7 +111,10 @@ static void tx_off(void)
 
 static bool tx(uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone)
 {
-	if (selected != RADIO_MODE_FM || !signal_valid || !held() || !hd2_fm_profile_complete(&hd2_fm_cal, hz) ||
+	uint32_t irq = hrc_irq_save();
+	bool permitted = hd2_fm_take(&transmitter);
+	hrc_irq_restore(irq);
+	if (!permitted || selected != RADIO_MODE_FM || !signal_valid || !held() || !hd2_fm_profile_complete(&hd2_fm_cal, hz) ||
 	    hz != BUILTIN_FM_HZ || transmitter.armed || transmitter.fault ||
 	    level != 0 || width != RADIO_BW_12K5 || (tone && tone->value))
 		return false;

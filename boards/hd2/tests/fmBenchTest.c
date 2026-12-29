@@ -86,6 +86,24 @@ int main(void)
 {
 	setup();
 	hd2_fm_cal_t empty = {0};
+	assert(!hd2_fm_take(&tx));
+	assert(!hd2_fm_select(&tx, 1, &empty, true));
+	assert(!hd2_fm_select(&tx, 2, &fixture, true));
+	assert(!hd2_fm_select(&tx, 1, &fixture, false));
+	assert(!hd2_fm_take(&tx));
+	assert(hd2_fm_select(&tx, 1, &fixture, true));
+	wait_ms(30000);
+	assert(!hd2_fm_take(&tx));
+	assert(hd2_fm_select(&tx, 1, &fixture, true));
+	assert(hd2_fm_select(&tx, 0, &fixture, false));
+	assert(!hd2_fm_take(&tx));
+	assert(hd2_fm_select(&tx, 1, &fixture, true));
+	wait_ms(29999);
+	assert(hd2_fm_take(&tx) && !hd2_fm_take(&tx));
+	assert(!count && !drive && !mic);
+	tx.fault=true;
+	assert(!hd2_fm_select(&tx, 1, &fixture, true));
+	setup();
 	assert(!hd2_fm_begin(&tx,&rx,&hw,&empty,fixture.hz,RADIO_BW_12K5,0,NULL));
 	// The public APRS Extra Low DAC count alone cannot define FM power.
 	hd2_fm_cal_t partial = {.hz=fixture.hz, .apc=0x060};

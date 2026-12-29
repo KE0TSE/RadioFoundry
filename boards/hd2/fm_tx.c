@@ -11,10 +11,31 @@ static bool active(const hd2_fm_tx_t *tx, const hd2_fm_hw_t *hw)
 	return tx->armed && !tx->stopped && hw->held();
 }
 
+bool hd2_fm_select(hd2_fm_tx_t *tx, uint16_t drive, const hd2_fm_cal_t *cal, bool ready)
+{
+	tx->pending_ms = 0;
+	if (!drive)
+		return true;
+	if (!ready || tx->armed || tx->fault || !cal || drive != cal->apc ||
+	    !hd2_fm_profile_complete(cal, cal->hz))
+		return false;
+	tx->pending_ms = 30000;
+	return true;
+}
+
+bool hd2_fm_take(hd2_fm_tx_t *tx)
+{
+	bool ok = tx->pending_ms && !tx->armed && !tx->fault;
+	tx->pending_ms = 0;
+	return ok;
+}
+
 // The 1 ms hook never touches I2C. Drop drive on release, switch-off or timeout,
 // even while the radio task is waiting for another peripheral.
 void hd2_fm_tick(hd2_fm_tx_t *tx, const hd2_fm_hw_t *hw)
 {
+	if (tx->pending_ms)
+		tx->pending_ms--;
 	if (tx->armed && !tx->stopped &&
 	    (!hw->held() || !tx->left_ms || --tx->left_ms == 0)) {
 		tx->stopped = true;

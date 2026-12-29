@@ -7,7 +7,7 @@
 #include "receiver.h"
 
 // Single-frequency narrow FM fixture. No default drive or unit conversions.
-// Drive and modulation values are board measurements, never menu indexes.
+// These are register inputs. They imply no particular measured output.
 typedef struct {
 	uint32_t hz;
 	uint16_t apc, balance;
@@ -24,12 +24,16 @@ typedef struct {
 
 typedef struct {
 	volatile bool armed, stopped;
+	volatile uint16_t pending_ms; // zero after boot, cancellation or one attempt
 	volatile uint16_t left_ms;
 	bool fault, blocked;
 	uint16_t drive_word;
 	uint32_t cancellations;
 } hd2_fm_tx_t;
 
+// Call under the board IRQ lock. Selecting drive never keys the transmitter.
+bool hd2_fm_select(hd2_fm_tx_t *tx, uint16_t drive, const hd2_fm_cal_t *cal, bool ready);
+bool hd2_fm_take(hd2_fm_tx_t *tx);
 bool hd2_fm_profile_complete(const hd2_fm_cal_t *cal, uint32_t hz);
 bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 		  const hd2_fm_cal_t *cal, uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone);
