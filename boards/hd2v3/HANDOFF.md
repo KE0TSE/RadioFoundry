@@ -41,7 +41,9 @@ bootloader and the programming cable. Both chips are backed up.
 - **Spec side: Claude.** It has read the stock V3.2.1 image. It writes facts in
   `docs/spec/hardware-hd2v3.md` and answers questions about them. It writes no
   HD2 driver or start-up code.
-- **Code side: ChatGPT, or a separate clean Claude session.** It writes the board code from the spec, datasheets and
+- **How December 28 worked:** Claude ran a separate helper session as the code side. The helper wrote all code from the spec and never saw the stock image, its
+  analysis or the owner's backups. Claude read the image, wrote the facts, reviewed the helper's code, and built and simulated the install pages.
+- **Code side: ChatGPT from here on, or a separate clean Claude session.** One assistant at a time on this branch. It writes the board code from the spec, datasheets and
   this repository. It must not disassemble the stock image. If a fact is
   missing, add the question to "Questions for the spec side" below.
 
