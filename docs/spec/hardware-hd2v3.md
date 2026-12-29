@@ -586,6 +586,11 @@ a press on a DMR channel refused. CTCSS and DCS on transmit not tried yet.
 after it. 0x30 = 0x4046 and 0x0A = 0x4381 read back. One RF chip write takes **569 us**, the lead came out as 28 (2.8 ms), and full power came **3,558 to
 4,175 us** after the interrupt, against 3,650 us to the first symbol: the slowest bursts ramp about 0.5 ms into the burst. None ended late.
 
+RF chip bus: stock's half-bit wait on bus B is a loop of 139 empty instructions, **about 1 us**, five times faster than ours.
+
+Power levels: the owner's stock menu has Low, Medium and High per channel and 0.5 W as a switch. All four come from TxPwr as above, by the transmit frequency.
+Sane limits for a table: 0.5 W 5 to 20, Low 8 to 22, Medium 15 to 40, High 30 to 52, rising in that order; ceiling 52 % (2129).
+
 First transmissions, in this order, each with the owner's word at the time and **a dummy load on the antenna socket**:
 
 1. FM carrier without audio, 0.5 W level, one key-up of at most 2 s, on 2 m and then 70 cm. Checks: carrier on frequency, meter reading, no reset, clean key-down.
