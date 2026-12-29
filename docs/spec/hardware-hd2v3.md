@@ -483,7 +483,7 @@ The shared power-on set-up writes all codec registers at once while bit 4 is 0, 
 
 ### 7.16 Transmit: key-up order, drive and power
 
-From the V3.2.1 image. **Nothing here has been keyed with our code.** Completes section 4.
+From the V3.2.1 image. Step 1 below has been keyed with our code. Completes section 4.
 
 Key-up, in order (the same for FM and DMR bursts):
 
@@ -529,8 +529,34 @@ levels from DMR TxDev, bits 25:16 = the receive DC from t. FM transmit takes the
 
 RF chip words on FM transmit: stock writes **nothing to 0x0A, 0x44, 0x39 or 0x33** between FM receive and FM transmit, so they keep its FM receive values:
 **0x0A = 0x4380** and 0x44 = 0x0AAF. No write of 0x7C20 to 0x0A was found anywhere in the image (its values are 0x4C20 at set-up, 0x4380 FM, 0x4381 DMR). In this chip family
-0x0A bits 14 to 11 are believed to set the transmit driver's current: 8 for stock, 15 for the shared 0x7C20. **Never transmit with 0x7C20 here.** For an FM
-transmission stock also writes 0x41 = 0x4700 and sets the deviation in 0x59; the voice step needs those.
+0x0A bits 14 to 11 are believed to set the transmit driver's current: 8 for stock, 15 for the shared 0x7C20. **Never transmit with 0x7C20 here.** 
+
+**Correction (December 28):** 0x41 = 0x4700, 0x57 and 0x79 = 0xDE3C, first listed here for FM voice, belong to stock's DTMF sender.
+
+#### FM voice
+
+What stock writes for an FM voice transmission, before the key-up steps, on top of its FM receive values:
+
+| Register | Value | With the default table |
+|---|---|---|
+| 0x59 | (deviation, held to 1023) << 6, bits 5:0 kept for the sub-audio deviation | 39 and 16: 0x09D0 |
+| 0x58 | the FM receive value 0x8005 with bit 7 set | 0x8085. **Without** a tone 0x840D is then written instead |
+| 0x41 | bits 6:0 = microphone gain, the rest from the receive value 0x431E | 27: 0x431B |
+| 0x3A | not touched: bits 14:12 stay 4 (voice from the microphone) | |
+| CTCSS | 0x4A = tone in 0.01 Hz (bit 0 clear), 0x4D = 0, 0x4E bits 10:9 = 3; tail phase in bits 15:14 | |
+| DCS | 0x4A = 0x4D = 0x3480, code in 0x4B and 0x4C, 0x4E bits 10:9 = 2 | |
+| No tone | 0x4A = 0, 0x4D = 0, 0x4E bits 10:9 = 0 | |
+
+So CTCSS and DCS come from the **RF chip**, not the HR_C7000. Sub-audio deviation: 0x59 bits 5:0. The microphone reaches the RF chip with pin 0x31 = 1,
+both amplifiers off; no other microphone supply pin was found.
+
+Deviation and gain come from the tuning data's TxDev part (`TDEV`, offset 100): after the tag 6 records of 5 bytes, **[microphone gain, deviation high,
+deviation low, CTCSS deviation, DCS deviation]**. Stock's default is 27, 39, 16, 16 in every record. Records by band
+and channel spacing; the order isn't mapped, so use the table only if all six agree, else the default. The user's microphone gain setting moves the
+gain by its distance from 10. Narrow and wide use the same numbers: the chip's bandwidth sets the ratio.
+
+**Bench, December 28 (97b09077, dummy load):** the carrier keys on 2 m and 70 cm, 0x0A reads back 0x4380 and 0x30 0x7046, and a second radio receives it on
+446.050 and 146.550. The owner's meter shows about the same with stock on its 0.5 W setting, and 0.0 W on 70 cm with both.
 
 First transmissions, in this order, each with the owner's word at the time and **a dummy load on the antenna socket**:
 
