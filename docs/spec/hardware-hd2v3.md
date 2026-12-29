@@ -64,7 +64,8 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x2C | PTB12 | **Power switch sense** | in | **low = switch on, high = switch off** (7.4) | confirmed (role and level, from the image) |
 | 0x2D | PTB13 | **Power hold** | out | **high = stay on**, low = let the radio turn off (7.4) | confirmed (role and level, from the image) |
 | 0x2E | PTB14 | Accessory output amplifier | out | 0 = on, 1 = off (5) | probable (levels confirmed; heard by nobody yet) |
-| 0x2F | PTB15 | GPS power | out | 1 = on, 0 = off. Stock sets it from its GPS setting | probable (from the image) |
+| 0x0B | PTA11 | GPS serial data into the SoC (UART2 RXD) | in | IO_DIPLEX0 bit 11 = 0 gives the pad to UART2 (7.17) | probable (from the image, same pad as the DB25-D) |
+| 0x2F | PTB15 | GPS power | out | 1 = on, 0 = off. Stock sets it from the active channel's GPS setting (7.17) | confirmed (role and level, from the image), not yet tried on a radio |
 | 0x30 | PTB16 | **Accessory detect** | in | 1 = nothing detected: use the built-in speaker. 0 = accessory: use the accessory output. Reads 1 with the programming cable in | confirmed (level measured), 0 not tried |
 | 0x31 | PTB17 | **FM audio path** | out | **1 = the RF chip's analog audio** (FM receive to the speaker, FM transmit from the microphone), 0 = the HR_C7000's codec (DMR, beeps) (7.12) | confirmed (levels, from the image) |
 | 0x33 | PTB19 | Band select for RX and TX | out | **1 = UHF**, 0 = VHF; split at 400 MHz (frequency > 399,999,999 Hz is UHF) | confirmed |
@@ -256,7 +257,7 @@ The HR_C7000 has a loader in its mask ROM that offers a download at every reset,
 described, with measured timing, in [hardware-dm32.md](hardware-dm32.md#133-rom-serial-boot-recovery-no-bootloader-needed).
 On the DM-32UV it listens on UART0, 115200 baud.
 
-- Stock V3.2.1 opens exactly two serial ports: **UART0 at 115200** and UART2 at 9600 baud (the GPS by its rate, not traced).
+- Stock V3.2.1 opens exactly two serial ports: **UART0 at 115200** and UART2 at 9600 baud (the GPS, 7.17).
   The programming cable works at 115200, so it is on UART0, the port the ROM loader uses.
 - **Confirmed on the owner's radio, 2026-12-28**, with the normal programming cable: the greeting `02 24 00 03`, then the
   sign-off `00 10 00 03` 52 ms later when nothing answers. Answered, the loader took the universal stub, and the whole
@@ -614,3 +615,44 @@ First transmissions, in this order, each with the owner's word at the time and *
 
 Guards for the code: own hardware timer that ends every transmission; DAC B ceiling; only inside 144 to 148 and 420 to 450 MHz; refuse below a safe battery
 voltage; any RF bus fault, watchdog or crash path calls `board_rf_safe`; the receive-only build stays the default until step 1 has passed.
+
+### 7.17 GPS
+
+Read from the V3.2.1 image, not run and not measured on a radio. "Stock does" means the image contains it.
+
+| Item | Value |
+|---|---|
+| Power | 0x2F (PTB15), output, **1 = on**. The same pin set-up as the other PTB outputs, level written after the direction |
+| UART | **UART2, 0x14050000, interrupt source 11**. Stock never touches UART1 or UART3 |
+| Pads | IO_DIPLEX0 (0x11000034) **bits 11 and 12 cleared**, once, when the port is opened; no other write changes them. PTA11 = RXD (as on the DB25-D). PTA12 = TXD follows from the bit order; it carries nothing |
+| Format | **9600 baud, 8 data bits, no parity, 1 stop**. Divisor = APB / 16 / 9600, rounded down: 84 MHz gives 546 (0x222), 9,615 baud, 0.16 % fast |
+| Registers, in order | LCR (0x0C) bit 7 = 1; divisor low byte to 0x00, high byte to 0x04; LCR bit 7 = 0; IER (0x04) = 0; LCR \|= 3; FCR (0x08) = 0x67; IER = 5 (receive and line status, no transmit interrupt) |
+| Receive | by interrupt: while LSR (0x14) bit 0 is set, read 0x00 into a 1,300-byte ring. Line errors are not checked. The main loop empties the ring |
+| Commands to the module | **none**. The image has a send routine for UART2, but nothing calls or points to it, and there are no `$P...` or UBX strings. The module runs on its own defaults |
+
+**Order and delays.** The port is opened once, early in start-up, whatever the GPS setting is, and stays open. The power pin is
+switched later and separately. **Stock has no delay after power-on**, no reset pin, no wait for a first sentence and no check that a
+module is fitted. The only GPS delay is at power-off: 0x2F = 0, then 50 ms, then the RF pins (0x24 and 0x23 low, 0x33 high).
+
+**When it is on.** The setting belongs to the channel: channel record byte 30, bit 2. Stock applies it when a channel becomes active,
+when the setting is written, and at once from the GPS Function menu. Switching off also clears the position-valid flag. No write of
+0x2F was found in the board start-up itself, so the first one is taken to come with the first active channel (probable).
+
+**Sentences.** Two types, by the last three letters of the address, so any talker (GP, GN, BD...) is accepted:
+
+| Sentence | Fields used |
+|---|---|
+| `RMC` | time (hhmmss), status, latitude, longitude, speed, course, date (ddmmyy) |
+| `GGA` | time, latitude, longitude, fix quality, satellites, HDOP, altitude |
+
+- Accepted only with `$` first, `*` within the first 83 characters, a correct XOR checksum and at least 12 fields. All others (GSA, GSV,
+  VTG, GLL, TXT) are dropped. Which ones the module really sends is not known from the image.
+- Position is valid on `RMC` status `A`. After a fix is lost, stock keeps the last position as valid for about 30 more `RMC` sentences
+  (30 s at one a second), then clears it.
+
+**For the shared driver** (`platform/hrc7000/gps_hrc.c`): UART2, `IRQ_UART2`, power pin 0x2F with on level 1, `rxd_mux_clear` = bit 11.
+Receive only is enough, so bit 12 can stay as it is. The driver listens for 5 s and calls the module absent if it hears nothing;
+stock has no such limit, so the HD2 module's time to its first sentence has to be measured.
+
+**To check on a radio** (no transmitting): bytes on UART2 with 0x2F = 1 and silence with 0x2F = 0, time from power-on to the first valid
+sentence, the sentence types and talkers, and a fix outdoors.
