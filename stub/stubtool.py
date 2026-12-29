@@ -1177,8 +1177,24 @@ class Radio:
             self.stub_head = stub[:0x80]            # the entry code: the same at the load address and the run address
         else:
             self.stub_head = stub[:CHUNK]
-        stub += b"\xFF" * (-len(stub) % BLOCK)
         self.stub_base = load
+        self.load_ram_program(stub, load, wait=wait, slow=slow)
+        end = time.monotonic() + 3
+        while True:
+            try:
+                info = self.hello()
+                break
+            except DumpError:
+                if time.monotonic() > end:
+                    raise DumpError("the stub was started but does not answer")
+        self.log("stub v%d running (max payload %d, SSI burst %d / %d bytes)"
+                 % (info[0], info[1], self.info >> 8 & 0xFF, self.info & 0xFF))
+
+    def load_ram_program(self, image, load=LOAD_ADDR, *, wait=120, slow=False):
+        """Load and start a program in HR_C7000 IRAM through the power-on serial loader."""
+        image += b"\xFF" * (-len(image) % BLOCK)
+        if not image or load < SRAM[0] or load + len(image) > SRAM[1] or load % 4:
+            raise DumpError("the program must fit in HR_C7000 IRAM and start on a word boundary")
         self.slow = slow
         answered = self.wait_for_radio(wait, slow)
         if not answered:
@@ -1194,10 +1210,10 @@ class Radio:
             self.log("the cable echoes what the host sends; the echo is ignored")
         if reply:
             self.log("after the boot ROM greeting: %s" % reply[:16].hex(" "))
-        blocks = len(stub) // BLOCK
-        self.log("boot ROM answered; loading %d-byte stub (%d blocks)" % (len(stub), blocks))
+        blocks = len(image) // BLOCK
+        self.log("boot ROM answered; loading %d bytes into RAM (%d blocks)" % (len(image), blocks))
         for i in range(blocks):
-            payload = (load + i * BLOCK).to_bytes(4, "big") + b"\x00\x00\x00\x40" + stub[i * BLOCK:(i + 1) * BLOCK]
+            payload = (load + i * BLOCK).to_bytes(4, "big") + b"\x00\x00\x00\x40" + image[i * BLOCK:(i + 1) * BLOCK]
             got = b""
             for attempt in range(3):             # a block is a write to a fixed address: sending it again is safe
                 self.flush_input()
@@ -1218,16 +1234,6 @@ class Radio:
         ok, got = self.rom_ack(go, 1.0)
         if not ok:
             raise self.rom_error("the start command was not acknowledged", got)
-        end = time.monotonic() + 3
-        while True:
-            try:
-                info = self.hello()
-                break
-            except DumpError:
-                if time.monotonic() > end:
-                    raise DumpError("the stub was started but does not answer")
-        self.log("stub v%d running (max payload %d, SSI burst %d / %d bytes)"
-                 % (info[0], info[1], self.info >> 8 & 0xFF, self.info & 0xFF))
 
     # ---- stub frames: 02 op len(2) chk 03 payload  ->  02 status len(2) chk 03 payload
     def exchange(self, op, payload=b"", timeout=1.0):
@@ -3698,6 +3704,17 @@ def self_test():
     at = FakeRadio(images, stub_len=len(stub), load=0x30000)
     Radio(at, log=quiet).start(wait=2, stub=stub, load=0x30000)
     check(at.running and not at.errors, "a stub written and started at a given base: %s" % at.errors)
+    at = FakeRadio(images, stub_len=len(stub))
+    Radio(at, log=quiet).load_ram_program(stub, wait=2)
+    check(at.running and at.loaded == stub and at.requests == 0 and not at.writes,
+          "a RAM-only program runs without a stub handshake or flash requests")
+    for image, load in ((b"", LOAD_ADDR), (stub, LOAD_ADDR + 1), (stub, SRAM[1] - BLOCK), (stub, SRAM[0] - BLOCK)):
+        at = FakeRadio(images)
+        try:
+            Radio(at, log=quiet).load_ram_program(image, load, wait=2)
+            check(False, "the RAM-only loader refuses an empty or out-of-range program")
+        except DumpError:
+            check(not at.rom_taken and not at.loaded, "an invalid RAM load is refused before serial traffic")
     try:
         check(len(stub_image()) > 0, "embedded stub decodes")
     except DumpError as e:

@@ -2339,6 +2339,25 @@ run-hrc-lcdc: hrc7000LcdcTest
 	./hrc7000LcdcTest
 .PHONY: run-hrc-lcdc
 
+TESTS += hd2KeysTest
+hd2KeysTest: hd2KeysTest.c $(ROOT)/boards/hd2/ui_io.c $(ROOT)/boards/hd2/ui_io.h \
+		$(ROOT)/drivers/input/keymatrix/keymatrix.c $(ROOT)/drivers/input/keymatrix/keymatrix.h
+	$(CC) $(CFLAGS) -Wshadow -I$(ROOT)/platform/hrc7000 -o $@ $< $(ROOT)/drivers/input/keymatrix/keymatrix.c
+
+run: run-hd2-keys
+run-hd2-keys: hd2KeysTest
+	./hd2KeysTest
+.PHONY: run-hd2-keys
+
+TESTS += hd2BootTest
+hd2BootTest: hd2BootTest.c $(ROOT)/boot/hd2/recovery.h $(ROOT)/boards/hd2/pins.h
+	$(CC) $(CFLAGS) -Wshadow -I$(ROOT)/boards/hd2 -o $@ $<
+
+run: run-hd2-boot
+run-hd2-boot: hd2BootTest
+	./hd2BootTest
+.PHONY: run-hd2-boot
+
 TESTS += hrc7000PcmTest
 # The harness supplies the RTOS calls; existing empty headers keep it independent of target submodules.
 hrc7000PcmTest: hrc7000PcmTest.c $(ROOT)/platform/hrc7000/audio_pcm.c $(ROOT)/platform/hrc7000/audio_pcm.h \

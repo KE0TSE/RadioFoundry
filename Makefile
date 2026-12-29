@@ -43,7 +43,8 @@ ifneq ($(filter-out test registry ws-demo,$(or $(MAKECMDGOALS),all)),)
 $(error say which radio: make BOARD=<board>, one of: $(sort $(patsubst boards/%/board.mk,%,$(wildcard boards/*/board.mk))))
 endif
 else
-include boards/$(BOARD)/board.mk
+BOARD_DIR ?= boards/$(BOARD)
+include $(BOARD_DIR)/board.mk
 # Board values, not feature switches (docs/build-config.md, Board build variables): board.mk sets them where the radio
 # differs, the command line overrides. The display's safe area in pixels, the edges the bezel or lens hides
 # (DISPLAY_INSET sets all four)
@@ -71,7 +72,7 @@ $(error unknown VARIANT=$(VARIANT): the variants are $(basename $(notdir $(wildc
 endif
 include config/variants/$(VARIANT).mk
 endif
--include boards/$(BOARD)/config.mk
+-include $(BOARD_DIR)/config.mk
 # The platform's defaults, after the board's: ?= keeps the first value, so the board's wins
 -include platform/$(PLATFORM)/config.mk
 # The board values' old switch-style names (CONFIG_DISPLAY_INSET_LEFT ...): a board, variant or command line that still
@@ -112,9 +113,9 @@ MCU_DEFS += $(foreach t,$(BOARD_TRAITS),-DRFOUNDRY_$(t)=$(if $(filter y,$(BOARD_
 MCU_DEFS += -DRFOUNDRY_APRS_TAP=$(if $(filter y,$(BOARD_APRS_TAP)),1,0)
 # The sixth character of the APRS tocall (APRDF?, docs/spec/aprs.md 4.2): board.toml aprs_tocall, one per radio
 # (tools/boards.py check validates the file; this only reads the value, and refuses a build without a valid one)
-APRS_TOCALL_ID := $(shell sed -n "s/^aprs_tocall[ 	]*=[ 	]*[\"']\([^\"']*\)[\"'].*/\1/p" boards/$(BOARD)/board.toml 2>/dev/null)
+APRS_TOCALL_ID ?= $(shell sed -n "s/^aprs_tocall[ 	]*=[ 	]*[\"']\([^\"']*\)[\"'].*/\1/p" $(BOARD_DIR)/board.toml 2>/dev/null)
 ifeq ($(filter $(APRS_TOCALL_ID),1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z),)
-$(error boards/$(BOARD)/board.toml: aprs_tocall "$(APRS_TOCALL_ID)" is not one character 1-9 or A-Z (docs/dev/board-registry.md))
+$(error $(BOARD_DIR)/board.toml: aprs_tocall "$(APRS_TOCALL_ID)" is not one character 1-9 or A-Z (docs/dev/board-registry.md))
 endif
 MCU_DEFS += -DAPRS_TOCALL_ID='"$(APRS_TOCALL_ID)"'
 # The fastest APRS receive audio the board gives (board.afsk rx_rate_hz; the audio mux's copy is 8 kHz): sizes the
@@ -312,7 +313,7 @@ endif
 # text, log and crash view files for a second SoC's server, which runs without the debug link)
 APP_SRC += $(sort $(filter-out $(APP_SRC),$(BOARD_CORE_FILES)))	# after every other list: none twice
 
-INCLUDES := $(call TP_INCLUDES,-Ihal -Icore -Idrivers -Iboards/$(BOARD) $(addprefix -I,$(BOARD_INC)) -Iplatform/$(PLATFORM) -I$(BUILD)/gen $(PLATFORM_INC))
+INCLUDES := $(call TP_INCLUDES,-Ihal -Icore -Idrivers -I$(BOARD_DIR) $(addprefix -I,$(BOARD_INC)) -Iplatform/$(PLATFORM) -I$(BUILD)/gen $(PLATFORM_INC))
 
 # Firmware version: the commit, with -dirty when tracked files differ from it or untracked sources sit in the built
 # directories (both end up in the image). Only the files that use RFOUNDRY_GIT or RFOUNDRY_RELEASE get it, through

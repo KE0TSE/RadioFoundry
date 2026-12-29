@@ -54,6 +54,7 @@ on the radio`, any of the three. The README marks each ◐ until the board merge
 | AnyTone AT-D890UV, BTECH DA-7X2 / DA-7X2 PRO, BridgeCom Maverick / Maverick Pro | ? | ? | ? | ? | ? | yes | USB-C | In progress, #700. DA-7X2 (#639) and Maverick (#871) are the same radio |
 | AnyTone AT-D168UV / AT-D168UV PRO, Radioddity GD-168 / GD-168 PRO | ? | ? | ? | 1.77" color TFT | ? | none | USB-C | In progress, #439. GD-168 (#743) is the same radio |
 | Retevis RT10 (902-928 MHz) | HR_C7000 SoC (board photos) | HR_C7000 | FD6818, on a two-wire bus | none | 2 MB SPI NOR data flash, 2 MB program flash | none | the SoC's boot ROM over the UART cable | Supported ([hardware-rt10.md](hardware-rt10.md)) |
+| Retevis Ailunce HD2 V2 | HR_C7000, CK803S (unverified) | inside the HR_C7000 (unverified) | AT1846S (unverified) | 160x128 color, ST7735S (unverified) | 64 MB SPI NOR data flash (unverified) | optional | Vendor IAP loader over the programming cable | Planned. A contributor reported a booting build in [#720](https://github.com/RadioFoundry/RadioFoundry/issues/720). |
 
 ## Per-radio notes
 
@@ -345,6 +346,21 @@ The Retevis RT73 is reported as the same radio (unverified) ([kydera-ham forum](
   A↔B link protocol. That's the GD-88's problem too, so it should follow the GD-88 port. New beyond the DB25-D:
   the dual-SoC core support, the 2.4" panel, two PA power tables and fan control. Effort: months. Blockers: the two
   chips' identity, the A↔B protocol and hardware.
+
+### Retevis Ailunce HD2 V2
+
+- Issue #720 identifies V2 by FCC ID 2A3OOHD2. Ailunce publishes separate V2 GPS and non-GPS firmware and a separate V3
+  firmware series. [Issue discussion](https://github.com/RadioFoundry/RadioFoundry/issues/720#issuecomment-7615081200),
+  [FCC exhibits](https://fccid.io/2A3OOHD2), [Ailunce downloads](https://www.ailunce.com/supports-hd2-software/).
+- The bring-up report lists `0x0300D000` as the application address, UART0 at 57600 baud for IAP, SPI0 for the W25Q512JV
+  data flash and I2C1 with a 26 MHz RF reference for the AT1846S. It lists UART2 at 9600 baud for GPS, with GPS data
+  reception still unverified. [Bring-up report](https://github.com/RadioFoundry/RadioFoundry/issues/720#issuecomment-7619335626).
+- Hold PTT and Side Key 1 while turning the radio on to enter update mode. [Ailunce update guide](https://www.ailunce.com/blog/how-to-update-firmware-on-ailuncehd2).
+- The reported chips match RadioFoundry's `platform/hrc7000`, `drivers/rf/at1846s` and `drivers/display/st7735`.
+  The existing SPI NOR driver addresses the first 16 MB. Confirm stock-data regions before enabling writes.
+- The [GPS V2 bench build](../../boards/hd2/bringup/README.md) links the application with display, keypad, serial
+  diagnostics, and GPS support. The RAM probe isolates the display and keys. Stock GPS V2.1.3 recovery through IAP
+  is verified on the bench unit. The RadioFoundry boot path is still open.
 
 ## Relatives worth supporting
 
