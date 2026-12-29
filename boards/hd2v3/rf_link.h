@@ -31,9 +31,11 @@ bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t val
 bool hd2_rf_tune_dmr(uint32_t hz);
 #if HD2_TX_CARRIER
 bool hd2_rf_receiving(void);
-// Receiver off, sound off, the chip on hz and transmitting without audio. Only tx_full.c, which holds the PA. False: failed,
-// perhaps half way. hd2_rf_tune ends it
-bool hd2_rf_carrier(uint32_t hz);
+// Receiver off, sound off, the chip on hz and transmitting without audio. Only tx_full.c, which holds the PA. hd2_rf_tune
+// ends it, whatever it returned. driver: register 0x0A as the chip gives it back, before the chip transmits
+enum { HD2_TX_DRIVER = 0x4380 };	// stock's, the only one a transmission may have
+typedef enum { HD2_CARRIER_ON, HD2_CARRIER_FAILED, HD2_CARRIER_DRIVER } hd2_carrier_t;	// DRIVER: 0x0A holds something else
+hd2_carrier_t hd2_rf_carrier(uint32_t hz, uint16_t *driver);
 // The chip answers and still transmits. control: register 0x30
 bool hd2_rf_transmitting(uint16_t *control);
 #endif

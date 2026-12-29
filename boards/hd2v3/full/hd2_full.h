@@ -59,7 +59,8 @@ uint32_t hd2_battery_now_mv(void);		// not averaged
 typedef struct {
 	const char *result;	// of the last attempt, or why it was refused
 	uint32_t hz, count;	// transmissions since start-up
-	uint16_t percent100, drive, ms, control;	// control: the RF chip's 0x30 on air
+	uint16_t percent100, drive, ms;
+	uint16_t control, driver;	// the RF chip's 0x30 on air, and its 0x0A read before
 	bool keyed;
 } hd2_tx_diag_t;
 void hd2_tx_init(void);

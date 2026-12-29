@@ -177,8 +177,7 @@ The owner has a dummy load and a power meter. Each new kind of transmission stil
 
 From the carrier step (December 28), each with the default used:
 
-1. RF chip 0x0A and 0x44 on transmit in stock (FM receive has 0x4380 and 0x0AAF). Default: the shared driver's 0x7C20 and 0x06CC. A meter
-   reading far from 0.5 W may come from 0x0A, so send it with the reading.
+1. Answered (spec 7.16): stock keeps 0x0A = 0x4380 and 0x44 = 0x0AAF. The carrier does too, and reads 0x0A back before it keys.
 2. For FM voice: stock's words on transmit for the audio path and deviation (0x3A, 0x40, 0x41, 0x42, 0x43, 0x58, 0x59), and which part of TxDev and TxGain goes
    where. Is 0x31 = 1 all that opens the microphone, or is there a bias or supply pin too?
 3. CTCSS and DCS on transmit: from the RF chip, as the shared driver does it, or from the HR_C7000?

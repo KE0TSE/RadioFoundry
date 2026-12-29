@@ -53,6 +53,7 @@ static bool tx_line(unsigned i, sbuf_t *b)
 	case 4:
 		hd2_number(b, "tx ms ", t.ms);
 		hex(b, " 30=", t.control, 4);
+		hex(b, " 0A=", t.driver, 4);
 		return true;
 	}
 #endif

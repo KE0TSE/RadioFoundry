@@ -409,25 +409,26 @@ bool hd2_rf_receiving(void)
 	return receiving && !fault;
 }
 
-// Key-up steps 1 and 2 (7.16). The shared driver's FM values, no sub-audio. The microphone's path stays closed: silence()
-// left the audio source on the codec, whose line out is off
-bool hd2_rf_carrier(uint32_t hz)
+// Key-up steps 1 and 2 (7.16). As stock, the chip keeps its FM receive values: audio_values, written again whatever the
+// cache holds. 0x0A, believed to set the chip's own transmit driver, is then read from the chip: the shared driver starts
+// it at 0x7C20, near full. No sub-audio. The microphone's path stays closed: silence() left the audio source on the codec,
+// whose line out is off
+hd2_carrier_t hd2_rf_carrier(uint32_t hz, uint16_t *driver)
 {
 	silence();
 	receiving = tuned = false;
 	enable(false);
-	if (fault || chip.mode != AT1846S_MODE_FM || chip.bw < 0 || !at1846s_set_state(&chip, AT1846S_STATE_IDLE))
-		return false;
-	chip.mode = -1;		// every FM value again: audio_values changed some for the speaker
-	bool ok = at1846s_set_mode(&chip, AT1846S_MODE_FM) && at1846s_write(&chip, 0, 0x0A, 0x7C20) &&
-		  at1846s_write(&chip, 0, 0x39, reset_r39) && at1846s_set_rx_tone(&chip, AT1846S_TONE_NONE, 0) &&
-		  at1846s_set_tx_tone(&chip, AT1846S_TONE_NONE, 0) && at1846s_set_freq(&chip, hz, hz);
-	if (ok) {
-		armed = at1846s_state_value(chip.bw, AT1846S_STATE_FM_TX);
-		ok = at1846s_set_state(&chip, AT1846S_STATE_FM_TX);
-	}
+	if (fault || chip.mode != AT1846S_MODE_FM || chip.bw < 0 || !at1846s_set_state(&chip, AT1846S_STATE_IDLE) ||
+	    !audio_values() || !at1846s_set_rx_tone(&chip, AT1846S_TONE_NONE, 0) ||
+	    !at1846s_set_tx_tone(&chip, AT1846S_TONE_NONE, 0) || !at1846s_set_freq(&chip, hz, hz) ||
+	    !at1846s_read(&chip, 0, 0x0A, driver) || fault)
+		return HD2_CARRIER_FAILED;
+	if (*driver != HD2_TX_DRIVER)
+		return HD2_CARRIER_DRIVER;
+	armed = at1846s_state_value(chip.bw, AT1846S_STATE_FM_TX);
+	bool ok = at1846s_set_state(&chip, AT1846S_STATE_FM_TX);
 	armed = 0;
-	return ok && !fault;
+	return ok && !fault ? HD2_CARRIER_ON : HD2_CARRIER_FAILED;
 }
 
 bool hd2_rf_transmitting(uint16_t *control)

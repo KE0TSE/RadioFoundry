@@ -286,6 +286,7 @@ uint16_t hrc_adc_read(uint8_t ch) { assert(ch == HD2_BATTERY_ADC); return adc_ra
 static uint16_t rf[2][128];
 static unsigned rf_page, rf_writes, rf_nack;
 static bool rf_deaf;		// no read answers
+static uint16_t driver_reads;	// what 0x0A gives back instead of what it holds, 0 none
 static uint8_t signal_now = 80, noise_now = 35;
 static uint16_t flags_now;
 
@@ -313,7 +314,8 @@ bool i2c_gpio_write_read(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *w, 
 	assert(bus == &hd2_rf_bus && addr == 0x71 && wn == 1 && rn == 2 && *w < 128);
 	if (rf_deaf)
 		return false;
-	uint16_t v = *w == 0 ? 0x1846 : *w == 0x1b ? signal_now << 8 | noise_now : *w == 0x1c ? flags_now : rf[rf_page][*w];
+	uint16_t v = *w == 0 ? 0x1846 : *w == 0x1b ? signal_now << 8 | noise_now : *w == 0x1c ? flags_now :
+		     *w == 0x0a && driver_reads ? driver_reads : rf[rf_page][*w];
 	r[0] = v >> 8;
 	r[1] = v & 255;
 	return true;
@@ -1559,6 +1561,7 @@ static bool tx_word(uint16_t value)
 	assert(expected && value == 0x7046 && !level[HD2_RX_EN] && !level[HD2_FM_AUDIO] && !amp_heard());
 	uint32_t word = (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a];
 	assert(word == at1846s_freq_word(expected) && rf[0][0x30] == 0x7006);
+	assert(rf[0][0x0a] == 0x4380 && rf[0][0x44] == 0x0aaf);	// stock's driver, whatever came before
 	assert(rf[0][0x4a] == 0 && !(rf[0][0x4e] & 0x600));	// no sub-audio
 	safe();
 	note('T');
@@ -1822,6 +1825,48 @@ static void test_carrier(void)
 	put_power("TPWR", 10);
 	hd2_cal_load();
 
+	// The chip's own driver: anything but stock's word read back refuses, before its transmit bit and the pins
+	const uint16_t drivers[] = {0x7c20, 0x4c20, 0x4381, 0x4300, 0xffff, 1};
+	for (unsigned i = 0; i < sizeof drivers / sizeof drivers[0]; ++i) {
+		hd2_tx_diag_t t;
+		ready();
+		driver_reads = drivers[i];
+		ptt(true);
+		assert(!key(146520000) && !strcmp(result(), "driver") && !trace[0]);
+		driver_reads = 0;
+		hd2_tx_diag(&t);
+		assert(t.driver == drivers[i] && !t.keyed);
+		expect_rest(fm);
+	}
+	// Right after everything that leaves another word in it: DMR, a start-up of the chip after a fault, a write behind the
+	// driver's back. tx_word checks the chip at each key-up
+	for (unsigned i = 0; i < 3; ++i) {
+		ready();
+		if (i == 0) {
+			r->set_mode(RADIO_MODE_DMR);
+			assert(r->rx(446000000, RADIO_BW_12K5, &none) && rf[0][0x0a] != 0x4380);
+			r->set_mode(RADIO_MODE_FM);
+			assert(r->rx(146520000, RADIO_BW_25K, &none));
+		} else if (i == 1) {
+			rf_deaf = true;
+			r->status(&st);
+			rf_deaf = false;
+			sync_pins();
+			assert(hd2_rf_start() && rf[0][0x0a] == 0x7c20);
+			ptt(true);
+			assert(!key(146520000) && !strcmp(result(), "RF chip failed") && !trace[0]);	// not tuned yet
+			ready();
+			assert(r->rx(146520000, RADIO_BW_25K, &none));
+		} else {
+			rf[0][0x0a] = 0x7c20;
+			rf[0][0x44] = 0x06cc;
+		}
+		ptt(true);
+		assert(key(146520000) && rf[0][0x0a] == 0x4380);
+		r->tx_off();
+		expect_rest(fm);
+	}
+
 	// Every RF chip write that fails, and the chip going silent on air
 	ready();
 	rf_writes = 0;
@@ -1924,6 +1969,7 @@ static void test_carrier(void)
 	assert(!board.diag_line(40, line, sizeof line));
 	diag_has("tx Hz 146520000 keyed");
 	diag_has("tx drive 10.50% dac429 table ok");
+	diag_has(" 30=7046 0A=4380");
 
 	// Switched off in the middle of the ramp: never again
 	ready();

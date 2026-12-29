@@ -111,7 +111,8 @@ holds none of this code. `make -C boards/hd2v3 image-check HD2_TX=carrier` check
 | Refused | Battery under 7.0 V, a power table missing or outside 5 to 20 %, an RF chip fault, any other mode, anything that isn't PTT |
 
 The fourth Diagnostics page (`*` three times) shows the last attempt: the result or the reason for a refusal, the frequency and the number
-of transmissions, the drive in percent and DAC counts, the length in ms, and the RF chip's register 0x30 read on air (7046 or 6046).
+of transmissions, the drive in percent and DAC counts, the length in ms, and the RF chip's registers 0x30 read on air (7046 or 6046) and
+0x0A read before (4380, else the key-up is refused with `driver`).
 
 ### Diagnostics for sound
 

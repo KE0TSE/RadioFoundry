@@ -183,8 +183,9 @@ bool hd2_tx_start(uint32_t hz, bool fm)
 	live = true;
 	hrc_timer_oneshot(TIMER_BOARD, LIMIT_US);
 	// 7.16 steps 1 and 2: the receiver off, the RF chip on the frequency and transmitting
-	if (!hd2_rf_carrier(hz)) {
-		finish("RF chip failed");
+	hd2_carrier_t rf = hd2_rf_carrier(hz, &last.driver);
+	if (rf != HD2_CARRIER_ON) {
+		finish(rf == HD2_CARRIER_DRIVER ? "driver" : "RF chip failed");
 		was_cut = false;
 		return false;
 	}

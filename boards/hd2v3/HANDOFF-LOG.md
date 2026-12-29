@@ -522,3 +522,6 @@ past detail matters. Add new entries at the end.
   something checks that under the same lock. The host test runs the order, both bands, 120 cuts across the ramps, each RF chip write failing, a
   silent chip on air, the release and rest rules, band edges, battery, bad tables, mode changes and a power off in the ramp. The image check
   has a profile for each build and follows the only store to the drive. Never keyed.
+
+- December 28 · clean code session, offline only. **The carrier keeps the FM receive values**, 0x0A = 0x4380 and 0x44 = 0x0AAF included, written
+  again at each key-up. 0x0A is read from the chip before its transmit bit is set, and anything else refuses with `driver`. Never keyed.
