@@ -391,7 +391,8 @@ and unmuted.
 
 ### 7.13 DMR voice codec
 
-From the V3.2.1 image, not run yet. The rule stays: each radio runs the codec from its own stock firmware, and no codec bytes go in the
+From the V3.2.1 image. **DMR voice heard on the radio, December 28** (e04d5f8b, `HD2_CODEC_START=steps`): the owner's codec runs from the moved
+addresses with moved tables. The rule stays: each radio runs the codec from its own stock firmware, and no codec bytes go in the
 repository or an image. The numbers are in `boards/hd2v3/codec-3.2.1.json` (addresses, lengths, offsets and hashes only).
 
 | Item | Value |
@@ -454,7 +455,15 @@ audio reaches the modem. In the FM bench runs it stayed at 0x3B433B43, with the 
 
 Bench, December 28: codec beeps play when our code runs from RAM after the ROM loader (7.12). From flash, after the stock bootloader,
 no build has ever beeped, by either beep path, and with DMR decoding and the voice codec found, no voice frame reaches it: `codec 321
-frames 0`. FM sound, which doesn't use the codec, works. Working assumption: the codec doesn't start in the full image. Not proven.
+frames 0`. FM sound, which doesn't use the codec, works.
+
+Result with the steps below (e04d5f8b, `steps`): the PCM stream runs (371 blocks, microphone peak 7188), the amplifier opens, and DMR voice plays.
+With `full` the owner heard no beep, but beeps were marginal in both, and both read SYS_SOFT_RSTN = 0x1FF, so the two may not differ.
+Second PLL 0x018 read about 0x10A80C0C (photo). Voice frames had been absent for another reason too: the call wasn't for the channel's
+talkgroup, and only digital monitor plays those.
+
+Beeps are weak or missing with the speaker at rest and good while FM sound is open. Likely the amplifier or the line out needs longer than
+the 40 ms lead to come up. Not measured.
 
 Stock starts it in steps with pauses. Codec registers are the byte registers at 0x160009C0. Its set-up, in order:
 

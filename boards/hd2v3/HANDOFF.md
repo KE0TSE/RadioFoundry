@@ -152,9 +152,9 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 - Without the modem's bias: no sync. With it (ba9eeca7) and `HD2_DMR_WORDS=stock`: **calls decode**, caller on the screen, no CRC errors.
   With the shared RF table: no caller. Stock's words become the default.
-- No voice and no key beeps. `codec 321 frames 0`. Beeps have never played from flash. See spec 7.15: start the codec as stock does.
-- Written, offline only: that start (`HD2_CODEC_START`), stock's RF words as the default, and a third Diagnostics page for sound
-  (README "DMR on the bench"). Next: install, press keys, photograph that page. If DMR stops decoding, try `HD2_CODEC_START=steps`.
+- With the codec started in steps (e04d5f8b, `steps`): **DMR voice plays**, with digital monitor on (`*`, 5 on a DMR channel). Without it,
+  a call on another talkgroup than the channel's shows and stays silent, as designed.
+- Key beeps are weak or missing at rest and good while FM sound is open. See spec 7.15.
 
 ## Questions for the spec side
 
