@@ -1142,5 +1142,5 @@ models it covers.
 | Radioddity DB40-D, Kydera CDR-700UV (mobile) | Planned. Hardware needed. Dual HR_C7000-class SoCs (A and B); follows the GD-88 port. |
 | AnyTone AT-D868UV (64 KB RAM) | Planned. Follows the AT-D878UV port; needs a build that fits 64 KB RAM. |
 | BTECH DMR-6X2 / DMR-6X2 PRO, Alinco DJ-MD5, Radioddity GD-AT10G | Planned. Follows the AT-D878UV port. |
-| Retevis Ailunce HD2 V2 | Planned. A contributor reported a booting build in [#720](https://github.com/RadioFoundry/RadioFoundry/issues/720). |
+| Retevis Ailunce HD2 V2 | Experimental GPS variant with FM reception. [Programming and recovery](../../boards/hd2/bringup/README.md#programming-mode). |
 <!-- end generated -->
