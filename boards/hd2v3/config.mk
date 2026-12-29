@@ -14,11 +14,6 @@ CONFIG_DMR_TRUNK_TX ?= n
 CONFIG_ZONE_SHARE ?= n
 # The IP gateway, and the network services over it
 CONFIG_NET_PPP ?= n
-# These three receive on the shared soft modem. Later: they link the MCU's own voice encoder (P25) and set the modem's
-# transmit timing up, which this board's checks refuse, and the host test can't run them yet
-CONFIG_P25 ?= n
-CONFIG_NXDN ?= n
-CONFIG_YSF ?= n
 # Bench choices (docs/spec/hardware-hd2v3.md 7.14). The modem's receive mode word: make HD2_DMR_RF_MODE=0x...
 # The RF chip's DMR registers: stock's words, which decode on the radio, or the shared driver's table, which didn't, with
 # make HD2_DMR_WORDS=shared

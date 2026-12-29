@@ -41,15 +41,16 @@ separate decision for the owner ([HANDOFF.md](HANDOFF.md)).
 |---|---|
 | Receive | FM, 12.5 and 25 kHz, 136-174 and 400-480 MHz, CTCSS and DCS, squelch, scan, both sound outputs |
 | DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. Voice when the owner's own codec is in its slot. **Silent** without one, and the screen says so. Nothing is ever encoded |
-| Transmit | Refused in `full/radio_full.c` in both modes. The shared DMR glue is built receive only (`HRC_DMR_RX_ONLY`), so its transmit code isn't in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
+| P25, NXDN and YSF receive | On the shared soft modem, untested. P25 voice and YSF VW use the firmware's own decoder; NXDN and the other YSF voice need the codec in its slot |
+| Transmit | Refused in `full/radio_full.c` in every mode. `BOARD_RX_ONLY` builds the shared modem glue receive only, so neither its transmit code nor a voice encoder is in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
 | Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
-| Left out | P25, NXDN and YSF, GPS, broadcast FM, Bluetooth, the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
+| Left out | GPS, broadcast FM, Bluetooth, the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
 
 | Memory | Used | Limit |
 |---|---|---|
-| Program flash | About 396,300 bytes from 0x0300D000 | 823,296 to the codec's slot, 0x030D6000 to 0x030EBFFF. Stock uses 909,708 |
-| RAM | 124,216 bytes, 40 KB of it the RTOS heap | 218,804 to the codec's window, 0x456B4 to 0x57FFF |
+| Program flash | About 502,000 bytes from 0x0300D000 | 823,296 to the codec's slot, 0x030D6000 to 0x030EBFFF. Stock uses 909,708 |
+| RAM | About 133,100 bytes, 40 KB of it the RTOS heap | 218,804 to the codec's window, 0x456B4 to 0x57FFF |
 
 | Check | What it covers |
 |---|---|

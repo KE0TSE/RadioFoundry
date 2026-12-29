@@ -401,7 +401,7 @@ bool hrc_dmr_tx_active(void)
 {
 #if CONFIG_AIR
 	if (air_on) {
-		return active && hrc7000_air_tx_active(AIR);
+		return !HRC_DMR_RX_ONLY && active && hrc7000_air_tx_active(AIR);
 	}
 #endif
 	return active && hrc7000_dmr_is_transmitting(&eng);

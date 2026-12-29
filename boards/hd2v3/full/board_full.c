@@ -90,6 +90,11 @@ const board_t board = {
 	.dmr = &hrc_dmr,
 	.audio = &hd2_pcm,
 	.vocoder = &hd2_vocoder,
+#if CONFIG_AIR
+	// P25, NXDN and YSF receive on the shared soft modem. Untested: hrc_dmr_board_t.air_verified isn't set
+	.air = &hrc_air,
+	.baseband = &hrc_baseband,
+#endif
 #endif
 };
 

@@ -17,8 +17,11 @@
 #include "codec_slot.h"
 #include "dmr/ambe/ambeVoice.h"
 #include "dmr_glue.h"
+#include "nxdn/nxdn.h"
+#include "p25/p25.h"
 #include "radio/beep.h"
 #include "vocoder.h"
+#include "ysf/ysf.h"
 #include "full/hd2_full.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "pins.h"
@@ -1177,7 +1180,7 @@ static void test_dmr(bool codec)
 	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
 	radio_status_t st;
 	static uint16_t fm[2][2][128];
-	assert(board.caps & CAP_DMR && board.dmr && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && !board.air && !board.afsk);
+	assert(board.caps & CAP_DMR && board.dmr && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && board.air == &hrc_air && !board.afsk);
 	assert(!r->dmr_tx_end);
 
 	for (int bw = RADIO_BW_12K5; bw <= RADIO_BW_25K; ++bw) {
@@ -1342,6 +1345,114 @@ static void test_dmr(bool codec)
 	safe();
 }
 
+static unsigned air_events;
+static void on_air(const air_event_t *ev, void *ctx)
+{
+	(void)ctx;
+	assert(ev->kind != AIR_EV_TX_STARTED && ev->kind != AIR_EV_TX_SPACE && ev->kind != AIR_EV_TX_DONE &&
+	       ev->kind != AIR_EV_TX_UNDERRUN);
+	air_events++;
+}
+
+// P25, NXDN and YSF: the shared soft modem on the modem's receive copy, the board in DMR mode (hal_radio.h)
+static void test_air(void)
+{
+	const hal_radio_t *r = board.radio;
+	const hal_air_t *air = board.air;
+	const subtone_t none = {TONE_NONE, 0};
+	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
+	const air_mode_t *const modes[] = {&p25_air_mode, &nxdn_air_mode, &nxdn_air_mode_9600, &ysf_air_mode};
+	const air_tx_chunk_t chunk = {.nsyms = 144};
+	static uint16_t fm[2][128];
+	radio_status_t st;
+
+	assert(r->rx(162475000, RADIO_BW_25K, &none));
+	memcpy(fm, rf, sizeof fm);
+	assert(!air->open(&p25_air_mode.profile, on_air, NULL));	// not in FM
+
+	for (unsigned i = 0; i < 12; ++i) {
+		const air_profile_t *p = &modes[i % 4]->profile;
+		uint32_t fit = air->fit(p);
+		assert((fit & AIR_FIT_RX) && !(fit & AIR_FIT_TX) && (fit & AIR_FIT_UNTESTED));
+		// From FM, or in the third round straight from a DMR call
+		r->set_mode(RADIO_MODE_DMR);
+		assert(r->rx(446000000, RADIO_BW_12K5, &none));
+		if (i >= 8) {
+			assert(board.dmr->start(&cfg, on_dmr, &calls_seen));
+			lc_header(5);
+			board.dmr->stop();
+		}
+		MODEM(C7_LAYER2_TXRX_CTRL) = 0;
+		uint32_t control = MODEM(C7_RF_CONTROL), bias = MODEM(C7_RF_MOD_BIAS), mask = MODEM(C7_SYS_INTERP_MASK);
+		assert(air->open(p, on_air, NULL) && !air->open(p, on_air, NULL));
+		assert(MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM && MODEM(C7_SYS_INTERP_MASK) & C7_SYS_FM_RX);
+		assert(rf[0][0x30] == 0x6026 && modem_on);
+		expect_bias(true);
+
+		// A second of the receive copy: noise, or a tone of whole symbols
+		volatile uint8_t *copy = (volatile uint8_t *)(uintptr_t)(HRC7000_BUF_BASE + C7_FM_RX_AUDIO);
+		for (unsigned half = 0; half < 32; ++half) {
+			for (unsigned k = 0; k < HRC7000_FM_RX_SAMPLES * 4; k += 2) {
+				int v = half < 16 ? rand() % 4000 - 2000 : k / 2 % 10 < 5 ? 1500 : -1500;
+				copy[k] = (uint8_t)(v >> 8);
+				copy[k + 1] = (uint8_t)v;
+			}
+			now_us += HRC7000_FM_RX_SAMPLES * 125;
+			MODEM(C7_FM_ADDR_SW) = 1 + half % 2;
+			MODEM(C7_SYS_INTERP_LIST) = C7_SYS_FM_RX;
+			modem_isr[0]();
+			MODEM(C7_SYS_INTERP_LIST) = 0;
+			modem_isr[1 + half % 3]();	// a slot or RF TX interrupt that shouldn't come
+			dmr_task_once();
+			r->rx_watch();
+			safe();
+			assert(!amp_heard());	// no call, no voice
+		}
+		air_rx_counts_t n;
+		assert(air->rx_counts(&n) && n.halves == 32 && !n.overruns && !n.copy_restarts);
+
+		// Transmit refused, and nothing of it set up
+		unsigned writes = rf_writes;
+		assert(!air->tx_begin() && !air->tx_queue(&chunk) && !air->tx_space());
+		air->tx_end();
+		air->tx_abort();
+		assert(!air->tx_begin() && !r->tx(446000000, RADIO_BW_12K5, 0, &none) && !hrc_dmr_tx_active());
+		assert(!board.dmr->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE));
+		r->tx_off();
+		assert(writes == rf_writes && MODEM(C7_RF_CONTROL) == control && MODEM(C7_RF_MOD_BIAS) == bias);
+
+		if (i % 4 == 1) {	// the RF bus fails meanwhile
+			rf_deaf = true;
+			r->status(&st);
+			sync_pins();
+			assert(!level[HD2_RX_EN] && !amp_heard());
+			rf_deaf = false;
+			now_us += 5000000;
+			r->status(&st);
+			assert(hd2_rf_ok() && level[HD2_RX_EN] && rf[0][0x30] == 0x6026);
+		}
+		if (i % 3 == 2) {	// straight to FM, then the session ends
+			r->set_mode(RADIO_MODE_FM);
+			air->close();
+		} else {
+			air->close();
+			assert(MODEM(C7_WORK_MODE) == C7_WORK_MODE_DMR && MODEM(C7_SYS_INTERP_MASK) == mask);
+			unsigned was = calls_seen;	// DMR receives again
+			assert(board.dmr->start(&cfg, on_dmr, &calls_seen));
+			lc_header(5);
+			assert(calls_seen == was + 1);
+			board.dmr->stop();
+			r->set_mode(RADIO_MODE_FM);
+		}
+		assert(!air->tx_begin() && r->rx(162475000, RADIO_BW_25K, &none));
+		expect_fm(fm);
+		assert(MODEM(C7_SYS_INTERP_MASK) == mask);
+		r->audio(true);
+		assert(fm_heard());
+		r->audio(false);
+	}
+}
+
 static void test_off(void)
 {
 	board.radio->audio(true);
@@ -1441,8 +1552,9 @@ int main(int argc, char **argv)
 	test_radio();
 	test_codec_start();
 	test_dmr(codec);
+	test_air();
 	test_off();
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
-	puts("storage limits, keys, screen, power, receive, beeps, DMR receive and voice, transmit refused");
+	puts("storage limits, keys, screen, power, receive, beeps, DMR, P25, NXDN and YSF receive, transmit refused");
 	return 0;
 }

@@ -43,4 +43,10 @@
 #define RFOUNDRY_HELD_STAR_QUICK	1
 #endif
 
+// The radio only receives: no transmitter written, or none allowed. The modem glue refuses every transmission, and what
+// only a transmission runs (the modem's slot and physical layer transmit, the voice encoders) isn't built. Off when not given
+#ifndef RFOUNDRY_RX_ONLY
+#define RFOUNDRY_RX_ONLY	0
+#endif
+
 #endif

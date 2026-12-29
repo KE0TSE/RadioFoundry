@@ -6,11 +6,12 @@
 PLATFORM   := hrc7000
 # Outside the registry: no board.toml, so no release, flasher, site or CI list has this board (tools/boards.py board_dirs)
 BOARD_UNLISTED := y
-# No transmitter: the shared DMR glue refuses every transmission and its transmit code isn't linked
-MCU_DEFS   := -DHRC_DMR_RX_ONLY=1
+# No transmitter: the shared modem glue refuses every transmission, and neither its transmit code nor a voice encoder is
+# linked
+BOARD_RX_ONLY := y
 # Behind the stock bootloader (docs/spec/hardware-hd2v3.md 1), 2 MB program flash (7.8)
 APP_BASE   := 0x0300D000
-MCU_DEFS   += -DHRC_XIP_FLASH_SIZE=0x200000u
+MCU_DEFS   := -DHRC_XIP_FLASH_SIZE=0x200000u
 # The PLL is set up whatever the bootloader left: a rate other than ours takes that path in clock.c. The bootloader's
 # real rate is not known
 MCU_DEFS   += -DHRC_LOADER_CPU_HZ=72000000u

@@ -61,7 +61,7 @@ for name in ('hrc7000_dmr_isr_sys', 'hrc7000_dmr_isr_timeslot', 'hrc7000_dmr_ent
     at(name)
 banned = re.compile(r'^(hrc7000_fm_tx|hrc7000_dmr_(tx_|set_embedded|set_burst)|hrc7000_air_tx|hrc7000_bs_|'
                     r'hrc7000_codec_dac_to_tx|hrc_dac_b_power|hrc_modem_analog_init|hrc_audio_pcm_tx_gate|'
-                    r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|enc_start$|encode_run$|'
+                    r'apc_|at1846s_set_tx_tone|at1846s_tx_tail|enter_stub|stub_|debuglink_|dl_mem|enc_start$|encode_run$|imbe_enc|mbe_est|'
                     r'hrc_rfburst|hrc_afsk|hotspot_(init|task|poll)|i2c_gpio_recover|hd2_weather|hd2_v3_)')
 found = sorted(n for n in symbols if banned.match(n))
 require(not found, 'must not be in the image: ' + ', '.join(found))
@@ -141,5 +141,5 @@ require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 for i in
 ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
-      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR receive, codec host, one RF write path, no transmitter, encoder, codec bytes, '
+      f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, no transmitter, encoder, codec bytes, '
       'stub or debug link')

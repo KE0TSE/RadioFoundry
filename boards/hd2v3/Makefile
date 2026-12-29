@@ -60,13 +60,15 @@ FULL_SRC := $(wildcard full/*.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3
 	$(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c $(LCD)/st7735.c $(KEYS)/keymatrix.c \
 	$(ROOT)/drivers/modem/hrc7000/hrc7000.c $(wildcard $(ROOT)/drivers/flash/spi_nor/*.c) \
 	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c platform/hrc7000/audio_pcm.c platform/hrc7000/vocoder.c \
-	core/dmr/fec/dmrFec.c core/dmr/fec/dmrSoftComb.c) $(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
+	core/dmr/fec/dmrFec.c core/dmr/fec/dmrSoftComb.c) \
+	$(ROOT)/drivers/modem/hrc7000/hrc7000_air.c $(wildcard $(addprefix $(ROOT)/core/,air/air_softmodem.c \
+	air/air_framer.c radio/tones.c dmr/ambe/ambeFec.c $(foreach m,p25 nxdn ysf,$(m)/$(m)_[!c]*.c $(m)/$(m)_call.c) fec/*.c)) $(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
 # The codec's slot and windows, where memory.ld puts them
 CODEC_AT := $(shell sed -n 's/^\(__codec_[a-z_]*\) = \(0x[0-9A-Fa-f]*\);/-Wl,--defsym=\1=\2/p' memory.ld)
 .PHONY: full-test
 full-test:
 	mkdir -p $(OUT)
-	$(CC) $(FLAGS) -no-pie $(CODEC_AT) -DRFOUNDRY_BOARD_ID=\"hd2v3\" -UHRC_LOADER_CPU_HZ $(FULL_DEFS) -Itests/rtos -include tests/full_host.h $(FULL_SRC) \
+	$(CC) $(FLAGS) -DHRC7000_DMR_TXQ_DEPTH=16 -ffunction-sections -fdata-sections -Wl,--gc-sections -no-pie $(CODEC_AT) -DRFOUNDRY_BOARD_ID=\"hd2v3\" -UHRC_LOADER_CPU_HZ $(FULL_DEFS) -Itests/rtos -include tests/full_host.h $(FULL_SRC) \
 		tests/test_full.c -o $(OUT)/test_full
 	set -e; for slot in "" good crc tables long version; do $(OUT)/test_full $$slot; done
 

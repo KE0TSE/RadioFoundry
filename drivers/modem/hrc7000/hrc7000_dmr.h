@@ -67,7 +67,9 @@ uint8_t hrc7000_dmr_emb_checksum(const uint8_t lc[9]);
 
 // --- Slot engine ---
 
+#ifndef HRC7000_DMR_TXQ_DEPTH	// a 64-bit host test may need more: the air session's soft modem lives in it (dmr_glue.c)
 #define HRC7000_DMR_TXQ_DEPTH	12
+#endif
 #define HRC7000_DMR_EVQ_DEPTH	24
 
 typedef struct {

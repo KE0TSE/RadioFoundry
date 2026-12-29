@@ -10,16 +10,17 @@
 #include <stdbool.h>
 #include "config.h"
 #include "hal_dmr_modem.h"
+#include "hal_traits.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "dmr_rfburst.h"
 #if CONFIG_AIR
 #include "hal_baseband.h"
 #endif
 
-// 1 (board.mk MCU_DEFS): a board that only receives. The glue refuses every transmission, DMR's and the air interface's,
+// 1: a board that only receives (BOARD_RX_ONLY in its board.mk). The glue refuses every transmission, DMR's and the air interface's,
 // and never calls the board's RF, PA and burst hooks, whatever hrc_dmr_board_t holds
 #ifndef HRC_DMR_RX_ONLY
-#define HRC_DMR_RX_ONLY	0
+#define HRC_DMR_RX_ONLY	RFOUNDRY_RX_ONLY
 #endif
 
 typedef struct {

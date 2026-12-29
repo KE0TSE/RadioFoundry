@@ -229,8 +229,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    - Diagnostics, second page (`*`): `codec 321`. `codec none` means the slot is empty or failed its check.
    - A DMR call: `frames` climbs by 50 a second. Voice from the built-in speaker, the knob sets it, silence after the call.
    - `frames` climbs without sound: the audio path. Beeps on that channel tell which half.
-   - Later: P25, NXDN and YSF receive. They build and fit (about 506 KB), but link P25's voice encoder and set the modem's transmit
-     timing up. Both need a receive-only guard and a host test first.
+   **1c. P25, NXDN and YSF receive**: written, offline only. The board stays in its DMR set-up (RF chip words, audio bias), and the
+   shared soft modem reads the modem's receive copy. `BOARD_RX_ONLY` leaves the transmit half and the voice encoders out. To try:
+   on the VFO, `*` then 4 steps the mode. Tune a known signal of that mode. Without one, Diagnostics' `swing` still shows whether audio arrives.
    After that, each with the owner's OK: GPS, broadcast FM, transmit into a dummy load.
    Rules of the first full build still hold: storage writes only in 2 to 8 MiB,
    bootloader and stock's data never written, no release, flasher or workflow

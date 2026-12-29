@@ -506,3 +506,8 @@ past detail matters. Add new entries at the end.
 - December 28 · clean code session, offline only. **Beeps from rest**: a longer first lead and the core's amplifier hang, so a beep after a
   beep, a tune or FM sound doesn't reopen the output. A retune no longer closes it under a beep. DMR calls open it as they start.
   The beep level comes from the setting alone: this board has no volume to read, so the core doesn't scale it. Not run on a radio.
+
+- December 28 · clean code session, offline only. **P25, NXDN and YSF receive.** New board trait `BOARD_RX_ONLY` (hal/hal_traits.h): the modem
+  glue, the air interface driver and the full-rate voice path build no transmit code or encoder with it. Those objects are identical for
+  the DB25-D, DM-32UV and RT10. The host test runs the real driver and soft modem for the three modes: from FM, from a DMR call, back to
+  either, an RF fault, transmit refused, FM registers restored. It feeds noise and a tone, not real frames of a mode. Not run on a radio.

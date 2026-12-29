@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "hrc7000_air.h"
+#include "hal_traits.h"
 
 #if CONFIG_AIR	// the whole file
 
@@ -27,6 +28,9 @@
 #define TX_AIR_DELAY_US		5000u	// a slot set up at a boundary goes on air about 5 ms later (2.10)
 #define STALL_US		200000u
 #define NO_KEY_US		200000u	// transmitting this long without an RF TX interrupt: dropped
+
+// A transmission on or starting. Never on a radio that only receives, so nothing behind it is built there
+#define SENDING(a)		(!RFOUNDRY_RX_ONLY && (a)->tx != HRC7000_AIR_RX)
 
 _Static_assert((HRC7000_AIR_RING % HALF) == 0 && HRC7000_AIR_RING / HALF == 2, "the ring is two copy halves");
 
@@ -362,7 +366,7 @@ AIR_ISR void hrc7000_air_isr_sys(hrc7000_air_t *a)
 			take_half(a, t);
 			any = true;
 		}
-		if ((fresh & SYS_PHY_RDY) != 0 && a->tx != HRC7000_AIR_RX) {
+		if ((fresh & SYS_PHY_RDY) != 0 && SENDING(a)) {
 			boundary(a, t);
 			any = true;
 		}
@@ -375,7 +379,7 @@ AIR_ISR void hrc7000_air_isr_sys(hrc7000_air_t *a)
 AIR_ISR void hrc7000_air_isr_timeslot(hrc7000_air_t *a)
 {
 	w(a, C7_INTERP_CLEAR, C7_INT_TS_TX | C7_INT_TS_RX);
-	if (a->tx != HRC7000_AIR_RX) {
+	if (SENDING(a)) {
 		boundary(a, now(a));
 		notify(a);
 	}
@@ -385,7 +389,7 @@ AIR_ISR void hrc7000_air_isr_rftx(hrc7000_air_t *a)
 {
 	w(a, C7_INTERP_CLEAR, C7_INT_RF_TX);
 	// Once per key-up, the RF TX lead before the first slot sent: the board's TX on runs from it, then held to the end
-	if (a->tx != HRC7000_AIR_RX && !a->pa) {
+	if (SENDING(a) && !a->pa) {
 		a->ops->rf(a->ops->ctx, true);
 		a->ops->pa_arm(a->ops->ctx);
 		a->pa = true;
@@ -508,7 +512,7 @@ void hrc7000_air_close(hrc7000_air_t *a, bool chip)
 {
 	lock(a);
 	if (a->open) {
-		if (a->tx != HRC7000_AIR_RX) {
+		if (SENDING(a)) {
 			bool mod = a->mod_saved;
 			tx_stop(a, now(a), false);	// its TX_DONE goes nowhere: the session ends
 			if (chip) {
@@ -546,7 +550,7 @@ void hrc7000_air_suspend(hrc7000_air_t *a)
 {
 	lock(a);
 	if (a->open || a->tap) {
-		if (a->tx != HRC7000_AIR_RX) {
+		if (SENDING(a)) {
 			bool mod = a->mod_saved;
 			tx_stop(a, now(a), false);
 			if (mod) {
@@ -597,7 +601,7 @@ static void rx_samples(hrc7000_air_t *a)
 void hrc7000_air_poll(hrc7000_air_t *a)
 {
 	lock(a);
-	if (a->open && a->tx != HRC7000_AIR_RX) {
+	if (a->open && SENDING(a)) {
 		uint32_t t = now(a);
 		uint32_t last = a->tick_any ? a->t_tick : a->t_begin;
 		if ((uint32_t)(t - last) > STALL_US || (!a->pa && (uint32_t)(t - a->t_begin) > NO_KEY_US)) {
@@ -708,7 +712,7 @@ void hrc7000_air_tx_abort(hrc7000_air_t *a)
 {
 	lock(a);
 	if (a->open) {
-		if (a->tx != HRC7000_AIR_RX) {
+		if (SENDING(a)) {
 			tx_stop(a, now(a), true);
 		} else {
 			a->txq_tail = a->txq_head;
@@ -721,7 +725,7 @@ void hrc7000_air_tx_abort(hrc7000_air_t *a)
 
 bool hrc7000_air_tx_active(const hrc7000_air_t *a)
 {
-	return a->open && a->tx != HRC7000_AIR_RX;
+	return a->open && SENDING(a);
 }
 
 #endif	// CONFIG_AIR

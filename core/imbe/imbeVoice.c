@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // Full-rate voice: engine frames <-> full-rate decoder <-> PCM blocks (imbeVoice.h)
 #include "config.h"
+#include "hal_traits.h"
 #if CONFIG_IMBE	// the whole file
 #include "imbeVoice.h"
 #include "dsp/miclimit.h"
@@ -271,7 +272,7 @@ void imbeVoiceAudioBlock(const int16_t *mic, int16_t *spk, void *ctx)
 		return;
 	}
 	uint8_t g = LOAD(tx_gen);
-	if ((g & 1u) != 0) {
+	if (!RFOUNDRY_RX_ONLY && (g & 1u) != 0) {
 		if (g != cb_tx_gen) {
 			cb_tx_gen = g;
 			stats.tx_mic_peak = 0;
@@ -378,7 +379,7 @@ void imbeVoicePoll(void)
 
 void imbeVoiceTx(bool on)
 {
-	if (LOAD(mem) == NULL || on == ((tx_gen & 1u) != 0)) {
+	if (RFOUNDRY_RX_ONLY || LOAD(mem) == NULL || on == ((tx_gen & 1u) != 0)) {
 		return;
 	}
 	STORE(tx_gen, (uint8_t)(tx_gen + 1));
