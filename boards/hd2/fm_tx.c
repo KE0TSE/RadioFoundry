@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 
 // Narrow analog FM only. Hardware reference: HD2 Developer Handbook,
 // analog FM chapter. Power control remains off through tuning and PLL lock.
@@ -72,6 +73,12 @@ bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 	at1846s_t *dev = &rx->chip;
 	if (!at1846s_set_freq(dev, hz, hz) || !active(tx, hw))
 		goto fail;
+	// HD2 frequency registers do not echo the programmed value reliably
+	// (see receiver.c). Check both acknowledged writes before modulation.
+	// Only an external measurement can establish the actual carrier.
+	uint32_t freq = at1846s_freq_word(hz);
+	if (dev->cache[0][0x29] != (freq >> 16) || dev->cache[0][0x2a] != (uint16_t)freq)
+		goto fail;
 	hw->modulate(cal);
 	uint16_t drive = ((uint16_t)cal->driver << 11) | 0x0420u;
 	uint16_t word;
@@ -84,17 +91,23 @@ bool hd2_fm_begin(hd2_fm_tx_t *tx, hd2_receiver_t *rx, const hd2_fm_hw_t *hw,
 	    !at1846s_write_force(dev, 0, 0x30, 0x40c6) ||
 	    !at1846s_read(dev, 0, 0x30, &word) || word != 0x40c6)
 		goto fail;
+	bool locked = false;
 	for (unsigned i = 0; i < 10 && active(tx, hw); i++) {
 		dev->bus->delay_ms(3);
 		if (!at1846s_read(dev, 0, 0x0d, &word) || word == 0xffffu)
 			goto fail;
-		if (word & 0x8000u) {
+		if (locked && (word & 0x8000u)) {
+			// Confirm the drive and carrier settings again after settling.
+			if (!at1846s_read(dev, 0, 0x0a, &word) || word != drive ||
+			    !at1846s_read(dev, 0, 0x30, &word) || word != 0x40c6)
+				goto fail;
 			// enable() also rechecks the physical controls and stop flag
 			// with interrupts masked before applying any drive.
 			if (!active(tx, hw) || !hw->enable(cal->apc))
 				goto fail;
 			return true;
 		}
+		locked = (word & 0x8000u) != 0;
 	}
 fail:
 	rx->errors++;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // Data flash on SPI0 (16 MB by default, optional W25Q512JV with four-byte commands), chip select on a GPIO the board names and
 // drives by hand (docs/spec/hardware-dm32.md 3.2, 10; hardware-dm1801pro.md 6.1). One mutex serializes every
 // transaction once the scheduler runs. Everything below the board's write floor belongs to the radio's own firmware:

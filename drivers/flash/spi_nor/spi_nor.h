@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // Generic SPI NOR flash (W25Q / GD25Q class, 3-byte by default, dedicated 4-byte commands on opt-in). The board supplies the bus (chip select and a
 // full-duplex transfer) and any locking; the driver only builds the command sequences.
 #ifndef SPI_NOR_H

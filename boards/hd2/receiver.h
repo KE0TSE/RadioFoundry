@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 #ifndef HD2_RECEIVER_H
 #define HD2_RECEIVER_H
 #include "hal_radio.h"

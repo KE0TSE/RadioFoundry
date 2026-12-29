@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 The RadioFoundry Authors */
+/* Copyright (c) 2026 jonmead */
 /* The HR_C7000 ROM header is at flash offset zero (hardware-dm32.md 1.2).
  * The GPS V2 ROM gave 0x03001000 as its normal entry on the bench. */
 

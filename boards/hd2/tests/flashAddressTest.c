@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // W25Q512JV dedicated four-byte opcodes. No hardware or firmware images.
 #include <assert.h>
 #include <stdio.h>

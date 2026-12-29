@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "hal_display.h"

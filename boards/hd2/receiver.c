@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // HD2 V2 GPS. Only the radio task touches the bus. Diagnostics use the most recent samples.
 #include "receiver.h"
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // The FM squelch on the chip's noise reading (radio-features.md 3.5), shared by the radio core and a second receiver
 // that runs its own squelch (hal_rx2.h), so both open and close on the same signal at the same level and time
 #ifndef RADIO_SQUELCH_H

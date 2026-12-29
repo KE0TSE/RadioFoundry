@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 jonmead
 # Bench build for the Ailunce HD2 V2 GPS, HR_C7000.
 PLATFORM := hrc7000
 # Link at the proposed stock application entry. Physical erase behavior is unverified.

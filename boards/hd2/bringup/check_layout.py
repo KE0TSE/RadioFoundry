@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 jonmead
 """Inspect the application ELF only. No serial access or firmware packaging."""
 import argparse
 import hashlib

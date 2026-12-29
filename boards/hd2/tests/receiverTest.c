@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // HD2 receive-only bench. Use the real AT1846S and quadrature drivers.
 #include <assert.h>
 #include <string.h>

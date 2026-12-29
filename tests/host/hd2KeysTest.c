@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // HD2 shared LCD/keypad pads and key decoding with a simulated switch matrix.
 #include <stdbool.h>
 #include <stdint.h>

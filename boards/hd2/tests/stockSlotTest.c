@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // Native test only. Read the HD2 backup into process memory and test the actual platform slot loader.
 #include <assert.h>
 #include <stdio.h>

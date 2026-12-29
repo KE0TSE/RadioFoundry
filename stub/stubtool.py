@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 jonmead
 """stubtool: flash access for RadioFoundry-supported radios through a RAM monitor (the stub). Today: read the program flash and the data flash of an HR_C7000 radio (DM-32UV, DM-1801 Pro) through the chip's
 serial boot ROM, every reply checked, both memories in one power-on. Protocol, history and the stub's source:
 stub/USER-GUIDE.md in the RadioFoundry repository.

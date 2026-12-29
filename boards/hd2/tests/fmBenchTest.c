@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 
 // Execute the HD2 transmit driver with a fake bus and non-electrical controls.
 // The small sentinel values below test parameter flow only. They are not PA data.
@@ -8,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 static uint16_t regs[128];
-static unsigned count, fail_at, drop_at;
+static unsigned count, fail_at, drop_at, pll_reads, corrupt;
 static bool down, power, mic, drive, reject;
 static hd2_fm_tx_t tx;
 static hd2_receiver_t rx;
@@ -49,6 +50,12 @@ static bool get(void *ctx, uint8_t reg, uint16_t *word)
 	(void)ctx;
 	if (!transfer()) return false;
 	*word = regs[reg];
+	if (reg == 0x0d) {
+		pll_reads++;
+		if (corrupt == reg && !(pll_reads & 1u)) *word &= 0x7fffu;
+	} else if (corrupt == reg && pll_reads >= 2) {
+		*word ^= 1u;
+	}
 	return true;
 }
 static void wait_ms(uint32_t ms)
@@ -66,6 +73,7 @@ static void setup(void)
 	down = power = true;
 	mic = drive = reject = false;
 	count = fail_at = drop_at = 0;
+	pll_reads = corrupt = 0;
 }
 static bool press(void)
 {
@@ -93,11 +101,18 @@ int main(void)
 	assert(press() && drive && mic && !press());
 	assert(regs[0x29]==0x70 && regs[0x2a]==0xf2d8);
 	unsigned startup = count;
-	wait_ms(2996); assert(drive);
+	assert(pll_reads == 2);
+	wait_ms(2993); assert(drive);
 	wait_ms(1); assert(tx.stopped && !drive && !mic && !press());
 	hd2_fm_end(&tx,&rx,&hw);
 	assert(!tx.armed && !tx.fault && !rx.tuned && regs[0x30]==0x4006 && regs[0x59]==0x0b90);
 	unsigned total = count;
+	// Never apply power on intermittent lock or a control change during settling.
+	const unsigned bad[] = {0x0d, 0x0a, 0x30};
+	for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+		setup(); corrupt = bad[i];
+		assert(!press() && !drive && !mic && !tx.armed && tx.fault);
+	}
 	for(unsigned i=1; i<=total; i++) {
 		setup(); fail_at=i;
 		if (press()) hd2_fm_end(&tx,&rx,&hw);

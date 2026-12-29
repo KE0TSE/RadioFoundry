@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 
 // HD2 single-frequency bench adapter, included only in board.c.
 // No power curve assumed. The lab profile is supplied as a separate object.

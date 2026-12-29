@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 #include "display/st7735/st7735.h"
 #include "ui_io.h"
 #include "modem/hrc7000/hrc7000.h"

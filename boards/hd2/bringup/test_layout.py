@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 jonmead
 """Generated ELF fixtures. No device or stock data required."""
 import unittest
 import check_layout as layout

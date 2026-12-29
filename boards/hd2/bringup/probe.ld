@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 The RadioFoundry Authors */
+/* Copyright (c) 2026 jonmead */
 /* Loaded at the boot ROM's IRAM address. The usual crt0 uses empty copy ranges because code and data already live in RAM. */
 ENTRY(Reset_Handler)
 MEMORY { RAM (rwx) : ORIGIN = 0x10000, LENGTH = 0x8000 }

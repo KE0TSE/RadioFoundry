@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 The RadioFoundry Authors */
+/* Copyright (c) 2026 jonmead */
 /* The entry and upper bound constrain the offline link only. They do not
  * define which sectors the stock updater protects or modifies. */
 /* V2.1.3 GPS. Only a 140-byte slot descriptor goes in the application.

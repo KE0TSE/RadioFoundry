@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 jonmead
 // Ailunce HD2 V2 GPS hardware bring-up. Default build is receive-only, without storage.
 #include "board.h"
 #include "config.h"
@@ -570,10 +571,21 @@ static const band_t bands[] = {
 #endif
 };
 
+#if HD2_TX_BENCH
+static const char *const bench_power[] = { "Bench" };
+#define HD2_TX_CAPS CAP_BEEP_NOT_IN_FM_TX
+#else
+#define HD2_TX_CAPS 0u
+#endif
+
 const board_t board = {
 	.name = "HD2-V2-GPS",
 	.volume_fm_gain = true,
-	.caps = CAP_KEYPAD | CAP_ENCODER | CAP_GPS | (CONFIG_DMR ? CAP_DMR : 0),
+	.caps = CAP_KEYPAD | CAP_ENCODER | CAP_GPS | (CONFIG_DMR ? CAP_DMR : 0) | HD2_TX_CAPS,
+#if HD2_TX_BENCH
+	.power_count = 1,
+	.power_names = bench_power,
+#endif
 	.bands = bands,
 	.band_count = sizeof(bands) / sizeof(bands[0]),
 	.display = &hd2_display,

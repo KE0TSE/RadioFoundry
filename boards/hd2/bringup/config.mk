@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 jonmead
 # Receive-only bench build. No transmitter or gateway. Storage is a separate build.
 override CONFIG_FM := y
 CONFIG_DMR ?= y
