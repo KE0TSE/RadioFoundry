@@ -1,24 +1,82 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<!-- Copyright (c) 2026 jonmead -->
 
 # Ailunce HD2 V2 GPS bring-up
 
-## Windows bench startup and web updater TODO
+## Programming mode
 
-Start on battery power with the radio on. Connect the three-pin programming cable and USB.
-Hold cable TX (pin B) low with serial BREAK at 115200 8N1. Once BREAK is active, prompt the
-operator to switch the knob off for 15 seconds and on again, keeping battery and cable in place.
-Wait for a quiet interval and startup marker, release BREAK and confirm the ROM exchange before
-uploading the RAM tool. A dark screen during programming is expected. For a stuck black screen
-after the operation has stopped, disconnect the cable and charger, switch off, remove the
-battery for 15 seconds, refit and start without the plug.
+These observations apply to one **Ailunce HD2 V2 GPS** with the V2.1.3 GPS factory
+loader and a CH340 three-pin cable. Use a charged battery. Close other serial
+programs and browser tabs. The Windows tools currently check COM4 and USB ID
+`1a86:7523`. Confirm the board and cable before proceeding. The [bench tools](../../../tools/hd2/README.md)
+require private backups and pinned artifacts. This branch has no public installer.
 
-- [ ] Port this sequence to the web updater for HD2 V2 GPS. Verify BREAK timing on CH340,
-      handle a repeating splash without relying on stock shutdown bytes and release BREAK on
-      cancellation. Preserve the factory loader and version sector below offset `0xD000`.
-- [ ] Query VERSION and STUB INFO on a running RadioFoundry first. Use the documented
-      [stub entry](../../../docs/spec/stub-entry.md) when supported, retaining the ROM path
-      for a non-running app. Never erase the HD2 version sector on either path.
+### 1. From a running RadioFoundry application
+
+Use this path first. It worked for repeated application updates on this unit.
+
+1. Power on with the battery installed. Once the home screen appears, connect the
+   programming cable. Leave the power switch ON.
+2. The host opens the debug link at 115200 8N1, checks for `HD2-V2-GPS`, then requests
+   [RAM updater entry](../../../docs/spec/stub-entry.md). See
+   [enter_running](../../../tools/hd2/hd2_app.py). No knob cycle or battery removal is needed.
+3. Wait for the application to accept entry before changing baud. The first screen can
+   say to exit with the PC. The monitor on this unit answers at 262500 baud. Verify
+   its identity, addresses and capabilities before any operation.
+4. For an approved update with the progress panel, the host sends Preparing,
+   Updating and Verifying counts to the [RAM display](../../../tools/hd2/hd2_progress/screen.c).
+   Leave power and cable attached through final readback and the host completion
+   message. A dark display or a completed counter alone does not confirm success.
+5. With the restart option the host resets the chip and holds cable TX low for five
+   seconds. Check for a fresh home screen and a working debug link after startup.
+
+### 2. From stock or if the application cannot answer
+
+1. Start on battery with the radio ON. Attach the three-pin plug and USB. Wait for
+   the host to assert **serial BREAK** at 115200 8N1. This holds the adapter's TX
+   contact (B in the bench notes) low. It does not turn off USB power.
+2. Only after the host reports **B LOW**, turn the power knob OFF for **15 seconds**,
+   then ON once with no keys held. Keep the battery and cable connected.
+3. The Windows [startup listener](../../../tools/hd2/knob_trace.py) waits for a quiet
+   interval and a startup marker, releases BREAK and answers the ROM greeting. A
+   greeting alone is insufficient. Verify the handshake, RAM transfer and monitor
+   reply before flash access. The screen can stay black throughout ROM entry.
+4. The cable can keep the radio partially powered or cause a false startup.
+   If the switch is ignored or the radio remains stuck **after the host has stopped
+   and confirmed no write is active**, disconnect the plug and charger, turn OFF,
+   remove the battery for 15 seconds, refit and start without the cable. Reconnect
+   at Home. For a non-booting application, the cold-start listener can hold B low
+   with the switch OFF before the single ON transition. Never interrupt an update.
+
+### 3. Factory recovery
+
+With the programming plug disconnected and radio OFF, hold **PTT + Side Key 1**
+and switch ON. Release both immediately. Confirm a steady red LED, then connect
+the cable. This is the vendor updater path. Use the official updater and the
+exact GPS firmware for the hardware revision. A V2.1.3 GPS reinstall restored
+stock boot after our one-sector test. Recovery after every possible fault is unproven.
+
+On this unit the factory loader occupies offsets below `0xC000`, the version
+record occupies `0xC000–0xCFFF`, and the application starts at `0xD000`.
+Test 14 uses 90 sectors through `0x66FFF`. Preserve the rest, including the
+stock voice windows. Never write an application at offset zero.
+
+## Development order
+
+- [ ] **First, analog FM transmit.** Validate drive, modulation, carrier and
+      dekey on a calibrated bench. See [TX status](../../../tools/hd2/FM-transmit.md).
+- [ ] **Then, local web updater.** Run the site on localhost with Web Serial.
+      Detect the exact HD2 variant. Try the running application first, then
+      offer the CH340 BREAK and knob sequence. Test cancellation, BREAK release,
+      boot loops, errors, progress and recovery without erasing the loader or label.
+- [ ] Exercise a simulated firmware flash and readback before a supervised local
+      browser install. Verify the entry last, check protected regions and reboot.
+- [ ] Add a separate codeplug workflow. Back up and compare two reads, validate
+      the format, bound the destination to verified settings storage, preview
+      changes, write and read back, and rehearse rollback. Keep calibration,
+      contacts and backups private. A firmware update must never implicitly
+      rewrite the codeplug.
 
 ## Channel selector
 
@@ -27,8 +85,8 @@ back showed 24 transitions on PTB6 (A) and PTB5 (B). The clockwise sequence from
 `00 -> 01 -> 11 -> 10 -> 00`, with two edges per click and resting states 00 and 11.
 The board sends signed detents to the normal encoder UI through `CAP_ENCODER`. Check
 `input.enc_detents`, `input.enc_transitions` and `input.enc_illegal` on the debug link.
-The separate power switch stopped the probe heartbeat without revealing a switch input.
-Do not infer power-latch wiring from the selector.
+A later application probe identified PTB12 as the OFF signal and PTB13 as the
+power latch. Test 07 confirmed shutdown and a fresh splash with the cable removed.
 
 ## RadioFoundry application
 
@@ -41,9 +99,9 @@ make -C boards/hd2/bringup app
 The build produces `build/hd2/rfoundry_hd2.elf`. It links the normal RadioFoundry core with the ST7735
 display, keypad, channel selector, UART0 debug link and stub entry at 115200 baud,
 and UART2 GPS at 9600 baud. The GPS variant allows 30 seconds for initial NMEA detection.
-The V2 GPS bench board now includes an untested AT1846S receive path and the HR_C7000 DMR
-modem. Both bands are receive-only. The board refuses TX, keeps DAC B off and rejects AT1846S
-transmit control words. Battery voltage calibration and power-latch handling are still pending.
+The bench radio received analog FM speech and obtained a GPS 3D fix. Test 14
+defaults to receive-only narrow FM on 462.6375 MHz. DMR voice, battery voltage
+calibration and transmit power remain unverified.
 
 ## Test 04 dependencies
 

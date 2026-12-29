@@ -1,4 +1,13 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<!-- Copyright (c) 2026 jonmead -->
 # RadioFoundry
+
+> **Ailunce HD2 V2 GPS development branch** · [Programming mode and recovery](boards/hd2/bringup/README.md#programming-mode) · [Bench tools and tests](tools/hd2/README.md) · [Analog FM TX status](tools/hd2/FM-transmit.md)
+>
+> Test 14 received FM speech on the bench. GPS, the selector and the power switch
+> worked on the test unit. The default build is receive-only. No public firmware
+> image or codeplug writer is available for this board.
 
 **English** · [简体中文](README.zh.md)
 
@@ -63,7 +72,7 @@ by the UI simulator (`make -C tests/host ui-gallery`).</sub>
 | Radioddity DB40-D, Kydera CDR-700UV (mobile) | ○ | ○ | ○ | Planned. Hardware needed. Dual HR_C7000-class SoCs (A and B); follows the GD-88 port. |
 | AnyTone AT-D868UV (64 KB RAM) | ○ | ○ | ○ | Planned. Follows the AT-D878UV port; needs a build that fits 64 KB RAM. |
 | BTECH DMR-6X2 / DMR-6X2 PRO, Alinco DJ-MD5, Radioddity GD-AT10G | ○ | ○ | ○ | Planned. Follows the AT-D878UV port. |
-| Retevis Ailunce HD2 V2 | ○ | ○ | ○ | Planned. A contributor reported a booting build in [#720](https://github.com/RadioFoundry/RadioFoundry/issues/720). |
+| Retevis Ailunce HD2 V2 | ○ | ○ | ○ | Experimental V2 GPS port in this fork. See [bench status](boards/hd2/bringup/README.md). |
 <!-- end generated -->
 
 ● done&nbsp;&nbsp; ◐ partly, or only in the linked pull request so far&nbsp;&nbsp; ○ not yet
