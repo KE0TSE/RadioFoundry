@@ -166,6 +166,10 @@ The owner has a dummy load and a power meter. Each new kind of transmission stil
 - `carrier`: PTT on an FM channel sends an unmodulated carrier at the 0.5 W level for at most 2 s, then nothing until PTT is released and 3 s have
   passed. Microphone path closed, no tones. DMR and data stay refused.
 - After it passes: FM voice, then DMR, then levels.
+- Guards that may change for `carrier` only: `BOARD_RX_ONLY` stays set for the modem code (no modem transmit yet), so the carrier path is board code. `locked_write`
+  may let 0x30 bit 6 through only while the carrier code has armed it; every other caller is still refused. `check_image.py` gets a second profile that
+  allows exactly that code, DAC B writes under the ceiling, and pins 0x23 and 0x36. The `off` image must still pass today's check unchanged.
+- Guards that stay in both: storage limits, `board_rf_safe` on every crash and reset path, no modem, codec encoder, DMR, tone or data transmission.
 
 ## Questions for the spec side
 
