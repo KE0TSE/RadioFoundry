@@ -5,9 +5,26 @@
 
 ## Status
 
-Test 14 is receive-only. The [FM driver](../../boards/hd2/fm_tx.c) and
-[board adapter](../../boards/hd2/fm_tx_board.inc) compile for the HR_C7000.
-The supplied bench fixture rejects PTT because its calibration profile is empty.
+**Test 15 installed and booted on one V2 GPS.** The running application handed
+off to the RAM updater. All 91 sectors and the stock version record verified
+byte for byte. The remaining program CRCs matched stock. After restart the HD2
+reported build 15, idle FM at 462.6375 MHz, no RX errors, no TX fault and a closed
+TX window. No live TX attempt was made.
+
+The [FM driver](../../boards/hd2/fm_tx.c) and [board adapter](../../boards/hd2/fm_tx_board.inc)
+support one experimental physical PTT attempt. Test 15 uses **96 DAC counts
+and driver 8** as a hypothesis. It keeps the existing C7000 FM initialization,
+narrow limiter 4 and 0 dB mic gain. These inputs do not establish a power or deviation.
+The normal Test 14 build remains receive-only and the zero-profile fixture rejects PTT.
+
+The [bench tool](hd2_tx_bench.py) only reads status by default. Its explicit
+`--allow-rf` and `--loaded` options are for a supervised measurement into a
+rated 50 Ω UHF dummy load with a suitable power meter. Never connect a transmitter
+directly to a NanoVNA input. The load confirmation is an operator assertion.
+The firmware cannot sense the load. The tool requests the single drive value
+through the existing debug link and never sends PTT. A successful request expires
+after 30 seconds or one attempt. Restart clears it. Verify
+`board.tx_window_ms` and `board.tx_enabled` return to zero.
 
 - The bench build checks physical PTT, the power switch, one narrow FM channel,
   no tones and one power setting. It keeps drive off while tuning.
@@ -51,10 +68,10 @@ The installed HD2 CPS v1.14 has separate labels for a 0.5 W switch and the three
 
 The [inventory](hd2_tuning_report.py) includes a search of the stock program and external data images for the four reference counts, in any order, as little-endian 16- or 32-bit words with a regular stride up to 32 bytes. There were no matches. The 0x7AF000 sector does not even contain 96 as a direct little-endian 16-bit word. The search cannot rule out split, scaled or computed values.
 
-The [adapter](../../boards/hd2/fm_tx_board.inc) now clears the DAC B power-down mode bit before enabling the channel at zero drive, following the [HD2 DAC setup notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/06-dmr-tx.md#L50). Readiness reporting and keying share the same profile checks. The tests reject a partial profile containing only 96 counts, with or without the hypothesized driver setting of 8. No candidate has been written to the radio.
+The [adapter](../../boards/hd2/fm_tx_board.inc) now clears the DAC B power-down mode bit before enabling the channel at zero drive, following the [HD2 DAC setup notes](https://github.com/fenfir/hd2_infodump/blob/main/docs/handbook/06-dmr-tx.md#L50). Readiness reporting and keying share the same profile checks. The tests reject a partial profile containing only 96 counts, with or without the hypothesized driver setting of 8. Test 15 contains the candidate settings with the drive locked at startup.
 
 ## Verification and remaining work
 
-The [host tests](../../boards/hd2/tests/fmBenchTest.c) use the real transmit driver with simulated control pins and registers. They cover 23 bus fault positions, 18 early PTT releases, intermittent lock, changed register values, absent or invalid PLL lock, uncalibrated power, wrong channel, wrong mode, tones, power-off and timeout. The layout requires 91 sectors ending before 0x68000. The [simulated installation](verify_hd2_tx_fixture.py) verified the protected ranges and exact full stock rollback. The normal build still matches Test 14 byte for byte. Its installer remains pinned to the 90-sector image.
+The [host tests](../../boards/hd2/tests/fmBenchTest.c) use the real transmit driver with simulated control pins and registers. They cover 23 bus fault positions, 18 early PTT releases, intermittent lock, changed register values, absent or invalid PLL lock, uncalibrated power, wrong channel, wrong mode, tones, power-off and timeout. The layout requires 91 sectors ending before 0x68000. The [simulated installation](verify_hd2_tx_fixture.py) verified the protected ranges and exact full stock rollback. The normal build still matches Test 14 byte for byte. The installer defaults to Test 14. The explicit `--test15` option selects the separate 91-sector image for installation and rollback. Use the matching extent when restoring stock.
 
-A usable profile requires measured drive, RF driver setting, modulation balance, center, limiter and microphone gain. A known-good factory tuning map or stock measurements with a rated 50 Ω load and calibrated RF instruments would let us identify those settings. Confirm power, deviation, frequency, unwanted emissions and return to receive under load before relying on the implementation. No RF output has been measured. For US GMRS use see [47 CFR §95.1761](https://www.law.cornell.edu/cfr/text/47/95.1761) and [§95.1767](https://www.law.cornell.edu/cfr/text/47/95.1767).
+A calibrated profile requires measured drive, RF driver setting, modulation balance, center, limiter and microphone gain. A known-good factory tuning map or stock measurements with a rated 50 Ω load and calibrated RF instruments would let us identify those settings. Confirm power, deviation, frequency, unwanted emissions and return to receive under load before relying on the implementation. No RF output has been measured. For US GMRS use see [47 CFR §95.1761](https://www.law.cornell.edu/cfr/text/47/95.1761) and [§95.1767](https://www.law.cornell.edu/cfr/text/47/95.1767).

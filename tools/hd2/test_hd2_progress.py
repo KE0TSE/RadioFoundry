@@ -53,8 +53,9 @@ class DisplayTests(unittest.TestCase):
         radio.hd2_panel.draw.side_effect=lambda phase,n:frames.append((phase,n))
         with patch.object(radio,'jedec',return_value=app.CHIP),redirect_stdout(StringIO()):
             app.transfer(radio,stock,trial,payload,'install')
-        self.assertEqual([n for phase,n in frames if phase==lcd.UPDATE],list(range(91)))
-        self.assertEqual([n for phase,n in frames if phase==lcd.VERIFY],[0,*range(7,90,8),90])
-        self.assertEqual(frames[-1],(lcd.DONE,90))
+        total = (len(payload) + app.S - 1) // app.S
+        self.assertEqual([n for phase,n in frames if phase==lcd.UPDATE],list(range(total+1)))
+        self.assertEqual([n for phase,n in frames if phase==lcd.VERIFY],[0,*range(7,total,8),total])
+        self.assertEqual(frames[-1],(lcd.DONE,total))
         self.assertEqual(port.stub.images[app.MEM][:app.APP],stock[:app.APP])
         self.assertEqual(port.stub.images[app.MEM][app.END:],stock[app.END:])

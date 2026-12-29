@@ -127,8 +127,8 @@ def startup(elf, map_text):
     return used
 
 
-def run(root, folder, earlier):
-    build = root / "verified/hd2-layout"
+def run(root, folder, earlier, *, test15=False):
+    build = root / ("verified/hd2-test15" if test15 else "verified/hd2-layout")
     verified = verify(folder)
     raw = (folder/"program.bin").read_bytes()
     require(raw == (earlier/"program.bin").read_bytes(), "Independent program captures differ")
@@ -159,10 +159,11 @@ def run(root, folder, earlier):
 if __name__ == "__main__":
     backups = Path(os.environ.get("LOCALAPPDATA","."))/"RadioFoundry/Backups"
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--test15", action="store_true")
     p.add_argument("--backup",type=Path,default=backups/"HD2-flash-20261229-093642")
     p.add_argument("--earlier",type=Path,default=backups/"HD2-flash-20261229-093343")
     args=p.parse_args()
     try:
-        print(json.dumps(run(ROOT,args.backup,args.earlier),indent=2))
+        print(json.dumps(run(ROOT,args.backup,args.earlier,test15=args.test15),indent=2))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         p.error(str(exc))

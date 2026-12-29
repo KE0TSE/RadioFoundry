@@ -6,7 +6,7 @@
 > **Ailunce HD2 V2 GPS development branch** · [Programming mode and recovery](boards/hd2/bringup/README.md#programming-mode) · [Bench tools and tests](tools/hd2/README.md) · [Analog FM TX status](tools/hd2/FM-transmit.md)
 >
 > Test 14 received FM speech on the bench. GPS, the selector and the power switch
-> worked on the test unit. The default build is receive-only. No public firmware
+> worked on the test unit. Test 15 adds experimental FM TX with a one-shot bench interlock. The default build is receive-only. No public firmware
 > image or codeplug writer is available for this board.
 
 **English** · [简体中文](README.zh.md)

@@ -23,6 +23,19 @@ BODY = range(APP+S, END, S)
 ALL = range(APP, END, S)
 
 
+def select_test15():
+    """Use a separate pinned image and staging area. Test 14 stays intact."""
+    global BUILD, OUTPUT, NAME, DIGEST, SIZE, END, BODY, ALL
+    BUILD = root/'verified/hd2-test15'
+    OUTPUT = BUILD/'stage'
+    NAME = 'RadioFoundry-HD2-V2-GPS-test15-offset-D000.bin'
+    DIGEST = 'd7988510a5d6967c0dd08a73bbcd50227e6c9b12e014596a238aa2cb738bb3ca'
+    SIZE = 371112
+    END = 0x68000
+    BODY = range(APP+S, END, S)
+    ALL = range(APP, END, S)
+
+
 def digest(data):
     return sha256(data).hexdigest()
 
@@ -68,6 +81,11 @@ def stage():
                requires_hardware_test=['Knob power handling','FM receive and speaker','CTCSS/DCS receive','DMR calls, SMS and voice receive',
                                        'GPS fix and satellite view','Channel selector','Runtime update entry'],
                unavailable=['RF transmission','Persistent settings','Calibrated battery meter'])
+    if END == 0x68000:
+        doc['build'] = 'test15'
+        doc['enabled'].append('Single-attempt narrow FM TX bench mode, locked at startup')
+        doc['requires_hardware_test'].append('RF power, frequency, deviation and return to receive')
+        doc['unavailable'][0] = 'Calibrated TX power and DMR TX'
     OUTPUT.mkdir(parents=True,exist_ok=True)
     (OUTPUT/NAME).write_bytes(data)
     (OUTPUT/'manifest.json').write_text(json.dumps(doc,indent=2)+'\n',encoding='ascii')
@@ -288,6 +306,7 @@ def restart_after_verify(radio,dev):
 
 if __name__=='__main__':
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--test15',action='store_true',help='Use the pinned 91-sector experimental FM TX build')
     p.add_argument('--restart',action='store_true',help='Request a software reset only after a verified install or restore')
     p.add_argument('mode',nargs='?',default='stage',choices=['stage','inspect','install','restore'])
     p.add_argument('--screen',action='store_true',help='Show verified block progress on the HD2 display')
@@ -299,6 +318,8 @@ if __name__=='__main__':
     startup.add_argument('--quiet-cycle',dest='cold',action='store_false',help='Default: knob cycle with B held low')
     p.set_defaults(cold=False)
     args = p.parse_args()
+    if args.test15:
+        select_test15()
     if args.panel_test and (args.mode!='inspect' or not args.running or args.screen or args.restart):
         p.error('Use inspect --running --panel-test by itself')
     if args.screen and args.mode not in ('install','restore'):

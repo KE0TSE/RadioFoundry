@@ -65,7 +65,8 @@ stock after a one-sector application test.
 | `0..0xC000` | Preserve factory loader |
 | `0xC000..0xD000` | Preserve version record |
 | `0xD000..0x67000` | Test 14 application, 90 verified sectors |
-| `0x67000..0x6F000` | Additional linker space outside Test 14 |
+| `0x67000..0x68000` | Test 15 adds one sector, 91 verified in total |
+| `0x68000..0x6F000` | Additional linker space outside Test 15 |
 | `0x6F000..0x200000` | Preserve remainder including [stock voice windows](../../../tools/hd2/hd2_codec.py) |
 
 The separate 64 MiB data chip contains settings and possible calibration data.

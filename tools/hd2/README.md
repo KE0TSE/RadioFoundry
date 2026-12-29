@@ -6,7 +6,7 @@
 
 [Programming mode and factory recovery](../../boards/hd2/bringup/README.md#programming-mode) · [Analog FM transmit](FM-transmit.md) · [Development order](../../boards/hd2/bringup/README.md#development-order)
 
-This branch starts at RadioFoundry commit `fa816895`, the upstream revision used for the original HD2 port. It combines the Mac bring-up work with the Windows experiments through Test 14. Hardware observations apply to one V2 GPS unit with stock V2.1.3 GPS. **No general-purpose installer is provided.**
+This branch starts at RadioFoundry commit `fa816895`, the upstream revision used for the original HD2 port. It combines the Mac bring-up work with the Windows experiments through Test 15. Hardware observations apply to one V2 GPS unit with stock V2.1.3 GPS. **No general-purpose installer is provided.**
 
 ## What worked on the bench
 
@@ -14,7 +14,7 @@ This branch starts at RadioFoundry commit `fa816895`, the upstream revision used
 - The channel selector advanced menus and settings one step per detent. The power switch shut down and restarted from battery power.
 - GPS produced a 3D fix. The FM receiver passed speech on 462.6375 MHz. Test 14 starts at squelch 1 and FM gain 10/16. The physical volume control is separate. The earlier audio experiments are selectable from Diagnostics. A faint idle hiss was reported.
 - The running application accepted the RAM updater, displayed block progress and restarted after verification. The normal build preserves the existing stock voice windows. DMR voice remains unverified.
-- The experimental FM TX driver runs against a simulated bus. The supplied zero profile rejects PTT. No calibrated power profile has been established.
+- Test 15 installed with [experimental analog FM TX](FM-transmit.md) locked at startup. The driver was tested against a simulated bus. Power and modulation remain unmeasured.
 
 ## Offline checks
 
@@ -32,6 +32,10 @@ The host runner skips the private voice-slot test unless given `--program-backup
 ```
 
 The script checks that both legacy targets that overlap recovery are refused. It builds the TX link fixture, FM-only and storage variants and the normal receive-only application. Outputs stay in the ignored `verified/hd2-draft` directory. The Test 14 application is 368044 bytes with SHA-256 `2c2a8dbf7f105063ac57f7b858044971f0a4e3e4dd4971529791583097d177ee`. A build made directly with Git metadata can differ.
+
+For the separately pinned Test 15 bench build, use `-Test15` alone. The image spans
+91 sectors starting at `0xD000` and has SHA-256 `d7988510a5d6967c0dd08a73bbcd50227e6c9b12e014596a238aa2cb738bb3ca`.
+Placement checks and the bench installer both take `--test15` to select this image.
 
 ## Source map
 
