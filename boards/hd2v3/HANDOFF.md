@@ -158,6 +158,15 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 - Written for that, offline only: 160 ms of silence before the first beep (`HD2_BEEP_LEAD_MS`), and the output kept open for 5 s after a
   key, a beep or a reception. `HD2_CODEC_START=steps` is the default. To try: one key after 10 s of rest, then several quickly.
 
+## Transmit, first step (owner's OK to write it, December 28)
+
+The owner has a dummy load and a power meter. Each new kind of transmission still needs his word at the time. Facts and guards: spec 7.16.
+
+- Build choice `HD2_TX`: `off` (default, as now: refused everywhere) or `carrier`. Only `carrier` links any transmit code.
+- `carrier`: PTT on an FM channel sends an unmodulated carrier at the 0.5 W level for at most 2 s, then nothing until PTT is released and 3 s have
+  passed. Microphone path closed, no tones. DMR and data stay refused.
+- After it passes: FM voice, then DMR, then levels.
+
 ## Questions for the spec side
 
 From the codec start (December 28): our clock set-up doesn't write the second PLL, 0x018. Spec 7.1 has stock write 0x10A80C0C there. After

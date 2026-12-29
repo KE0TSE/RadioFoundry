@@ -514,9 +514,15 @@ Default table in the image (the radio's own values replace it, from its tuning d
 
 So **no level above about 51 % is ever used by stock**. A hard ceiling in our code belongs there, not at 100 %.
 
-Tuning data on the storage chip: starts at 0x0009C81E, 1,367 bytes; the parts' offsets are TxPwr 0, TxDev 100, FreqErr 134, TxGain 150, RxBpf 490,
-squelch 554, RF timing 767, PA timing 783, DMR TxGain 811, DMR TxDev 1025, DMR RxGain 1101, battery 1157, VOX 1175, RxGain 1183. TxPwr is a 4 byte
-tag (54 50 57 52), then 7, 5 and 12 rows of 4 percents. Read only for us. Not checked against a radio.
+Tuning data on the storage chip: **0x00000040, 1,367 bytes**, checked on KE0TSE's radio by the parts' tags, with his OK. (0x0009C81E, first named here,
+is stock's encryption key store: never read it.) Offsets from 0x40, each part with a 4 byte tag first: TxPwr 0 (`TPWR`), TxDev 100 (`TDEV`), FreqErr 134
+(`FERR`), TxGain 150 (`ATXG`), RxBpf 490, squelch 554 (`RSQL`), RF timing 767 (`DRFT`), PA timing 783 (`DPAT`), DMR TxGain 811 (`DTXG`), DMR TxDev 1025
+(`DTDE`), DMR RxGain 1101, battery 1157 (`TBAT`), VOX 1175, RxGain 1183. TxPwr after its tag: 7, 5 and 12 rows of 4 percents, in the default table's
+order. FreqErr after its tag: 6 big-endian 16-bit values. **Read only, always.** A radio's own values stay out of the repository.
+
+FreqErr is the modem's center t: a real radio's value, the same in all six, isn't the shared default of 128. It belongs in receive too: with 128 the DMR
+bench showed PHASE_OUT off center by about -140 counts. Which of the six belongs to which band isn't mapped; use the value only if all six agree,
+else 128.
 
 Modem words for transmit: SIG_CENTER = (t << 24) \| (t << 16) with t from FreqErr; RF_MOD_BIAS_CTRL low bytes = the two modulation
 levels from DMR TxDev, bits 25:16 = the receive DC from t. FM transmit takes the microphone through 0x31 = 1 (7.12).
