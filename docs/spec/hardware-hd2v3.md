@@ -582,6 +582,10 @@ The voice codec carved in 7.13 holds the encoder too (`encode`, `enc_init`, `enc
 **Bench, December 28, FM voice (HD2_TX=fm, dummy load):** clear voice on a second radio on 146.550 and 446.050, FM and DMR receive unchanged after it, and
 a press on a DMR channel refused. CTCSS and DCS on transmit not tried yet.
 
+**Bench, December 28, DMR voice (HD2_TX=dmr a0ace801, dummy load):** a second radio plays the HD2's DMR voice on 446.200 and 144.380 MHz, and receive works
+after it. 0x30 = 0x4046 and 0x0A = 0x4381 read back. One RF chip write takes **569 us**, the lead came out as 28 (2.8 ms), and full power came **3,558 to
+4,175 us** after the interrupt, against 3,650 us to the first symbol: the slowest bursts ramp about 0.5 ms into the burst. None ended late.
+
 First transmissions, in this order, each with the owner's word at the time and **a dummy load on the antenna socket**:
 
 1. FM carrier without audio, 0.5 W level, one key-up of at most 2 s, on 2 m and then 70 cm. Checks: carrier on frequency, meter reading, no reset, clean key-down.
