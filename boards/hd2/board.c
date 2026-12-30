@@ -17,6 +17,9 @@ static void tx_off(void);
 #include "bus/i2c_gpio/i2c_gpio.h"
 #include "hal_time.h"
 #include "debuglink/dl_fmt.h"
+#if CONFIG_DEBUGLINK && CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+#include "radio/radio.h"
+#endif
 #if CONFIG_DMR
 #include "audio_pcm.h"
 #include "dmr_glue.h"
@@ -555,6 +558,40 @@ static bool diag_line(uint8_t i, char *buf, uint8_t len)
 #endif
 
 #if CONFIG_DEBUGLINK
+#if CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+// Chip 1 is the HR_C7000 on the HD2 AF bench build. Allow only native
+// receive gain and polarity changes while the radio is idle.
+static bool dmr_bench_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *value, bool write)
+{
+	uint16_t offset = ((uint16_t)page << 8) | reg;
+	if (chip != 1 || (offset != C7_RF_MODE && offset != C7_PHASE_OUT)) {
+		return false;
+	}
+	if (!write) {
+		*value = hrc7000_rd(&modem, offset);
+		return true;
+	}
+	if (offset != C7_RF_MODE || shutting_down || !signal_valid ||
+	    selected != RADIO_MODE_DMR || radio_get_state() != RS_IDLE ||
+	    hrc7000_rd(&modem, C7_WORK_MODE) != C7_WORK_MODE_DMR) {
+		return false;
+	}
+	const uint32_t gain_mask = 0x00ff0000u;
+	const uint32_t rx_mask = gain_mask | (1u << 15);
+	const uint32_t gain = (*value & gain_mask) >> 16;
+	uint32_t irq = hrc_irq_save();
+	uint32_t current = hrc7000_rd(&modem, C7_RF_MODE);
+	bool valid = (((*value ^ current) & ~rx_mask) == 0) && gain >= 0x0c && gain <= 0x60;
+	if (valid && *value != current) {
+		hrc7000_wr(&modem, C7_RF_MODE, *value);
+		hrc_dmr_rx_restart();
+	}
+	*value = hrc7000_rd(&modem, C7_RF_MODE);
+	hrc_irq_restore(irq);
+	return valid;
+}
+#endif
+
 static bool view_line(uint8_t i, char *buf, uint8_t len)
 {
 	switch (i) {
@@ -702,6 +739,9 @@ const board_t board = {
 #endif
 #if CONFIG_DEBUGLINK
 	.view_line = view_line,
+#if CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+	.chip_reg = dmr_bench_reg,
+#endif
 #endif
 	.power = &power,
 #if HD2_STORAGE

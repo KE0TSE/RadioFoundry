@@ -90,13 +90,25 @@ measurements](../../docs/spec/hardware-dm1701.md#55-mode-tables-data) and
 | --- | --- |
 | RF tune and bandwidth | The RF chip identifies as `0x1846` and the PLL locked. The initial DMR control word `0x6026` used a 25 kHz analog filter with a 12.5 kHz DSP filter. The updated build read back `0x4026` (both filters at 12.5 kHz) and `0x58 = 0x9CFD` (voice low-pass, high-pass, and de-emphasis bypassed). |
 | Modem clocks and resets | The radio read `SYS_SOFT_RSTN = 0x1FF` and `CLK_MGR_GATES = 0x00FF07FF`. Its PHY and protocol blocks are out of reset. Current modem readbacks are work mode `0x6E`, Layer 2 mode `0xC0`, receive control `0x40`, RF mode `0x03268860` and ADC control `0x41C3`. The earlier AF test build counted 14 receive-slot and 20 system interrupts in one observation, with no voice headers. |
-| Discriminator and AF gain | The AF test changed idle phase from `-1213/-1213` to `1216/-1213`. Confirm that the phase follows a known signal, then measure centering, polarity and decode quality at several signal levels. |
+| Discriminator and AF gain | The AF test changed idle phase from `-1213/-1213` to `1216/-1213`. Temporarily reducing the HR_C7000's AF gain from `0x26` to `0x20` moved the idle readout to `1024/-1022`. Treat these gain-dependent extrema as bounds and use a known DMR call to evaluate acquisition. |
 | DMR framing | Check the received color code on clear simplex. Require a voice header, voice bursts and decoded frames. Check both numbered slots in dual-capacity direct mode or through a repeater. Use both direct-mode and repeater signals to test their sync patterns. |
 | Codec and speaker | The radio accepted the preserved stock AMBE+2 code and tables and reports `dmr.codec=1`. Confirm understandable speech on the HD2 speaker, then check that the speaker closes between calls and after switching back to FM. |
 
 Two Baofeng test calls after the bandwidth correction raised raw RSSI to 91.
 The HD2's receive interrupt, call, and voice counters stayed at zero and its
 phase extrema stayed at `1216/-1213` throughout the capture.
+
+The discriminator tap on this HD2 captured mobile-station data and voice syncs
+from the same transmitter. In a separate native DMR run, raw RSSI reached 103
+and 94 on two calls. Receive-slot and service interrupts and voice bursts all
+stayed at zero.
+
+On the `HD2_TEST19=y HD2_DMR_AF_TEST=y` diagnostic build, use DebugLink
+`reg 1 0x04 --page 1` to read the HR_C7000's RF_MODE word and
+`reg 1 0x28 --page 1` to read PHASE_OUT. While native DMR is idle, a write to
+RF_MODE can change AF gain (`0x0C` through `0x60` in bits 23–16) and receive
+polarity (bit 15). Read back each setting and compare receive-slot interrupts
+and decoded bursts during a known call. Restore the saved RF_MODE after the test.
 
 Register references are the [AT1846S programming guide v1.4](https://www.opengd77.com/downloads/datasheets/AT1846S/AT1846S-ProgrammingGuide-1.4.pdf)
 and the [HR_C7000 user manual](https://www.connectsystems.com/products/top/radios/CS120D/HR_C7000%20Document%201.pdf).
