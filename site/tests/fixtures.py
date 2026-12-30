@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.join(ROOT, "site"))
 
 from rfoundry import boards, codecmap, manifest, plan, stockfw  # noqa: E402
 from rfoundrysite import repo  # noqa: E402
+from rfoundrysite.build import OTHER_RADIOS  # noqa: E402
 from rfoundry.fakedfu import synthetic_key  # noqa: E402
 
 
@@ -301,7 +302,7 @@ def main(out):
 	fb["codec_maps"].update(test_maps)
 	fb["c7000"]["codec_maps"].update(test_maps)
 	for name, obj in (("c7000-stub.json", repo.c7000_stub()), ("f4-stub.json", repo.f4_stub()), ("flash-boards.json", fb), ("features.json", {"features": feats}),
-			  ("variants.json", {"variants": variants}), ("radios.json", {"radios": radios})):
+			  ("variants.json", {"variants": variants}), ("radios.json", {"radios": radios, "others": OTHER_RADIOS})):
 		with open(os.path.join(out, name), "w") as f:
 			json.dump(obj, f)
 

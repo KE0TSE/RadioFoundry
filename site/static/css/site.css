@@ -378,6 +378,7 @@ details p { margin: var(--space-2) 0 0; font-weight: 400; }
 	border-radius: var(--radius); padding: var(--space-3); cursor: pointer; position: relative;
 	display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch;
 }
+a.choice { text-decoration: none; }
 .choice:hover { border-color: var(--muted); }
 .choice[aria-pressed="true"], .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .choice:disabled { opacity: 0.55; cursor: not-allowed; }

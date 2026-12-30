@@ -1406,7 +1406,8 @@ async function start() {
 	root.replaceChildren(h("div", { class: "ed-head" }, toolbar, status), messages, tabs, view);
 	try {
 		const r = await fetch(`${ROOT}data/radios.json`);
-		S.radios = (await r.json()).radios || [];
+		const j = await r.json();
+		S.radios = [...(j.radios || []), ...(j.others || [])];
 	} catch {
 		S.radios = [];
 	}

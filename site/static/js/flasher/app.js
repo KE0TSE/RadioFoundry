@@ -257,6 +257,12 @@ function analysisOffer(cand, boardId, problem = null) {
 		h("p", {}, t(internal ? "flash.analysis.text_internal" : dump ? (cand.unsure ? "flash.analysis.text_unsure" : "flash.analysis.text_dump") : "flash.analysis.text", { name })), note, send, status);
 }
 
+// A radio with an install page of its own (radios.json others) answered: that page
+function toOwnPage(name) {
+	const r = S.data.others.find((x) => x.codeplug.names.includes(name));
+	if (r) location.href = ROOT + r.page;
+	return !!r;
+}
 const radioName = (id) => fb().boards[id]?.name || S.data?.radios?.find((r) => r.id === id || r.flash?.board === id)?.name || id || "";
 
 // Why a picked vendor file can't be used (explain.js): what happened, why, what to do, the exact message folded away,
@@ -410,7 +416,7 @@ async function loadData() {
 	// repository texts in the page's language where the catalog overrides them (feature.<SWITCH>.*, variant.<id>.*)
 	const feats = features.features.map((f) => ({ ...f, title: tOr(`feature.${f.name}.title`, f.title), help: tOr(`feature.${f.name}.help`, f.help) }));
 	const vars = variants.variants.map((v) => ({ ...v, title: tOr(`variant.${v.id}.title`, v.title), summary: tOr(`variant.${v.id}.summary`, v.summary) }));
-	return { radios: radios.radios, features: feats, groups: features.groups, reported: features.reported || [],
+	return { radios: radios.radios, others: radios.others || [], features: feats, groups: features.groups, reported: features.reported || [],
 		variants: vars, fb, releases: releases.releases, site, bundled: await loadBundledList(), fork: await loadForkBuilds(ROOT) };
 }
 
@@ -982,6 +988,7 @@ async function connectForUpdate(status) {
 		p = await probe(link);
 		if (!p) throw await noAnswer(link);
 		found = cardForName(S.data.radios, S.data.fb, p.board);
+		if (!found && toOwnPage(p.board)) return;
 		if (!found) throw new Error(t("flash.err.unknown_board", { board: p.board }));
 	} catch (e) {
 		// the port isn't S.link's or the cable session's yet, so dropSerial and dropC7 can't close it: the next Connect
@@ -1170,7 +1177,8 @@ function radioView() {
 		h("span", { class: "small muted" }, r.also.join(", ")),
 		h("span", { class: "small" }, ok ? t(`status.${r.status}`) : t("flash.radio.not_yet")),
 		...variantLines(r));
-	}));
+	}), S.task === "help" ? [] : S.data.others.map((r) => h("a", { class: "choice", href: ROOT + r.page },	// a radio with its own page
+		h("strong", {}, r.name), h("span", { class: "small" }, t("status.testing")))));
 	const detect = button(t("flash.radio.detect"), async () => {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
@@ -1178,6 +1186,7 @@ function radioView() {
 			const p = await probe(link);
 			if (!p) throw await noAnswer(link);
 			const found = cardForName(S.data.radios, S.data.fb, p.board);
+			if (!found && toOwnPage(p.board)) return;
 			if (!found) throw new Error(t("flash.err.unknown_board", { board: p.board }));
 			selectReported(found);
 			optionsFromProbe(p);

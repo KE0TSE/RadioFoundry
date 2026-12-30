@@ -300,8 +300,9 @@ export class FakeC7000 {
 	// nand.calibration ({progmem, nand, magic}, the board profile's) where its two calibration copies go
 	constructor({ progmem, dataSize = 0x1000000, board = "DM-1801 Pro", codecId = "dm1801pro-049", stubEntry = true, speed = 1,
 		romWindow = 400, bootTime = 1500, faults = {}, stubSpan = [0x17000, 0x18000], usmart = null, loaderId = null,
-		rx2 = false, nand = null, stubWrite = true, stubPass = true, variant = "DBB", romEntry = null, iap = null } = {}) {
+		rx2 = false, nand = null, stubWrite = true, stubPass = true, variant = "DBB", romEntry = null, iap = null, chips = null } = {}) {
 		this.rx2 = rx2;
+		this.chips = chips;			// other flash chips: {progmem, data: [JEDEC ID], status: {read command: value}}
 		this.iap = iap;				// the serial IAP update mode: {} (state "iap", iapSoc "A" or "B")
 		this.stubPass = stubWrite && stubPass;	// protocol 8: op 0x0F (PASS)
 		// a radio the boot ROM starts directly: it runs what the flag at flash 0 names (RadioFoundry's entry: the
@@ -989,6 +990,8 @@ export class FakeC7000 {
 				const at = this.nandPage * 2048 + ((tx[1] << 8) | tx[2]);
 				body = this.nand.subarray(at, at + rxn).slice();
 			} else if (!m) body.fill(0xFF);
+			else if (this.chips && tx[0] === 0x9F) body = Uint8Array.from(m === this.progmem ? this.chips.progmem : this.chips.data);
+			else if (this.chips && tx[0] in this.chips.status) body[0] = this.chips.status[tx[0]];
 			else if (tx[0] === 0x9F) body = new Uint8Array([0xC8, 0x40, m === this.progmem ? 0x14 : 0x18]).subarray(0, rxn);
 			else if (tx[0] === 0x03) body = m.slice((tx[1] << 16) | (tx[2] << 8) | tx[3]).subarray(0, rxn);
 			else if (tx[0] === 0x06) this.wel = true;

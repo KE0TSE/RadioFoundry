@@ -68,6 +68,12 @@ BOARD_ORDER = {"supported": 0, "testing": 1, "in_progress": 2, "planned": 3}
 DOC_ORDER = ("hardware", "install", "codec", "bringup")
 
 
+# The HD2 V3 is on a branch of its own (mmcomtech-hd2v3) and outside the board registry: its page is static/hd2/, its
+# image tools/bundle_hd2.py's. codeplug: its flash map (boards/hd2v3/full/board_full.c there) as boards.py gives a board's
+OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "page": "static/hd2/index.html",
+		 "codeplug": {"base": 0x200000, "end": 0x700000, "tftp": False, "names": ["HD2-V3", "hd2v3"]}}]
+
+
 class Site:
 	def __init__(self, out, repo_url, ref, firmware=None, strict=False, log=print, beta="", i18n_dir=None):
 		self.out = out
@@ -195,7 +201,8 @@ class Site:
 				      "release": self.release, "beta": self.beta,
 				      "branch": self.branch, "repo": self.repo_url, "community": COMMUNITY_URL, "donate": DONATE_URL, "wishlist": WISHLIST_URL, "languages": self.i18n.languages, "default_language": self.i18n.default,
 				      "reports": {"sentry_dsn": self.sentry_dsn}, "tool": self.tool},
-			"radios.json": {"radios": radios, "planned": planned},
+			# others: radios with their own install page (static/hd2/), for the Codeplug Editor to recognize
+			"radios.json": {"radios": radios, "planned": planned, "others": OTHER_RADIOS},
 			"features.json": {"groups": self.groups, "features": features, "reported": repo.reported_features()},
 			"variants.json": {"variants": self.variants},
 			"flash-boards.json": self.flash,
