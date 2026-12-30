@@ -1225,3 +1225,14 @@ factory 0.5W drive as the floor, and no increase on a low battery or an incomple
 
 Host tests cover both bands, all four levels, the limits and the menu value reaching the next key-up. **Not yet run on the
 radio.** First use: dummy load and wattmeter, one step at a time.
+
+## Modern Pro 2.0 tactical display pass on 09086b141
+
+HD2 opts into UI_PRO2_SHARP for the eight tactical palettes in dual watch.
+Check the selected badge on both sides, RX/TX separator, history and call
+cards on the physical display when convenient. No tuning or TX changes.
+Both host graphics variants, theme contrast and 1628 layout cases passed.
+Compared 40 paired tactical renders and 36 unchanged controls. The standard
+gallery was identical. All three C-SKY image and stack checks passed.
+The full build used 726952 bytes of flash and 158672 bytes of RAM. No flash
+or live radio check performed.

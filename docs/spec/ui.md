@@ -830,6 +830,9 @@ switch `CONFIG_FIELD_THEMES` (on for the MD-UV380 family). Color displays of 150
   happening or the last call in a second panel. The rows are the standard Home's own, drawn inside the panels
   (`gfx_view`), so every state reads as it does there. Large text and a wide language keep their Home, in the colors.
 - **A DMR call** has its lines in one panel. **Dual watch** (Modern Pro) draws its panes and cards as the theme's panels.
+- **Modern Pro 2.0.** On boards opting into `UI_PRO2_SHARP` at 160×128, use a one-pixel outline on each dual
+  pane and call card. Keep the pattern outside the text, separate RX and TX with a vertical rule, and fill only
+  the selected side's letter badge. Easy read retains its own layout.
 - **16 colors.** A theme's colors get their palette entries at every clear (`gfx_keep`), before the text's soft edges can
   take them; Modern Pro draws without soft edges then. The camouflage is computed from a block's place: no image.
 - **Reading.** On the panels and their camouflage the main text has at least 7:1, the other text colors 4.5:1 (warnings

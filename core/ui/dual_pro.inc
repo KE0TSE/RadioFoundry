@@ -30,6 +30,33 @@ static bool pro_themed;
 #define PRO_RX PRO_COL(rx, RGB565(66, 245, 161), rx)
 #define PRO_TX PRO_COL(tx, RGB565(255, 106, 111), tx)
 
+// Board opt-in for the 160x128 indexed panel. Keep the pattern in the
+// gutters and use only the tactical palette for lettering and rules.
+static bool pro_sharp(const ui_state_t *s)
+{
+#if CONFIG_FIELD_THEMES && defined(UI_PRO2_SHARP) && UI_PRO2_SHARP
+	return s->dual.on && s->dual.pro2 && ui_field && !ui_field->easy && gfx_width() == 160 && gfx_height() == 128;
+#else
+	return false;
+#endif
+}
+
+// Single-pixel, stepped corners. Keep both vertical strokes the same
+// weight even where the opposite corner is cut.
+static void pro_frame(int x, int y, int w, int h, color_t edge)
+{
+	gfx_fill(x + 1, y + 1, w - 2, h - 2, PRO_PANEL);
+	gfx_hline(x + 2, y, w - 4, edge);
+	gfx_hline(x + 2, y + h - 1, w - 4, edge);
+	for (int side = 0; side < 2; side++) {
+		int dx = side ? w - 1 : 0;
+		int inset = side ? -1 : 1;
+		gfx_vline(x + dx, y + 2, h - 4, edge);
+		gfx_pixel(x + dx + inset, y + 1, edge);
+		gfx_pixel(x + dx + inset, y + h - 2, edge);
+	}
+}
+
 static void pro_box(int x, int y, int w, int h, int r, color_t edge, color_t inside)
 {
 #if CONFIG_FIELD_THEMES
@@ -162,6 +189,8 @@ static void pro_strip(const radio_view_t *v, const ui_state_t *s, int h)
 		return;
 	}
 	gfx_fill(0, 0, w, h - 1, PRO_PANEL);
+	if (pro_sharp(s))
+		gfx_hline(0, h - 1, w, PRO_LINE);
 	char buf[16];
 	sbuf_t b;
 	sb_init(&b, buf, sizeof buf);
@@ -227,11 +256,20 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool tx)
 	const font_t *label = !big && title == 12 ? PRO_6X12 : f;
 	color_t ink = PRO_TEXT, blue = PRO_BLUE;
 	color_t accent = tx ? PRO_TX : p->rx ? PRO_RX : sel ? PRO_BLUE : PRO_LINE;
-	pro_box(margin, y, w - 2 * margin, h, big ? 6 : 3, accent, PRO_PANEL);
+	bool sharp = pro_sharp(s);
+	if (sharp)
+		pro_frame(margin, y, w - 2 * margin, h, accent);
+	else
+		pro_box(margin, y, w - 2 * margin, h, big ? 6 : 3, accent, PRO_PANEL);
 	int top = y + (big ? 4 : 2);
 	int tag = big ? 24 : 10;
-	gfx_fill(x, top, tag, title, blue);
-	pro_text(label, x, top, tag, title, i ? "B" : "A", 0, PRO_BG);
+	if (sharp) {
+		gfx_fill(x - 1, top, end - x + 2, title, PRO_BAR);
+		gfx_hline(x, top + title + 1, end - x, PRO_LINE);
+	}
+	if (!sharp || sel)
+		gfx_fill(x, top, tag, title, blue);
+	pro_text(label, x, top, tag, title, i ? "B" : "A", 0, sharp && !sel ? ink : PRO_BG);
 	const char *state = tx ? "TX" : p->rx ? "RX" : p->busy ? "BUSY" : sel ? "PTT" : "";
 	char buf[48];
 	dual_name(s, i, buf, sizeof buf);
@@ -270,6 +308,8 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool tx)
 	const font_t *freq = !big && freq_h == 12 ? PRO_6X12 : f;
 	int fy = big ? y + h - 42 : top + title + (h - 4 - title - freq_h - row) / 2;
 	int half = (end - x) / 2;
+	if (sharp)
+		gfx_vline(x + half, fy + 1, freq_h - 2, PRO_LINE);
 	pro_freq(buf, sizeof buf, "RX ", p->rx_hz);
 	pro_text(freq, x, fy, half - 1, freq_h, buf, -1, ink);
 	pro_freq(buf, sizeof buf, "TX ", p->tx_hz);
@@ -307,6 +347,14 @@ static void pro_history(const ui_state_t *s, int y, int bottom)
 	if (row < 8)
 		return;
 #if CONFIG_FIELD_THEMES
+	if (d->calls && pro_sharp(s))
+		gfx_fill(2, y, w - 4, bottom - y, PRO_PANEL);
+	if (!d->calls && pro_sharp(s)) {
+		int height = bottom - y;
+		pro_frame(2, y, w - 4, height, PRO_LINE);
+		pro_text(f, left, y, w - left * 2, height, TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"), 0, PRO_SOFT);
+		return;
+	}
 	if (!d->calls && ui_field != NULL)
 		gfx_fill(left, y, w - left * 2, row, PRO_PANEL);	// over the camouflage
 #endif
@@ -381,7 +429,10 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 		y = bars;
 	color_t accent = mono ? 1 : tx ? PRO_TX : d->live ? PRO_RX : PRO_BLUE;
 	color_t ink = mono ? 1 : PRO_TEXT, paper = mono ? 0 : PRO_BG;
-	pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, accent, mono ? 0 : PRO_PANEL);
+	if (pro_sharp(s))
+		pro_frame(pad, y, w - 2 * pad, height, accent);
+	else
+		pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, accent, mono ? 0 : PRO_PANEL);
 	int head = big ? 25 : mono ? 9 : 13;
 	const font_t *f = big ? PRO_8X16 : &font_5x8;
 	// On a 64-row display the volume bar replaces the header temporarily.

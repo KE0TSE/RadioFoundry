@@ -14,6 +14,11 @@
 #include "ui/i18n.h"
 #include "ui/cjk_font.h"
 
+#if CONFIG_FIELD_THEMES && CONFIG_DUAL_WATCH
+// The isolated renderer has no live dual-watch controller.
+void ui_dual_show_single(void) {}
+#endif
+
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
@@ -935,6 +940,36 @@ int main(void)
 		gfx_flush();
 		CHECK(flushes == 0);
 #if GFX_INDEXED
+#if CONFIG_FIELD_THEMES && defined(UI_PRO2_SHARP) && UI_PRO2_SHARP
+		// Check the native indexed geometry, including the actual palette after quantization.
+		hal_display_t panel = disp;
+		panel.height = 128;
+		panel.bpp = 4;
+		panel.flush_indexed = d_flush_indexed;
+		CHECK(gfx_init(&panel));
+		ui_layout_init();
+		ui_state_t sharp = home;
+		sharp.dual.on = sharp.dual.pro2 = true;
+		sharp.volbar = sharp.volbar_b = -1;
+		for (int theme = UI_FIELD_NIGHT_VISION; theme <= UI_FIELD_BLACKOUT; theme++) {
+			ui_field_set(theme);
+			ui_draw_home_dual(&view, &sharp);
+			CHECK(gfx_get_pixel(80, 13) == ui_field->accent);
+			CHECK(gfx_get_pixel(80, 58) == ui_field->line);
+			for (int y = 31; y < 41; y++) {
+				CHECK(gfx_get_pixel(80, y) == ui_field->line);
+				CHECK(gfx_get_pixel(79, y) == ui_field->panel);
+				CHECK(gfx_get_pixel(81, y) == ui_field->panel);
+			}
+			for (int x = 6; x < 154; x++)
+				CHECK(gfx_get_pixel(x, 28) == ui_field->line);
+			sharp.dual.sel = 1;
+			ui_draw_home_dual(&view, &sharp);
+			CHECK(gfx_get_pixel(80, 58) == ui_field->accent);
+			sharp.dual.sel = 0;
+		}
+		ui_field_set(UI_FIELD_OFF);
+#endif
 		// MD-UV380/390 has a 160x128 panel with two columns and one row under the bezel.
 		hal_display_t uv = disp;
 		uv.height = 128;

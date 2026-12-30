@@ -165,5 +165,6 @@ BOARD_NOT_WRITTEN += RX_EXT	# the synthesizer's edges aren't measured
 BOARD_NOT_WRITTEN += VOX	# no transmitter
 # KE0TSE's build: the tactical themes and the RSSI graph in Tools, as on the MD-UV380 family
 CONFIG_FIELD_THEMES ?= y
+MCU_DEFS += -DUI_PRO2_SHARP=1
 CONFIG_RSSI_GRAPH ?= y
 BOARD_NOT_WRITTEN += SPECTRUM_SCOPE	# needs hal_radio_t.scope_tune, scope_level and scope_end
