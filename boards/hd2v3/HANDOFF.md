@@ -9,7 +9,7 @@ Updated December 29, 2026
 ## Resume here
 
 Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The owner restored stock for comparison. Both chips are backed up.
-Private HD2-FM-Voltage.html prepared from a45fab6. Download succeeded. ROM did not acknowledge RAM block 0. Stock still installed. See timed baseline below.
+Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed and voltage build is running. See timed baseline below.
 
 | State | What |
 |---|---|
@@ -18,7 +18,7 @@ Private HD2-FM-Voltage.html prepared from a45fab6. Download succeeded. ROM did n
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
-Power tile 1 used fractional drive. The new whole-percent baseline (1c46e17) has no hardware results yet.
+Power tile 1 used fractional drive. Whole-percent High has initial readings on both bands. Confirm timing before comparison.
 The old private trial rows no longer match. Keep bench trims disabled pending measurements.
 Both bands keyed all four levels. The half-watt indications on both bands and UHF Low were below meter range.
 `HD2_TX=off` is still the default build.
@@ -229,8 +229,8 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 1. **Power levels.** Both firmware versions had low indications. VHF High uses the same drive
    with either rounding rule, yet the runs differed by 1.05 W. Owner reports 100% charge on stock.
-   The latest offline build adds pre-key and loaded FM millivolts on page 4. Stock High at 3 s was
-   7.07 W at 146.550 MHz and 6.40 W at 446.050 MHz. Retry from cold power-off after reseating the cable. Only after verified installation, compare
+   The installed build adds pre-key and loaded FM millivolts on page 4. Stock High at 3 s was
+   7.07 W at 146.550 MHz and 6.40 W at 446.050 MHz. Owner reports 7.78 W and 7.04 W on a45fab6. Confirm which transmissions match the photos before comparing
    at the same 3 s mark with the same meter and dummy load, allowing 60 s between tests.
    Check the whole-percent baseline before revising any private profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.

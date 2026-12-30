@@ -645,3 +645,15 @@ whole-percent build has not been measured. No tuning, installation or push.
   No ACK. Stopped before flash access. No wattage or voltage readings. Cause unresolved.
   Retry once with a seated cable, direct USB and radio off until prompted. If repeated,
   check normal stock startup and cable communication before another install. Keep timed baseline.
+
+- December 29 · FM voltage 1 a45fab6 installed on retry from stock. Stub v8 ran.
+  148 blocks written in 74 s, zero rewrites, zero incorrect blocks and zero repeats.
+  Both High photos show 41.00%, DAC 1678 and ok15. Owner report and photos by frequency:
+
+  | MHz | Report W | Pre mV | First FM mV (photo) | Photo TX ms | Stock W at 3 s |
+  |---|---:|---:|---:|---:|---:|
+  | 146.550 | 7.78 | 7700 | 7130 | 2054 | 7.07 |
+  | 446.050 | 7.04 | 7730 | 7130 | 1530 | 6.40 |
+
+  UHF note says 7120 mV. Preserve both sources. Loaded sample is early. Confirm whether
+  meter readings used separate 3 s transmissions. No causal conclusion or drive changes.
