@@ -125,7 +125,7 @@ const board_t board = {
 #endif
 	.vocoder = &hd2_vocoder,
 #if CONFIG_AIR
-	// Receive checked on hardware. Keep air_verified clear until TX is checked too.
+	// Voice verified at the half-watt setting. Higher levels await bench checks.
 #if HD2_AIR_TX
 	.air = &hd2_air,
 #else

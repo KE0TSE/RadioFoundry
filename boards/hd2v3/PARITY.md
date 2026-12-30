@@ -57,8 +57,8 @@ MM Mesh and paging are off in both.
 | CTCSS and DCS turn-off tail | on | off | Spec fact and code: the tail phase bits and timing |
 | Frequency trim | on | off | Code: the FreqErr value is used, but no user trim. Bench to check its direction |
 | Receiver sleep in Battery saver | on | row dimmed | Spec fact: the RF chip's sleep and wake sequence |
-| Conventional P25, NXDN and YSF voice transmit | on | combined trial | Half-watt setting, physical PTT, 15 s guard. Hardware pending |
-| YSF Rooms | on | outside voice trial | No separate key-up permission |
+| Conventional P25, NXDN and YSF voice transmit | on | on | Live half-watt trial passed. Four voice levels and standard timeout enabled. Higher levels await measurement |
+| YSF Rooms | on | outside voice scope | No separate key-up permission |
 | D-STAR | off | off | Same as the DM-32UV build |
 | Hotspot, split hotspot, single frequency repeater | on | off | Owner's decision (transmits by itself), code (the gate) and bench |
 | ARS registration, LRRP position answers, positions in calls | on | off | Owner's decision: transmit by themselves |

@@ -1126,3 +1126,22 @@ Open hardware checks include decoded speech, actual power, modulation and return
 receive in each new mode. Use one install and the README trial steps. No radio flashed.
 
 All six codec-slot cases passed for each of the four board profiles. Documentation links passed.
+
+## December 30, 2026 · conventional voice power and timeout after 8ab43a287
+
+Joe reports successful live P25, YSF and NXDN calls using the trial settings.
+Exact submodes, rates and measured wattages were not reported. Joe asked for the
+existing voice power settings and removal of the trial timeout.
+
+Use the channel's power and the same independent 180 s voice guard as FM and DMR.
+The menu timeout can end a call sooner. Preserve physical PTT, battery and band checks,
+the drive ceiling, DMR burst timing and the block on trunked P25 transmit.
+Existing saved power selections now take effect. No codeplug migration is needed.
+
+Host simulation checks all four drive levels on VHF and UHF for P25, YSF and both NXDN
+rates. It also checks low-battery reduction and refusal, held and released PTT, and
+receive restoration. Higher power on the radio remains unmeasured. Check the saved
+setting before keying and use brief dummy-load measurements in one install.
+
+All 18 board simulations passed across default, FM/DMR and full GPS/APRS profiles.
+Image and stack checks passed for all three. Documentation links passed.

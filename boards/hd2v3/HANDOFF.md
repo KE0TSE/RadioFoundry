@@ -8,8 +8,8 @@ Updated December 30, 2026
 
 ## Resume here
 
-**December 30 · combined conventional voice TX trial, based on 5b683f970.** Joe tested
-P25, YSF and NXDN receive successfully on his HD2. He also reports Bluetooth working and
+**December 30 · conventional voice power update based on 8ab43a287.** Joe tested
+P25, YSF and NXDN receive and reports live TX success with the half-watt trial. He also reports Bluetooth working and
 DMR repeater audio working with the monitoring radio farther away. The diagnostics show the
 expanded storage map and a running radio. The installed revision was not read back.
 Avoid 5624aa2d. Earlier trial notes below are historical.
@@ -57,7 +57,7 @@ when off. See HANDOFF-LOG.md for the test conditions.
 | Works on the radio | FM and DMR receive with voice, keys, screen, beeps, the owner's channels. FM and DMR voice transmit at the 0.5 W setting on 2 m and 70 cm into a dummy load, with bench builds since folded into the next line |
 | Everyday build under bench test, power tile verified on VHF and UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Owner confirmed on the radio | Two-way FM simplex, two-way DMR simplex, FM repeater and DMR repeater operation. Exact build and bands unspecified |
-| Unverified separately | P25, NXDN and YSF transmit, CTCSS and DCS on transmit, the accessory output |
+| Unverified separately | Higher power on P25, NXDN and YSF, CTCSS and DCS on transmit, the accessory output |
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
 Power tile 1 used fractional drive. All four levels measured on both bands with whole-percent drive. High wattages taken at 3 s, photos from separate transmissions.
@@ -294,9 +294,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-**Next, one install for the three transmit checks.** Ask before pushing to
+**Next, one install for higher power checks.** Ask before pushing to
 `mmcomtech-hd2v3`. Joe runs Fork web site from main and checks the built revision.
-Use the existing full GPS/APRS build. See README for the trial limits and test steps.
+Use the existing full GPS/APRS build. Check saved power before keying. See README for the bench steps.
 Keep air_verified unset. Capture the revision and mode for each result.
 The remaining items below are historical planning notes. Skip completed tests.
 
@@ -341,7 +341,7 @@ The remaining items below are historical planning notes. Skip completed tests.
 
 6. **Bluetooth.** Joe reports it works. Headset microphone selection was not recorded.
 
-7. **Digital voice.** Receive passed on all three modes. Conventional transmit awaits hardware.
+7. **Digital voice.** Conventional RX and TX passed at trial settings. Only higher levels need bench validation.
    Keep broadcast FM and accessory audio for later.
    Emergency alarm transmission still requires a separate owner decision.
 

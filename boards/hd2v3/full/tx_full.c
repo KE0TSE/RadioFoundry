@@ -25,7 +25,6 @@ enum {
 	// From before the first pin to the cut
 	LIMIT_MS = 180000,
 	LIMIT_DATA_MS = 30000,
-	LIMIT_CONTINUOUS_MS = 15000,
 	REST_MS = 3000,		// after a transmission, but
 	REST_SENT_MS = 300,	// after one that PTT ended
 	CHECK_MS = 250,	// between looks at the RF chip on air: its bus could be heard in the voice
@@ -474,9 +473,9 @@ bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 {
 #if HD2_AIR_TX
 	if (hd2_air_opened()) {
-		// Continuous carrier trial. Never inherit a data exemption or a higher channel power.
+		// Continuous voice uses the selected power and voice guard. Never inherit a data exemption.
 		by_user = false;
-		if (!attempt(hz, HD2_HALF_WATT, hd2_air_allowed() ? NULL : "mode", false, CONTINUOUS, LIMIT_CONTINUOUS_MS))
+		if (!attempt(hz, level, hd2_air_allowed() ? NULL : "mode", false, CONTINUOUS, LIMIT_MS))
 			return false;
 	} else
 #endif

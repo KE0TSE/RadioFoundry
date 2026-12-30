@@ -2252,7 +2252,7 @@ static void test_voice_tx(void)
 static uint32_t call_hz, call_rx, pa_longest, next_slot, rftx_at, rfrx_at, rfrx_next;
 static unsigned bursts_seen, voices, tx_done;
 static bool no_rftx, no_rfrx, no_slots, feed;
-static bool continuous_trial;
+static bool continuous_voice;
 
 static bool burst_word(uint16_t value)
 {
@@ -2342,7 +2342,7 @@ static void pass(unsigned ms)
 		if (!in_air())
 			assert(DAC_DATA_B == 0);
 		else
-			assert(now_us - pa_from < (continuous_trial ? 15001000u : 36100u));
+			assert(now_us - pa_from < (continuous_voice ? 180001000u : 36100u));
 	}
 }
 
@@ -2790,7 +2790,7 @@ static void test_dmr_tx(void)
 	assert(!call_key(446000000) && !air->tx_begin());
 	air->close();
 	trunked = false;
-	continuous_trial = true;
+	continuous_voice = true;
 	call_level = HD2_HIGH;
 	for (unsigned i = 0; i < 4; ++i) {
 		const air_profile_t *profile = &modes[i]->profile;
@@ -2801,25 +2801,43 @@ static void test_dmr_tx(void)
 		ptt(true);
 		assert(!call_key(450000000));
 		ready();
+		adc_raw = 721;	// 6.99 V
 		ptt(true);
-		for (unsigned j = 0; j < 4; ++j) {
-			chunk.flags = j == 3 ? AIR_TX_LAST : 0;
-			assert(air->tx_queue(&chunk));
+		assert(!call_key(446000000) && !strcmp(result(), "battery") && !in_air());
+		adc_raw = 825;
+		// Every power on each band, then Mid and High held down to Low at 7.1 V.
+		for (unsigned k = 0; k < 2 * HD2_LEVELS + 2; ++k) {
+			bool weak = k >= 2 * HD2_LEVELS;
+			uint32_t hz = k < HD2_LEVELS ? 146520000 : 446000000;
+			call_level = weak ? HD2_MID + k - 2 * HD2_LEVELS : k % HD2_LEVELS;
+			uint8_t applied = weak ? HD2_LOW : call_level;
+			ready();
+			adc_raw = weak ? 733 : 825;
+			ptt(true);
+			for (unsigned j = 0; j < 4; ++j) {
+				chunk.flags = j == 3 ? AIR_TX_LAST : 0;
+				assert(air->tx_queue(&chunk));
+			}
+			assert(!air->tx_begin());
+			assert(call_key(hz));
+			hd2_tx_diag(&t);
+			assert(t.level == applied && t.held == weak && !hd2_tx_may_begin(true));
+			assert(t.percent100 == hd2_cal_power(hz, applied) + (weak ? 0 : POWER_STEP));
+			assert(t.drive == t.percent100 * 4095u / 10000u && t.drive <= 2129);
+			started_air = done_air = 0;
+			assert(air->tx_begin());
+			pass(100);
+			assert(in_air() && DAC_DATA_B == t.drive);
+			pass(400);
+			assert(started_air == 1 && done_air == 1 && bursts_seen == 1 && pa_longest > 35000 && !in_air());
+			r->tx_off();
+			sync_pins();
+			on_call = false;
+			assert(!hd2_tx_live() && !limit_due && level[HD2_RX_EN] && MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM);
+			safe();
+			assert(!call_key(hz));
 		}
-		assert(!air->tx_begin());
-		assert(call_key(446000000));
-		hd2_tx_diag(&t);
-		assert(t.level == HD2_HALF_WATT && !hd2_tx_may_begin(true));
-		started_air = done_air = 0;
-		assert(air->tx_begin());
-		pass(500);
-		assert(started_air == 1 && done_air == 1 && bursts_seen == 1 && pa_longest > 35000 && !in_air());
-		r->tx_off();
-		sync_pins();
-		on_call = false;
-		assert(!hd2_tx_live() && !limit_due && level[HD2_RX_EN] && MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM);
-		safe();
-		assert(!call_key(446000000));
+		adc_raw = 825;
 		air->close();
 	}
 	// Keep feeding a session past release or the independent guard deadline.
@@ -2829,7 +2847,7 @@ static void test_dmr_tx(void)
 		ptt(true);
 		const air_tx_chunk_t c = {.nsyms = 144};
 		assert(air->tx_queue(&c) && call_key(146520000) && air->tx_begin());
-		for (unsigned ms = 0; ms < 15200 && hd2_tx_live(); ms += 10) {
+		for (unsigned ms = 0; ms < 180200 && hd2_tx_live(); ms += 10) {
 			while (air->tx_space())
 				assert(air->tx_queue(&c));
 			pass(10);
@@ -2843,7 +2861,7 @@ static void test_dmr_tx(void)
 		pass(20);	// after a timer cut the next radio poll records the result and restores receive
 		assert(!hd2_tx_live() && !in_air() && !strcmp(result(), held ? CUT : "PTT up"));
 		hd2_tx_diag(&t);
-		assert(t.ms > (held ? 14900u : 1400u) && t.ms <= (held ? 15000u : 1650u));
+		assert(t.ms > (held ? 179900u : 1400u) && t.ms <= (held ? 180000u : 1650u));
 		r->tx_off();
 		sync_pins();
 		on_call = false;
@@ -2851,7 +2869,7 @@ static void test_dmr_tx(void)
 	}
 	air->close();
 	call_level = HD2_HALF_WATT;
-	continuous_trial = false;
+	continuous_voice = false;
 #else
 	assert(board.air->open(&p25_air_mode.profile, on_air, NULL) && !(board.air->fit(&p25_air_mode.profile) & AIR_FIT_TX));
 	ready();

@@ -219,4 +219,4 @@ ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
       f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {"FM AND DMR TRANSMITTER, up to 52 % drive, codec encoder" if transmit else "no transmitter, no encoder"}, '
-      f'{"P25, YSF and NXDN TX trial, " if air else ""}{"APRS PACKETS ON FM, debug link without register writes, no codec bytes or stub" if packets else "no codec bytes, stub or debug link"}')
+      f'{"P25, YSF and NXDN voice TX, " if air else ""}{"APRS PACKETS ON FM, debug link without register writes, no codec bytes or stub" if packets else "no codec bytes, stub or debug link"}')

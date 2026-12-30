@@ -97,7 +97,7 @@ updating. These lines are on the first page, under the keys and the signal level
 
 ### Transmit
 
-Everyday FM and DMR use the same power adjustment. After interpolation and whole-percent
+FM, DMR, conventional P25, YSF and NXDN voice share the same power adjustment. After interpolation and whole-percent
 truncation, each of the four levels receives one extra percentage point of DAC drive across
 both supported transmit bands. The two rows in `full/tx_full.c` can be tuned independently.
 The radio's factory table stays read-only. The adjustment is skipped below 7.2 V, with an
@@ -127,22 +127,21 @@ Each DMR burst has its own key-up and key-down (`platform/hrc7000/dmr_rfburst.h`
 back. **Refused, since the core sends them by itself:** answers to texts, calls and radio checks (the other radio sees no delivery), the emergency
 alarm and its open microphone, roaming's wake-up of a repeater, and positions in calls. `hd2_dmr` in `full/dmr_full.c` is the one gate. With only `HD2_TX=on`, P25, NXDN and YSF remain receive only.
 
-**Combined conventional voice trial.** The full web profile
-`HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on` now includes
-`HD2_AIR_TX=on`. Pass `HD2_AIR_TX=off` to keep the earlier FM/DMR/APRS profile.
-The board uses the shared modem and the radio's calibrated half-watt setting
-even when the channel requests higher power. Actual RF output and deviation need measurement.
-A fresh physical PTT press is required. The guard cuts continuous voice at 15 seconds
+**Conventional digital voice.** The full web profile
+`HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on` includes
+`HD2_AIR_TX=on`. Set `HD2_AIR_TX=off` for FM/DMR/APRS transmit only.
+Conventional P25 Phase 1, YSF and NXDN now honor the selected 0.5 W, Low, Mid or High
+setting, including previously saved channel settings. A fresh physical PTT press is
+required. The menu time-out applies and timer 4 cuts transmission at 180 seconds
 including setup. The DMR burst guard remains 35 ms. Trunked P25 stays receive only.
+YSF DN and NXDN need the owner's working codec slot. P25 and YSF VW use the built-in IMBE encoder.
 
-After owner approval, use the same install for all three. Start on a suitable dummy load
-at the 0.5 W setting with a coupled monitor. Use clear conventional simplex channels
-inside the permitted bands. Match P25 Phase 1 NAC and talkgroup, YSF DG-ID,
-or NXDN rate, RAN and destination as applicable. Set your own YSF callsign. Check YSF DN and VW, and NXDN 4800 and 9600 where supported.
-DN and NXDN need the owner's working codec slot. P25 and VW use the built-in IMBE encoder.
-Speak for 3 to 5 seconds. Check decoded speech through the last word, unkey and confirm
-the carrier stops and reception returns. Stop on a stuck carrier, reset or abnormal heating.
-Record the build, mode and observed audio. Avoid placing a monitoring receiver beside the HD2.
+The owner reports successful live calls with the half-watt trial. Higher output has
+not been measured. For the next bench check use a rated dummy load and power meter.
+Check the selected level before pressing PTT. Step through Low, Mid and High with
+brief calls, allowing cooling between them. Check power, decoded audio and return
+to receive. Stop if output behaves unexpectedly or the radio heats abnormally.
+The timeout is a cutoff, not a recommended transmit duration.
 
 The fourth Diagnostics page (`*` three times) shows the last attempt:
 
