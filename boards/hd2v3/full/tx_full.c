@@ -25,6 +25,7 @@ enum {
 	// From before the first pin to the cut
 	LIMIT_MS = 180000,
 	LIMIT_DATA_MS = 30000,
+	LIMIT_CONTINUOUS_MS = 15000,
 	REST_MS = 3000,		// after a transmission, but
 	REST_SENT_MS = 300,	// after one that PTT ended
 	CHECK_MS = 250,	// between looks at the RF chip on air: its bus could be heard in the voice
@@ -59,8 +60,8 @@ _Static_assert(DRIVE_MAX == 2129, "52 % of the DAC's range");
 static const char *volatile cut_by;
 static volatile bool live, was_cut, stopped;	// stopped: the radio is switching off, for good
 static volatile uint32_t began_us, ended_us;
-static volatile uint32_t limit_left, burst_left;	// the guard's ticks to the cut. burst_left 0: no burst is up
-static enum { VOICE, BURSTS, PACKET } kind;		// what the transmission is
+static volatile uint32_t limit_left, burst_left;	// the guard's ticks to the cut. burst_left applies to DMR alone
+static enum { VOICE, BURSTS, PACKET, CONTINUOUS } kind;		// what the transmission is
 static bool pressed_anew;	// PTT was released since start-up and since the last attempt
 static bool up;			// PTT read as released
 static uint32_t up_since, rest_from;
@@ -385,7 +386,7 @@ void hd2_tx_packet_diag(hd2_packet_diag_t *d)
 }
 #endif
 
-static bool sending;			// the transmission is DMR
+static bool sending;			// the modem owns the transmitter
 static volatile bool burst;		// its PA is up, or going up
 static uint32_t bursts_before, late_before;
 static bool by_user_now;		// the bursts are the user's data, so PTT doesn't end them
@@ -405,7 +406,7 @@ static void burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
 		return;
 	}
 	burst = true;
-	burst_left = BURST_MAX_MS + 1;	// the first tick may come at once
+	burst_left = kind == CONTINUOUS ? 0 : BURST_MAX_MS + 1;	// the first tick may come at once
 	if (raise(HD2_PA_EN, true) && raise(HD2_UHF, last.hz >= 400000000u) && raise(HD2_TX_ON, true))
 		ramp(last.drive, true, BURST_UP_US);
 }
@@ -455,21 +456,38 @@ static void look_for_quiet(void)
 bool hd2_tx_may_begin(bool by_user)
 {
 	bool ptt = !hrc_pin_read(HD2_PTT);
-	if (!live || !sending || !(ptt || by_user))
+	if (!live || !sending || kind != BURSTS || !(ptt || by_user))
 		return false;
 	by_user_now = by_user && !ptt;
 	listen(false);
 	return live;
 }
 
+#if HD2_AIR_TX
+bool hd2_tx_air_ready(void)
+{
+	return live && sending && kind == CONTINUOUS && !hrc_pin_read(HD2_PTT);
+}
+#endif
+
 bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 {
-	if (!by_user && hrc_pin_read(HD2_PTT)) {	// the core by itself: an answer, a probe. Leaves the last attempt on the screen
-		++last.blocked;
-		return false;
+#if HD2_AIR_TX
+	if (hd2_air_opened()) {
+		// Continuous carrier trial. Never inherit a data exemption or a higher channel power.
+		by_user = false;
+		if (!attempt(hz, HD2_HALF_WATT, hd2_air_allowed() ? NULL : "mode", false, CONTINUOUS, LIMIT_CONTINUOUS_MS))
+			return false;
+	} else
+#endif
+	{
+		if (!by_user && hrc_pin_read(HD2_PTT)) {	// the core by itself: an answer, a probe. Leaves the last attempt on the screen
+			++last.blocked;
+			return false;
+		}
+		if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, BURSTS, by_user ? LIMIT_DATA_MS : LIMIT_MS))
+			return false;
 	}
-	if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, BURSTS, by_user ? LIMIT_DATA_MS : LIMIT_MS))
-		return false;
 	hd2_audio_poll();	// the speaker off, now that a transmission is on
 #if CONFIG_BT_AUDIO
 	if (!by_user)
@@ -573,7 +591,8 @@ bool hd2_tx_poll(void)
 		pressed_anew = true;
 	}
 	if (live && sending) {	// the modem's stack ends the call after PTT
-		look_for_quiet();
+		if (kind == BURSTS)
+			look_for_quiet();
 		if (live && released && !by_user_now && now - up_since >= PTT_TAIL_MS)
 			cut("PTT up");
 		if (live)

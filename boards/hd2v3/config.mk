@@ -41,7 +41,7 @@ $(if $(filter off on,$(HD2_TX)),,$(error HD2_TX is off or on, not $(HD2_TX)))
 # Without a transmitter no text is answered, so opening one selects no channel
 MCU_DEFS += $(if $(filter on,$(HD2_TX)),,-DUI_DUAL_TEXT_SIDE=0)
 MCU_DEFS += -DHD2_TRANSMIT=$(if $(filter on,$(HD2_TX)),1,0)
-# BOARD_RX_ONLY stays for everything but the DMR glue and the codec's encoder. The data service names a TMS ACK a reply, so the
+# Outside the continuous voice trial only the DMR glue and codec override RX_ONLY. The data service names a TMS ACK a reply, so the
 # board can tell it from the user's own text (dmr_full.c)
 MCU_DEFS += $(if $(filter on,$(HD2_TX)),-DHRC_DMR_RX_ONLY=0 -DDMR_DATA_TMS_ACK_IS_REPLY=1)
 # Bench choices (docs/spec/hardware-hd2v3.md 7.14). The modem's receive mode word: make HD2_DMR_RF_MODE=0x...
@@ -70,6 +70,17 @@ CONFIG_APRS ?= n
 # The APRS transmit trial (docs/spec/hardware-hd2v3.md 7.20), unproven on the air: GPS, APRS both ways, FM and DMR in one image.
 # Named in full or not built: make HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on
 HD2_APRS_TX ?= off
+# One combined trial in the existing full web build. HD2_AIR_TX=off restores the previous profile.
+HD2_AIR_TX ?= $(HD2_APRS_TX)
+ifeq ($(HD2_AIR_TX),on)
+ifneq ($(HD2_APRS_TX),on)
+$(error HD2_AIR_TX=on requires HD2_APRS_TX=on)
+endif
+BOARD_RX_ONLY := n
+MCU_DEFS += -DHD2_AIR_TX=1
+else ifneq ($(HD2_AIR_TX),off)
+$(error HD2_AIR_TX is off or on)
+endif
 $(if $(filter off on,$(HD2_APRS_TX)),,$(error HD2_APRS_TX is off or on, not $(HD2_APRS_TX)))
 ifeq ($(HD2_APRS_TX),on)
 ifneq ($(HD2_TX):$(CONFIG_GPS):$(CONFIG_APRS):$(CONFIG_DMR):$(HD2_GPS_TEST):$(HD2_FM_BENCH),on:y:y:y:off:off)

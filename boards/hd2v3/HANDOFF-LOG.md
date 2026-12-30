@@ -1102,3 +1102,27 @@ With the fix, full-test passed all six codec cases per profile, including the ti
 C-SKY image-check and stack-check passed for default, HD2_TX=on and the GPS/APRS release profile.
 The release test build used 697,488 bytes of flash and 154,312 bytes of RAM. Documentation links passed.
 No radio was connected during these checks.
+
+## December 30, 2026 · combined voice TX trial based on 5b683f970
+
+Joe verified P25, YSF and NXDN reception on his HD2, and reports working Bluetooth.
+DMR repeater audio worked with more distance between transmitter and monitor after the
+talkgroup correction. No further DMR diagnostics requested. The storage map was visible
+on the running radio. No exact installed build or headset mic selection was recorded.
+
+The full GPS/APRS web build now includes conventional P25 Phase 1, YSF and NXDN
+transmit through the shared modem. HD2_AIR_TX=off restores the prior feature set.
+No workflow or shared firmware changes. Require physical PTT, force the half-watt
+setting and use a 15 s timer for continuous voice. Keep the 35 ms DMR burst limit.
+Trunked P25 stays receive only. Keep air_verified clear.
+
+Simulation covers queued modem chunks, one continuous key-up through multiple slots,
+receive restoration, denied starts, stuck PTT release handling and the hard cutoff.
+The timer removes RF first. The next radio poll records the cutoff and retunes.
+Separate host tests cover the protocol engines, soft modem, IMBE and HRC7000.
+C-SKY image and stack checks passed for default, FM/DMR, APRS fallback and combined
+profiles. The combined test image used 705040 bytes of flash and 155360 bytes of RAM.
+Open hardware checks include decoded speech, actual power, modulation and return to
+receive in each new mode. Use one install and the README trial steps. No radio flashed.
+
+All six codec-slot cases passed for each of the four board profiles. Documentation links passed.

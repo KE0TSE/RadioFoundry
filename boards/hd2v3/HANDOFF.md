@@ -8,11 +8,11 @@ Updated December 30, 2026
 
 ## Resume here
 
-**December 30 · boot loop takes priority.** Do not reinstall 5624aa2d. Joe reports a successful install
-followed by the MM ComTech logo repeating every second or two. The deployed build is confirmed by
-Fork web site run 52780997130. The slow first-start storage scan can trip the software hang detector.
-See the boot-loop entry in HANDOFF-LOG.md. Recovery on hardware is pending. Keep the radio off until
-a corrected image is published and its version verified. Earlier trial notes below are historical.
+**December 30 · combined conventional voice TX trial, based on 5b683f970.** Joe tested
+P25, YSF and NXDN receive successfully on his HD2. He also reports Bluetooth working and
+DMR repeater audio working with the monitoring radio farther away. The diagnostics show the
+expanded storage map and a running radio. The installed revision was not read back.
+Avoid 5624aa2d. Earlier trial notes below are historical.
 
 Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The owner restored stock for comparison. Both chips are backed up.
 Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed. The owner subsequently installed d08c1c0 FM Trial 2.
@@ -57,7 +57,7 @@ when off. See HANDOFF-LOG.md for the test conditions.
 | Works on the radio | FM and DMR receive with voice, keys, screen, beeps, the owner's channels. FM and DMR voice transmit at the 0.5 W setting on 2 m and 70 cm into a dummy load, with bench builds since folded into the next line |
 | Everyday build under bench test, power tile verified on VHF and UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Owner confirmed on the radio | Two-way FM simplex, two-way DMR simplex, FM repeater and DMR repeater operation. Exact build and bands unspecified |
-| Unverified separately | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
+| Unverified separately | P25, NXDN and YSF transmit, CTCSS and DCS on transmit, the accessory output |
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
 Power tile 1 used fractional drive. All four levels measured on both bands with whole-percent drive. High wattages taken at 3 s, photos from separate transmissions.
@@ -294,10 +294,11 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-**First restore startup.** Joe runs Fork web site from main with the approved mmcomtech-hd2v3 revision.
-Verify the new HD2 version before Install. Check for the home screen, Diagnostics page 2 store line and
-scan time, existing settings and channels, then one normal restart. Stop if the logo cycles. No database
-import or Bluetooth tests until boot is stable. Do not reset settings or erase storage.
+**Next, one install for the three transmit checks.** Ask before pushing to
+`mmcomtech-hd2v3`. Joe runs Fork web site from main and checks the built revision.
+Use the existing full GPS/APRS build. See README for the trial limits and test steps.
+Keep air_verified unset. Capture the revision and mode for each result.
+The remaining items below are historical planning notes. Skip completed tests.
 
 1. **Power levels accepted for now.** Owner deferred further calibration and requested uniform
    adjustments across VHF and UHF. See December 29 log. Everyday builds use two rows in
@@ -338,11 +339,10 @@ import or Bluetooth tests until boot is stable. Do not reset settings or erase s
 5. **Private calls.** Verify two-way individual DMR voice calls and return to group operation.
    Check call alerts and radio checks with a second radio.
 
-6. **Bluetooth functionality.** Written, sound and microphone. Bench it with the owner: the level on Diagnostics and receive sound first, without
-   transmitting, then the microphone on a dummy load (HANDOFF-LOG.md, December 30, headset's microphone).
+6. **Bluetooth.** Joe reports it works. Headset microphone selection was not recorded.
 
-7. **Other modes, starting with P25.** Verify P25 receive on a known signal before NXDN and YSF.
-   On the VFO, use `*` then 4 to step modes. Keep broadcast FM and accessory audio for later.
+7. **Digital voice.** Receive passed on all three modes. Conventional transmit awaits hardware.
+   Keep broadcast FM and accessory audio for later.
    Emergency alarm transmission still requires a separate owner decision.
 
 Standing rules: storage writes only in 2 to 8 MiB and, behind the driver's marker, 32 to 48 MiB. Bootloader and stock's data never written, no codec or stock bytes and no radio's own calibration values in the

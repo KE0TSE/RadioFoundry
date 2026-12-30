@@ -1647,7 +1647,7 @@ static void test_dmr(bool codec)
 	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
 	radio_status_t st;
 	static uint16_t fm[2][2][128];
-	assert(board.caps & CAP_DMR && board.dmr == (HD2_TRANSMIT ? HD2_MODEM : &hrc_dmr) && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && board.air == &hrc_air && !!board.afsk == CONFIG_APRS_RX);
+	assert(board.caps & CAP_DMR && board.dmr == (HD2_TRANSMIT ? HD2_MODEM : &hrc_dmr) && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && (board.air == &hrc_air) == !HD2_AIR_TX && !!board.afsk == CONFIG_APRS_RX);
 #if CONFIG_APRS_RX
 	const hal_afsk_t *af = board.afsk;
 	assert(!!af->tx_start == HD2_APRS_TX && !!af->tx_stop == HD2_APRS_TX && !!af->tx_busy == HD2_APRS_TX && af->rx_ungated);
@@ -1850,6 +1850,18 @@ static void test_dmr(bool codec)
 }
 
 static unsigned air_events;
+#if HD2_AIR_TX
+static bool trunked;
+bool radio_p25_trunked(void) { return trunked; }
+static unsigned started_air, done_air;
+static void voice_event(const air_event_t *ev, void *ctx)
+{
+	(void)ctx;
+	assert(ev->kind != AIR_EV_TX_UNDERRUN);
+	started_air += ev->kind == AIR_EV_TX_STARTED;
+	done_air += ev->kind == AIR_EV_TX_DONE;
+}
+#endif
 static void on_air(const air_event_t *ev, void *ctx)
 {
 	(void)ctx;
@@ -1877,7 +1889,7 @@ static void test_air(void)
 	for (unsigned i = 0; i < 12; ++i) {
 		const air_profile_t *p = &modes[i % 4]->profile;
 		uint32_t fit = air->fit(p);
-		assert((fit & AIR_FIT_RX) && !(fit & AIR_FIT_TX) && (fit & AIR_FIT_UNTESTED));
+		assert((fit & AIR_FIT_RX) && !!(fit & AIR_FIT_TX) == HD2_AIR_TX && (fit & AIR_FIT_UNTESTED));
 		// From FM, or in the third round straight from a DMR call
 		r->set_mode(RADIO_MODE_DMR);
 		assert(r->rx(446000000, RADIO_BW_12K5, &none));
@@ -1917,7 +1929,7 @@ static void test_air(void)
 
 		// Transmit refused, and nothing of it set up
 		unsigned writes = rf_writes;
-		assert(!air->tx_begin() && !air->tx_queue(&chunk) && !air->tx_space());
+		assert(!air->tx_begin() && air->tx_queue(&chunk) == HD2_AIR_TX && !!air->tx_space() == HD2_AIR_TX);
 		air->tx_end();
 		air->tx_abort();
 		assert(!air->tx_begin() && !r->tx(446000000, RADIO_BW_12K5, 0, &none) && !hrc_dmr_tx_active());
@@ -2240,6 +2252,7 @@ static void test_voice_tx(void)
 static uint32_t call_hz, call_rx, pa_longest, next_slot, rftx_at, rfrx_at, rfrx_next;
 static unsigned bursts_seen, voices, tx_done;
 static bool no_rftx, no_rfrx, no_slots, feed;
+static bool continuous_trial;
 
 static bool burst_word(uint16_t value)
 {
@@ -2329,7 +2342,7 @@ static void pass(unsigned ms)
 		if (!in_air())
 			assert(DAC_DATA_B == 0);
 		else
-			assert(now_us - pa_from < 36100);
+			assert(now_us - pa_from < (continuous_trial ? 15001000u : 36100u));
 	}
 }
 
@@ -2766,11 +2779,86 @@ static void test_dmr_tx(void)
 		assert(!amp_heard());
 	}
 	m->stop();
+#if HD2_AIR_TX
+	const hal_air_t *air = board.air;
+	const air_mode_t *const modes[] = {&p25_air_mode, &ysf_air_mode, &nxdn_air_mode, &nxdn_air_mode_9600};
+	trunked = true;
+	assert(!(air->fit(&p25_air_mode.profile) & AIR_FIT_TX));
+	assert(air->open(&p25_air_mode.profile, on_air, NULL));
+	ready();
+	ptt(true);
+	assert(!call_key(446000000) && !air->tx_begin());
+	air->close();
+	trunked = false;
+	continuous_trial = true;
+	call_level = HD2_HIGH;
+	for (unsigned i = 0; i < 4; ++i) {
+		const air_profile_t *profile = &modes[i]->profile;
+		assert(air->open(profile, voice_event, NULL));
+		air_tx_chunk_t chunk = {.nsyms = 144};
+		ready();
+		assert(!call_key(446000000));
+		ptt(true);
+		assert(!call_key(450000000));
+		ready();
+		ptt(true);
+		for (unsigned j = 0; j < 4; ++j) {
+			chunk.flags = j == 3 ? AIR_TX_LAST : 0;
+			assert(air->tx_queue(&chunk));
+		}
+		assert(!air->tx_begin());
+		assert(call_key(446000000));
+		hd2_tx_diag(&t);
+		assert(t.level == HD2_HALF_WATT && !hd2_tx_may_begin(true));
+		started_air = done_air = 0;
+		assert(air->tx_begin());
+		pass(500);
+		assert(started_air == 1 && done_air == 1 && bursts_seen == 1 && pa_longest > 35000 && !in_air());
+		r->tx_off();
+		sync_pins();
+		on_call = false;
+		assert(!hd2_tx_live() && !limit_due && level[HD2_RX_EN] && MODEM(C7_WORK_MODE) == C7_WORK_MODE_FM);
+		safe();
+		assert(!call_key(446000000));
+		air->close();
+	}
+	// Keep feeding a session past release or the independent guard deadline.
+	assert(air->open(&p25_air_mode.profile, voice_event, NULL));
+	for (unsigned held = 0; held < 2; ++held) {
+		dmr_ready();
+		ptt(true);
+		const air_tx_chunk_t c = {.nsyms = 144};
+		assert(air->tx_queue(&c) && call_key(146520000) && air->tx_begin());
+		for (unsigned ms = 0; ms < 15200 && hd2_tx_live(); ms += 10) {
+			while (air->tx_space())
+				assert(air->tx_queue(&c));
+			pass(10);
+			if (ms == 500) {
+				assert(in_air());
+				if (!held)
+					ptt(false);
+			}
+		}
+		assert(!in_air() && !hd2_tx_live());
+		pass(20);	// after a timer cut the next radio poll records the result and restores receive
+		assert(!hd2_tx_live() && !in_air() && !strcmp(result(), held ? CUT : "PTT up"));
+		hd2_tx_diag(&t);
+		assert(t.ms > (held ? 14900u : 1400u) && t.ms <= (held ? 15000u : 1650u));
+		r->tx_off();
+		sync_pins();
+		on_call = false;
+		safe();
+	}
+	air->close();
+	call_level = HD2_HALF_WATT;
+	continuous_trial = false;
+#else
 	assert(board.air->open(&p25_air_mode.profile, on_air, NULL) && !(board.air->fit(&p25_air_mode.profile) & AIR_FIT_TX));
 	ready();
 	ptt(true);
 	assert(!r->tx(446000000, RADIO_BW_12K5, 0, NULL) && !strcmp(result(), "no DMR ID") && !board.air->tx_begin());
 	board.air->close();
+#endif
 	r->set_mode(RADIO_MODE_FM);
 	assert(r->rx(146520000, RADIO_BW_25K, &none));
 
@@ -4076,6 +4164,6 @@ int main(int argc, char **argv)
 #endif
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
 	printf("storage limits, keys, screen, power, receive, beeps, DMR, P25, NXDN and YSF receive, %s\n",
-	       HD2_APRS_TX ? "FM, DMR and APRS transmit with all their limits" : HD2_TRANSMIT ? "FM and DMR transmit with all their limits" : "transmit refused");
+	       HD2_AIR_TX ? "P25, YSF, NXDN, FM, DMR and APRS transmit" : HD2_APRS_TX ? "FM, DMR and APRS transmit with all their limits" : HD2_TRANSMIT ? "FM and DMR transmit with all their limits" : "transmit refused");
 	return 0;
 }

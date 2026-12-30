@@ -17,6 +17,16 @@
 #include "modem/hrc7000/hrc7000.h"
 #include "ui/fmt.h"
 #include "rf_link.h"
+#ifndef HD2_AIR_TX
+#define HD2_AIR_TX 0
+#endif
+#if HD2_AIR_TX
+#include "hal_air.h"
+extern hal_air_t hd2_air;
+bool hd2_air_opened(void);
+bool hd2_air_allowed(void);
+bool hd2_tx_air_ready(void);
+#endif
 #ifndef HD2_APRS_TX
 #define HD2_APRS_TX 0	// config.mk
 #endif

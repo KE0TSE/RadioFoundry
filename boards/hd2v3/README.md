@@ -40,7 +40,7 @@ decision for the owner ([HANDOFF.md](HANDOFF.md)).
 |---|---|
 | Receive | FM, 12.5 and 25 kHz, 136-174 and 400-480 MHz, CTCSS and DCS, squelch, scan, both sound outputs |
 | DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. Voice when the owner's own codec is in its slot. **Silent** without one, and the screen says so. Encoded only with `HD2_TX=on` |
-| P25, NXDN and YSF receive | On the shared soft modem, untested. P25 voice and YSF VW use the firmware's own decoder; NXDN and the other YSF voice need the codec in its slot |
+| P25, NXDN and YSF receive | Owner verified receive for all three on the shared soft modem. P25 voice and YSF VW use the firmware's own decoder; NXDN and the other YSF voice need the codec in its slot |
 | Transmit | In the default build refused in `full/radio_full.c` in every mode. `BOARD_RX_ONLY` builds the shared modem glue receive only, so neither its transmit code nor a voice encoder is in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash, and 0x2000000 to 0x2FFFFFF once found blank. The driver refuses a write or erase anywhere else |
 | DMR ID database | 21.4 MB of room, 4.6 MB while the upper part of the data flash isn't in use |
@@ -125,8 +125,24 @@ data and repeaters have not been keyed yet: first with a dummy load, and after t
 
 Each DMR burst has its own key-up and key-down (`platform/hrc7000/dmr_rfburst.h`). While a repeater is waited for, the RF chip gets its receive values
 back. **Refused, since the core sends them by itself:** answers to texts, calls and radio checks (the other radio sees no delivery), the emergency
-alarm and its open microphone, roaming's wake-up of a repeater, and positions in calls. `hd2_dmr` in `full/dmr_full.c` is the one gate. P25,
-NXDN and YSF have no transmitter.
+alarm and its open microphone, roaming's wake-up of a repeater, and positions in calls. `hd2_dmr` in `full/dmr_full.c` is the one gate. With only `HD2_TX=on`, P25, NXDN and YSF remain receive only.
+
+**Combined conventional voice trial.** The full web profile
+`HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on` now includes
+`HD2_AIR_TX=on`. Pass `HD2_AIR_TX=off` to keep the earlier FM/DMR/APRS profile.
+The board uses the shared modem and the radio's calibrated half-watt setting
+even when the channel requests higher power. Actual RF output and deviation need measurement.
+A fresh physical PTT press is required. The guard cuts continuous voice at 15 seconds
+including setup. The DMR burst guard remains 35 ms. Trunked P25 stays receive only.
+
+After owner approval, use the same install for all three. Start on a suitable dummy load
+at the 0.5 W setting with a coupled monitor. Use clear conventional simplex channels
+inside the permitted bands. Match P25 Phase 1 NAC and talkgroup, YSF DG-ID,
+or NXDN rate, RAN and destination as applicable. Set your own YSF callsign. Check YSF DN and VW, and NXDN 4800 and 9600 where supported.
+DN and NXDN need the owner's working codec slot. P25 and VW use the built-in IMBE encoder.
+Speak for 3 to 5 seconds. Check decoded speech through the last word, unkey and confirm
+the carrier stops and reception returns. Stop on a stuck carrier, reset or abnormal heating.
+Record the build, mode and observed audio. Avoid placing a monitoring receiver beside the HD2.
 
 The fourth Diagnostics page (`*` three times) shows the last attempt:
 

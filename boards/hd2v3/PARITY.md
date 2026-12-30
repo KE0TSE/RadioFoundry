@@ -16,7 +16,7 @@ as before.
 59 of the DM-32UV's 93 switches are on in both, among them: FM and DMR both ways, private calls, call alert, radio check, texts
 (ETSI, short data, TMS), basic privacy and AES, talker alias, CTCSS and DCS, zone and VFO scan, **dual watch**, the Command
 Center, contacts, zone and channel editing, key assignment, beeps and signaling tones, GPS with its screens, APRS
-both ways, trunking receive, P25, NXDN and YSF **receive**, the ID database, codeplug over the cable, crash log and support info.
+both ways, trunking receive, P25, NXDN and YSF receive (owner verified), the ID database, codeplug over the cable, crash log and support info.
 
 Settings, Tools and the menus are one shared table, so names, order and defaults are the same. A row whose feature is missing
 is shown dimmed, or left out in Tools, and the tools keep their numbers.
@@ -57,7 +57,8 @@ MM Mesh and paging are off in both.
 | CTCSS and DCS turn-off tail | on | off | Spec fact and code: the tail phase bits and timing |
 | Frequency trim | on | off | Code: the FreqErr value is used, but no user trim. Bench to check its direction |
 | Receiver sleep in Battery saver | on | row dimmed | Spec fact: the RF chip's sleep and wake sequence |
-| P25, NXDN and YSF transmit, YSF Rooms | on | off | Owner's decision, then code (the board's gate) and bench. Receive has not been checked on a signal yet |
+| Conventional P25, NXDN and YSF voice transmit | on | combined trial | Half-watt setting, physical PTT, 15 s guard. Hardware pending |
+| YSF Rooms | on | outside voice trial | No separate key-up permission |
 | D-STAR | off | off | Same as the DM-32UV build |
 | Hotspot, split hotspot, single frequency repeater | on | off | Owner's decision (transmits by itself), code (the gate) and bench |
 | ARS registration, LRRP position answers, positions in calls | on | off | Owner's decision: transmit by themselves |

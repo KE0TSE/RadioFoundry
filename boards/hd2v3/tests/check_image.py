@@ -2,9 +2,9 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 """Check the finished full image (make -C boards/hd2v3 image-check): where it lies, what it may not contain, who may
-write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|on|aprs], the
+write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|on|aprs|air], the
 image's HD2_TX: off has no transmitter, on the code of tx_full.c, the shared DMR transmitter behind the board's gate and the codec's
-encoder. aprs is on with HD2_APRS_TX=on: the packet's key-up and the modem's FM transmitter too"""
+encoder. aprs is on with HD2_APRS_TX=on: the packet's key-up and the modem's FM transmitter too. air adds continuous digital voice."""
 import re
 import subprocess
 import sys
@@ -23,9 +23,10 @@ def require(condition, message):
 
 prefix, elf, image = sys.argv[1], sys.argv[2], Path(sys.argv[3]).read_bytes()
 profile = sys.argv[4] if len(sys.argv) > 4 else 'off'
-require(profile in ('off', 'on', 'aprs'), f'profile {profile}')
+require(profile in ('off', 'on', 'aprs', 'air'), f'profile {profile}')
 transmit = profile != 'off'
-packets = profile == 'aprs'
+air = profile == 'air'
+packets = air or profile == 'aprs'
 
 
 def tool(name, *args):
@@ -95,7 +96,14 @@ if packets:
         at(name)
 else:
     require(not (PACKET | {'hrc_audio_pcm_ring_tones'}) & set(symbols), 'the packet transmitter in the image')
-found = sorted(n for n in symbols if banned.match(n) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))) and
+if air:
+    for name in ('hd2_air', 'voice_begin', 'hd2_tx_air_ready', 'hrc7000_air_tx_begin', 'hrc7000_air_tx_queue'):
+        at(name)
+    at('imbe_enc_frame')
+else:
+    require('hd2_air' not in symbols, 'continuous voice in another profile')
+found = sorted(n for n in symbols if banned.match(n) and
+               not (air and n.startswith(('hrc7000_air_tx', 'imbe_enc', 'mbe_est'))) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))) and
                not (packets and (n in PACKET | PACKET_MORE or n.startswith('debuglink_') or n == 'dl_mem_allowed')))	# READ_MEM's windows
 require(not found, 'must not be in the image: ' + ', '.join(found))
 # The trial's debug link reads the chip's registers and pins and never writes them: no memory or pin commands, and the
@@ -211,4 +219,4 @@ ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
       f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {"FM AND DMR TRANSMITTER, up to 52 % drive, codec encoder" if transmit else "no transmitter, no encoder"}, '
-      f'{"APRS PACKETS ON FM, debug link without register writes, no codec bytes or stub" if packets else "no codec bytes, stub or debug link"}')
+      f'{"P25, YSF and NXDN TX trial, " if air else ""}{"APRS PACKETS ON FM, debug link without register writes, no codec bytes or stub" if packets else "no codec bytes, stub or debug link"}')

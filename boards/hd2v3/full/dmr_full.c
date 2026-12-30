@@ -2,8 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 MM ComTech
 // DMR receive: the HR_C7000's modem on the shared glue (platform/hrc7000/dmr_glue.c), fed by the RF chip's demodulated
-// audio (docs/spec/hardware-hd2v3.md 7.14). Receive only: no RF, PA or burst hook is given to the glue, which is built
-// without its transmit half (HRC_DMR_RX_ONLY, board.mk).
+// audio (docs/spec/hardware-hd2v3.md 7.14). The board gates DMR bursts and continuous voice separately.
 #include <stddef.h>
 #include <string.h>
 #include "hd2_full.h"
@@ -14,6 +13,12 @@
 #include "rf_link.h"
 #if CONFIG_DMR
 #include "dmr_glue.h"
+#if HD2_AIR_TX
+#include "nxdn/nxdn.h"
+#include "p25/p25.h"
+#include "radio/radio_p25.h"
+#include "ysf/ysf.h"
+#endif
 #include "dmr/dmrDataService.h"
 #include "pins.h"
 #include "vocoder.h"
@@ -26,7 +31,7 @@ static const hrc_afsk_board_t tones;	// below, with what it does
 hrc7000_t hd2_modem;
 
 #if CONFIG_DMR
-_Static_assert(HRC_DMR_RX_ONLY == !HD2_TRANSMIT && RFOUNDRY_RX_ONLY == 1, "DMR alone may transmit, in its build alone");
+_Static_assert(HRC_DMR_RX_ONLY == !HD2_TRANSMIT && RFOUNDRY_RX_ONLY == !HD2_AIR_TX, "modem transmit profile");
 
 // AF receive with averaging, AF gain 0x4C, RX IQ inverted, two-point, bit 7 clear: stock's word with bit 11 set. The other
 // one is 0x034C9060 (7.14)
@@ -152,8 +157,61 @@ static void gate_embedded(const uint8_t lc[9])
 static bool gate_listen_split(void) { return false; }
 static int8_t gate_fill(const dmr_tx_burst_t *b) { (void)b; return -1; }	// an SFR's
 
+#if HD2_AIR_TX
+hal_air_t hd2_air;
+static const air_profile_t *opened;
+
+static uint32_t voice_fit(const air_profile_t *p)
+{
+	uint32_t f = hrc_air.fit(p);
+#if CONFIG_P25
+	if (p == &p25_air_mode.profile && !radio_p25_trunked())
+		return f;
+#endif
+#if CONFIG_NXDN
+	if (p == &nxdn_air_mode.profile || p == &nxdn_air_mode_9600.profile)
+		return f;
+#endif
+#if CONFIG_YSF
+	if (p == &ysf_air_mode.profile)
+		return f;
+#endif
+	return f & ~(uint32_t)AIR_FIT_TX;
+}
+
+static bool voice_open(const air_profile_t *p, air_event_cb_t cb, void *ctx)
+{
+	if (!hrc_air.open(p, cb, ctx))
+		return false;
+	opened = p;
+	return true;
+}
+
+static void voice_close(void)
+{
+	opened = NULL;
+	hrc_air.close();
+}
+
+bool hd2_air_opened(void) { return opened != NULL; }
+bool hd2_air_allowed(void) { return opened && (voice_fit(opened) & AIR_FIT_TX); }
+
+// Priming the queue is allowed before key-up. Only a physical press may start the modulator.
+static bool voice_begin(void)
+{
+	return hd2_air_allowed() && hd2_tx_air_ready() && hrc_air.tx_begin();
+}
+#endif
+
 static void gate_init(void)
 {
+#if HD2_AIR_TX
+	hd2_air = hrc_air;
+	hd2_air.fit = voice_fit;
+	hd2_air.open = voice_open;
+	hd2_air.close = voice_close;
+	hd2_air.tx_begin = voice_begin;
+#endif
 	hd2_dmr = hrc_dmr;
 	hd2_dmr.start = gate_start;
 	hd2_dmr.stop = gate_stop;
