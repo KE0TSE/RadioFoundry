@@ -772,3 +772,16 @@ checksum rejection, two talkers, fix expiry and power-down. TX combination
 rejected. C-SKY image and stack checks passed (505856 bytes, RAM 133592,
 no transmitter). No hardware run, installer, push or release. Next collect
 page 4 outdoors using the README procedure after private installation.
+
+### December 29, 2026 — Private GPS installer ready
+
+HD2-GPS-RX.zip contains one offline installer. GPS RX source 618eea6
+(build stamp 62e4b9d5-dirty). Restore FM Trial 2 uses the exact previous
+TX-capable d08c1c0 image. Restore original backup uses the owner's local
+program backup. Neither restores settings. No backup included.
+
+ZIP integrity, embedded hashes and sector recognition passed for both images.
+Node checks passed for missing file handling, invalid backup rejection and
+sector write boundaries with synthetic data. Chromium executable missing.
+Browser, physical installation, rollback and GPS reception remain unverified.
+Next collect Diagnostics page 4 outdoors. No push or release.
