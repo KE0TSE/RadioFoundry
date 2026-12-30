@@ -865,7 +865,18 @@ in 70 seconds with zero rewrites, retries or mismatches. Tested indoors by a win
 | 3 | 20 s | 517 ms | On | 0 |
 
 Every start passed the five-second detection window. These short interruptions
-do not establish a cold GNSS start or time to first position fix. The diagnostics
-photos do not show fix type or satellite count. Joseph reports correct Sky,
-Signal and Grid data, GPS retained on channel change, fix cleared on disable,
+do not establish a cold GNSS start or time to first position fix. Joseph reports
+GPS retained on channel change, fix cleared on disable,
 reacquisition on enable and normal shutdown. APRS remains untested on hardware.
+
+Additional GPS Status photos show two indoor 3D fixes. The Sky and Signal
+pages show the same satellite counts as Status.
+
+| Satellites used / seen | Fix | HDOP | Speed |
+|---|---|---:|---:|
+| 6 / 10 | 3D | 1.5 | 0 km/h |
+| 9 / 13 | 3D | 0.9 | 0 km/h |
+
+Both Grid photos show the same six-character Maidenhead locator and display
+coordinates in decimal degrees and degrees, minutes and seconds. The photos
+do not tie either fix to a specific restart. Location data and images omitted.
