@@ -20,6 +20,31 @@ This branch starts at RadioFoundry commit `fa816895`, the upstream revision used
 - Test 18 passed clear speech to a second radio, repeated PTT and return to receive. XLow was saved and read back for the session. RF power remains unmeasured.
 - Test 19 booted after the running-app update. DMR reported an active modem, codec available and Hear All enabled. Conventional P25 started with any NAC and processed 867 receive blocks. Switching back to FM stopped both digital receivers with zero reported RF errors. No digital voice frames were observed in this check.
 
+## Issue 1. Persistent speaker buzz
+
+A light buzz continues from the speaker. Compare the two FM audio policies on
+Test 19 with the radio on battery power and the programming cable unplugged.
+
+1. On a quiet FM memory channel, open **Tools → Diagnostics**. Keep the physical
+   volume at the same setting throughout the comparison.
+2. Press **9**, the startup policy. With squelch closed the display should read
+   `FM0 B17=1 B10=0 B4=1`. This policy mutes the RF chip and leaves the analog
+   route connected.
+3. Press **8**. With squelch closed the display should read
+   `FM0 B17=1 B10=1 B4=1`. This policy lowers receiver gain and disconnects
+   the analog route between calls. Compare the buzz after any keypad tone ends.
+   Press **9** to restore the startup policy.
+
+For a read-only capture on macOS, reconnect the cable after the app has booted,
+then substitute the cable's device path if it differs:
+
+```sh
+python3 tools/hd2/hd2_status.py --read --port /dev/cu.usbserial-130 --seconds 30
+```
+
+The capture reports `board.fm_policy`, `board.fm_gain`, `board.audio_path`,
+and `board.rf_ctrl` during the comparison. Windows uses COM4 by default.
+
 ## Test 19 digital receive
 
 Use clear DMR simplex or conventional P25 Phase 1 within 136–174 or 400–480 MHz.

@@ -45,6 +45,7 @@ stock after a one-sector application test.
 
 - [x] Verify [analog FM transmit](../../../tools/hd2/FM-transmit.md) and return to receive.
 - [x] Start the DMR and conventional P25 receivers on hardware and return to FM.
+- [ ] Issue 1. Isolate the [persistent speaker buzz](../../../tools/hd2/README.md#issue-1-persistent-speaker-buzz).
 - [ ] Verify [digital speech](../../../tools/hd2/README.md#test-19-digital-receive) on clear DMR simplex and P25 Phase 1 calls.
 - [ ] Measure FM power and deviation on a calibrated bench.
 - [ ] Run the web updater locally with Web Serial. Implement both entry paths,

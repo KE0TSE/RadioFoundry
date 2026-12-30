@@ -7,14 +7,13 @@ import json
 import sys
 import time
 from pathlib import Path
-from hd2_link import serial, list_ports
-
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import rfoundry_debug as rd
 
 # Keep positions, call contents and station identifiers out of reports.
 FIELDS = {
     'board','uptime_ms','display','ms','state','screen','mode','tx','rx','tasks.heap_min_free',
+    'board.fm_policy','board.fm_gain','board.fm_step',
     'dmr.built','dmr.active','dmr.codec','dmr.modem_voice','dmr.killed','voice.rx_frames',
     'dmr.hear_all','dmr.hear_all_latch','voice.rx_in','voice.rx_concealed','voice.rx_silence',
     'dmr.modem_stalls','dmr.modem_fault','dmr.modem_recovers','call.rx_calls','call.rx_calls_played',
@@ -48,22 +47,25 @@ def sample(debug):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--read',action='store_true',help='Read COM4, otherwise show usage only')
+    p.add_argument('--read',action='store_true',help='Read the running radio, otherwise show usage only')
+    p.add_argument('--port',default='COM4',help='CH340 serial port (default: %(default)s)')
     p.add_argument('--seconds',type=int,default=0,choices=range(0,601),metavar='0..600')
     p.add_argument('--save',type=Path,help='Create a new JSON lines file')
     a = p.parse_args()
     if not a.read:
         p.print_help()
         return
-    if not any((d.device,d.vid,d.pid)==('COM4',0x1a86,0x7523) for d in list_ports.comports()):
-        raise SystemExit('Expected CH340 on COM4')
-    port = serial.Serial(baudrate=115200,timeout=.05,write_timeout=.5)
+    if rd.serial is None:
+        p.error('Install pyserial to read the radio')
+    if not any((d.device,d.vid,d.pid)==(a.port,0x1a86,0x7523) for d in rd.list_ports.comports()):
+        p.error(f'Expected CH340 on {a.port}')
+    port = rd.serial.Serial(baudrate=115200,timeout=.05,write_timeout=.5)
     port.dtr=port.rts=False
-    port.port='COM4'
+    port.port=a.port
     output = a.save.open('x',encoding='utf8') if a.save else None
     try:
         with port:
-            debug=rd.DebugLink('COM4',timeout=1.25,s=port)
+            debug=rd.DebugLink(a.port,timeout=1.25,s=port)
             end=time.monotonic()+a.seconds
             while True:
                 row=json.dumps(sample(debug),sort_keys=True)
