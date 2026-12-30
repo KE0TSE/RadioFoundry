@@ -74,7 +74,7 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x36 | PTB22 | TX on (T/R switch or TX supply) | out | high = TX; set after the PA and band select, cleared with 0x23 at TX end | confirmed (timing), part unknown |
 | 0x38 | PTB24 | Speaker audio to the Bluetooth module | out | high while a Bluetooth headset is connected and the speaker is open | confirmed |
 | 0x39 | PTB25 | Bluetooth connected status | in | debounced over 5 reads | confirmed |
-| 0x3A | PTB26 | Bluetooth module, microphone side by its use (7.22) | out | 1 on a VOX channel with Bluetooth on | probable |
+| 0x3A | PTB26 | Bluetooth module, microphone side by its use (7.22) | out | 1 on a VOX channel with Bluetooth on (7.22) | confirmed (image), its effect unmeasured |
 | 0x3B | PTB27 | Bluetooth module key | out | high pulses of 500 ms and 2000 ms (short and long press) | confirmed |
 | 0x3C / 0x3D | PTB28 / 29 | Two-wire serial to an unidentified audio part: 0x3C strobe/clock, 0x3D data | out | 25 ms start pulse on 0x3C, then 8 bits MSB first; commands are 0x60 + n | unknown part |
 | 0x40 | PTC0 | Output, set high once at start-up | out | no later write with a fixed pin number was found | unknown |
@@ -792,8 +792,18 @@ else**: no serial port, no commands, no pairing list, no device name. So the mod
 
 - **On:** 0x28 = 1, 0x38 = 0, key pulse of 500 ms. The status is looked at after a further wait (a count of 20 passes of the main loop's callback).
 - **Off:** 0x28, 0x3A and 0x38 = 0.
-- **0x30** changes with the connection: pulled input normally, driven low as an output while a headset is connected, input again after.
-- **The headset's microphone on a press of PTT: not settled.** No step that raises 0x3A was found in the key-up of 7.16, in FM or DMR. It may be that stock uses the headset's microphone with VOX only.
+- **0x30** changes with the connection: pulled input normally, driven low as an output once 0x39 has been taken as up, before any sound is moved,
+  and a pulled input again after. Low on this pin is how stock sees an **accessory plugged in** (read by its input task, and at audio start-up to pick
+  the output). So with a headset stock acts as if an accessory were there. Whether that line also switches something on the board, such as
+  the built-in microphone, can't be read from the image.
+- **The headset's microphone:** in stock for **VOX channels only**. 0x3A goes to 1 when a channel with VOX on is selected and Bluetooth is on in the menu,
+  a headset connected or not, and stays there through receive and transmit until another channel is selected. The key-up of 7.16 doesn't touch it,
+  so a transmission there runs with 0x3A = 1, 0x38 = 0 and the rest as 7.16. On every other channel it is 0 and PTT uses the radio's own microphone.
+- **Is the radio's own microphone cut?** Not by stock's code: no other pin, codec register or RF chip register changes with 0x3A. The path after it is
+  the ordinary one, 0x31 = 1 in FM and the codec's input in DMR. So either 0x3A switches microphones in hardware, or both are heard. Only a radio tells.
+- **Raising both 0x3A and 0x38** exists as a command of stock's Bluetooth driver, and nothing in the image sends it. The driver gets on, off and search only.
+- **IO mux:** none. The set-up of 0x28 and 0x38 to 0x3B writes the GPIO block's registers alone.
+- **Volume:** none. Nothing sets a level when a headset is connected. The headset's own volume is the control.
 - **PTT over Bluetooth:** none found. The headset's button doesn't reach the radio by any pin or port that stock reads for it.
 
 To check on a radio: that 0x39 rises with a headset, that receive sound comes through with 0x38 = 1, its level, and the microphone in FM on a dummy load.
