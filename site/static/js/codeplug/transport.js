@@ -17,6 +17,7 @@ import { Link, probe, whyNoAnswer } from "../flasher/link.js";
 import { crc32, sleep } from "../flasher/bytes.js";
 import { FastLink, FastError, BLOCK, REASON } from "./fastlink.js";
 import { note } from "../diag.js";
+import { MAX_BYTES as MAP_MAX, readHeader as mapHeader } from "./aprsmap.js";
 
 export class TransportError extends Error {
 	constructor(code, params = {}) {
@@ -132,6 +133,7 @@ export class CpsSerial {
 		this.fast = null;	// the fast protocol's INFO, when the radio speaks it
 		this.flash = null;	// the radio's memory chip in bytes, from its radio info (null: it didn't say)
 		this.compact = false;	// the radio reads a format C ID database (iddb-compact.md)
+		this.streetMap = false;	// its APRS map draws a street map (aprs-map.md 6)
 		this.moved = 0;		// bytes the reads took from the radio (not blank or cached blocks): its read rate
 	}
 
@@ -154,6 +156,7 @@ export class CpsSerial {
 		this.probe = p;
 		const features = String(p.features || "").split(",");
 		this.compact = features.includes("IDDB_COMPACT");
+		this.streetMap = features.includes("STREET_MAP");
 		this.fast = null;
 		if (features.includes("CPS_FAST") && !this.noFast) {
 			const fl = new FastLink(this.link);
@@ -333,6 +336,71 @@ export class CpsSerial {
 			progress(done, total);
 		}
 		return { bytes: total, sectors: plan.length, plan };
+	}
+
+	// --- The APRS map's street map (aprs-map.md 6; N2UGS's, https://github.com/einsteine77/n2ugs-cps) ---
+
+	// Where the radio keeps it: the image's last 2 MiB, as the firmware reads it. Null where the image has no room
+	get mapBase() {
+		return Number.isFinite(this.end) && this.end - 0x20000 >= 2 * MAP_MAX ? this.end - MAP_MAX : null;
+	}
+
+	// The map on the radio: its header (aprsmap.js readHeader), or null when there is none
+	async readMap({ signal } = {}) {
+		const base = this.mapBase;
+		if (base == null) return null;
+		const img = CodeplugImage.from(new Uint8Array(0)), range = [[base, base + 256]];
+		await this.fastOr(() => this.fastBlocks(img, range, { signal }), () => this.cpsGet(img, range, { signal }));
+		return mapHeader(img.bytes.subarray(base, base + 256));
+	}
+
+	// Whether the radio's ID database reaches into the map's room
+	async iddbOverMap() {
+		const base = this.mapBase, img = await this.readIddbHeader();
+		return base != null && !!readHeader(img.bytes) && idDbEnd(img.bytes) > base;
+	}
+
+	// Write a map (aprsmap.js build()), or with null take the one there away. The header's magic is erased first and written
+	// last, so a write cut short leaves no map rather than a damaged one. Returns write()'s {bytes, sectors, plan}.
+	// finish() then makes the radio look at it again
+	async writeMap(map, { progress = () => {}, signal } = {}) {
+		const base = this.mapBase;
+		if (base == null) throw new TransportError("map_no_room");
+		if (map && map.length > MAP_MAX) throw new TransportError("map_too_big");
+		const gone = [[base, base + 4]], whole = map ? [[base, base + map.length]] : gone;
+		const want = CodeplugImage.from(new Uint8Array(0));
+		want.ensure(base + (map ? map.length : 4));
+		if (map) want.bytes.set(map, base);
+		if (this.fast) {
+			const blocks = await this.fastChanged(want, null, whole, await this.fastSums(blocksOf(whole).map(([a]) => a)));
+			const plan = Object.assign([], { fast: true });
+			if (!blocks.length) return { bytes: 0, sectors: 0, plan };
+			const rest = blocks.filter(([a]) => a !== base);
+			let head = blocks.find(([a]) => a === base);
+			if (!head) {	// only the data differs: the header still goes away and comes back
+				const now = await this.fl.read(base);
+				head = [base, now, now];
+			}
+			const first = head[1].slice();
+			first.fill(0xFF, 0, 4);
+			const order = map ? [[base, first, head[2]], ...rest, [base, head[1], first]] : [head];
+			let done = 0;
+			await this.fastSession(false, order, { signal, step: () => progress(++done, order.length), refused: null });
+			plan.push(...rest, head);
+			return { bytes: plan.length * BLOCK, sectors: plan.length, plan };
+		}
+		await this.writeSector(base, [[base, new Uint8Array(4).fill(0xFF)]]);
+		if (!map) return { bytes: 4, sectors: 1, plan: [[base, [[base, new Uint8Array(4).fill(0xFF)]]]] };
+		const plan = changes(want.bytes, null, whole);
+		plan.push(...plan.splice(plan.findIndex(([s]) => s === base), 1));
+		let done = 0;
+		for (const [sector, runs] of plan) {
+			if (signal?.aborted) throw new TransportError("stopped");
+			await this.writeSector(sector, runs);
+			done += runs.reduce((m, [, d]) => m + d.length, 0);
+			progress(done, map.length);
+		}
+		return { bytes: map.length, sectors: plan.length, plan };
 	}
 
 	// Read back what a write changed: the fast protocol's blocks by their CRC, the CPS's runs byte by byte

@@ -12,7 +12,8 @@ and more. The web installer also has the Baofeng DM-32UV build from
 [KE0TSE/radioworks](https://github.com/KE0TSE/radioworks).
 
 Made by KE0TSE (Mountain Man ComTech). Based on [RadioFoundry](https://github.com/radiofoundry/radiofoundry), with audio
-settings from [RadioWorks](https://github.com/w2wfp/radioworks) by W2WFP.
+settings from [RadioWorks](https://github.com/w2wfp/radioworks) by W2WFP. The street map for the APRS map comes from
+[N2UGS CPS](https://github.com/einsteine77/n2ugs-cps) by N2UGS (MIT). Its map data is © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 
 **[Install](https://ke0tse.github.io/RadioFoundry/flash/index.html)** · **[Codeplug Editor](https://ke0tse.github.io/RadioFoundry/codeplug/index.html)** ·
 **[User manual](docs/user/README.md)** · **[Radios](#radios-and-status)** · **[Features](#features)** ·

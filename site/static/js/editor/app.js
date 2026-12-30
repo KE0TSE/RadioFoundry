@@ -21,6 +21,7 @@ import { FakeCpsRadio } from "../codeplug/fakecps.js";
 import { Grid } from "./grid.js";
 import { History } from "./undo.js";
 import { bulkColumns, columns, channelForm, formDialog, membersDialog, refLabel, parseAreaKey } from "./views.js";
+import { streetMapTab } from "./mappart.js";
 import { systemsTab, systemsShown, modeSettingsPart } from "./modesview.js";
 import { syncModes, countSecrets, withoutSecrets, numberingFor } from "../codeplug/channelmodes.js";
 import { openFile, saveBytes, tftpBytes, datedName, FileError, imageFrom, saveDraft, loadDraft, clearDraft, saveRadioImage, loadRadioImage } from "./files.js";
@@ -30,7 +31,7 @@ import * as diag from "../diag.js";
 import { initReporting, reportedLine } from "../report.js";
 import { updateFor } from "../flasher/version.js";
 
-const TABS = ["radio", "channels", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "iddb", "problems"];
+const TABS = ["radio", "channels", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "map", "systems", "iddb", "problems"];
 const TABLE_MAX = { channels: LIMITS.channels, zones: LIMITS.zones, contacts: LIMITS.contacts, rxLists: LIMITS.rxLists, dtmfContacts: LIMITS.dtmfContacts, aprs: LIMITS.aprs };
 
 const S = {
@@ -183,6 +184,7 @@ function renderView(p) {
 	const tab = S.tab;
 	if (tab === "radio") return view.replaceChildren(radioTab());
 	if (tab === "iddb") return view.replaceChildren(extensions.iddbTab(api()));
+	if (tab === "map") return view.replaceChildren(streetMapTab({ ...api(), writeMap: (map) => exclusive(() => mapToRadio(map)) }));
 	if (tab === "systems") return view.replaceChildren(systemsTab(api(), features()));
 	if (tab === "problems") return view.replaceChildren(problemsTab(p));
 	// a table: keep the grid (focus, sort, selection) when only its rows changed
@@ -763,7 +765,7 @@ async function connect() {
 		const hash = location.hash;
 		S.fake = S.fake || new FakeCpsRadio({ board: "DM-1701", image: CodeplugImage.blank().bytes, foreign: hash === "#sim-foreign",
 			// #sim-modes: firmware that runs every channel mode the editor knows (modes.js)
-			features: hash.startsWith("#sim-compact") ? "FM,DMR,IDDB_COMPACT" : hash.startsWith("#sim-modes") ? "FM,DMR,DMR_TRUNK,P25,P25_TRUNK,NXDN" : "FM,DMR", release: hash.match(/[#&]release=([\w.]+)/)?.[1],
+			features: hash.startsWith("#sim-compact") ? "FM,DMR,IDDB_COMPACT" : hash.startsWith("#sim-modes") ? "FM,DMR,DMR_TRUNK,P25,P25_TRUNK,NXDN" : hash.startsWith("#sim-map") ? "FM,DMR,STREET_MAP" : "FM,DMR", release: hash.match(/[#&]release=([\w.]+)/)?.[1],
 			gitTime: Number(hash.match(/[#&]git_time=(\d+)/)?.[1]) || 0 });
 		stream = S.fake.stream();
 	} else {
@@ -888,6 +890,42 @@ async function withProgress(title, fn) {
 		return await fn(bar, ctrl.signal);
 	} finally {
 		d.close();
+	}
+}
+
+// The street map behind the radio's APRS map (mappart.js) on its own: the codeplug isn't touched. map null: taken off
+async function mapToRadio(map) {
+	let stage = "connect";
+	try {
+		const c = await connect();
+		if (!c) return;
+		if (!c.transport.streetMap) return say(t("editor.map.no_firmware", { radio: c.radio.name }), "warn");
+		if (c.transport.mapBase == null) throw new TransportError("map_no_room");
+		stage = "prepare radio";
+		if (!await ensureStorage(c)) return;
+		stage = "check radio";
+		await onLine(c);
+		if (!c.transport.streetMap) return say(t("editor.map.no_firmware", { radio: c.radio.name }), "warn");
+		const old = await c.transport.readMap();
+		if (!map && !old) return say(t("editor.map.none_there", { radio: c.radio.name }), "info");
+		if (map && await c.transport.iddbOverMap()) return say(t("editor.map.iddb_overlap"), "bad");
+		stage = "write map";
+		const res = await withProgress(t(map ? "editor.map.writing" : "editor.map.removing", { radio: c.radio.name }), async (bar, signal) => {
+			const r = await c.transport.writeMap(map, { signal, progress: (n, total) => bar.set(n, total, t("editor.progress.write")) });
+			stage = "verify map";
+			await c.transport.verify(null, r.plan, { progress: (n, total) => bar.set(n, total, t("editor.progress.verify")) });
+			stage = "finish write";
+			await c.transport.finish();
+			return r;
+		});
+		diag.note("street map written", { bytes: res.bytes, sectors: res.sectors, removed: !map });
+		say(t(!map ? "editor.map.removed" : res.sectors ? "editor.map.written" : "editor.map.same", { radio: c.radio.name }), "ok");
+	} catch (e) {
+		if (e instanceof TransportError && e.code === "stopped") {
+			await dropConnection();
+			return say(t("editor.map.stopped"), "warn");
+		}
+		await fail(stage, e);
 	}
 }
 
@@ -1159,6 +1197,9 @@ async function planWrite() {
 		// a database past this radio's room (a file or draft made for a bigger radio, or built with no radio chosen) is
 		// never sent: it is offered cut to fit, or removed
 		if (iddb && !older && idDbEnd(file.bytes) > c.transport.end) return offerFit(c);
+		// a street map takes the end of the database's room: never written over unasked (aprs-map.md 6)
+		if (iddb && c.transport.streetMap && c.transport.mapBase != null && idDbEnd(file.bytes) > c.transport.mapBase && await c.transport.readMap())
+			throw new TransportError("iddb_over_map");
 		stage = "plan write";
 		// the same codeplug with this radio's own name, ID and boot text kept, and what each would send
 		// (compared byte for byte: two plans can send the same number of bytes. The second is planned only when there

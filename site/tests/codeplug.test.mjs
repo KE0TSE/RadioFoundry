@@ -363,6 +363,7 @@ import { concat } from "../static/js/flasher/bytes.js";
 import { FakeCpsRadio } from "../static/js/codeplug/fakecps.js";
 import { makeBundle } from "../static/js/flasher/backup.js";
 import { CONVERTERS } from "../static/js/flasher/codeplug.js";
+import * as amap from "../static/js/codeplug/aprsmap.js";
 import { FastLink, FastError } from "../static/js/codeplug/fastlink.js";
 import { encodeBlock, decodeBlock } from "../static/js/flasher/lz4.js";
 import { Link, browserErrorKey } from "../static/js/flasher/link.js";
@@ -554,6 +555,37 @@ test("the fast protocol reads what the CPS reads, and writes only the blocks tha
 	await tr.verify(want, res.plan);
 	await tr.finish();
 	assert.equal(simDetailFlash(await s.close()), detail(m));
+});
+
+test("a street map written fast: whole, changed, stopped, removed, and nothing else touched", async () => {
+	const line = (cls, n, e) => ({ cls, pts: Array.from({ length: 40 }, (_, i) => [38.7 + n + i * 0.005, -104.9 + e + (i % 7) * 0.002]) });
+	const map = (k) => amap.build(Array.from({ length: 60 + k }, (_, i) => line(i % 6, 0, i * 0.003)), { name: `Map ${k}`, lat: 38.83, lon: -104.82, radiusKm: 15 }).bytes;
+	const s = simRadio(["--populate"]);
+	const tr = new CpsSerial(s);
+	await tr.identify(RADIOS);
+	assert.ok(tr.fast && tr.mapBase !== null, "room for a map");
+	const before = await tr.read({ iddb: false });
+	const base = tr.mapBase, one = map(0), two = map(9);
+	let r = await tr.writeMap(one);
+	await tr.verify(null, r.plan);
+	assert.equal((await tr.readMap()).name, "Map 0");
+	assert.equal((await tr.writeMap(one)).sectors, 0, "the same map: nothing to write");
+	const ctrl = new AbortController();
+	await assert.rejects(tr.writeMap(two, { signal: ctrl.signal, progress: () => ctrl.abort() }), (e) => e.code === "stopped");
+	assert.equal(await tr.readMap(), null, "stopped: no map");
+	r = await tr.writeMap(two);
+	await tr.verify(null, r.plan);
+	assert.equal((await tr.readMap()).name, "Map 9");
+	assert.deepEqual((await tr.read({ iddb: false })).bytes, before.bytes);
+	const flash = await s.close();
+	assert.ok(amap.valid(flash.slice(tr.base + base, tr.base + base + two.length)));
+	const s2 = simRadio(["--populate"]), tr2 = new CpsSerial(s2);
+	await tr2.identify(RADIOS);
+	await tr2.writeMap(one);
+	r = await tr2.writeMap(null);
+	await tr2.verify(null, r.plan);
+	assert.equal(await tr2.readMap(), null);
+	await s2.close();
 });
 
 test("a fast request to a radio that went away is a lost connection, not a radio that won't answer", async () => {
