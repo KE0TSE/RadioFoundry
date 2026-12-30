@@ -221,6 +221,10 @@ static volatile bool want_audio, pcm_active, signal_valid;
 static volatile bool fm_muted;
 static uint8_t audio_path;
 static bool analog_selected, gate_open, b4_low;
+#if CONFIG_DEBUGLINK && CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+static bool pcm_b4_high;
+static uint8_t pcm_gain_db;
+#endif
 static uint32_t fm_opens, fm_closes, last_close, brief_gaps;
 enum { KEEP_AMP = 1, KEEP_GATE, BOTH_SWITCH, GATE_ONLY, SOURCE_SQL, SOURCE_FIXED, GAIN_SQL, STAGED_SQL, CHIP_SQL };
 static volatile uint8_t strategy = CHIP_SQL, requested_strategy = CHIP_SQL;
@@ -242,7 +246,11 @@ static void route(void)
 	if (transmitter.armed)
 		next = 0;
 #endif
-	bool low = next == 2 || (audible && strategy != GATE_ONLY && strategy != SOURCE_FIXED) ||
+	bool pcm_low = next == 2;
+#if CONFIG_DEBUGLINK && CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+	pcm_low = pcm_low && !pcm_b4_high;
+#endif
+	bool low = pcm_low || (audible && strategy != GATE_ONLY && strategy != SOURCE_FIXED) ||
 		   (idle && strategy == KEEP_AMP);
 	bool gate = next || warm || (idle && (strategy == KEEP_GATE || strategy == GAIN_SQL ||
 					      strategy == CHIP_SQL || by_source));
@@ -387,6 +395,9 @@ static void init_radio(void)
 #endif
 	hrc7000_attach(&modem, (volatile uint32_t *)HRC7000_REG_BASE, (volatile uint8_t *)HRC7000_BUF_BASE);
 	hrc7000_power_on_init(&modem, 128, 0);
+	_Static_assert(HD2_PCM_LINEOUT == 1 || HD2_PCM_LINEOUT == 2 || HD2_PCM_LINEOUT == 3,
+		       "Select a valid HD2 codec line output");
+	hrc7000_wr(&modem, C7_LINEOUT_CTRL, HD2_PCM_LINEOUT);
 	modem_idle();
 #if CONFIG_DMR
 	hrc_dmr_board_init(&modem, &hooks);
@@ -559,21 +570,47 @@ static bool diag_line(uint8_t i, char *buf, uint8_t len)
 
 #if CONFIG_DEBUGLINK
 #if CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
-// Chip 1 is the HR_C7000 on the HD2 AF bench build. Allow only native
-// receive gain and polarity changes while the radio is idle.
+// Chip 1 exposes the modem registers used by the HD2 AF and speaker tests.
+// Chip 2 holds the bench settings for the PCM speaker route.
 static bool dmr_bench_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *value, bool write)
 {
 	uint16_t offset = ((uint16_t)page << 8) | reg;
-	if (chip != 1 || (offset != C7_RF_MODE && offset != C7_PHASE_OUT)) {
+	bool audio_setting = chip == 2 && page == 0 && reg <= 1;
+	bool modem_setting = chip == 1 &&
+		(offset == C7_RF_MODE || offset == C7_PHASE_OUT || offset == C7_LINEOUT_CTRL ||
+		 offset == C7_AUDIO_CONTROL);
+	if (!audio_setting && !modem_setting) {
 		return false;
 	}
-	if (!write) {
+	if (write && (shutting_down || pcm_active || !signal_valid ||
+	    selected != RADIO_MODE_DMR || radio_get_state() != RS_IDLE ||
+	    hrc7000_rd(&modem, C7_WORK_MODE) != C7_WORK_MODE_DMR)) {
+		return false;
+	}
+	if (audio_setting) {
+		if (write) {
+			if (*value > (reg == 0 ? 1u : 12u))
+				return false;
+			if (reg == 0) {
+				pcm_b4_high = *value != 0;
+			} else {
+				pcm_gain_db = (uint8_t)*value;
+				hrc7000_set_dac_gain(&modem, hrc7000_dac_code(pcm_gain_db));
+			}
+		}
+		*value = reg == 0 ? pcm_b4_high : pcm_gain_db;
+		return true;
+	}
+	if (write && offset == C7_LINEOUT_CTRL) {
+		if (*value < 1 || *value > 3)
+			return false;
+		hrc7000_wr(&modem, offset, *value);
+	}
+	if (!write || offset == C7_LINEOUT_CTRL) {
 		*value = hrc7000_rd(&modem, offset);
 		return true;
 	}
-	if (offset != C7_RF_MODE || shutting_down || !signal_valid ||
-	    selected != RADIO_MODE_DMR || radio_get_state() != RS_IDLE ||
-	    hrc7000_rd(&modem, C7_WORK_MODE) != C7_WORK_MODE_DMR) {
+	if (offset != C7_RF_MODE) {
 		return false;
 	}
 	const uint32_t gain_mask = 0x00ff0000u;
