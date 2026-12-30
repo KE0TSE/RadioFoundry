@@ -551,3 +551,11 @@ past detail matters. Add new entries at the end.
   full-test on, RAM, layout and both image checks passed. Image builds selected the installed FreeRTOS
   submodule only. Private install page uses the same write gate with new images and test text.
   The revised build has not run on hardware. Check all four outputs before considering any correction.
+
+- December 28 · Power tile 1 (fd3566b9 plus the tile change recorded in 8ef4a5a).
+  Owner installed on hardware, 148 blocks verified with no repeats. On 446.050 MHz FM into a
+  dummy load, all four choices keyed with distinct increasing drive, ok15, no block or battery hold.
+  Each displayed DAC command matched the integer conversion. The Surecom SW-33PLUS indicated below
+  its 0.1 W range on the first two settings, 2.48 W on Mid and 7.35 W on High. The earlier stock
+  comparison also showed an unreadable UHF half-watt setting. No drive, limits or defaults changed.
+  Compare VHF and verify the stock compensation question before deciding on a correction.
