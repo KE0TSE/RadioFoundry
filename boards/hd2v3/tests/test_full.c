@@ -2614,25 +2614,35 @@ static void test_carrier(void)
 	put_power("TPWR", 10);
 	hd2_cal_load();
 
-	// Quick Settings must reach Mid. Follow all four selections into the simulated
-	// UHF PA at 446.050 MHz, 60.5% of the way from point 16 to point 17.
+	// Synthetic TPWR slopes fall from 142 to 148 MHz and rise from 440 to 450 MHz.
+	// Check truncation in both directions and the actual simulated DAC write.
 	static const char *const labels[] = {"0.5W", "Low", "Mid", "High"};
-	static const uint16_t uhf_percent[] = {1121, 2100, 3121, 4621};
+	static const struct {
+		uint32_t hz;
+		uint16_t percent[HD2_LEVELS];
+	} bench[] = {
+		{146550000, {1049, 2100, 3049, 4549}},
+		{446050000, {1121, 2100, 3121, 4621}}
+	};
 	key_level = HD2_HALF_WATT;
-	for (unsigned i = 0; i < HD2_LEVELS; ++i) {
-		assert(key_level == i && !strcmp(board_power_name(key_level, 446050000), labels[i]));
-		hd2_tx_diag_t t;
-		ready();
-		ptt(true);
-		assert(key(446050000));
-		hd2_tx_diag(&t);
-		assert(!t.held && t.level == i && t.percent100 == uhf_percent[i]);
-		assert(t.drive == uhf_percent[i] * 4095u / 10000u && DAC_DATA_B == t.drive);
-		r->tx_off();
-		expect_rest(fm);
-		key_level = board_quick_power_next(key_level);
+	for (unsigned j = 0; j < sizeof bench / sizeof bench[0]; ++j) {
+		for (unsigned i = 0; i < HD2_LEVELS; ++i) {
+			uint32_t hz = bench[j].hz;
+			unsigned expected = bench[j].percent[i];
+			assert(key_level == i && !strcmp(board_power_name(key_level, hz), labels[i]));
+			hd2_tx_diag_t t;
+			ready();
+			ptt(true);
+			assert(key(hz));
+			hd2_tx_diag(&t);
+			assert(!t.held && t.level == i && t.percent100 == expected);
+			assert(t.drive == expected * 4095u / 10000u && DAC_DATA_B == t.drive);
+			r->tx_off();
+			expect_rest(fm);
+			key_level = board_quick_power_next(key_level);
+		}
+		assert(key_level == HD2_HALF_WATT);
 	}
-	assert(key_level == HD2_HALF_WATT);
 
 	// Four levels, and the two higher ones held down to Low on a low battery
 	for (unsigned i = 0; i < 8; ++i) {

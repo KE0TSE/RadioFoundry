@@ -566,3 +566,9 @@ past detail matters. Add new entries at the end.
   Recomputed each displayed DAC command using integer truncation. All matched. VHF photo key times
   ranged from about 0.43 to 1.41 seconds. Check whether meter readings came from separate longer
   transmissions. No firmware or tuning changes.
+
+- December 28 · Owner confirmed meter readings were separate from the diagnostic photos.
+  Photo key times do not establish meter dwell. Extended the synthetic Quick Settings test to
+  both bench frequencies, checking rising and falling interpolation, all four selections and
+  simulated DAC writes. HD2_TX=on full-test passed. This verifies command calculation only.
+  No changes to radio code, factory calibration, limits or installed image.
