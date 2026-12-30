@@ -45,6 +45,19 @@ python3 tools/hd2/hd2_status.py --read --port /dev/cu.usbserial-130 --seconds 30
 The capture reports `board.fm_policy`, `board.fm_gain`, `board.audio_path`,
 and `board.rf_ctrl` during the comparison. Windows uses COM4 by default.
 
+On the test unit, FM monitor audio was audible after restart. After switching
+to DMR and back to the same FM channel it became silent or very faint, with
+the same gain readback and speaker GPIO levels. Reapplying the bandwidth table
+and switching the speaker policy left the symptom present. The HD2 now runs
+the RF chip's startup sequence on return to FM, with the speaker route
+disconnected during the retune.
+
+During the connected-cable check, FM monitor remained silent after the
+updated image rebooted. Each of the nine diagnostics policies reported the
+analog route open with the same receive gain. Policies 4 and 6 held PTB4 high
+while the other policies drove it low. The operator reported silence
+throughout the comparison.
+
 ## Test 19 digital receive
 
 Use clear DMR simplex or conventional P25 Phase 1 within 136–174 or 400–480 MHz.
