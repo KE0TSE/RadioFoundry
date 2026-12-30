@@ -9,7 +9,7 @@ Updated December 29, 2026
 ## Resume here
 
 Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The owner restored stock for comparison. Both chips are backed up.
-Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed and voltage build is running. See timed baseline below.
+Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed. The owner subsequently installed d08c1c0 FM Trial 2.
 
 | State | What |
 |---|---|
@@ -19,7 +19,7 @@ Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed and voltage buil
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
 Power tile 1 used fractional drive. All four levels measured on both bands with whole-percent drive. High wattages taken at 3 s, photos from separate transmissions.
-All six lower-level photos match whole-percent drive. Private HD2-FM-Trial2.zip supersedes Trial 1, installation and measurements pending. Normal builds remain untrimmed.
+All six lower-level photos match whole-percent drive. Trial 2 installed successfully. All eight drive values matched. High readings fell on both bands. Normal builds remain untrimmed.
 On a45fab6 VHF half watt was at the reported meter floor. UHF half watt and Low were below it.
 `HD2_TX=off` is still the default build.
 
@@ -229,7 +229,8 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 1. **Power levels.** Owner confirmed separate High diagnostics. At 3 s stock and a45fab6 read
    7.07 and 7.78 W on VHF, 6.40 and 7.04 W on UHF. Owner requested High in Trial 2. See December 29 log.
-   Next collect eight FM trial 2 meter readings at 3 s on the dummy load. Check page 4 against the private installer.
+   Next repeat Trial 2 High twice per band after charging. Pair 3 s watts with page 4 pre and FM mV for each key-up.
+   Use the same dummy load and meter, UHF then VHF twice, with at least 60 s cooling between tests.
    Stop on a mismatch or held level. Compare with baseline before revising any profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
    Target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.

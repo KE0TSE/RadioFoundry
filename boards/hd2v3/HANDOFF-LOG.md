@@ -696,3 +696,27 @@ Image, stack, six host scenarios including private DAC checks, installer hashes
 and simulated write gates passed. No push. Physical install and rollback untested.
 Next collect eight 3 s watt readings, plus page 4 pre and FM mV from the same
 High key-ups. Allow 60 s between tests. No measured trial output yet.
+
+### December 29 · FM Trial 2 bench results
+
+Owner report confirms installation of d08c1c0 over a45fab6 with stub v8.
+148 blocks in 74 s, zero rewrites, wrong blocks or repeats. Rollback remains untested.
+All eight new diagnostic captures (key counts 2–9) matched the planned drive
+and DAC values with levels OK and zero blocked. Excluded earlier captures 20–23.
+
+| MHz | 0.5 W | Low | Mid | High | High pre → early FM (mV) | High TX (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 146.550 | 0.04 | 0.65 | 4.24 | 7.14 | 7680 → 7110 | 3630 |
+| 446.050 | 0.00 | 0.18 | 2.61 | 6.89 | 7680 → 7090 | 4114 |
+
+SW-33PLUS readings in watts into dummy load. Both half-watt readings fall below
+the recorded 0.1 W range. Actual RF output there remains uncertain.
+High drive rose from 41% to 42% while displayed power fell by 0.64 W VHF and
+0.15 W UHF versus a45fab6. Meter sample instant and pairing with photos are
+unconfirmed. Early FM voltage alone cannot establish the cause or a power ceiling.
+
+Keep Trial 2 installed. After charging, repeat High on UHF, VHF, UHF, VHF with
+at least 60 s cooling between tests. Record watts at 3 s and page 4 pre/FM mV
+from each same transmission. Stop on heating, reset, held level or mismatch.
+Hold further drive changes pending repeatability. DMR remains on factory drive
+during FM calibration. Validate burst power separately before adopting changes.
