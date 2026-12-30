@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include "codeplug/codeplug.h"
 #include "config.h"
+// The APRS map's tracking can pause dual watch (radio_view_t.dual_paused)
+#define RADIO_DUAL_PAUSES	(CONFIG_SCAN && CONFIG_DUAL_WATCH && CONFIG_APRS_MAP)
 #if CONFIG_SATELLITE_TLE
 #include "satellite/path.h"
 #include "satellite/store.h"
@@ -552,7 +554,7 @@ typedef struct {
 				// looked at it during the wait after a call on the other (shown, not played)
 	uint8_t dual_sel;	// dual watch: the selected channel as last asked for (0 A, 1 B); the UI follows a change
 				// it didn't ask for (the debug link)
-#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+#if RADIO_DUAL_PAUSES
 	bool dual_paused;	// dual watch waits for the APRS map's tracking (aprs_listen) and goes on after it
 #endif
 	uint8_t dual_stops;	// counts dual watch stops by radio_req_scan (stop, cancel, toggle): the UI keeps it off
@@ -618,6 +620,16 @@ typedef struct {
 	radio_detour_view_t detour;
 #endif
 } radio_view_t;
+
+static inline bool radio_dual_paused(const radio_view_t *v)
+{
+#if RADIO_DUAL_PAUSES
+	return v->dual_paused;
+#else
+	(void)v;
+	return false;
+#endif
+}
 
 // view.temp bits
 #define RADIO_TEMP_POWER	0x01u

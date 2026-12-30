@@ -371,7 +371,7 @@ static void draw_map(int y)
 			sb_str(&b, " MHz");
 			if (!ui_view()->aprs_listen)
 				sb_str(&b, TR(APRS_MAP_BODY_WAITING, " (waiting)"));
-#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+#if RADIO_DUAL_PAUSES
 			else if (ui_view()->dual_paused)
 				sb_str(&b, TR(APRS_MAP_BODY_DUAL_PAUSED, " (A/B paused)"));
 #endif

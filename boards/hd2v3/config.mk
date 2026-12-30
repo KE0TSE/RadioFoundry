@@ -38,6 +38,8 @@ else ifneq ($(HD2_FM_BENCH),off)
 $(error HD2_FM_BENCH must be off or on)
 endif
 $(if $(filter off on,$(HD2_TX)),,$(error HD2_TX is off or on, not $(HD2_TX)))
+# Without a transmitter no text is answered, so opening one selects no channel
+MCU_DEFS += $(if $(filter on,$(HD2_TX)),,-DUI_DUAL_TEXT_SIDE=0)
 MCU_DEFS += -DHD2_TRANSMIT=$(if $(filter on,$(HD2_TX)),1,0)
 # BOARD_RX_ONLY stays for everything but the DMR glue and the codec's encoder. The data service names a TMS ACK a reply, so the
 # board can tell it from the user's own text (dmr_full.c)

@@ -9899,7 +9899,7 @@ static struct {
 	channel_t ch;
 	bool vfo;
 	uint8_t base_mode;
-#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+#if RADIO_DUAL_PAUSES
 	uint8_t dual_sel;		// the dual watch it paused (view.dual_paused)
 	radio_dual_ref_t dual[2];
 #endif
@@ -9918,7 +9918,7 @@ static void aprs_listen_off(radio_sm_t *sm, bool retune, uint32_t now_ms)
 	if (retune) {
 		tune(sm, now_ms);
 	}
-#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+#if RADIO_DUAL_PAUSES
 	if (sm->view.dual_paused) {
 		sm->view.dual_paused = false;
 		if (retune) {	// else the codeplug is read again: the UI finds the two channels and asks for the watch
@@ -9939,7 +9939,7 @@ static void aprs_listen(radio_sm_t *sm, uint32_t hz, uint8_t bw, bool busy, uint
 		return;
 	}
 	if (!sm->view.aprs_listen) {
-#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+#if RADIO_DUAL_PAUSES
 		// One frequency only: a side's 400 ms would cut packets. The watch waits on its selected channel
 		if (dual_running(sm)) {
 			aprs_back.dual[0] = sm->dual[0];
