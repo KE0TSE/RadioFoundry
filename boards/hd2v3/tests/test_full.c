@@ -34,6 +34,7 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 #endif
 #include "p25/p25.h"
 #include "radio/beep.h"
+#include "radio/power_trim.h"
 #include "radio/radio.h"
 #include "vocoder.h"
 #include "ysf/ysf.h"
@@ -2112,6 +2113,16 @@ static void ptt(bool down)
 	settle();
 }
 
+// The codeplug's power trim, as Settings > Advanced stores it
+static int8_t stored_trim[2];
+int codeplug_kv_get(uint16_t at, void *buf, uint16_t max)
+{
+	if (at != CODEPLUG_KEY_KE_POWER_TRIM || max < 2)
+		return -1;
+	memcpy(buf, stored_trim, 2);
+	return 2;
+}
+
 // PTT up for long enough, and the rest after the last transmission over
 static void ready(void)
 {
@@ -2126,6 +2137,7 @@ static void ready(void)
 
 static bool key(uint32_t hz)
 {
+	power_trim_use();	// as the core's key_tx does
 	expected = hz;
 	bool ok = board.radio->tx(hz, key_narrow ? RADIO_BW_12K5 : RADIO_BW_25K, key_level, &key_tone);
 	expected = 0;
@@ -2140,6 +2152,89 @@ static void expect_rest(const uint16_t fm[2][128])
 	safe();
 	expect_fm(fm);
 }
+
+#if CONFIG_POWER_TRIM
+// One FM key-up at a level with the trim stored: the drive in hundredths of a percent, as it reached the DAC
+static unsigned trimmed(const uint16_t fm[2][128], uint32_t hz, uint8_t n, int vhf, int uhf)
+{
+	hd2_tx_diag_t t;
+	stored_trim[0] = (int8_t)vhf;
+	stored_trim[1] = (int8_t)uhf;
+	ready();
+	key_level = n;
+	ptt(true);
+	assert(key(hz));
+	hd2_tx_diag(&t);
+	assert(t.drive == t.percent100 * 4095u / 10000u && DAC_DATA_B == t.drive && t.drive <= 2129);
+	board.radio->tx_off();
+	expect_rest(fm);
+	return t.percent100;
+}
+
+// Settings > Advanced > Power trim (radio/power_trim.h), on the synthetic table that the caller loaded
+static void test_trim(const uint16_t fm[2][128])
+{
+	hd2_cal_t factory = hd2_cal;
+	const uint32_t hz[] = {146550000, 446050000};
+#ifdef HD2_FM_BENCH
+	assert(board.radio->power_trim == NULL);
+	for (unsigned b = 0; b < 2; ++b)
+		for (unsigned n = 0; n < HD2_LEVELS; ++n)
+			assert(trimmed(fm, hz[b], n, 40, 40) == hd2_cal_power(hz[b], n));
+#else
+	static const int8_t steps[] = {-128, -30, -28, -2, 0, 2, 10, 24, 40, 127};
+	for (unsigned b = 0; b < 2; ++b)
+		for (unsigned i = 0; i < sizeof steps; ++i) {
+			int pct = steps[i] < -30 ? -30 : steps[i] > 40 ? 40 : steps[i];
+			unsigned below = 0;
+			for (unsigned n = 0; n < HD2_LEVELS; ++n) {
+				unsigned plain = hd2_cal_power(hz[b], n) + POWER_STEP, least = hd2_cal_power(hz[b], HD2_HALF_WATT);
+				unsigned want = plain * (unsigned)(100 + pct) / 100;
+				want = want > 5200 ? 5200 : want < least ? least : want;
+				// Each band has its own: the other one's says nothing
+				unsigned got = trimmed(fm, hz[b], n, b ? -steps[i] / 2 : steps[i], b ? steps[i] : -steps[i] / 2);
+				assert(got == want && got >= below && (pct || got == plain));
+				below = got;
+				// DMR and the continuous modes take the same drive. No ID stops this one before the RF chip
+				ready();
+				ptt(true);
+				assert(!hd2_tx_start_dmr(hz[b], (uint8_t)n, 0, false));
+				hd2_tx_diag_t d;
+				hd2_tx_diag(&d);
+				assert(d.percent100 == want);
+			}
+		}
+	assert(trimmed(fm, hz[0], HD2_HIGH, 40, 0) == 5200);
+
+	// A low battery: up is ignored, down still counts
+	unsigned low = hd2_cal_power(hz[0], HD2_LOW), half = hd2_cal_power(hz[0], HD2_HALF_WATT);
+	adc_raw = 733;
+	assert(trimmed(fm, hz[0], HD2_HIGH, 40, 0) == low && trimmed(fm, hz[0], HD2_HALF_WATT, 40, 0) == half);
+	assert(trimmed(fm, hz[0], HD2_HIGH, -10, 0) == low * 90 / 100);
+	adc_raw = 825;
+
+	// An incomplete table: up is ignored. Down counts while the half watt is known, and never raises
+	hd2_cal.levels_ok &= (uint8_t)~(1u << HD2_HIGH);
+	assert(trimmed(fm, hz[0], HD2_MID, 40, 0) == hd2_cal_power(hz[0], HD2_MID));
+	assert(trimmed(fm, hz[0], HD2_MID, -10, 0) == hd2_cal_power(hz[0], HD2_MID) * 90 / 100);
+	hd2_cal.levels_ok = 1u << HD2_MID | 1u << HD2_HIGH;
+	assert(trimmed(fm, hz[0], HD2_MID, -10, 0) == hd2_cal_power(hz[0], HD2_MID));
+	hd2_cal = factory;
+	hd2_cal.levels_ok = 1u << HD2_HALF_WATT | 1u << HD2_MID;
+	hd2_cal.power[1][HD2_HALF_WATT] = hd2_cal.power[2][HD2_HALF_WATT] = 20;
+	hd2_cal.power[1][HD2_MID] = hd2_cal.power[2][HD2_MID] = 16;
+	assert(trimmed(fm, hz[0], HD2_MID, -30, 0) == 1600);
+	hd2_cal = factory;
+
+	// Changed between two key-ups: the next one has it, and the factory table is as it was
+	assert(trimmed(fm, hz[1], HD2_MID, 0, 10) > trimmed(fm, hz[1], HD2_MID, 0, 0));
+#endif
+	stored_trim[0] = stored_trim[1] = 0;
+	power_trim_use();
+	assert(!memcmp(&factory, &hd2_cal, sizeof factory));
+	key_level = HD2_HALF_WATT;
+}
+#endif
 
 static void refused(uint32_t hz, const char *why)
 {
@@ -3666,6 +3761,10 @@ static void test_carrier(bool codec)
 		}
 	}
 	key_level = HD2_HALF_WATT;
+
+#if CONFIG_POWER_TRIM
+	test_trim(fm);
+#endif
 
 #ifdef HD2_FM_BENCH
 	// Synthetic profiles only. Exercise the PTT path on both frequencies.

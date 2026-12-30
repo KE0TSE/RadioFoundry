@@ -298,6 +298,10 @@
 #ifndef CONFIG_REF_TRIM
 #define CONFIG_REF_TRIM			1
 #endif
+// KE0TSE: Settings > Advanced > Power trim (hal_radio_t.power_trim; radio/power_trim.h): on where a board turns it on
+#ifndef CONFIG_POWER_TRIM
+#define CONFIG_POWER_TRIM		0
+#endif
 
 // A speaker besides the one in the radio's body (hal_radio_t.speaker_select; radio-features.md 4.2a)
 #ifndef CONFIG_SPEAKER_SELECT

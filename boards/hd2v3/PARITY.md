@@ -24,6 +24,7 @@ is shown dimmed, or left out in Tools, and the tools keep their numbers.
 | Default that differs | DM-32UV | HD2 | Why |
 |---|---|---|---|
 | Power levels | 0.5, 1, 2.5, 5 and 8 (VHF 9) W, start at 1 W | 0.5W, Low, Mid, High, start at Low | The factory table has four levels |
+| Power trim, Settings > Advanced | VHF and UHF, -30 to +40 % of the drive | The same rows and codeplug key, held to the 52 % drive ceiling | Same feature. Not yet run on the radio |
 | APRS power | The radio's current level | 0.5W | The transmit trial, first on a dummy load |
 | Dual watch | 150 ms a side, looks at the other side during the delay | 400 ms, stays through the delay | Spec 7.18 |
 | Keys | SK1 Monitor, SK2 A/B, P1 and P2 | SK1 Monitor, SK2 A/B. Top: press Power level, hold Monitor toggle | The HD2 has a Top key and no P1 or P2. The owner chose its default |

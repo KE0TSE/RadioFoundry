@@ -4748,6 +4748,16 @@ msgid "Crash log"
 msgstr "Log crash"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_ROW_POWER_TRIM_VHF"
+msgid "Power trim VHF"
+msgstr "Regola potenza VHF"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_POWER_TRIM_UHF"
+msgid "Power trim UHF"
+msgstr "Regola potenza UHF"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_RX_PAST_BANDS"
 msgid "RX past bands"
 msgstr "RX fuori banda"
@@ -6596,6 +6606,11 @@ msgstr "Ripristino: impostazioni non salvabili"
 msgctxt "STORE_ERR_RESET_ERASE"
 msgid "Reset: native area couldn't be erased"
 msgstr "Ripristino: area nativa non cancellabile"
+
+#: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_POWER_TRIM_NOT_SAVED"
+msgid "Couldn't save the power trim"
+msgstr "Impossibile salvare la regolazione di potenza"
 
 #: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_KEYS_NOT_SAVED"

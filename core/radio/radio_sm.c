@@ -11,6 +11,7 @@
 #include "radio/tones.h"
 #include "settings/settings.h"
 #include "radio/mic_gain.h"	// radio_mic_gain_use
+#include "radio/power_trim.h"
 #include "radio/voice_audio.h"	// RadioWorks: the receive sensitivity gate
 #if CONFIG_PAGER
 #include "radio/fm_audio.h"	// the FM receiver's audio for the pager (paging.md 2.2)
@@ -1875,6 +1876,7 @@ static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t pow
 	}
 	// This mode's own Mic gain, in force before the transmitter opens (radio/mic_gain.h)
 	radio_mic_gain_use((uint8_t)sm->view.ch.mode);
+	power_trim_use();
 	return board.radio->tx(hz, bw, power, tone);
 }
 
@@ -1892,6 +1894,7 @@ static bool key_packet(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t
 		tx_limit_refused(hz);
 		return false;
 	}
+	power_trim_use();
 	return board.afsk->tx_key(hz, bw == RADIO_BW_25K, power, sm->aprs_job.nbits);
 }
 #elif CONFIG_APRS_AFSK

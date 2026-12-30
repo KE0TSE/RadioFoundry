@@ -487,6 +487,9 @@ static const hal_vocoder_t vocoder = { .options = v_options };
 // A receiver that does AM (the "am" token): radio_am_channel() reads only that rx_am is there
 static bool r_rx_am(uint32_t hz, radio_bw_t bw) { (void)hz; (void)bw; return true; }
 static const hal_radio_t am_radio = { .rx_am = r_rx_am };
+// A transmitter with a power trim (the "ptrim" token): only that the hook is there counts
+static void r_power_trim(int8_t vhf_pct, int8_t uhf_pct) { (void)vhf_pct; (void)uhf_pct; }
+static const hal_radio_t ptrim_radio = { .power_trim = r_power_trim };
 
 // The support info on About (docs/spec/support-info.md): an STM32F4, a small image to hash, a DMR and an RF chip
 static bool s_chip(hal_chip_t *c)
@@ -3056,6 +3059,8 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	ui_svc_setting_set(UI_SET_TOT_S, 180);
 	ui_svc_setting_set(UI_SET_BACKLIGHT_S, 30);
 	ui_svc_setting_set(UI_SET_REF_TRIM, 0);
+	ui_svc_setting_set(UI_SET_POWER_TRIM_VHF, 0);
+	ui_svc_setting_set(UI_SET_POWER_TRIM_UHF, 0);
 	ui_svc_setting_set(UI_SET_POS_SOURCE, 0);
 	ui_svc_setting_set(UI_SET_POS_FIXED_LAT, 0);
 	ui_svc_setting_set(UI_SET_POS_FIXED_LON, 0);
@@ -4341,6 +4346,10 @@ static bool run_token(char *t, char *err, size_t len)
 	if (strcmp(t, "am") == 0) {		// this radio receives air band AM (CAP_AM_RX), until the next reset
 		board.caps |= CAP_AM_RX;
 		board.radio = &am_radio;
+		return true;
+	}
+	if (strcmp(t, "ptrim") == 0) {		// this radio has a power trim (hal_radio_t.power_trim), until the next reset
+		board.radio = &ptrim_radio;
 		return true;
 	}
 	if (strcmp(t, "bcast") == 0) {		// this radio has a broadcast FM receiver

@@ -4748,6 +4748,16 @@ msgid "Crash log"
 msgstr "Journal plantages"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_ROW_POWER_TRIM_VHF"
+msgid "Power trim VHF"
+msgstr "Ajust. puiss. VHF"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_POWER_TRIM_UHF"
+msgid "Power trim UHF"
+msgstr "Ajust. puiss. UHF"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_RX_PAST_BANDS"
 msgid "RX past bands"
 msgstr "RX hors bandes"
@@ -6596,6 +6606,11 @@ msgstr "Reset: erreur sauv"
 msgctxt "STORE_ERR_RESET_ERASE"
 msgid "Reset: native area couldn't be erased"
 msgstr "Reset: erreur effac."
+
+#: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_POWER_TRIM_NOT_SAVED"
+msgid "Couldn't save the power trim"
+msgstr "Ajustement de puissance non enregistré"
 
 #: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_KEYS_NOT_SAVED"

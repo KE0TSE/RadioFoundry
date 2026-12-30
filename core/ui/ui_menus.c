@@ -27,6 +27,7 @@
 #include "radio/sigtone.h"
 #include "radio/mic_gain.h"
 #include "radio/ref_trim.h"
+#include "radio/power_trim.h"
 #include "radio/radio_am.h"
 #include "radio/radio_bands.h"
 #include "input/keyassign.h"
@@ -7618,6 +7619,13 @@ static const set_item_t s_advanced[] = {
 #if CONFIG_CRASH_SCREEN
 	ACTION(TRN(SET_ROW_CRASH_LOG, "Crash log"), "crash report fault debug", SA_CRASH),
 #endif
+#if CONFIG_POWER_TRIM
+	// Above RX past bands and Freq trim, whose flows count Up from the top
+	NUMBER(TRN(SET_ROW_POWER_TRIM_VHF, "Power trim VHF"), "transmit power output watts drive calibration",
+	       UI_SET_POWER_TRIM_VHF, POWER_TRIM_MIN, POWER_TRIM_MAX, POWER_TRIM_STEP, "%"),
+	NUMBER(TRN(SET_ROW_POWER_TRIM_UHF, "Power trim UHF"), "transmit power output watts drive calibration",
+	       UI_SET_POWER_TRIM_UHF, POWER_TRIM_MIN, POWER_TRIM_MAX, POWER_TRIM_STEP, "%"),
+#endif
 #if CONFIG_RX_EXT
 	TOGGLE(TRN(SET_LABEL_RX_PAST_BANDS, "RX past bands"), "extended out of band receive range", UI_SET_RX_EXT),
 #endif
@@ -7709,6 +7717,10 @@ static bool set_hidden(const set_item_t *s)
 #endif
 	if (s->type != ST_ACTION && s->id == UI_SET_REF_TRIM)
 		return !(feats() & UI_FEAT_REF_TRIM);	// only a radio whose board has the trim
+#if CONFIG_POWER_TRIM
+	if (s->type != ST_ACTION && (s->id == UI_SET_POWER_TRIM_VHF || s->id == UI_SET_POWER_TRIM_UHF))
+		return !power_trim_available();
+#endif
 	return !board_has_battery() && s->type != ST_ACTION &&
 	       (s->id == UI_SET_BATTERY_SAVER || s->id == UI_SET_LOW_BATTERY);
 }

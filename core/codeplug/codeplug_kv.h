@@ -61,6 +61,12 @@
 // KE0TSE: Text data rate (Settings > Connections, dmr-data.md 12.10): the block rate of confirmed IP packets, our
 // texts among them, enum: 0 rate 3/4 (MOTOTRBO's), 1 rate 1/2 (through a network's hotspot); absent = the radio's own
 #define CODEPLUG_KEY_KE_TEXT_RATE	0x805Bu
+// KE0TSE: the power trim (Settings > Advanced > Power trim, CONFIG_POWER_TRIM): two int8, VHF then UHF, per cent of
+// every level's PA drive (POWER_TRIM_MIN..MAX); absent = 0
+#define CODEPLUG_KEY_KE_POWER_TRIM	0x8059u
+#define POWER_TRIM_MIN			(-30)
+#define POWER_TRIM_MAX			40
+#define POWER_TRIM_STEP			2
 #define CODEPLUG_KEY_SIG_IDLE	0x0009u		// record: ... of a reception's end
 
 // Key families (record lists): record n is base + n (docs/spec/channel-modes.md 3). Every range is reserved whole,

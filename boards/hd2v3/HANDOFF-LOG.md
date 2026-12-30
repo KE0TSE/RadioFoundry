@@ -1215,3 +1215,13 @@ band checks and the drive ceiling are unchanged. Keep air_verified clear.
 
 Host simulation checks all four drive levels on VHF and UHF, low-battery reduction
 and the 180 s cutoff for D-STAR. It has not been verified on air yet. No radio flashed.
+
+## December 30, 2026 · Power trim after e5fd7773
+
+Joe asked for the DM-32UV's power trim. Settings > Advanced > Power trim VHF and UHF, -30 to +40 % of each level's
+drive in 2 % steps, stored under the same codeplug key (0x8059), so a codeplug carries the trim over. The core reads the
+key before each key-up, APRS packets included. `trimmed_power()` in `full/tx_full.c` holds the limits: the 52 % ceiling, the
+factory 0.5W drive as the floor, and no increase on a low battery or an incomplete table. The factory table is only read.
+
+Host tests cover both bands, all four levels, the limits and the menu value reaching the next key-up. **Not yet run on the
+radio.** First use: dummy load and wattmeter, one step at a time.

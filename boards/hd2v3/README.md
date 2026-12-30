@@ -106,6 +106,20 @@ incomplete table, or if it would reach the next original level or exceed the res
 The separate `HD2_FM_BENCH=on` build replaces these adjustments with private FM trials
 at two exact frequencies and uses factory drive elsewhere, including DMR.
 
+**Power trim.** Settings > Advanced > Power trim VHF and Power trim UHF (codeplug key 0x8059) change the drive above by -30 to
++40 % of itself, in every mode, APRS packets and data included, from the next key-up. 0 gives exactly the drive above.
+
+| Rule | Value |
+|---|---|
+| Ceiling | 52 % of the DAC, as without a trim. More is held to it, so High can stop there while the other levels still rise |
+| Floor | A trim down never goes under the factory drive of 0.5W |
+| Order | A level never gets more drive than the next one up. At the ceiling or the floor two can be equal |
+| Below 7.2 V, or an incomplete factory table | A trim up is ignored. A trim down still counts, if the table has the 0.5W level |
+| Out of range | Held to -30 or +40 % |
+| `HD2_FM_BENCH=on` | No trim, and no rows in the menu |
+
+The trim follows drive, not watts: check each step on a wattmeter with a dummy load. **Not yet run on the radio.**
+
 `make BOARD=hd2v3 HD2_TX=on` builds the everyday firmware: everything above, with FM and DMR transmit
 ([spec 7.16](../../docs/spec/hardware-hd2v3.md#716-transmit-key-up-order-drive-and-power)). The default, `HD2_TX=off`, holds none of that code. `full-test` and
 `image-check` take the same choice. FM and DMR voice at 0.5 W passed on the radio with earlier bench builds. **This build, its higher levels,

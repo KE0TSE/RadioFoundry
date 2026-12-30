@@ -37,6 +37,8 @@ MCU_DEFS += -DHD2_FM_BENCH=1
 else ifneq ($(HD2_FM_BENCH),off)
 $(error HD2_FM_BENCH must be off or on)
 endif
+# Settings > Advanced > Power trim VHF and UHF (full/tx_full.c): wherever the transmitter is built. The bench build ignores it
+CONFIG_POWER_TRIM ?= $(if $(filter on,$(HD2_TX)),y,n)
 $(if $(filter off on,$(HD2_TX)),,$(error HD2_TX is off or on, not $(HD2_TX)))
 # Without a transmitter no text is answered, so opening one selects no channel
 MCU_DEFS += $(if $(filter on,$(HD2_TX)),,-DUI_DUAL_TEXT_SIDE=0)

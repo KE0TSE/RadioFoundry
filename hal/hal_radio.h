@@ -158,6 +158,10 @@ typedef struct {
 	// it now (false) or at the next tune (true: the caller asks the radio task for one, radio_req_retune). NULL = the
 	// radio has no trim
 	bool (*ref_trim)(int16_t ppb);
+	// Optional (CONFIG_POWER_TRIM; core/radio/power_trim.h): the user's power trim for the next transmission, per cent
+	// of every level's PA drive on VHF and on UHF (-30 to +40, 0 none). Set before each key-up, from the radio task. The
+	// board clamps the values and keeps its own drive limits
+	void (*power_trim)(int8_t vhf_pct, int8_t uhf_pct);
 	// Optional, both or neither: the PA drive, in the board's own units (its power control DAC counts), for transmit
 	// power calibration with a wattmeter (docs/testing/power-calibration.md). tx_drive_level: the drive the board uses
 	// for a power level at a transmit frequency, 0 when it has none (no calibration, out of band). tx_drive: the drive

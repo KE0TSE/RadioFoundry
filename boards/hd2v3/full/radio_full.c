@@ -260,6 +260,9 @@ const hal_radio_t hd2_radio = {
 	.status = status, .rx_watch = watch, .audio = hd2_audio,
 #if HD2_TRANSMIT
 	.mic_gain = mic_gain, .dmr_tx_end = hrc_dmr_tx_end,
+#if CONFIG_POWER_TRIM && !defined(HD2_FM_BENCH)
+	.power_trim = hd2_tx_power_trim,
+#endif
 #endif
 #if RFOUNDRY_NO_PCM
 	.beep_tone = hd2_tone, .beep_lead_ms = 20

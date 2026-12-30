@@ -24,6 +24,7 @@
 #include "radio/radio.h"
 #include "settings/settings.h"
 #include "radio/ref_trim.h"
+#include "radio/power_trim.h"
 #include "radio/voice_audio.h"
 #include "storage/storage.h"
 #include "crash/crash.h"
@@ -132,6 +133,11 @@ static void privacy_store(uint8_t type, uint32_t key)
 		radio_req_dmr_privacy(type, (uint16_t)key);
 	}
 }
+#endif
+
+#if CONFIG_POWER_TRIM
+static void power_trim_now(int8_t t[2]);
+static void power_trim_set(uint8_t band, int32_t pct);
 #endif
 
 #if CONFIG_KEY_ASSIGN
@@ -328,6 +334,14 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		uint8_t v = id == UI_SET_W2_EQ_RX ? (SETTINGS_FIELD(w2_audio[0]) >> 4) & 7u : SETTINGS_FIELD(w2_audio[1]) & 7u;
 		return v < VOICE_EQ_STYLES ? v : VOICE_EQ_FLAT;
 	}
+#if CONFIG_POWER_TRIM
+	case UI_SET_POWER_TRIM_VHF:
+	case UI_SET_POWER_TRIM_UHF: {
+		int8_t t[2];
+		power_trim_now(t);
+		return t[id == UI_SET_POWER_TRIM_UHF];
+	}
+#endif
 	case UI_SET_REF_TRIM:
 		return ref_trim_clamp(SETTINGS_FIELD(ref_trim_ppb));
 	case UI_SET_VFO_STEP: {
@@ -657,6 +671,15 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		else
 			settings_set_crash_contact(st, clamp16(value, 0, CODEPLUG_CONTACTS_MAX));
 		settings_end(hal_millis());
+		return true;
+#endif
+#if CONFIG_POWER_TRIM
+	case UI_SET_POWER_TRIM_VHF:
+	case UI_SET_POWER_TRIM_UHF:	// written by a storage job; the radio core reads it at the next key-up
+		if (value < POWER_TRIM_MIN || value > POWER_TRIM_MAX) {
+			return false;
+		}
+		power_trim_set(id == UI_SET_POWER_TRIM_UHF, value);
 		return true;
 #endif
 	case UI_SET_REF_TRIM:
@@ -1042,6 +1065,9 @@ static void zone_edit_job(void *ctx);
 #if CONFIG_KEY_ASSIGN
 static void key_write_job(void *ctx);
 #endif
+#if CONFIG_POWER_TRIM
+static void power_trim_job(void *ctx);
+#endif
 static void (*const cp_jobs[])(void *ctx) = {
 	save_channel_job, write_channel_job, name_job,
 #if CONFIG_DMR
@@ -1055,6 +1081,9 @@ static void (*const cp_jobs[])(void *ctx) = {
 #endif
 #if CONFIG_KEY_ASSIGN
 	key_write_job,
+#endif
+#if CONFIG_POWER_TRIM
+	power_trim_job,
 #endif
 };
 
@@ -1097,6 +1126,9 @@ static void zone_drop(void);
 #if CONFIG_KEY_ASSIGN
 static void key_reload(void);
 #endif
+#if CONFIG_POWER_TRIM
+static void power_trim_reload(void);
+#endif
 
 // What a held write changed on the UI task alone goes back to the codeplug's: the side keys, the zone edits queued
 static void cp_drop(void)
@@ -1104,6 +1136,9 @@ static void cp_drop(void)
 	job.held = 0;
 #if CONFIG_KEY_ASSIGN
 	key_reload();
+#endif
+#if CONFIG_POWER_TRIM
+	power_trim_reload();
 #endif
 #if CONFIG_ZONE_EDIT
 	zone_drop();
@@ -1828,6 +1863,79 @@ bool ui_svc_name_set(uint8_t which, const char *text)
 	return cp_post(name_job);
 }
 
+#if CONFIG_POWER_TRIM
+// --- Power trim (radio/power_trim.h): VHF and UHF in one codeplug key, written by a storage job. Until it lands the copy
+// here is the one that counts, so quick steps and a change of the other band lose nothing ---
+
+static int8_t trim_new[2], trim_job[2];	// trim_job: what the job writes (filled only while no job is pending)
+static bool trim_dirty, trim_saving;
+
+static void power_trim_now(int8_t t[2])
+{
+	if (trim_dirty || trim_saving) {
+		t[0] = trim_new[0];
+		t[1] = trim_new[1];
+		return;
+	}
+	power_trim_read(t);
+}
+
+static void power_trim_set(uint8_t band, int32_t pct)
+{
+	int8_t t[2];
+	power_trim_now(t);
+	t[band] = (int8_t)pct;
+	trim_new[0] = t[0];
+	trim_new[1] = t[1];
+	trim_dirty = true;
+}
+
+// The codeplug's values count again: a held write of ours was dropped
+static void power_trim_reload(void)
+{
+	trim_dirty = trim_saving = false;
+}
+
+static void power_trim_job(void *ctx)
+{
+	(void)ctx;
+	bool none = trim_job[0] == 0 && trim_job[1] == 0;
+	if (!(none ? codeplug_kv_remove(CODEPLUG_KEY_KE_POWER_TRIM) :
+		     codeplug_kv_set(CODEPLUG_KEY_KE_POWER_TRIM, trim_job, sizeof trim_job))) {
+		save_failed(TRN(STORE_ERR_POWER_TRIM_NOT_SAVED, "Couldn't save the power trim"));
+	}
+}
+
+// UI task. True: it posted a job
+static bool power_trim_poll(void)
+{
+	if (job_busy()) {
+		return false;
+	}
+	trim_saving = false;	// ours landed, or failed: the codeplug's value shows again
+	if (!trim_dirty) {
+		return false;
+	}
+	trim_job[0] = trim_new[0];
+	trim_job[1] = trim_new[1];
+	trim_saving = true;	// first: the job's task may preempt this one
+	trim_dirty = false;
+	if (!cp_post(power_trim_job)) {
+		trim_saving = false;
+		trim_dirty = true;
+		return false;
+	}
+	return true;
+}
+
+#if !CONFIG_KEY_ASSIGN
+void ui_svc_keys_poll(void)
+{
+	(void)power_trim_poll();
+}
+#endif
+#endif
+
 #if CONFIG_KEY_ASSIGN
 // --- Side keys (core/input/keyassign.h): the codeplug's quick-key slots, a copy here (UI task only), the key map
 // built from them handed to the input task. A codeplug a CPS wrote is read again; a change made in Settings is
@@ -1988,6 +2096,11 @@ void ui_svc_keys_poll(void)
 	if (!key_loaded) {
 		key_load();
 	}
+#if CONFIG_POWER_TRIM
+	if (power_trim_poll()) {
+		return;
+	}
+#endif
 	if (key_dirty) {
 		if (job_busy()) {
 			return;

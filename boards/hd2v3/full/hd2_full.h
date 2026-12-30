@@ -120,6 +120,9 @@ typedef struct {
 } hd2_tx_diag_t;
 void hd2_tx_init(void);
 bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice);
+#if CONFIG_POWER_TRIM && !defined(HD2_FM_BENCH)
+void hd2_tx_power_trim(int8_t vhf_pct, int8_t uhf_pct);	// hal_radio_t.power_trim, for the next attempt
+#endif
 // DMR: a transmission of bursts, each keyed by the shared RF task (dmr_rfburst.h). by_user: hd2_dmr_by_user()
 extern const hrc_rfburst_board_t hd2_burst;
 bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user);

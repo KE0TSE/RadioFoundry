@@ -13,6 +13,7 @@
 #include "hd2_full.h"
 #include "pins.h"
 #include "platform.h"
+#include "radio/power_trim.h"
 #include "rf_link.h"
 
 #if HD2_TRANSMIT	// the whole file
@@ -245,6 +246,36 @@ static uint32_t adjusted_power(uint32_t hz, uint8_t level, uint32_t factory)
 		return factory;
 	return drive;
 }
+
+#if CONFIG_POWER_TRIM
+static int8_t trim[2];	// VHF, UHF, per cent of the drive
+
+void hd2_tx_power_trim(int8_t vhf_pct, int8_t uhf_pct)
+{
+	trim[0] = power_trim_clamp(vhf_pct);
+	trim[1] = power_trim_clamp(uhf_pct);
+}
+
+// The user's trim, the same share of every level, so the levels keep their order. A limit can make two of them equal, never
+// swap them. Up: held to the hard ceiling, and only with a good battery and the whole factory table. Down: not under the
+// factory's half watt
+static uint32_t trimmed_power(uint32_t hz, uint32_t drive, bool strong)
+{
+	int32_t pct = trim[hz >= 420000000u];
+	uint32_t least = hd2_cal_power(hz, HD2_HALF_WATT), top = 100u * HD2_POWER_TOP;
+	if (!drive || !pct || !least)
+		return drive;
+	uint32_t want = drive * (uint32_t)(100 + pct) / 100u;
+	if (pct > 0) {
+		if (!strong || hd2_cal.levels_ok != (1u << HD2_LEVELS) - 1)
+			return drive;
+		return want > top ? top : want;
+	}
+	if (least > drive)
+		least = drive;	// an incomplete table: a trim down never raises
+	return want < least ? least : want;
+}
+#endif
 #endif
 
 // The checks and the start of the guard. False: refused, nothing touched. by_user: without a press of PTT
@@ -264,6 +295,9 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, 
 #else
 	if (battery >= BATTERY_LOW_MV)
 		percent = adjusted_power(hz, last.level, percent);
+#if CONFIG_POWER_TRIM
+	percent = trimmed_power(hz, percent, battery >= BATTERY_LOW_MV);
+#endif
 #endif
 	last.percent100 = (uint16_t)percent;
 	last.drive = (uint16_t)(last.percent100 * 4095u / 10000u);

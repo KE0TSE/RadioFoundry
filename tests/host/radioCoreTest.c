@@ -177,7 +177,16 @@ static uint16_t r_drive_level(uint32_t hz, uint8_t level)
 	drive_level_hz = hz;
 	return level == drive_lv ? drive_level : drive_other;
 }
-static hal_radio_t fake_radio = { .init = r_init, .set_mode = r_set_mode, .rx = r_rx, .tx = r_tx, .tx_off = r_tx_off,
+// The power trim the core hands the board before each key-up (radio/power_trim.h)
+static int8_t trim_got[2];
+static unsigned trim_calls;
+static void r_power_trim(int8_t vhf, int8_t uhf)
+{
+	trim_got[0] = vhf;
+	trim_got[1] = uhf;
+	trim_calls++;
+}
+static hal_radio_t fake_radio = { .power_trim = r_power_trim, .init = r_init, .set_mode = r_set_mode, .rx = r_rx, .tx = r_tx, .tx_off = r_tx_off,
 					.status = r_status, .audio = r_audio, .tx_tone = r_tx_tone,
 					.tx_tone_key = r_tx_tone_key, .tx_dtmf = r_tx_dtmf, .ref_trim = r_ref_trim,
 					.dmr_direct_query = r_dmr_direct_query };
@@ -727,8 +736,17 @@ static bool kv_is_sig(uint16_t key) { return key >= CODEPLUG_KEY_SIG_BEGIN && ke
 static bool kv_is_tone(uint16_t key) { return key >= CODEPLUG_KEY_CALL_END_TONE && key <= CODEPLUG_KEY_TX_DENY_TONE; }
 static int16_t kv_tsauto_len = -1;	// RadioWorks Auto timeslot (key 0x8039): its bytes, -1 absent
 static uint8_t kv_tsauto[8];
+static int8_t kv_trim[2];
+static int kv_trim_len = -1;		// the power trim (key 0x8059), -1 absent
+static bool kv_trim_fails;
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
+	if (key == CODEPLUG_KEY_KE_POWER_TRIM) {
+		if (kv_trim_len > 0) {
+			memcpy(buf, kv_trim, max < (uint16_t)kv_trim_len ? max : (uint16_t)kv_trim_len);
+		}
+		return kv_trim_len;
+	}
 	if (key == CODEPLUG_KEY_W2_TS_AUTO) {
 		if (kv_tsauto_len < 0) {
 			return -1;
@@ -829,8 +847,23 @@ static bool kv_set(uint16_t key, const uint8_t *v, uint16_t len)
 }
 uint8_t codeplug_kv_serial(void) { return kv_serial; }
 // The tag layer's writes (codeplug_tag.c): none in these tests
-bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len) { (void)key; (void)value; (void)len; return false; }
-bool codeplug_kv_remove(uint16_t key) { (void)key; return false; }
+bool codeplug_kv_set(uint16_t key, const void *value, uint16_t len)
+{
+	if (key != CODEPLUG_KEY_KE_POWER_TRIM || len != 2 || kv_trim_fails) {
+		return false;
+	}
+	memcpy(kv_trim, value, 2);
+	kv_trim_len = 2;
+	return true;
+}
+bool codeplug_kv_remove(uint16_t key)
+{
+	if (key != CODEPLUG_KEY_KE_POWER_TRIM || kv_trim_fails) {
+		return false;
+	}
+	kv_trim_len = -1;
+	return true;
+}
 // The walk: c->at the next single key to try, up to CODEPLUG_KEY_TX_DENY_TONE, then the Tier III keys in order
 void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 {
@@ -7636,6 +7669,70 @@ static bool rx_band_has(uint32_t hz)
 	}
 	return false;
 }
+
+#if CONFIG_POWER_TRIM
+// One key-up on the channel in use: how often the board got the trim, and the values in trim_got
+static unsigned trim_keyed(void)
+{
+	trim_calls = 0;
+	req(RREQ_PTT, 1);
+	run(200);
+	req(RREQ_PTT, 0);
+	run(300);
+	return trim_calls;
+}
+
+// Settings > Advanced > Power trim: the rows read and take the codeplug's key (in range only, by a storage job), and
+// the core hands it to the board before each key-up, clamped; without the key, 0
+static void test_power_trim(void)
+{
+	setup_codeplug();
+	kv_trim_len = -1;
+	start();
+	CHECK(ui_svc_setting_get(UI_SET_POWER_TRIM_VHF) == 0 && ui_svc_setting_get(UI_SET_POWER_TRIM_UHF) == 0);
+	CHECK(trim_keyed() == 1 && trim_got[0] == 0 && trim_got[1] == 0);
+	CHECK(!ui_svc_setting_set(UI_SET_POWER_TRIM_UHF, POWER_TRIM_MAX + 1));
+	CHECK(!ui_svc_setting_set(UI_SET_POWER_TRIM_VHF, POWER_TRIM_MIN - 1));
+	CHECK(ui_svc_setting_set(UI_SET_POWER_TRIM_VHF, 12) && ui_svc_setting_set(UI_SET_POWER_TRIM_UHF, -24));
+	CHECK(ui_svc_setting_get(UI_SET_POWER_TRIM_UHF) == -24 && kv_trim_len == -1);	// before the write too
+	ui_svc_keys_poll();
+	// The job is posted, not run: a further step keeps the other band's new value, and is written next
+	CHECK(storage_job_busy() && ui_svc_setting_get(UI_SET_POWER_TRIM_VHF) == 12);
+	CHECK(ui_svc_setting_set(UI_SET_POWER_TRIM_UHF, -26));
+	storage_job_poll();
+	CHECK(kv_trim_len == 2 && kv_trim[0] == 12 && kv_trim[1] == -24);
+	CHECK(ui_svc_setting_get(UI_SET_POWER_TRIM_VHF) == 12 && ui_svc_setting_get(UI_SET_POWER_TRIM_UHF) == -26);
+	ui_svc_keys_poll();
+	storage_job_poll();
+	CHECK(kv_trim[0] == 12 && kv_trim[1] == -26);
+	CHECK(trim_keyed() == 1 && trim_got[0] == 12 && trim_got[1] == -26);
+	// A codeplug's value out of range is held to it, on the screen and on the air. Another length is none
+	kv_trim[0] = -100;
+	kv_trim[1] = 100;
+	ui_svc_keys_poll();
+	CHECK(ui_svc_setting_get(UI_SET_POWER_TRIM_VHF) == POWER_TRIM_MIN);
+	CHECK(trim_keyed() == 1 && trim_got[0] == POWER_TRIM_MIN && trim_got[1] == POWER_TRIM_MAX);
+	kv_trim_len = 1;
+	CHECK(trim_keyed() == 1 && trim_got[0] == 0 && trim_got[1] == 0);
+	kv_trim_len = 2;
+	// A failed write: the stored value shows again
+	kv_trim[0] = kv_trim[1] = 4;
+	kv_trim_fails = true;
+	CHECK(ui_svc_setting_set(UI_SET_POWER_TRIM_VHF, 10));
+	ui_svc_keys_poll();
+	storage_job_poll();
+	ui_svc_keys_poll();
+	CHECK(ui_svc_setting_get(UI_SET_POWER_TRIM_VHF) == 4 && !storage_job_busy());
+	kv_trim_fails = false;
+	// Both 0: the key goes
+	CHECK(ui_svc_setting_set(UI_SET_POWER_TRIM_VHF, 0) && ui_svc_setting_set(UI_SET_POWER_TRIM_UHF, 0));
+	ui_svc_keys_poll();
+	storage_job_poll();
+	ui_svc_keys_poll();
+	CHECK(kv_trim_len == -1 && !storage_job_busy());
+	CHECK(trim_keyed() == 1 && trim_got[0] == 0 && trim_got[1] == 0);
+}
+#endif
 
 static void test_rx_ext(void)
 {
@@ -15571,6 +15668,9 @@ int main(void)
 	test_ui_settings();
 	test_soft_volume();
 	test_side_keys();
+#if CONFIG_POWER_TRIM
+	test_power_trim();
+#endif
 	test_rx_ext();
 	test_error_paths();
 	test_ptt_line_stuck();

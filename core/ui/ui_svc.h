@@ -567,6 +567,8 @@ typedef enum {
 	UI_SET_BT_AUDIO,	// Settings > Connections > Bluetooth headset (settings_t.bt_audio)
 	UI_SET_BT_MIC,		// ... > Headset mic, hal_bt_mic_t (settings_t.bt_mic)
 #endif
+	// KE0TSE: Settings > Advanced > Power trim, per cent of the PA drive (CODEPLUG_KEY_KE_POWER_TRIM)
+	UI_SET_POWER_TRIM_VHF, UI_SET_POWER_TRIM_UHF,
 	UI_SET_COUNT
 } ui_setting_t;
 
