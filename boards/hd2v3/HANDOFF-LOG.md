@@ -623,3 +623,10 @@ whole-percent build has not been measured. No tuning, installation or push.
   and first successful FM poll voltage on page 4. One loaded sample cannot establish minimum
   voltage. No change to drive or safety limits. Normal and synthetic bench TX each passed six
   codec cases, including simulated sag. Normal TX passed image and stack checks. No install or push.
+
+- December 29 · Prepared private HD2-FM-Voltage.html from a45fab6 with bench trims off.
+  TX 514196 bytes and RX 502116 bytes passed image and stack checks. Verified embedded hashes.
+  Node with simulated UI passed button, invalid backup, application bounds and restore gate checks.
+  Chromium unavailable. No real serial install or restore tested with this page. No push or release.
+  Repeat stock VHF High before changing firmware. Then record High FM forward watts and page 4
+  pre-key and loaded mV at 146.550 and 446.050 MHz with the same load and meter.

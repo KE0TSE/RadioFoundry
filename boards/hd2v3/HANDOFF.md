@@ -8,8 +8,8 @@ Updated December 29, 2026
 
 ## Resume here
 
-Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The full firmware is installed on his radio through the stock
-bootloader and the programming cable. Both chips are backed up.
+Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The owner restored stock for comparison. Both chips are backed up.
+Private HD2-FM-Voltage.html prepared from a45fab6. Awaiting owner measurements.
 
 | State | What |
 |---|---|
@@ -238,7 +238,8 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    percentage point. Keep it private and outside commits. A missing file stops the target build.
    Each valid adjustment is limited to one percentage point above factory and strictly below
    the next original drive. High, DMR, other frequencies and low battery use the regular path.
-   Both image checks passed for the earlier 30582d1. Verify rollback before any installer.
+   Both a45fab6 images passed offline checks. Restore write limits passed synthetic checks only.
+   Physical rollback with this page remains unverified.
    Ask before each push to KE0TSE only. No release or CI.
 
 2. **Stabilize DMR and FM.** Basic voice works. Check receive after repeated PTT and idle, both
