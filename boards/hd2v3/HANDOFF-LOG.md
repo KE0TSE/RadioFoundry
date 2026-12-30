@@ -1083,3 +1083,22 @@ On dm32 and db25d the files changed here compile to the same linked code as befo
 
 To check on the radio: the first start with its time on Diagnostics, page 2. The second start without the wait. Channels and settings as before.
 Then an ID database larger than 4.6 MB, with a high ID looked up, and stock's data unchanged by a backup before and after.
+
+## December 30, 2026 · boot loop on 5624aa2d
+
+Joe saw the MM ComTech logo repeat every second or two immediately after a successful install.
+The Fork web site job bundled ke0tse-20261230-5624aa2d. No radio crash record was available.
+The first-start display delays allow idle to run. The 16 MiB scan then keeps idle out and fed only
+the hardware watchdog. With crash logging enabled the tick interrupt uses the software feed time
+and can call the hang handler after 3 s of a 4 s timeout. This explains a possible reset before
+the marker is written and another full scan next boot. Actual reset cause on the radio is unconfirmed.
+
+Use watchdog_kick after each completed 128 KiB of scan progress. Keep hang detection enabled and
+the same write guards, map, marker and scan. The host regression links the real watchdog logic,
+models an idle pass and a 2 MB/s scan, and checks the hang predicate during reads. The old code
+failed this assertion. Recovery on the radio is pending. Do not repeat unrelated RF tests.
+
+With the fix, full-test passed all six codec cases per profile, including the timed scan.
+C-SKY image-check and stack-check passed for default, HD2_TX=on and the GPS/APRS release profile.
+The release test build used 697,488 bytes of flash and 154,312 bytes of RAM. Documentation links passed.
+No radio was connected during these checks.

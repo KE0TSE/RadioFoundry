@@ -231,8 +231,14 @@ static void test_starts(void)
 	blank_high();
 	splashes = feeds = 0;
 	unsigned p = programs, e = erases;
+	// The panel delays let idle run before the scan. The tick checks software time even if hardware was fed.
+	uint32_t start = hal_millis();
+	watchdog_idle(start);
+	timed_scan = true;
 	uint64_t r = high_read;
 	assert(f->init() && high_on() && mark_there() && programs == p + 1 && erases == e && !chip_high);
+	timed_scan = false;
+	assert(hal_millis() - start >= 8000u && watchdog_state()->feeds == 1);
 	assert(high_read - r >= 16u << 20 && splashes == 1 && feeds >= 100);
 	expect_line("store 2-8 + 32-48");
 	unsigned c = commands;

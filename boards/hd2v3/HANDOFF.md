@@ -8,6 +8,12 @@ Updated December 30, 2026
 
 ## Resume here
 
+**December 30 · boot loop takes priority.** Do not reinstall 5624aa2d. Joe reports a successful install
+followed by the MM ComTech logo repeating every second or two. The deployed build is confirmed by
+Fork web site run 52780997130. The slow first-start storage scan can trip the software hang detector.
+See the boot-loop entry in HANDOFF-LOG.md. Recovery on hardware is pending. Keep the radio off until
+a corrected image is published and its version verified. Earlier trial notes below are historical.
+
 Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The owner restored stock for comparison. Both chips are backed up.
 Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed. The owner subsequently installed d08c1c0 FM Trial 2.
 
@@ -287,6 +293,11 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 - Second PLL: not needed for the panel diagnostic (7.1). PTC0: 7.6.
 
 ## Next work in priority order
+
+**First restore startup.** Joe runs Fork web site from main with the approved mmcomtech-hd2v3 revision.
+Verify the new HD2 version before Install. Check for the home screen, Diagnostics page 2 store line and
+scan time, existing settings and channels, then one normal restart. Stop if the logo cycles. No database
+import or Bluetooth tests until boot is stable. Do not reset settings or erase storage.
 
 1. **Power levels accepted for now.** Owner deferred further calibration and requested uniform
    adjustments across VHF and UHF. See December 29 log. Everyday builds use two rows in

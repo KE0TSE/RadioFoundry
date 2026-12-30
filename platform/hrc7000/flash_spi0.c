@@ -20,7 +20,7 @@
 #include "hal_time.h"
 #ifdef HRC_FLASH_HIGH_AT
 #include <string.h>
-#include "hal_watchdog.h"
+#include "app/watchdog.h"
 #endif
 #include "FreeRTOS.h"
 #include "semphr.h"
@@ -232,7 +232,7 @@ static hrc_flash_high_t check_blank(void)
 				}
 			}
 		}
-		hal_watchdog_feed();	// the start-up task keeps the idle task out meanwhile
+		watchdog_kick(hal_millis());	// feed hardware and refresh the tick interrupt's hang check
 	}
 	return HRC_FLASH_HIGH_ON;
 }

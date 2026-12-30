@@ -39,6 +39,7 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 #include "pins.h"
 #include "rf_link.h"
 #include "ui/fmt.h"
+#include "app/watchdog.h"
 
 static uint32_t now_us;
 static unsigned lock_depth;
@@ -582,6 +583,7 @@ static bool selected;
 static bool any_read;	// a test of the driver itself reads elsewhere
 static unsigned commands;
 static uint64_t bus_bytes, high_read;
+static bool timed_scan;
 // Faults and cuts, for test_high.h
 static bool faulty;			// the register may be left behind when the lock is given
 static unsigned fault_in, fault_len;	// from the Nth command on this many fail on the bus
@@ -689,6 +691,10 @@ bool hrc_ssi_xfer(uint32_t base, const uint8_t *tx, uint8_t *rx, uint32_t len)
 	if (!tx && rx && len && cmd[0] == 0x03 && cmd_len == 4 && !chip_4byte && !chip_busy && from >= HIGH_PHYS && from + len <= HIGH_PHYS_END) {
 		memcpy(rx, chip + from, len);	// the same at once: the high window's check reads 16 MiB
 		high_read += len;
+		if (timed_scan) {
+			now_us += len / 2u;	// 2 MB/s, about eight seconds for the first scan
+			assert(!watchdog_hung(hal_millis(), 4000u));
+		}
 		cmd_len += len;
 		return true;
 	}
