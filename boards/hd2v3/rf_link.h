@@ -63,6 +63,7 @@ hd2_carrier_t hd2_rf_packet(uint32_t hz, uint8_t gain, uint16_t *driver);	// as 
 bool hd2_rf_burst_on(void);	// the RF task's two. The radio task keeps off the chip meanwhile (hd2_tx_live)
 bool hd2_rf_burst_off(void);
 bool hd2_rf_dmr_listen(bool listen);	// between a transmission's bursts, while a repeater is waited for
+bool hd2_rf_dmr_resume(uint32_t hz);	// after its last burst: receiving hz again, as hd2_rf_tune_dmr left it
 bool hd2_rf_voice_words(uint16_t words[4]);	// registers 0x41, 0x59, 0x58 and 0x3A as the chip gives them back
 // The chip answers and still transmits. control: register 0x30
 bool hd2_rf_transmitting(uint16_t *control);

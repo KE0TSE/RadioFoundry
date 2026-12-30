@@ -41,7 +41,14 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 static uint32_t now_us;
 static unsigned lock_depth;
 
-uint32_t hal_millis(void) { return now_us / 1000; }
+uint32_t hal_millis(void)	// goes on past the microseconds' wrap, as the radio's does
+{
+	static uint64_t all;
+	static uint32_t last;
+	all += now_us - last;
+	last = now_us;
+	return (uint32_t)(all / 1000);
+}
 uint32_t hal_micros(void) { return now_us; }
 static void on_delay_us(uint32_t us);
 void hal_delay_us(uint32_t us)
@@ -282,7 +289,13 @@ void hrc_irq_enable(uint8_t source, bool on)
 }
 uint32_t hrc_modem_irqs_mask(void) { return modem_on; }
 void hrc_modem_irqs_restore(uint32_t saved) { modem_on = saved; }
-uint32_t hrc_micros(void) { return now_us; }
+static bool list_clears;	// the chip's interrupt list, cleared by the driver before it looks at the clock
+uint32_t hrc_micros(void)
+{
+	if (list_clears)
+		REG32(HRC7000_REG_BASE + C7_SYS_INTERP_LIST) = 0;
+	return now_us;
+}
 void hrc_timer_oneshot(uint8_t n, uint32_t us)
 {
 #if HD2_TRANSMIT
@@ -309,9 +322,19 @@ void hrc_timer_periodic(uint8_t n, uint32_t us)
 // The data service: what it says is starting or on air
 static const char *data_name = "sms";
 static bool data_busy, data_waits;
-bool dmrDataServiceIsBusy(void) { return data_busy; }
-bool dmrDataServicePendingIsOwn(void) { return data_waits; }
-const char *dmrDataServiceTxStartingName(void) { return data_name; }
+#if HD2_AUTO_REPLY
+bool real_data_busy(void);	// tests/real_data.c
+bool real_data_pending_own(void);
+const char *real_data_name(void);
+#else
+#define real_data_busy() false
+#define real_data_pending_own() false
+#define real_data_name() ""
+#endif
+static bool real_data;		// the core's own service runs (test_calls.h)
+bool dmrDataServiceIsBusy(void) { return real_data ? real_data_busy() : data_busy; }
+bool dmrDataServicePendingIsOwn(void) { return real_data ? real_data_pending_own() : data_waits; }
+const char *dmrDataServiceTxStartingName(void) { return real_data ? real_data_name() : data_name; }
 #endif
 
 #if !HD2_TRANSMIT
@@ -1455,7 +1478,7 @@ static void test_dmr(bool codec)
 	expect_bias(false);
 	safe();
 #endif
-	assert(!r->dmr_tx_end);
+	assert(!r->dmr_tx_end == !HD2_TRANSMIT);
 
 	for (int bw = RADIO_BW_12K5; bw <= RADIO_BW_25K; ++bw) {
 		assert(r->rx(446000000, bw, &none));
@@ -1756,6 +1779,7 @@ static void note(char c)
 }
 
 static bool key_narrow;
+static uint32_t pa_from, pa_cut;	// a burst's pins, and how long after them the guard cut
 static uint8_t key_level;
 static int key_mic;
 static subtone_t key_tone = {TONE_CTCSS, 1000};
@@ -1836,6 +1860,8 @@ static void on_delay_us(uint32_t us)
 		limit_due += 1000;
 		limit_isr();
 		sync_pins();
+		if (was && !hd2_tx_live())
+			pa_cut = now_us - pa_from;
 		if (was && !hd2_tx_live() && !on_call)
 			note('L');
 	}
@@ -2006,7 +2032,7 @@ static void test_voice_tx(void)
 	hd2_cal_load();
 }
 
-static uint32_t call_hz, call_rx, pa_from, pa_longest, next_slot, rftx_at, rfrx_at, rfrx_next;
+static uint32_t call_hz, call_rx, pa_longest, next_slot, rftx_at, rfrx_at, rfrx_next;
 static unsigned bursts_seen, voices, tx_done;
 static bool no_rftx, no_rfrx, no_slots, feed;
 
@@ -2045,7 +2071,7 @@ static void on_call_event(const dmr_event_t *ev, void *ctx)
 // The modem's slots every 30 ms, its RF TX interrupt the lead before a burst, and RF RX 2.6 ms before its slot ends
 static void modem_irqs(void)
 {
-	if (!on_call || !next_slot)
+	if ((!on_call && !real_data) || !next_slot)
 		return;
 	if ((int32_t)(now_us - next_slot) >= 0) {
 		next_slot += 30000;
@@ -2098,7 +2124,7 @@ static void pass(unsigned ms)
 		if (!in_air())
 			assert(DAC_DATA_B == 0);
 		else
-			assert(now_us - pa_from < 35200);
+			assert(now_us - pa_from < 36100);
 	}
 }
 
@@ -2320,6 +2346,7 @@ static void test_dmr_tx(void)
 		pass(60);
 		assert(!in_air() && !hd2_tx_live() && !strcmp(result(), "burst over 35 ms"));
 		rf_lost = false;
+		assert(pa_cut >= 35000 && pa_cut < 36200);
 		no_slots = false;
 		pass(100);
 		assert(!in_air());
@@ -2419,7 +2446,7 @@ static void test_dmr_tx(void)
 	hd2_tx_diag(&t);
 	blocked = t.blocked;
 	data_busy = true;
-	static const char *const own[] = {"other", "ars", "reply", "emergency", "udp", "mesh", "sms", "sms"};
+	static const char *const own[] = {"other", "ars", HD2_AUTO_REPLY ? "lrrp" : "reply", "emergency", "udp", "mesh", "sms", "sms"};
 	for (unsigned i = 0; i < 8; ++i) {
 		dmr_ready();
 		data_name = own[i];
@@ -3063,6 +3090,10 @@ static void test_packet(void)
 }
 #endif
 
+#if HD2_AUTO_REPLY
+#include "test_calls.h"
+#endif
+
 static void test_carrier(void)
 {
 	const hal_radio_t *r = board.radio;
@@ -3572,6 +3603,9 @@ static void test_carrier(void)
 	test_dmr_tx();
 #if HD2_APRS_TX
 	test_packet();
+#endif
+#if HD2_AUTO_REPLY
+	test_calls();
 #endif
 	// Switched off in the middle of the ramp: never again
 	ready();

@@ -37,7 +37,7 @@ enum {
 	// Stock's steps are 8 and 4 turns of a delay loop of unknown length. Ours: 3 ms up, 1.5 ms down
 	UP_US = 50, DOWN_US = 25,
 	BURST_UP_US = 8, BURST_DOWN_US = 5,	// a DMR burst's: 0.5 and 0.3 ms
-	BURST_MAX_MS = 35,	// the PA in one burst
+	BURST_MAX_MS = 35,	// the PA in one burst: never less, and under a tick more
 	WAKE_US = 200,		// for the RF task to start, and the pins
 	SPREAD_US = 600,	// how much later than the shortest key-up others came on the bench
 	LEAD_MAX = 35,		// 3.5 ms
@@ -397,7 +397,7 @@ static void burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
 		return;
 	}
 	burst = true;
-	burst_left = BURST_MAX_MS;
+	burst_left = BURST_MAX_MS + 1;	// the first tick may come at once
 	if (raise(HD2_PA_EN, true) && raise(HD2_UHF, last.hz >= 400000000u) && raise(HD2_TX_ON, true))
 		ramp(last.drive, true, BURST_UP_US);
 }
@@ -493,7 +493,7 @@ bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 	return true;
 }
 
-static void stop_dmr(void)
+static bool stop_dmr(void)
 {
 	bool cut_short = was_cut;
 	if (hrc_dmr_tx_active())
@@ -512,6 +512,12 @@ static void stop_dmr(void)
 	hrc_rfburst_stats(&st);
 	if (st.up_max_us + 100 > slowest)
 		slowest = st.up_max_us + 100;	// the next transmission's lead covers it
+	return !cut_short;
+}
+
+bool hd2_tx_stop_dmr(void)
+{
+	return sending && stop_dmr();
 }
 
 void hd2_tx_stop(void)

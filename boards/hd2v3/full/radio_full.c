@@ -8,6 +8,9 @@
 #include "hal_time.h"
 #include "hd2_full.h"
 #include "platform.h"
+#if HD2_TRANSMIT
+#include "dmr_glue.h"
+#endif
 #include "radio/radio.h"
 #include "rf_link.h"
 
@@ -136,7 +139,7 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
 	bool ok;
 	if (dmr) {
-		ok = hd2_tx_start_dmr(hz, power, hd2_dmr_own_id(), hd2_dmr_by_user());
+		ok = hd2_tx_start_dmr(hz, power, hd2_dmr_own_id(), hd2_dmr_by_user() || hd2_dmr_answer());
 	} else {
 		hd2_voice_t voice = { .bw = bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5, .tone = tone_type(tone),
 				      .value = tone != NULL ? tone->value : 0, .mic = hd2_cal.mic };
@@ -151,6 +154,14 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 static void tx_off(void)
 {
 	end_tx();
+}
+
+// After a DMR transmission that ended in order the last burst left the chip receiving on the channel. Only the words of the
+// transmission go back then: a full tune takes the receiver away for tens of milliseconds, just when the answer comes
+void hd2_dmr_tx_end(void)
+{
+	if (!hd2_tx_stop_dmr() || !dmr || !want.set || !hd2_rf_dmr_resume(want.hz))
+		end_tx();
 }
 
 #if HD2_APRS_TX
@@ -242,7 +253,7 @@ const hal_radio_t hd2_radio = {
 	.init = init, .set_mode = set_mode, .rx = rx, .tx = tx, .tx_off = tx_off,
 	.status = status, .rx_watch = watch, .audio = hd2_audio,
 #if HD2_TRANSMIT
-	.mic_gain = mic_gain,
+	.mic_gain = mic_gain, .dmr_tx_end = hrc_dmr_tx_end,
 #endif
 #if RFOUNDRY_NO_PCM
 	.beep_tone = hd2_tone, .beep_lead_ms = 20

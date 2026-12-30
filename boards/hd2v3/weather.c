@@ -556,6 +556,19 @@ bool hd2_rf_dmr_listen(bool listen)
 	return ok;
 }
 
+// Radio task, the transmission over, no burst on: the chip receives since the last burst's end, or never stopped. Its words are
+// put back and that is all
+bool hd2_rf_dmr_resume(uint32_t hz)
+{
+	if (fault || chip.mode != AT1846S_MODE_DMR || hz != dmr_rx_hz || !kept_n || !hd2_rf_dmr_listen(true))
+		return false;
+	kept_n = 0;
+	band(hz >= 400000000u);
+	enable(true);	// the end of the transmission left every pin in its safe state
+	receiving = true;
+	return true;
+}
+
 // The RF task, each burst: HD2_BURST_WRITES register writes, then the pins (tx_full.c)
 bool hd2_rf_burst_on(void)
 {

@@ -710,7 +710,7 @@ are set for the same 4FSK deviation, so about the same is expected here, and the
 carrier, one-sided or distorted tones, or a level far off.
 
 **Timers.** Timer 4 is the transmission's guard in every transmitting build. It ticks every millisecond from before the RF chip's
-set-up to the end, and its handler counts down the transmission's limit and a DMR burst's 35 ms. Nothing else in the image starts,
+set-up to the end, and its handler counts down the transmission's limit and a DMR burst's (35 to 36 ms). Nothing else in the image starts,
 stops or reloads it, or registers its interrupt. The tones' FIFO is topped up on timer 3 (`HRC_AFSK_TIMER`), which the DMR glue
 registers but never arms on this board. Interrupts don't nest, so a handler that never returned would hold the guard off too.
 The 4 s watchdog is the last resort for that, as before.
@@ -740,3 +740,26 @@ channel widths, frequency error during the tones, decoding by a second radio.
 
 If the bench shows a bare carrier, the remaining candidate is the RF chip's own tone generator, the one stock's DTMF uses. It takes register
 writes at the rate of the bits (833 us each), against 569 us for one write at our present bus speed, so it isn't a drop-in replacement.
+
+### 7.21 Automatic answers on DMR
+
+What the port does, tested on the host model only. In the trial image (7.20) the data service's answers to what is addressed to our own
+DMR ID go out by themselves, as on the other DMR radios of this firmware. Every other build refuses them, as before.
+
+| Answer | To |
+|---|---|
+| ETSI response (ACK, selective ACK, NACK), then a TMS ACK for a TMS text | a text, or other confirmed data, sent to our ID. A text to a group gets none |
+| Call alert acknowledgment | a call alert to our ID, if the setting is on |
+| Radio check answer | a radio check to our ID, if the setting is on |
+
+They wait for a clear channel as all data does (direct mode 120 ms, through a repeater 180 ms and 3 s after a call), for at most 3 s, and
+pass the board's checks: own ID, PTT up, band, power table, battery, RF chip, 30 s limit. The core's TX inhibit stops them first. The
+board lets through only the control blocks of these answers. Alarms, registration, positions in reply to a request, relayed messages and
+the trunking engine's requests stay refused.
+
+**End of a DMR transmission.** The last burst's end leaves the RF chip receiving. The port then writes back only the words that differ
+(1.1 ms in the model at 569 us a write) in place of a full tune (6.8 ms), since an acknowledgment may come 30 ms after our last burst.
+
+**After a long idle time** no fault was found: texts, their acknowledgments and private calls work in the model after 20 and 75 minutes, past
+the wrap of the microsecond clock, direct and through a repeater that has to be woken. Before this change a text to this radio was shown but
+never acknowledged, so its sender tried again and reported a failure.

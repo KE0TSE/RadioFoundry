@@ -43,7 +43,7 @@ enum {
 };
 
 #if HD2_TRANSMIT
-static const hrc_dmr_board_t glue = { .burst = &hd2_burst };
+static const hrc_dmr_board_t glue = { .burst = &hd2_burst, .tx_end = hd2_dmr_tx_end };
 #else
 static const hrc_dmr_board_t glue = {0};	// receive only
 #endif
@@ -56,7 +56,9 @@ static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio tas
 #if HD2_TRANSMIT
 // The one gate for everything DMR that could transmit. A transmission begins only while tx_full.c has one on, and with PTT held
 // or for what the user asked the data service for. Then only its own bursts pass, and the wake-up of a repeater before them.
-// Nothing that the core sends by itself: answers, acknowledgments, registration, positions, alarms, probes
+// With HD2_AUTO_REPLY also the data service's answers to what came to our own ID (spec 7.21): the acknowledgment of a text or
+// of other confirmed data, of a call alert, and the answer to a radio check. Nothing else that the core sends by itself:
+// registration, positions, alarms, probes, relayed messages
 hal_dmr_modem_t hd2_dmr;
 static uint32_t own_id;
 
@@ -89,14 +91,28 @@ bool hd2_dmr_by_user(void)
 	const char *what = dmrDataServiceTxStartingName();
 	return !strcmp(what, "sms") || !strcmp(what, "ip") || !strcmp(what, "signal");
 }
+
+bool hd2_dmr_answer(void)
+{
+	return HD2_AUTO_REPLY && dmrDataServiceIsBusy() && !dmrDataServicePendingIsOwn() &&
+	       !strcmp(dmrDataServiceTxStartingName(), "reply");
+}
+
+// The control blocks of an answer: a text acknowledgment's preambles, and the two answers. No request, no remote control
+static bool answer_csbk(const uint8_t *p)
+{
+	uint8_t opcode = p[0] & 0x3F;
+	return opcode == DMR_CSBKO_PREAMBLE || opcode == DMR_CSBKO_CALL_ALERT_ACK || opcode == DMR_CSBKO_RADIO_CHECK;
+}
 _Static_assert(!CONFIG_DMR_IP_GATEWAY && !CONFIG_NET_PPP && DMR_DATA_TMS_ACK_IS_REPLY, "every ip list is the user's text");
 
-static bool voice_ok, data_ok;	// what the transmission begun last may hold
+static bool voice_ok, data_ok, answer;	// what the transmission begun last may hold. answer: data_ok for that
 
 static bool gate_begin(dmr_timing_t timing, int8_t ts, dmr_access_t access)
 {
 	voice_ok = !hrc_pin_read(HD2_PTT);
-	data_ok = hd2_dmr_by_user();
+	answer = hd2_dmr_answer();
+	data_ok = answer || hd2_dmr_by_user();
 	return hd2_tx_may_begin(data_ok) && hrc_dmr.tx_begin(timing, ts, access);
 }
 
@@ -111,7 +127,7 @@ static bool gate_queue(const dmr_tx_burst_t *b)
 		ok = voice_ok || data_ok;
 		break;
 	case DMR_BURST_CSBK:
-		ok = data_ok || (b->payload[0] & 0x3F) == 0x38;	// BS_Dwn_Act, the wake-up (TS 102 361-2)
+		ok = (data_ok && (!answer || answer_csbk(b->payload))) || (b->payload[0] & 0x3F) == 0x38;	// BS_Dwn_Act, the wake-up (TS 102 361-2)
 		break;
 	case DMR_BURST_MBC_HEADER: case DMR_BURST_MBC_CONT: case DMR_BURST_DATA_HEADER: case DMR_BURST_RATE_12_DATA:
 	case DMR_BURST_RATE_34_DATA: case DMR_BURST_RATE_1_DATA: case DMR_BURST_USBD:

@@ -118,7 +118,7 @@ data and repeaters have not been keyed yet: first with a dummy load, and after t
 | Frequencies | Inside 144 to 148 and 420 to 450 MHz, the edges themselves refused |
 | Voice | While PTT itself is held, after it has been up for 0.1 s. FM with the channel's bandwidth and CTCSS or DCS. DMR with its talkgroup, color code and slot, and never without a DMR ID |
 | Data | DMR texts, call alerts and radio checks that the user sends. Nothing else goes without PTT |
-| Length | 180 s by a hardware timer of its own (timer 4), 30 s for data, besides the menu's time-out. A DMR call may finish for 1 s after PTT. One DMR burst: 35 ms |
+| Length | 180 s by a hardware timer of its own (timer 4), 30 s for data, besides the menu's time-out. A DMR call may finish for 1 s after PTT. One DMR burst: 35 to 36 ms |
 | Again | 0.3 s after a normal end, 3 s after a cut or a failure |
 | Mic gain | The setting's middle is the radio's own gain. A step is one count on FM, 2 dB on DMR |
 

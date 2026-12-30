@@ -20,6 +20,9 @@
 #ifndef HD2_APRS_TX
 #define HD2_APRS_TX 0	// config.mk
 #endif
+#ifndef HD2_AUTO_REPLY
+#define HD2_AUTO_REPLY 0	// config.mk
+#endif
 #if CONFIG_APRS_RX
 #include "fm_rx_audio.h"
 extern const hal_afsk_t hd2_afsk;
@@ -111,6 +114,8 @@ bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice);
 extern const hrc_rfburst_board_t hd2_burst;
 bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user);
 bool hd2_tx_may_begin(bool by_user);	// a DMR transmission is on, and PTT is held or by_user: the modem's gate (dmr_full.c)
+bool hd2_dmr_answer(void);	// it answers what came to our own ID (HD2_AUTO_REPLY)
+void hd2_dmr_tx_end(void);	// the glue's end of a transmission (radio_full.c)
 bool hd2_dmr_by_user(void);	// the data service starts or sends something that the user asked for
 extern volatile int8_t hd2_mic_db;	// the Mic gain setting against the table's gains
 uint8_t hd2_mic_gain(int gain, int offset, int top);
@@ -118,6 +123,7 @@ extern hal_dmr_modem_t hd2_dmr;	// the glue's modem behind that gate
 uint32_t hd2_dmr_own_id(void);	// 0: no DMR stack runs, or no ID
 void hd2_dmr_levels(uint32_t hz, uint8_t lead);	// the modem's words for a transmission on hz; 0: for receiving
 void hd2_tx_stop(void);
+bool hd2_tx_stop_dmr(void);	// the same for DMR. True: it ended in order, and the chip receives
 bool hd2_tx_poll(void);
 bool hd2_tx_live(void);
 void hd2_tx_power_off(void);	// before the power hold goes: nothing comes up again

@@ -82,6 +82,8 @@ $(if $(filter $(HD2_APRS_AMP),$(shell seq 1 55)),,$(error HD2_APRS_AMP is 1 to 5
 # The tones run on TIMER_PA, which this board's DMR never arms: TIMER_AFSK is the transmission's guard (tx_full.c).
 # Packets start at the 0.5 W level. APRS settings saved by another build, which could hold automatic beacons or a higher
 # power nobody chose for a radio that transmits, aren't taken over: a mark of their own
+# The trial also answers by itself what is sent to our own DMR ID, as the DM-32UV does (spec 7.21)
+MCU_DEFS += -DHD2_AUTO_REPLY=1
 MCU_DEFS += -DHD2_APRS_TX=1 -DHD2_APRS_AMP=$(HD2_APRS_AMP) -DHRC_AFSK_TIMER=3 -DAPRS_POWER_DEFAULT=1 -DSETTINGS_APRS_STORED=2
 endif
 ifeq ($(CONFIG_APRS),y)
