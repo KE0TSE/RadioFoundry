@@ -572,3 +572,9 @@ past detail matters. Add new entries at the end.
   both bench frequencies, checking rising and falling interpolation, all four selections and
   simulated DAC writes. HD2_TX=on full-test passed. This verifies command calculation only.
   No changes to radio code, factory calibration, limits or installed image.
+
+- December 28 · Stock baseline reviewed with owner against spec 7.16 and the earlier handoff.
+  Only the 0.5 W selection has documented comparisons. Similar below-range indications on each
+  band cannot establish exact RF output. No stock comparison for Low, Mid or High was found.
+  Next spec check is whether FM applies bias or supply compensation after table interpolation.
+  No radio changes.
