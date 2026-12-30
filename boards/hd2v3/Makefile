@@ -55,9 +55,9 @@ test:
 
 # The full image's board files (full/) with the switches its build has, on a model of the radio.
 # $(shell) doesn't get what was given on make's command line
-FULL_DEFS = $(shell $(if $(CONFIG_GPS),CONFIG_GPS=$(CONFIG_GPS)) $(if $(HD2_GPS_TEST),HD2_GPS_TEST=$(HD2_GPS_TEST)) $(if $(HD2_FM_BENCH),HD2_FM_BENCH=$(HD2_FM_BENCH)) $(if $(HD2_TX),HD2_TX=$(HD2_TX)) $(if $(HD2_DMR_WORDS),HD2_DMR_WORDS=$(HD2_DMR_WORDS)) $(MAKE) -s --no-print-directory -C $(ROOT) BOARD=hd2v3 print-vars \
+FULL_DEFS = $(shell $(if $(CONFIG_APRS),CONFIG_APRS=$(CONFIG_APRS)) $(if $(CONFIG_GPS),CONFIG_GPS=$(CONFIG_GPS)) $(if $(HD2_GPS_TEST),HD2_GPS_TEST=$(HD2_GPS_TEST)) $(if $(HD2_FM_BENCH),HD2_FM_BENCH=$(HD2_FM_BENCH)) $(if $(HD2_TX),HD2_TX=$(HD2_TX)) $(if $(HD2_DMR_WORDS),HD2_DMR_WORDS=$(HD2_DMR_WORDS)) $(MAKE) -s --no-print-directory -C $(ROOT) BOARD=hd2v3 print-vars \
 	VARS="MCU_DEFS FEATURE_DEFS" | sed 's/^[A-Z_]*DEFS=//')
-FULL_SRC := $(if $(filter y,$(CONFIG_GPS)),$(ROOT)/platform/hrc7000/gps_hrc.c $(GPS)/gps_rx/gps_power.c $(GPS)/gps_rx/gps_rx.c $(GPS)/nmea_line/nmea_line.c) $(wildcard full/*.c) $(if $(filter on,$(HD2_GPS_TEST)),$(ROOT)/core/position/nmea.c $(GPS)/gps_rx/gps_rx.c $(GPS)/nmea_line/nmea_line.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3.c radio_hd2v3.c \
+FULL_SRC := $(if $(filter y,$(CONFIG_APRS)),$(ROOT)/platform/hrc7000/fm_rx_audio.c) $(if $(filter y,$(CONFIG_GPS)),$(ROOT)/platform/hrc7000/gps_hrc.c $(GPS)/gps_rx/gps_power.c $(GPS)/gps_rx/gps_rx.c $(GPS)/nmea_line/nmea_line.c) $(wildcard full/*.c) $(if $(filter on,$(HD2_GPS_TEST)),$(ROOT)/core/position/nmea.c $(GPS)/gps_rx/gps_rx.c $(GPS)/nmea_line/nmea_line.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3.c radio_hd2v3.c \
 	$(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c $(LCD)/st7735.c $(KEYS)/keymatrix.c \
 	$(ROOT)/drivers/modem/hrc7000/hrc7000.c $(wildcard $(ROOT)/drivers/flash/spi_nor/*.c) \
 	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c platform/hrc7000/audio_pcm.c $(if $(filter on,$(HD2_TX)),platform/hrc7000/dmr_rfburst.c) platform/hrc7000/vocoder.c \

@@ -17,6 +17,12 @@
 #include "modem/hrc7000/hrc7000.h"
 #include "ui/fmt.h"
 #include "rf_link.h"
+#if CONFIG_APRS_RX
+#include "fm_rx_audio.h"
+extern const hal_afsk_t hd2_afsk;
+void hd2_listen_stop(void);
+bool hd2_listen_wide(void);
+#endif
 #if HD2_TRANSMIT
 #include "dmr_rfburst.h"
 #include "hal_dmr_modem.h"

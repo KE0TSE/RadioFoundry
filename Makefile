@@ -114,10 +114,12 @@ MCU_DEFS += -DRFOUNDRY_APRS_TAP=$(if $(filter y,$(BOARD_APRS_TAP)),1,0)
 # (tools/boards.py check validates the file; this only reads the value, and refuses a build without a valid one)
 APRS_TOCALL_ID := $(shell sed -n "s/^aprs_tocall[ 	]*=[ 	]*[\"']\([^\"']*\)[\"'].*/\1/p" boards/$(BOARD)/board.toml 2>/dev/null)
 # A board outside the registry (BOARD_UNLISTED := y in its board.mk, tools/boards.py board_dirs) has no board.toml and no
-# tocall: it can't build APRS
+# tocall. Only explicitly receive-only ports can listen without an on-air identifier.
 ifeq ($(BOARD_UNLISTED),y)
 APRS_TOCALL_ID := 0
+ifneq ($(BOARD_APRS_LISTEN_ONLY):$(BOARD_RX_ONLY):$(CONFIG_APRS_RX),y:y:y)
 $(if $(filter y,$(CONFIG_APRS)),$(error BOARD=$(BOARD) has no board.toml, so no APRS tocall: CONFIG_APRS=n))
+endif
 else ifeq ($(filter $(APRS_TOCALL_ID),1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z),)
 $(error boards/$(BOARD)/board.toml: aprs_tocall "$(APRS_TOCALL_ID)" is not one character 1-9 or A-Z (docs/dev/board-registry.md))
 endif

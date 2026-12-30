@@ -64,6 +64,15 @@ $(if $(filter full steps,$(HD2_CODEC_START)),,$(error HD2_CODEC_START is full or
 MCU_DEFS += -DHD2_CODEC_START_FULL=$(if $(filter full,$(HD2_CODEC_START)),1,0)
 MCU_DEFS += -DHD2_DMR_STOCK_WORDS=$(if $(filter stock,$(HD2_DMR_WORDS)),1,0)
 CONFIG_APRS ?= n
+ifeq ($(CONFIG_APRS),y)
+ifneq ($(HD2_TX):$(HD2_GPS_TEST):$(CONFIG_DMR),off:off:y)
+$(error HD2 APRS requires HD2_TX=off HD2_GPS_TEST=off CONFIG_DMR=y)
+endif
+BOARD_APRS_LISTEN_ONLY := y
+CONFIG_APRS_MAP ?= y
+CONFIG_DUAL_WATCH ?= n
+CONFIG_APRS_IGATE ?= n
+endif
 # Neither the RAM stub, which can write the program flash, nor the debug link, whose register and pin commands could
 # reach the transmitter's pins
 CONFIG_STUB_ENTRY ?= n

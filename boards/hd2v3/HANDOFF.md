@@ -20,7 +20,7 @@ The dwell is an estimate. Keep dual watch disabled in the GPS trial.
 Joseph confirmed GPS across channel changes, clearing and reacquiring the fix,
 Sky, Signal, Grid and shutdown. Status photos confirm 3D fixes with 6 of 10
 and 9 of 13 satellites used. Three starts returned valid sentences in 517–518 ms.
-TX, dual watch and APRS are off. Next evaluate APRS reception. The earlier diagnostic's
+TX, dual watch and APRS are off. An uninstalled APRS receive trial is ready for bench checks. The earlier diagnostic's
 off-state UART observation remains unresolved because this driver masks interrupts
 when off. See HANDOFF-LOG.md for the test conditions.
 

@@ -16,6 +16,13 @@
 #include "board.h"
 #include "bus/i2c_gpio/i2c_gpio.h"
 #include "config.h"
+#if CONFIG_APRS_RX
+#include "aprs/aprs.h"
+void aprs_rx_stats(aprs_rx_stats_t *s)
+{
+	*s = (aprs_rx_stats_t){ .peak = 1234, .frames = 3, .fcs_errors = 1 };
+}
+#endif
 #include "codec_slot.h"
 #include "dmr/ambe/ambeVoice.h"
 #include "dmr_glue.h"
@@ -1389,7 +1396,7 @@ static void test_sound_page(void)
 	assert(board.diag_line(35, line, sizeof line) && !line[0]);
 	assert(board.diag_line(36, line, sizeof line) && strstr(line, "GPS UART2"));
 #else
-	assert(board.diag_line(35, line, sizeof line) == HD2_TRANSMIT);
+	assert(board.diag_line(35, line, sizeof line) == (HD2_TRANSMIT || CONFIG_APRS_RX));
 #endif
 	assert(board.diag_line(23, line, sizeof line) && !line[0]);
 	memcpy(after, (void *)(uintptr_t)HRC7000_REG_BASE, sizeof after);
@@ -1403,7 +1410,39 @@ static void test_dmr(bool codec)
 	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
 	radio_status_t st;
 	static uint16_t fm[2][2][128];
-	assert(board.caps & CAP_DMR && board.dmr == (HD2_TRANSMIT ? HD2_MODEM : &hrc_dmr) && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && board.air == &hrc_air && !board.afsk);
+	assert(board.caps & CAP_DMR && board.dmr == (HD2_TRANSMIT ? HD2_MODEM : &hrc_dmr) && board.vocoder == &hd2_vocoder && board.audio == &hd2_pcm && board.air == &hrc_air && !!board.afsk == CONFIG_APRS_RX);
+#if CONFIG_APRS_RX
+	const hal_afsk_t *af = board.afsk;
+	assert(!af->tx_start && !af->tx_stop && !af->tx_busy && af->rx_ungated);
+	assert(r->rx(144390000, RADIO_BW_25K, &none));
+	r->audio(false);
+	assert(af->rx_start() && modem_on && !amp_heard() && !(rf[0][0x30] & 0x80));
+	expect_bias(true);
+	assert(!af->rx_start());
+	MODEM(C7_FM_ADDR_SW) = 1;
+	hd2_modem.buf[C7_FM_RX_AUDIO] = 0x12;
+	hd2_modem.buf[C7_FM_RX_AUDIO + 1] = 0x34;
+	MODEM(C7_SYS_INTERP_LIST) = 1u << 14;
+	modem_isr[0]();
+	MODEM(C7_SYS_INTERP_LIST) = 0;
+	int16_t samples[HRC7000_FM_RX_SAMPLES];
+	assert(af->rx_read(samples, HRC7000_FM_RX_SAMPLES) == HRC7000_FM_RX_SAMPLES && samples[0] == 0x1234);
+	r->audio(true);
+	assert(fm_heard());
+	r->audio(false);
+	assert(!amp_heard() && !(rf[0][0x30] & 0x80));
+	// The host register model never clears the pending bit. Each ISR pass sees it again.
+	uint32_t blocks, lost;
+	af->rx_stats(&blocks, &lost);
+	assert(blocks > 0 && lost == 0);
+	diag_has("APRS blocks ");
+	diag_has("peak 1234 fail 0");
+	diag_has("frames 3 fcs 1");
+	af->rx_stop();
+	assert(!modem_on && (rf[0][0x30] & 0x80));
+	expect_bias(false);
+	safe();
+#endif
 	assert(!r->dmr_tx_end);
 
 	for (int bw = RADIO_BW_12K5; bw <= RADIO_BW_25K; ++bw) {

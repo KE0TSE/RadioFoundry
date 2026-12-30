@@ -880,3 +880,14 @@ pages show the same satellite counts as Status.
 Both Grid photos show the same six-character Maidenhead locator and display
 coordinates in decimal degrees and degrees, minutes and seconds. The photos
 do not tie either fix to a specific restart. Location data and images omitted.
+
+## APRS reception and radar · awaiting owner hardware checks
+
+GPS interface RX remains installed. The next private trial enables the shared
+APRS decoder and APRS map with GPS, TX off and dual watch off. The host model
+received simulated modem samples while the speaker was muted. All six codec
+cases passed with each GPS and APRS combination. The shared radio and APRS
+suites passed 7,423 and 770 checks. The build rejects APRS with HD2_TX=on.
+Check the FM path, packet decoding and station plotting together using the
+[trial checklist](README.md#aprs-receive-and-map-trial). Keep the earlier GPS
+results. There is no hardware APRS result yet.

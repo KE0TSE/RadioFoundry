@@ -8,6 +8,9 @@
 #include <string.h>
 #include "hd2_full.h"
 #include "platform.h"
+#if CONFIG_APRS_RX
+#include "aprs/aprs.h"
+#endif
 #include "rf_link.h"
 #if CONFIG_DMR
 #include "dmr_glue.h"
@@ -167,6 +170,9 @@ void hd2_modem_init(void)
 	hrc7000_fm_idle(&hd2_modem);
 #if CONFIG_DMR
 	hrc_dmr_board_init(&hd2_modem, &glue);
+#if CONFIG_APRS_RX
+	hrc_fm_rx_attach(&hd2_modem);
+#endif
 #if HD2_TRANSMIT
 	gate_init();
 #endif
@@ -196,8 +202,49 @@ static __attribute__((noinline)) void af_bias_off(void)
 	hrc_irq_restore(s);
 }
 
+#if CONFIG_APRS_RX
+_Static_assert(!HD2_TRANSMIT && HRC_DMR_RX_ONLY && RFOUNDRY_RX_ONLY, "APRS trial requires RX only");
+static bool copying;
+
+void hd2_listen_stop(void)
+{
+	if (!copying)
+		return;
+	hrc_fm_rx_stop();
+	hrc_fm_rx_copy(false, false);
+	hd2_rf_listen(false);
+	af_bias_off();
+	copying = false;
+}
+
+static bool listen_start(void)
+{
+	if (copying || !hd2_rf_listen(true))
+		return false;
+	af_bias_on();
+	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);
+	hrc_fm_rx_copy(true, hd2_listen_wide());
+	copying = true;
+	if (!hrc_fm_rx_start()) {
+		hd2_listen_stop();
+		return false;
+	}
+	return true;
+}
+
+// No transmit callbacks, even if a saved profile requests a beacon.
+const hal_afsk_t hd2_afsk = {
+	.rx_rate_hz = HAL_AFSK_RX_RATE(HRC7000_FM_RX_RATE), .rx_ungated = true,
+	.rx_start = listen_start, .rx_stop = hd2_listen_stop,
+	.rx_read = hrc_fm_rx_read, .rx_stats = hrc_fm_rx_stats,
+};
+#endif
+
 void hd2_dmr_enter(void)
 {
+#if CONFIG_APRS_RX
+	hd2_listen_stop();
+#endif
 	swing = false;
 	af_bias_on();
 	hrc7000_dmr_enter(&hd2_modem, hrc7000_mod_bias(hd2_cal.center, HRC7000_MODCAL_DEFAULT), HD2_CODEC_MIC_DB);
@@ -289,6 +336,33 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 	if (len == 0)
 		return false;
 	sb_init(&b, buf, len);
+#if CONFIG_APRS_RX
+	// Follow the GPS lines on page four. The radio task owns the counters.
+	if (i == 35)
+		return true;
+	if (i >= (CONFIG_GPS ? 39 : 36)) {
+		aprs_rx_stats_t stats;
+		uint32_t blocks, lost;
+		hrc_fm_rx_stats(&blocks, &lost);
+		aprs_rx_stats(&stats);
+		switch (i - (CONFIG_GPS ? 39 : 36)) {
+		case 0:
+			hd2_number(&b, "APRS blocks ", blocks);
+			hd2_number(&b, " lost ", lost);
+			return true;
+		case 1:
+			hd2_number(&b, "peak ", stats.peak);
+			hd2_number(&b, " fail ", stats.start_fails);
+			return true;
+		case 2:
+			hd2_number(&b, "frames ", stats.frames);
+			hd2_number(&b, " fcs ", stats.fcs_errors);
+			return true;
+		default:
+			return false;
+		}
+	}
+#endif
 #ifdef HD2_GPS_TEST
 	if (i >= 36)
 		return hd2_gps_line(i - 36, &b);

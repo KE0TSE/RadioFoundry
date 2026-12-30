@@ -6,6 +6,8 @@
 #define HD2_TEST_RTOS_H
 #include <stdint.h>
 #include <stdlib.h>
+#define pvPortMalloc malloc
+#define vPortFree free
 typedef void *SemaphoreHandle_t;
 typedef void *TaskHandle_t;
 #define portMAX_DELAY 0xffffffffu

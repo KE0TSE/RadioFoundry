@@ -22,6 +22,9 @@ typedef enum {
 
 // Idle pins, both amplifiers off. Before anything else here, and enough for codec sound
 void hd2_sound_init(void);
+#if CONFIG_APRS_RX
+bool hd2_rf_listen(bool on);
+#endif
 // Check the chip's ID and set it up, about 400 ms. Also the way back after a bus fault. False: no receiver
 bool hd2_rf_start(void);
 bool hd2_rf_ok(void);

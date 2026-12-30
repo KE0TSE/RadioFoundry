@@ -35,6 +35,10 @@ static void lost(void)
 		++faults;
 }
 
+#if CONFIG_APRS_RX
+bool hd2_listen_wide(void) { return want.bw == AT1846S_BW_25K; }
+#endif
+
 static bool tune(void)
 {
 	receiving = want.set && (dmr ? hd2_rf_tune_dmr(want.hz) : hd2_rf_tune(want.hz, want.bw, want.tone, want.value));

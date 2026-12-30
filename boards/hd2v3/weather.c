@@ -299,6 +299,21 @@ static bool receiving;		// tuned, in FM or DMR
 static bool tuned;		// receiving FM, so it can be heard
 static uint16_t reset_r39;	// 0x39 as the chip's reset leaves it: the shared driver never writes it
 static hd2_sound_t playing;
+#if CONFIG_APRS_RX
+// Keep the demodulator fed even when the speaker is gated or playing a beep.
+static bool listening;
+
+bool hd2_rf_listen(bool on)
+{
+	listening = false;
+	if (!tuned || fault || !mute(!on && playing != HD2_SOUND_FM))
+		return false;
+	listening = on;
+	return true;
+}
+#else
+#define listening false
+#endif
 
 void hd2_sound_init(void)
 {
@@ -315,7 +330,7 @@ void hd2_sound_init(void)
 static bool silence(void)
 {
 	amplifiers_off();
-	bool ok = playing != HD2_SOUND_FM || mute(true);
+	bool ok = playing != HD2_SOUND_FM || listening || mute(true);
 	hrc_pin_out(HD2_FM_AUDIO, false);
 	LINEOUT_CTRL = 0;
 	playing = HD2_SOUND_OFF;
@@ -409,7 +424,7 @@ bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t val
 	receiving = tuned = false;
 	voice_back();
 	leave_dmr();
-	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_FM, bw) || !mute(true) || !audio_values() ||
+	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_FM, bw) || !mute(!listening) || !audio_values() ||
 	    !at1846s_set_rx_tone(&chip, tone, value) || fault) {
 		enable(false);
 		return false;

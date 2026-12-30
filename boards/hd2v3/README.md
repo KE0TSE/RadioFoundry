@@ -877,3 +877,19 @@ hold before building a bootable target. Verify the PA and TX switch stay inactiv
 reset and fault conditions on an isolated bench. Leave flash writes disabled.
 Identify side keys, encoder phase and LCD controller independently.
 Do not derive the V3 wiring or updater from a V2 image.
+
+### APRS receive and map trial
+
+Build with `make -C boards/hd2v3 image-check CONFIG_GPS=y CONFIG_APRS=y HD2_TX=off`.
+Run `make -C boards/hd2v3 full-test CONFIG_GPS=y CONFIG_APRS=y` on the host.
+The unlisted board uses the reserved placeholder for local processing only.
+It has no assigned transmit identifier. Leave dual watch and all sending off.
+
+On one install, tune the North American APRS frequency (144.390 MHz, wide FM,
+no tone). In Tools → APRS confirm the frequency and turn on Mute APRS audio.
+With the VFO still tuned, check Diagnostics page four. Blocks should increase
+and peak should rise above zero with audio. Record lost blocks, failed starts,
+frames and FCS errors. Use Tools → APRS → Stations heard to check reception.
+With a GPS fix, open APRS map, select 1 for tracking and check a station with
+a position. Exit and verify return to the prior channel. An empty map alone
+cannot distinguish quiet air from an audio or decoder fault.

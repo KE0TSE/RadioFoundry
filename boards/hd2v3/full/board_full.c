@@ -97,6 +97,9 @@ const board_t board = {
 	.side_key_names = side_key_names,
 	.side_key_count = sizeof side_keys,
 	.radio = &hd2_radio,
+#if CONFIG_APRS_RX
+	.afsk = &hd2_afsk,
+#endif
 	.power = &hd2_power,
 	.flash = &hrc_flash_spi0,
 #if CONFIG_HOSTLINK

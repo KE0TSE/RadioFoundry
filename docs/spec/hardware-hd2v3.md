@@ -673,3 +673,15 @@ Stock alternates A and B while idle. About 20 passes of up to 20 ms give an esti
 400 ms per side. A signal, call, transmission or hang interval keeps the receiver on
 one side. Traffic on the other side can be missed for that entire interval. The
 duration of the hang interval is unspecified.
+
+### 7.19 APRS receive trial
+
+The port tries the AF input and DAC C bias from §7.14 in FM. While listening,
+the AT1846S output stays unmuted even with the speaker amplifiers off. The
+HR_C7000 copies 8 kHz samples in 256-sample blocks to the shared APRS
+demodulator. Its FM playback stays off. Closing the listener restores normal
+squelch control and releases the copy interrupt before DMR takes over.
+
+This is a proposed receive path. The FM level, packet decoding and freedom
+from speaker leakage still need verification on the HD2. The trial provides
+no AFSK transmit callbacks, transmit bands or DMR transmit path.
