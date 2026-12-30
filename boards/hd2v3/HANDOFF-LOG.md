@@ -1145,3 +1145,34 @@ setting before keying and use brief dummy-load measurements in one install.
 
 All 18 board simulations passed across default, FM/DMR and full GPS/APRS profiles.
 Image and stack checks passed for all three. Documentation links passed.
+
+## December 30, 2026 · D-STAR DV and MM Mesh on top of 4470a0c0b
+
+Joe requested D-STAR first and DMR mesh texting next. One full GPS/APRS build includes both.
+No new radio tests reported. The prior live results covered P25, YSF and NXDN at trial settings.
+
+On a board lending the DMR codec state to P25, D-STAR now uses the aligned union
+shared with idle NXDN and YSF engines. Other platforms retain the P25 idle-memory path.
+Both layouts passed the D-STAR radio-core test. The HD2 uses the built-in MBE2400
+voice codec. A valid MY call is required by the core. D-STAR alone has the half-watt
+setting and 15 s limit for first testing. The modem reports approximate pulse shaping.
+
+The shared MM Mesh service handles the dedicated simplex channel, roles, callsign,
+one hop, expiry and duplicates. User texts use the existing SMS gate. Mesh forwards
+and legacy receipts use the restricted data reply gate. The HD2 service test sends
+as 990004, receives the same message twice and verifies one delivery and one forward.
+See README for the one-install test. Confirm permission before new transmissions.
+
+All six codec-slot cases passed on each of default, FM/DMR and full builds.
+C-SKY image and stack checks passed. Full build used 725692 bytes of flash and
+158664 bytes of RAM, leaving 97604 bytes before the codec slot. D-STAR, MBE2400,
+HRC7000, mesh service and mesh menu host checks passed. The host Makefile now builds
+the missing pager test prerequisites and links the CRC helper for the pager radio test.
+The aggregate suite stops on three dual-VFO overlay assertions (gfxTest.c lines 910,
+921 and 930). Both gfxTest variants fail identically on unchanged 4470a0c0b.
+The layout scan reported 524 problems across 10175 screens. Its output matches the
+baseline byte for byte. Standard, no-color, satellite and mesh UI flows passed separately.
+The field theme executable needed a non-PIE build here and the framebuffer edge check
+ran with leak detection off because the sandbox cannot run LeakSanitizer under tracing.
+Running the interrupted protocol group separately exposed one radioKeysTest key-range
+assertion at line 235. It failed identically on 4470a0c0b. The remaining protocol tests passed.

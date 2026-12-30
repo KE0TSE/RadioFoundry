@@ -30,7 +30,7 @@ is shown dimmed, or left out in Tools, and the tools keep their numbers.
 | Text size | Large and smoothed | Small | The panel is 160 x 128 |
 
 The HD2 also has three things that this branch's DM-32UV build leaves off: tactical themes, the RSSI graph and the APRS map.
-MM Mesh and paging are off in both.
+MM Mesh is enabled on the full HD2 build. Paging stays off.
 
 ## Turned on in the trial with this change
 
@@ -59,7 +59,8 @@ MM Mesh and paging are off in both.
 | Receiver sleep in Battery saver | on | row dimmed | Spec fact: the RF chip's sleep and wake sequence |
 | Conventional P25, NXDN and YSF voice transmit | on | on | Live half-watt trial passed. Four voice levels and standard timeout enabled. Higher levels await measurement |
 | YSF Rooms | on | outside voice scope | No separate key-up permission |
-| D-STAR | off | off | Same as the DM-32UV build |
+| D-STAR DV | off | trial | Direct voice RX and TX pending on hardware. Half-watt setting and 15 s limit |
+| MM Mesh | off | on | Dedicated simplex group texts, client and one-hop relay roles, legacy Hub/Spoke |
 | Hotspot, split hotspot, single frequency repeater | on | off | Owner's decision (transmits by itself), code (the gate) and bench |
 | ARS registration, LRRP position answers, positions in calls | on | off | Owner's decision: transmit by themselves |
 | Emergency alarm sending, remote monitor | on | refused at the gate | Owner's decision |

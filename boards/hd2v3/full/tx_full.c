@@ -24,6 +24,7 @@
 enum {
 	// From before the first pin to the cut
 	LIMIT_MS = 180000,
+	LIMIT_DSTAR_MS = 15000,
 	LIMIT_DATA_MS = 30000,
 	REST_MS = 3000,		// after a transmission, but
 	REST_SENT_MS = 300,	// after one that PTT ended
@@ -475,7 +476,9 @@ bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 	if (hd2_air_opened()) {
 		// Continuous voice uses the selected power and voice guard. Never inherit a data exemption.
 		by_user = false;
-		if (!attempt(hz, level, hd2_air_allowed() ? NULL : "mode", false, CONTINUOUS, LIMIT_MS))
+		bool trial = hd2_dstar_opened();
+		if (!attempt(hz, trial ? HD2_HALF_WATT : level, hd2_air_allowed() ? NULL : "mode", false,
+			     CONTINUOUS, trial ? LIMIT_DSTAR_MS : LIMIT_MS))
 			return false;
 	} else
 #endif

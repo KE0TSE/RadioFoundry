@@ -8,7 +8,14 @@ Updated December 30, 2026
 
 ## Resume here
 
-**December 30 · conventional voice power update based on 8ab43a287.** Joe tested
+**December 30 · D-STAR and MM Mesh based on 4470a0c0b.** Both are in the same
+GPS/APRS image. See README for setup. D-STAR shares idle engine memory with
+YSF and NXDN on the HD2. Its first hardware TX check is limited to the 0.5 W
+setting and 15 seconds. The other modes retain their standard power controls.
+Keep the hardware verification flag clear. MM2 relays can transmit automatically
+on the dedicated channel. Use Client only for the initial texting test.
+
+**Previous results.** Joe tested
 P25, YSF and NXDN receive and reports live TX success with the half-watt trial. He also reports Bluetooth working and
 DMR repeater audio working with the monitoring radio farther away. The diagnostics show the
 expanded storage map and a running radio. The installed revision was not read back.
@@ -294,9 +301,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-**Next, one install for higher power checks.** Ask before pushing to
+**Next, one install for D-STAR, then mesh texting.** Ask before pushing to
 `mmcomtech-hd2v3`. Joe runs Fork web site from main and checks the built revision.
-Use the existing full GPS/APRS build. Check saved power before keying. See README for the bench steps.
+Use the existing full GPS/APRS build. Confirm new transmissions with Joe. Check saved power before keying. See README for the bench steps.
 Keep air_verified unset. Capture the revision and mode for each result.
 The remaining items below are historical planning notes. Skip completed tests.
 

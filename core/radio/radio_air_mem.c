@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// The memory the NXDN and YSF engines run in (radio_air.h)
+// The memory the NXDN, YSF and D-STAR engines run in (radio_air.h)
 #include "config.h"
-#if CONFIG_NXDN || CONFIG_YSF	// the whole file
+#if CONFIG_NXDN || CONFIG_YSF || CONFIG_DSTAR	// the whole file
 #include "board.h"
 #include "radio/radio_air.h"
 #if CONFIG_P25 && !defined(HAL_VOCODER_LEND_BYTES)
@@ -14,6 +14,9 @@ void *radio_air_engine_mem(size_t *len)
 	return radio_p25_idle_mem(len);
 }
 #else
+#if CONFIG_DSTAR
+#include "radio/radio_dstar.h"
+#endif
 #if CONFIG_NXDN
 #include "nxdn/nxdn_engine.h"
 #endif
@@ -24,6 +27,9 @@ void *radio_air_engine_mem(size_t *len)
 // One block for whichever of them runs, 8-aligned as their users check (a uint64_t member is 4-aligned on some
 // cores: C-SKY's ABI, where the engines then refused the block)
 typedef union {
+#if CONFIG_DSTAR
+	radio_dstar_mem_t dstar;
+#endif
 #if CONFIG_NXDN
 	nxdn_engine_t nxdn;
 #endif

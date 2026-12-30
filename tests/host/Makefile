@@ -425,10 +425,10 @@ radioCoreTestNoAm: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr
 # end is a second P25 engine, and a vocoder that lends its memory as the HR_C7000 platform's does
 # The same with RadioWorks paging (CONFIG_PAGER): a page sent from the radio core (test_pager_send)
 TESTS   += radioCoreTestPager
-radioCoreTestPager: $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) \
+radioCoreTestPager: $(CRC16) $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) \
                     $(CORE)/dmr/dmrDataService.h $(CORE)/ui/ui_svc.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_PAGER=1 -o $@ $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c -lm
+		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_PAGER=1 -o $@ $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c -lm $(CRC16)
 
 TESTS   += radioCoreTestP25
 RCP25   := $(RCORE) $(CORE)/radio/radio_p25.c $(CORE)/radio/voice_play.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c $(CORE)/air/air_framer.c \
@@ -499,11 +499,12 @@ radioCoreTestP25Nxdn: $(RCP25NX) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
 		-DCONFIG_P25=1 -DCONFIG_NXDN=1 -DCONFIG_NXDN_SCRAMBLER=1 -DCONFIG_AIR_RAW=1 -DCONFIG_RADIO_DETOUR=1 -o $@ $(RCP25NX) -lm
 
-# P25, NXDN and D-STAR together (the MD-UV380's set): D-STAR in the memory P25 keeps, its voice on the 2400 bit/s codec
-TESTS   += radioCoreTestDstar
+# D-STAR with both memory layouts: idle P25 storage or a shared engine block while P25 borrows codec RAM
+TESTS   += radioCoreTestDstar radioCoreTestDstarLend
 RCDSTAR := $(RCP25NX) $(CORE)/radio/radio_dstar.c $(CORE)/dstar/dstar_frame.c $(CORE)/dstar/dstar_engine.c \
            $(CORE)/dstar/dstarVoice.c $(CORE)/dstar/dstar_codeplug.c $(MBE2400)
-radioCoreTestDstar: $(RCDSTAR) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
+radioCoreTestDstarLend: CFLAGS += -DHAL_VOCODER_LEND_BYTES=0x1C00
+radioCoreTestDstar radioCoreTestDstarLend: $(RCDSTAR) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                     $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/dstar/*.h) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
 		-DCONFIG_P25=1 -DCONFIG_NXDN=1 -DCONFIG_NXDN_SCRAMBLER=1 -DCONFIG_DSTAR=1 -DCONFIG_MBE2400=1 -DCONFIG_AIR_RAW=1 \
@@ -705,7 +706,7 @@ boardBandTest: boardBandTest.c $(ROOT)/hal/board.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ boardBandTest.c
 
 run: run-core
-run-core: radioCoreTest radioCoreTestModemVoice radioCoreTestNoAm radioCoreTestP25 radioCoreTestP25NoCodec radioCoreTestP25T radioCoreTestP25T2 radioCoreTestP25T2Lend radioCoreTestNxdn radioCoreTestNxdnModemVoice radioCoreTestP25Nxdn radioCoreTestAir radioCoreTestAirModemVoice radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest switchFollowTest aprsRadioTest quadratureTest serialmicTest anytoneMicTest btAtTest miclevelTest resampleTest \
+run-core: radioCoreTest radioCoreTestModemVoice radioCoreTestNoAm radioCoreTestP25 radioCoreTestP25NoCodec radioCoreTestP25T radioCoreTestP25T2 radioCoreTestP25T2Lend radioCoreTestNxdn radioCoreTestNxdnModemVoice radioCoreTestP25Nxdn radioCoreTestDstar radioCoreTestDstarLend radioCoreTestAir radioCoreTestAirModemVoice radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest switchFollowTest aprsRadioTest quadratureTest serialmicTest anytoneMicTest btAtTest miclevelTest resampleTest \
           adcPcmTest sampleTapTest lineTapTest rx2LinkTest rx2DmrTest dlMemTest keyassignTest volumePotTest powerSwitchTest powerKeyTest boardBandTest batteryTest afskTonegenTest radioCoreTestYsfAprs
 	./aprsRadioTest
 	./afskTonegenTest
@@ -718,6 +719,7 @@ run-core: radioCoreTest radioCoreTestModemVoice radioCoreTestNoAm radioCoreTestP
 	./radioCoreTestNxdnModemVoice
 	./radioCoreTestP25Nxdn
 	./radioCoreTestDstar
+	./radioCoreTestDstarLend
 	./radioCoreTestAir
 	./radioCoreTestAirModemVoice
 	./radioCoreTestYsfAprs
@@ -1198,7 +1200,7 @@ paKeyrunTest: paKeyrunTest.c $(CORE)/radio/pa_keyrun.c $(CORE)/radio/pa_keyrun.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ paKeyrunTest.c $(CORE)/radio/pa_keyrun.c
 
 run: run-ambe
-run-ambe: ambeFecTest ambeVoiceTest ambeVoiceCaptureTest sigToneTest micGainTest miclimitTest refTrimTest speakerOutTest paKeyupTest paSweepTest paKeyrunTest
+run-ambe: pagerTest radioCoreTestPager ambeFecTest ambeVoiceTest ambeVoiceCaptureTest sigToneTest micGainTest miclimitTest refTrimTest speakerOutTest paKeyupTest paSweepTest paKeyrunTest
 	./ambeFecTest
 	./ambeVoiceTest
 	./ambeVoiceCaptureTest

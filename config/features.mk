@@ -486,7 +486,7 @@ $(if $(and $(call feature_on,NXDN),$(if $(call feature_on,DMR),,x)),$(error CONF
 $(if $(and $(call feature_on,YSF),$(if $(call feature_on,DMR),,x)),$(error CONFIG_YSF=y needs CONFIG_DMR=y (its voice is the DMR vocoder's)))
 $(if $(and $(call feature_on,AIR_RX_ADAPT),$(if $(call feature_on,AIR),,x)),$(error CONFIG_AIR_RX_ADAPT=y needs CONFIG_P25=y, CONFIG_NXDN=y or CONFIG_YSF=y (an air-framed mode)))
 $(if $(and $(call feature_on,AIR_RX_ADAPT),$(if $(call feature_on,SUBTONE),,x)),$(error CONFIG_AIR_RX_ADAPT=y needs CONFIG_SUBTONE=y (the standard tone and code lists, core/radio/tones.c)))
-$(if $(and $(call feature_on,DSTAR),$(if $(and $(call feature_on,DMR),$(call feature_on,P25)),,x)),$(error CONFIG_DSTAR=y needs CONFIG_DMR=y and CONFIG_P25=y (the board's digital mode, and P25's memory it runs in)))
+$(if $(and $(call feature_on,DSTAR),$(if $(and $(call feature_on,DMR),$(call feature_on,P25)),,x)),$(error CONFIG_DSTAR=y needs CONFIG_DMR=y and CONFIG_P25=y (the board digital mode and shared air engine memory)))
 $(if $(and $(call feature_on,DSTAR),$(filter y,$(BOARD_NO_PCM))),$(error CONFIG_DSTAR=y needs a PCM path to the speaker (its codec runs on the MCU); this board has none))
 ifneq ($(call feature_on,DEBUGLINK),)
   ifeq ($(call feature_on,HOSTLINK),)

@@ -7,7 +7,6 @@
 #include <string.h>
 #include "board.h"
 #include "radio/radio_dstar.h"
-#include "radio/radio_p25.h"
 #include "radio/radio_bands.h"
 #include "radio/voice_gain.h"
 #include "dstar/dstar_codeplug.h"
@@ -60,7 +59,7 @@ static void params(const channel_t *ch, uint16_t number, dstar_engine_cfg_t *c)
 static radio_dstar_mem_t *mem_get(void)
 {
 	size_t len = 0;
-	void *m = radio_p25_idle_mem(&len);
+	void *m = radio_air_engine_mem(&len);
 
 	if (m == NULL || len < sizeof(radio_dstar_mem_t) || ((uintptr_t)m & 7u) != 0)
 		return NULL;

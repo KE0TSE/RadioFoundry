@@ -681,9 +681,6 @@
 #if CONFIG_DSTAR && !(CONFIG_DMR && CONFIG_P25 && CONFIG_MBE2400)
 #error "CONFIG_DSTAR needs CONFIG_DMR and CONFIG_P25, and the 2400 bit/s codec (CONFIG_MBE2400)"
 #endif
-#if CONFIG_DSTAR && defined(HAL_VOCODER_LEND_BYTES)
-#error "CONFIG_DSTAR runs in P25's own memory: a board whose vocoder lends P25 memory is not written"
-#endif
 #if CONFIG_YSF && !CONFIG_DMR
 #error "CONFIG_YSF needs CONFIG_DMR (its voice is the DMR vocoder's)"
 #endif

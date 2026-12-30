@@ -57,8 +57,9 @@ sync search fits a template with a Gaussian pulse's intersymbol interference (th
 
 ## 5. The radio core
 
-`RADIO_MODE_DSTAR`, run with the board in its digital mode, one air mode at a time, in the memory P25 keeps while
-idle. D-STAR has no squelch of its own: a call heard plays. The view (`radio_dstar_view_t`) holds the caller, their
+`RADIO_MODE_DSTAR`, run with the board in its digital mode, one air mode at a time, in shared engine memory. On boards where P25 borrows the DMR codec state,
+D-STAR shares a separate block with NXDN and YSF. Elsewhere it uses idle P25 memory.
+D-STAR has no squelch of its own: a call heard plays. The view (`radio_dstar_view_t`) holds the caller, their
 suffix, UR, RPT1 and the text message; Home shows "MY/suffix → UR" and the message. A radio without a callsign
 receives only.
 

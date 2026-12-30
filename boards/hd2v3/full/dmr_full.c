@@ -14,6 +14,9 @@
 #if CONFIG_DMR
 #include "dmr_glue.h"
 #if HD2_AIR_TX
+#if CONFIG_DSTAR
+#include "dstar/dstar_engine.h"
+#endif
 #include "nxdn/nxdn.h"
 #include "p25/p25.h"
 #include "radio/radio_p25.h"
@@ -62,8 +65,8 @@ static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio tas
 // The one gate for everything DMR that could transmit. A transmission begins only while tx_full.c has one on, and with PTT held
 // or for what the user asked the data service for. Then only its own bursts pass, and the wake-up of a repeater before them.
 // With HD2_AUTO_REPLY also the data service's answers to what came to our own ID (spec 7.21): the acknowledgment of a text or
-// of other confirmed data, of a call alert, and the answer to a radio check. Nothing else that the core sends by itself:
-// registration, positions, alarms, probes, relayed messages
+// of other confirmed data, of a call alert, and the answer to a radio check. With MM Mesh the dedicated simplex
+// channel can also forward one hop or send a receipt. Registration, positions, alarms and probes stay blocked.
 hal_dmr_modem_t hd2_dmr;
 static uint32_t own_id;
 
@@ -99,8 +102,15 @@ bool hd2_dmr_by_user(void)
 
 bool hd2_dmr_answer(void)
 {
-	return HD2_AUTO_REPLY && dmrDataServiceIsBusy() && !dmrDataServicePendingIsOwn() &&
-	       !strcmp(dmrDataServiceTxStartingName(), "reply");
+	if (!HD2_AUTO_REPLY || !dmrDataServiceIsBusy() || dmrDataServicePendingIsOwn())
+		return false;
+	const char *what = dmrDataServiceTxStartingName();
+#if CONFIG_MM_MESH
+	// Only the service's channel-bound simplex forward or receipt. Use the restricted reply gate.
+	if (!strcmp(what, "mesh"))
+		return true;
+#endif
+	return !strcmp(what, "reply");
 }
 
 // The control blocks of an answer: a text acknowledgment's preambles, and the two answers. No request, no remote control
@@ -161,9 +171,22 @@ static int8_t gate_fill(const dmr_tx_burst_t *b) { (void)b; return -1; }	// an S
 hal_air_t hd2_air;
 static const air_profile_t *opened;
 
+bool hd2_dstar_opened(void)
+{
+#if CONFIG_DSTAR
+	return opened == &dstar_air_mode.profile;
+#else
+	return false;
+#endif
+}
+
 static uint32_t voice_fit(const air_profile_t *p)
 {
 	uint32_t f = hrc_air.fit(p);
+#if CONFIG_DSTAR
+	if (p == &dstar_air_mode.profile)
+		return f;
+#endif
 #if CONFIG_P25
 	if (p == &p25_air_mode.profile && !radio_p25_trunked())
 		return f;

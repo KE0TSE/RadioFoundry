@@ -24,6 +24,7 @@
 #include "hal_air.h"
 extern hal_air_t hd2_air;
 bool hd2_air_opened(void);
+bool hd2_dstar_opened(void);
 bool hd2_air_allowed(void);
 bool hd2_tx_air_ready(void);
 #endif

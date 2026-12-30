@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // D-STAR DV on a channel, the radio core's side (docs/spec/dstar.md 5): the engine (core/dstar/dstar_engine.h) and the
-// voice path (core/dstar/dstarVoice.h) on memory lent by P25 while it is idle, what a transmission's header says (the
+// voice path (core/dstar/dstarVoice.h) on shared air engine memory, what a transmission's header says (the
 // channel's route, docs/spec/dstar.md 7), and a compact view for the radio view. radio_sm.c decides when D-STAR runs
 // and keys the transmitter (radio_air.h); nothing here keys it.
 #ifndef RADIO_DSTAR_H
@@ -45,7 +45,7 @@ typedef struct {
 #include "dstar/dstar_engine.h"
 #include "dstar/dstarVoice.h"
 
-// What runs while D-STAR is on, in P25's idle memory (radio_p25_idle_mem)
+// What runs while D-STAR is on, in radio_air_engine_mem
 typedef struct {
 	dstar_engine_t eng;
 	dstar_voice_mem_t voice;

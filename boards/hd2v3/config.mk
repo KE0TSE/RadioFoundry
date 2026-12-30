@@ -76,6 +76,7 @@ ifeq ($(HD2_AIR_TX),on)
 ifneq ($(HD2_APRS_TX),on)
 $(error HD2_AIR_TX=on requires HD2_APRS_TX=on)
 endif
+CONFIG_DSTAR ?= y
 BOARD_RX_ONLY := n
 MCU_DEFS += -DHD2_AIR_TX=1
 else ifneq ($(HD2_AIR_TX),off)
@@ -98,6 +99,7 @@ $(if $(filter $(HD2_APRS_AMP),$(shell seq 1 55)),,$(error HD2_APRS_AMP is 1 to 5
 # power nobody chose for a radio that transmits, aren't taken over: a mark of their own
 # The trial also answers by itself what is sent to our own DMR ID (spec 7.21)
 MCU_DEFS += -DHD2_AUTO_REPLY=1
+CONFIG_MM_MESH ?= y
 # Alternating dual watch on the one receiver (spec 7.18), ahead of the GPS and APRS defaults below that leave it out
 CONFIG_DUAL_WATCH ?= y
 # The Bluetooth module's headset sound (spec 7.22), off for the user until set

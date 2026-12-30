@@ -136,10 +136,17 @@ static void core_turn(void)
 	dmr_call_poll(ms);
 	follow();
 	if (++turn % 3 == 0) {	// RADIO_POLL_MS
-		const dmrDataChannel_t c = {.ownId = ME, .talkGroup = talk_group, .rmo = conf.rmo, .canTransmit = true,
+		dmrDataChannel_t c = {.ownId = conf.own_id, .talkGroup = talk_group, .rmo = conf.rmo, .canTransmit = true,
 					    .channelKey = 1};
+#if CONFIG_MM_MESH
+		if (talk_group == MM_GROUP) {
+			c.meshHz = call_hz;
+			c.meshRole = 3;
+			strcpy(c.meshCall, "K0ABC");
+		}
+#endif
 		dmrDataServiceTick(ms, &c);
-		airqTick(ME, ms);
+		airqTick(conf.own_id, ms);
 		zone_share_tick(ms);
 	}
 }
@@ -738,6 +745,26 @@ static void test_calls(void)
 		zones(rmo);
 		private_calls(rmo);
 	}
+#if CONFIG_MM_MESH
+	// MM2 client+relay. Exercise the real service, including its automatic one-hop forward.
+	conf.own_id = 990004;
+	talk_group = MM_GROUP;
+	conf.talk_target = (dmr_target_t){MM_GROUP, false};
+	channel(false);
+	send_text(MM_GROUP, true);
+	assert(sms_send_state() == DMR_REQ_OK && count_of(DMR_BURST_DATA_HEADER) == 1);
+	go(4000);
+	forget();
+	for (unsigned i = 0; i < 2; ++i) {
+		peer_sends(dmrDataBuildEtsiText(true, MM_GROUP, 990001, "MM2A0D1234ABCD K0ABC test", false, 4, air, 64));
+		go(7000);
+		wait_quiet();
+		assert(!air_lost && stats_now().meshDelivered == 1 && count_of(DMR_BURST_DATA_HEADER) == 1);
+	}
+	const uint8_t *h = last_of(DMR_BURST_DATA_HEADER);
+	assert(h && id_at(h + 2) == MM_GROUP && id_at(h + 5) == conf.own_id);
+	puts("MM Mesh client TX, receive, one-hop relay and duplicate suppression");
+#endif
 	dmr_call_stop();
 	real_data = false;
 	write_takes = 0;

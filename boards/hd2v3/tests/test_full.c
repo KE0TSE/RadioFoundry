@@ -29,6 +29,9 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 #include "input/input_engine.h"
 #include "input/keyassign.h"
 #include "nxdn/nxdn.h"
+#if CONFIG_DSTAR
+#include "dstar/dstar_engine.h"
+#endif
 #include "p25/p25.h"
 #include "radio/beep.h"
 #include "radio/radio.h"
@@ -1870,14 +1873,19 @@ static void on_air(const air_event_t *ev, void *ctx)
 	air_events++;
 }
 
-// P25, NXDN and YSF: the shared soft modem on the modem's receive copy, the board in DMR mode (hal_radio.h)
+// Air profiles: the shared soft modem on the modem's receive copy, the board in DMR mode (hal_radio.h)
 static void test_air(void)
 {
 	const hal_radio_t *r = board.radio;
 	const hal_air_t *air = board.air;
 	const subtone_t none = {TONE_NONE, 0};
 	const dmr_config_t cfg = {.own_id = 1234567, .cc = 5, .repeater = true};
-	const air_mode_t *const modes[] = {&p25_air_mode, &nxdn_air_mode, &nxdn_air_mode_9600, &ysf_air_mode};
+	const air_mode_t *const modes[] = {&p25_air_mode, &nxdn_air_mode, &nxdn_air_mode_9600, &ysf_air_mode,
+#if CONFIG_DSTAR
+		&dstar_air_mode,
+#endif
+	};
+	const unsigned count = sizeof modes / sizeof modes[0];
 	const air_tx_chunk_t chunk = {.nsyms = 144};
 	static uint16_t fm[2][128];
 	radio_status_t st;
@@ -1886,14 +1894,14 @@ static void test_air(void)
 	memcpy(fm, rf, sizeof fm);
 	assert(!air->open(&p25_air_mode.profile, on_air, NULL));	// not in FM
 
-	for (unsigned i = 0; i < 12; ++i) {
-		const air_profile_t *p = &modes[i % 4]->profile;
+	for (unsigned i = 0; i < 3 * count; ++i) {
+		const air_profile_t *p = &modes[i % count]->profile;
 		uint32_t fit = air->fit(p);
 		assert((fit & AIR_FIT_RX) && !!(fit & AIR_FIT_TX) == HD2_AIR_TX && (fit & AIR_FIT_UNTESTED));
 		// From FM, or in the third round straight from a DMR call
 		r->set_mode(RADIO_MODE_DMR);
 		assert(r->rx(446000000, RADIO_BW_12K5, &none));
-		if (i >= 8) {
+		if (i >= 2 * count) {
 			assert(board.dmr->start(&cfg, on_dmr, &calls_seen));
 			lc_header(5);
 			board.dmr->stop();
@@ -2668,7 +2676,7 @@ static void test_dmr_tx(void)
 	for (unsigned i = 0; i < 8; ++i) {
 		dmr_ready();
 		data_name = own[i];
-		data_waits = i == 6;	// not started yet
+		data_waits = i == 6 || (CONFIG_MM_MESH && i == 5);	// not started yet
 		data_busy = i != 7;	// over: a stale name
 		unsigned writes = rf_writes;
 		assert(!call_key(446000000) && !m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE) && rf_writes == writes);
@@ -2754,7 +2762,7 @@ static void test_dmr_tx(void)
 	write_takes = 0;
 	m->stop();
 
-	// P25, NXDN and YSF still only receive
+	// Return to the digital modem after DMR voice
 	r->set_mode(RADIO_MODE_DMR);
 	assert(r->rx(446000000, RADIO_BW_12K5, &none));
 	// Once more a call, then a received one and a beep are heard
@@ -2781,7 +2789,11 @@ static void test_dmr_tx(void)
 	m->stop();
 #if HD2_AIR_TX
 	const hal_air_t *air = board.air;
-	const air_mode_t *const modes[] = {&p25_air_mode, &ysf_air_mode, &nxdn_air_mode, &nxdn_air_mode_9600};
+	const air_mode_t *const modes[] = {&p25_air_mode, &ysf_air_mode, &nxdn_air_mode, &nxdn_air_mode_9600,
+#if CONFIG_DSTAR
+		&dstar_air_mode,
+#endif
+	};
 	trunked = true;
 	assert(!(air->fit(&p25_air_mode.profile) & AIR_FIT_TX));
 	assert(air->open(&p25_air_mode.profile, on_air, NULL));
@@ -2792,8 +2804,14 @@ static void test_dmr_tx(void)
 	trunked = false;
 	continuous_voice = true;
 	call_level = HD2_HIGH;
-	for (unsigned i = 0; i < 4; ++i) {
+	for (unsigned i = 0; i < sizeof modes / sizeof modes[0]; ++i) {
 		const air_profile_t *profile = &modes[i]->profile;
+		bool trial = false;
+#if CONFIG_DSTAR
+		trial = profile == &dstar_air_mode.profile;
+		if (trial)
+			assert(air->fit(profile) & AIR_FIT_SHAPE_APPROX);
+#endif
 		assert(air->open(profile, voice_event, NULL));
 		air_tx_chunk_t chunk = {.nsyms = 144};
 		ready();
@@ -2810,7 +2828,7 @@ static void test_dmr_tx(void)
 			bool weak = k >= 2 * HD2_LEVELS;
 			uint32_t hz = k < HD2_LEVELS ? 146520000 : 446000000;
 			call_level = weak ? HD2_MID + k - 2 * HD2_LEVELS : k % HD2_LEVELS;
-			uint8_t applied = weak ? HD2_LOW : call_level;
+			uint8_t applied = trial ? HD2_HALF_WATT : weak ? HD2_LOW : call_level;
 			ready();
 			adc_raw = weak ? 733 : 825;
 			ptt(true);
@@ -2821,7 +2839,7 @@ static void test_dmr_tx(void)
 			assert(!air->tx_begin());
 			assert(call_key(hz));
 			hd2_tx_diag(&t);
-			assert(t.level == applied && t.held == weak && !hd2_tx_may_begin(true));
+			assert(t.level == applied && t.held == (weak && !trial) && !hd2_tx_may_begin(true));
 			assert(t.percent100 == hd2_cal_power(hz, applied) + (weak ? 0 : POWER_STEP));
 			assert(t.drive == t.percent100 * 4095u / 10000u && t.drive <= 2129);
 			started_air = done_air = 0;
@@ -2841,13 +2859,19 @@ static void test_dmr_tx(void)
 		air->close();
 	}
 	// Keep feeding a session past release or the independent guard deadline.
-	assert(air->open(&p25_air_mode.profile, voice_event, NULL));
-	for (unsigned held = 0; held < 2; ++held) {
+	for (unsigned held = 0; held < 2 + CONFIG_DSTAR; ++held) {
+		const air_profile_t *profile = &p25_air_mode.profile;
+#if CONFIG_DSTAR
+		if (held == 2)
+			profile = &dstar_air_mode.profile;
+#endif
+		unsigned limit = held == 2 ? 15000 : LIMIT_MS;
+		assert(air->open(profile, voice_event, NULL));
 		dmr_ready();
 		ptt(true);
 		const air_tx_chunk_t c = {.nsyms = 144};
 		assert(air->tx_queue(&c) && call_key(146520000) && air->tx_begin());
-		for (unsigned ms = 0; ms < 180200 && hd2_tx_live(); ms += 10) {
+		for (unsigned ms = 0; ms < limit + 200 && hd2_tx_live(); ms += 10) {
 			while (air->tx_space())
 				assert(air->tx_queue(&c));
 			pass(10);
@@ -2861,13 +2885,13 @@ static void test_dmr_tx(void)
 		pass(20);	// after a timer cut the next radio poll records the result and restores receive
 		assert(!hd2_tx_live() && !in_air() && !strcmp(result(), held ? CUT : "PTT up"));
 		hd2_tx_diag(&t);
-		assert(t.ms > (held ? 179900u : 1400u) && t.ms <= (held ? 180000u : 1650u));
+		assert(t.ms > (held ? limit - 100 : 1400u) && t.ms <= (held ? limit : 1650u));
 		r->tx_off();
 		sync_pins();
 		on_call = false;
 		safe();
+		air->close();
 	}
-	air->close();
 	call_level = HD2_HALF_WATT;
 	continuous_voice = false;
 #else
@@ -4179,6 +4203,9 @@ int main(int argc, char **argv)
 	test_off();
 #if CONFIG_BT_AUDIO
 	test_bt_off();
+#endif
+#if CONFIG_DSTAR && HD2_AIR_TX
+	puts("D-STAR modem RX, continuous TX, half-watt clamp and 15 s guard");
 #endif
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
 	printf("storage limits, keys, screen, power, receive, beeps, DMR, P25, NXDN and YSF receive, %s\n",

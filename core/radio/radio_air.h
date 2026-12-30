@@ -32,12 +32,14 @@ typedef struct {
 	uint32_t tx_failed;		// transmissions the provider's path ended early
 } radio_air_counts_t;
 
-// Where the NXDN and YSF engines run: P25's memory while P25 idles, where the board's vocoder doesn't lend P25 its
-// own; else one block both share (radio_air_mem.c), as only one air mode runs at a time. *len: its size; NULL: none
+// Where NXDN, YSF and D-STAR run: P25's memory while P25 idles, where the board's vocoder doesn't lend P25 its
+// own; else one shared block (radio_air_mem.c), as only one air mode runs at a time. *len: its size; NULL: none
+#if CONFIG_NXDN || CONFIG_YSF || CONFIG_DSTAR
+void *radio_air_engine_mem(size_t *len);
+#endif
+
 #if CONFIG_NXDN || CONFIG_YSF
 #include "air/air_session.h"
-
-void *radio_air_engine_mem(size_t *len);
 // That memory for an engine of `need` bytes; NULL: none, too small or not 8-aligned
 void *radio_air_engine_get(size_t need);
 

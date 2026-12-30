@@ -143,6 +143,34 @@ brief calls, allowing cooling between them. Check power, decoded audio and retur
 to receive. Stop if output behaves unexpectedly or the radio heats abnormally.
 The timeout is a cutoff, not a recommended transmit duration.
 
+### D-STAR DV and MM Mesh
+
+The full GPS/APRS image includes both options. The default receive-only and
+FM/DMR-only builds do not. Both additions await HD2 hardware tests.
+
+1. **D-STAR first.** Set the codeplug radio name to your callsign. Without a valid
+   MY call the radio only receives. Use a D-STAR channel with UR set to CQCQCQ
+   and empty repeater fields for direct operation. Check received callsign and
+   speech. For the approved transmit check use a rated dummy load and a coupled
+   monitor. Send a short voice call and check audio, header and return to receive.
+   D-STAR alone is limited to the half-watt setting and 15 seconds. The modem
+   approximates Gaussian pulse shaping. Check decoding with a known D-STAR peer.
+2. **Mesh second.** For the existing three-radio setup, add the HD2 as node
+   990004 on its own DMR simplex memory. Use the same clear simplex frequency,
+   color code, slot and group 990099 on all nodes. Name the memory `MM KE0TSE`
+   on every radio for this setup. The part after the space is the common operator
+   callsign. The service accepts 144.110–147.990 or 430.010–449.990 MHz and
+   rejects repeater, trunked and encrypted channels.
+3. In Settings → Mesh → Role, use **Client only** on the HD2 and another
+   role-based client. Use New DMR message → Current group and send up to
+   60 printable ASCII characters each way. Verify the inbox on the other radio.
+   Role-based MM2 supports IDs 990001–990032. It does not send end-to-end receipts.
+4. **Relay only** and **Client + relay** automatically forward eligible messages
+   one hop. Select a relay only for the forwarding test. Check that a repeated
+   message arrives once. The original **Hub/Spoke** mode uses only 990001,
+   990002 and 990003 with 990002 as the hub and has its own receipt protocol.
+   Keep all participants on the same protocol.
+
 The fourth Diagnostics page (`*` three times) shows the last attempt:
 
 | Line | Meaning |

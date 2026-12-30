@@ -38,7 +38,7 @@ const char *build_start_now(void) { return lang_code(lang_find(0)); }
 #elif CONFIG_P25
 #define P25_FEATURES	"P25,"
 #endif
-#if CONFIG_P25 && CONFIG_NXDN && !CONFIG_YSF
+#if CONFIG_P25 && CONFIG_NXDN && !CONFIG_YSF && !CONFIG_DSTAR
 static const char modes_both[] = P25_FEATURES "NXDN,";
 #endif
 
