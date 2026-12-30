@@ -2806,10 +2806,8 @@ static void test_dmr_tx(void)
 	call_level = HD2_HIGH;
 	for (unsigned i = 0; i < sizeof modes / sizeof modes[0]; ++i) {
 		const air_profile_t *profile = &modes[i]->profile;
-		bool trial = false;
 #if CONFIG_DSTAR
-		trial = profile == &dstar_air_mode.profile;
-		if (trial)
+		if (profile == &dstar_air_mode.profile)
 			assert(air->fit(profile) & AIR_FIT_SHAPE_APPROX);
 #endif
 		assert(air->open(profile, voice_event, NULL));
@@ -2828,7 +2826,7 @@ static void test_dmr_tx(void)
 			bool weak = k >= 2 * HD2_LEVELS;
 			uint32_t hz = k < HD2_LEVELS ? 146520000 : 446000000;
 			call_level = weak ? HD2_MID + k - 2 * HD2_LEVELS : k % HD2_LEVELS;
-			uint8_t applied = trial ? HD2_HALF_WATT : weak ? HD2_LOW : call_level;
+			uint8_t applied = weak ? HD2_LOW : call_level;
 			ready();
 			adc_raw = weak ? 733 : 825;
 			ptt(true);
@@ -2839,7 +2837,7 @@ static void test_dmr_tx(void)
 			assert(!air->tx_begin());
 			assert(call_key(hz));
 			hd2_tx_diag(&t);
-			assert(t.level == applied && t.held == (weak && !trial) && !hd2_tx_may_begin(true));
+			assert(t.level == applied && t.held == weak && !hd2_tx_may_begin(true));
 			assert(t.percent100 == hd2_cal_power(hz, applied) + (weak ? 0 : POWER_STEP));
 			assert(t.drive == t.percent100 * 4095u / 10000u && t.drive <= 2129);
 			started_air = done_air = 0;
@@ -2865,7 +2863,7 @@ static void test_dmr_tx(void)
 		if (held == 2)
 			profile = &dstar_air_mode.profile;
 #endif
-		unsigned limit = held == 2 ? 15000 : LIMIT_MS;
+		unsigned limit = LIMIT_MS;
 		assert(air->open(profile, voice_event, NULL));
 		dmr_ready();
 		ptt(true);
@@ -4205,7 +4203,7 @@ int main(int argc, char **argv)
 	test_bt_off();
 #endif
 #if CONFIG_DSTAR && HD2_AIR_TX
-	puts("D-STAR modem RX, continuous TX, half-watt clamp and 15 s guard");
+	puts("D-STAR modem RX, continuous TX, selected power and 180 s guard");
 #endif
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
 	printf("storage limits, keys, screen, power, receive, beeps, DMR, P25, NXDN and YSF receive, %s\n",

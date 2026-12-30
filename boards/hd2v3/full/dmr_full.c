@@ -171,15 +171,6 @@ static int8_t gate_fill(const dmr_tx_burst_t *b) { (void)b; return -1; }	// an S
 hal_air_t hd2_air;
 static const air_profile_t *opened;
 
-bool hd2_dstar_opened(void)
-{
-#if CONFIG_DSTAR
-	return opened == &dstar_air_mode.profile;
-#else
-	return false;
-#endif
-}
-
 static uint32_t voice_fit(const air_profile_t *p)
 {
 	uint32_t f = hrc_air.fit(p);

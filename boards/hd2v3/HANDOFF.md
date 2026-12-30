@@ -13,8 +13,8 @@ to the baseline failures. The Text rate setting keeps its existing codeplug ID.
 
 **December 30 · D-STAR and MM Mesh pushed as 0f0bb0d65.** Both are in the same
 GPS/APRS image. See README for setup. D-STAR shares idle engine memory with
-YSF and NXDN on the HD2. Its first hardware TX check is limited to the 0.5 W
-setting and 15 seconds. The other modes retain their standard power controls.
+YSF and NXDN on the HD2. By the owner's request it now uses the selected power and
+the standard 180 s voice guard, like the other modes. Not verified on air yet.
 Keep the hardware verification flag clear. MM2 relays can transmit automatically
 on the dedicated channel. Use Client only for the initial texting test.
 

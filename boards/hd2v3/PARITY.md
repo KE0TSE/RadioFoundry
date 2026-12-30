@@ -59,7 +59,7 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | Receiver sleep in Battery saver | on | row dimmed | Spec fact: the RF chip's sleep and wake sequence |
 | Conventional P25, NXDN and YSF voice transmit | on | on | Live half-watt trial passed. Four voice levels and standard timeout enabled. Higher levels await measurement |
 | YSF Rooms | on | outside voice scope | No separate key-up permission |
-| D-STAR DV | off | trial | Direct voice RX and TX pending on hardware. Half-watt setting and 15 s limit |
+| D-STAR DV | off | trial | Direct voice RX and TX pending on hardware. Four voice levels and standard timeout enabled by the owner's request |
 | MM Mesh | off | on | Dedicated simplex group texts, client and one-hop relay roles, legacy Hub/Spoke |
 | Hotspot, split hotspot, single frequency repeater | on | off | Owner's decision (transmits by itself), code (the gate) and bench |
 | ARS registration, LRRP position answers, positions in calls | on | off | Owner's decision: transmit by themselves |

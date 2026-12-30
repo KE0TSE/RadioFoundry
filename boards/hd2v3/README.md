@@ -153,7 +153,8 @@ FM/DMR-only builds do not. Both additions await HD2 hardware tests.
    and empty repeater fields for direct operation. Check received callsign and
    speech. For the approved transmit check use a rated dummy load and a coupled
    monitor. Send a short voice call and check audio, header and return to receive.
-   D-STAR alone is limited to the half-watt setting and 15 seconds. The modem
+   By the owner's request D-STAR uses the selected power and the standard voice
+   guard, like P25, YSF and NXDN. It has not been verified on air yet. The modem
    approximates Gaussian pulse shaping. Check decoding with a known D-STAR peer.
 2. **Mesh second.** For the existing three-radio setup, add the HD2 as node
    990004 on its own DMR simplex memory. Use the same clear simplex frequency,

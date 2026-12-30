@@ -1205,3 +1205,13 @@ The aggregate host run passed with ASAN_OPTIONS=detect_leaks=0 for the
 sandbox tracing limitation. Both graphics tests and all UI flows passed.
 The layout check went from 524 reports to zero on 10175 screens. All 44
 radio key checks passed. Documentation links and all four catalogs passed.
+
+## December 30, 2026 · D-STAR power and timeout after 3ecde5f6
+
+Joe asked to remove the D-STAR trial restrictions. D-STAR now uses the channel's
+power and the same independent 180 s voice guard as P25, YSF and NXDN. The menu
+timeout can end a call sooner. Physical PTT, the MY callsign check, battery and
+band checks and the drive ceiling are unchanged. Keep air_verified clear.
+
+Host simulation checks all four drive levels on VHF and UHF, low-battery reduction
+and the 180 s cutoff for D-STAR. It has not been verified on air yet. No radio flashed.
