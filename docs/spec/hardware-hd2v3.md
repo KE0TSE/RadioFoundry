@@ -727,3 +727,16 @@ sane. Voice still takes a fresh press of PTT, and a packet doesn't count as one.
 
 **To measure**, on a dummy load at 0.5 W: a carrier with tones at all, then deviation at 1200 and 2200 Hz on both bands and both
 channel widths, frequency error during the tones, decoding by a second radio.
+
+**What stock shows about this route** (V3.2.1 image, not measured):
+
+| Question | Finding |
+|---|---|
+| Does stock ever start the modem's FM transmitter? | No. The only write found to FM_PTT (0x560) is 0. Entering FM it sets WORK_MODE bit 7, 0x500 = 0x50 (or 0x5F at 25 kHz) and 0x504 = 0x000F1010, then replaces the lower bytes: 0x030409 at 12.5 kHz, 0x03040E at 25 kHz. The transmit coefficients 9 and 14 are therefore set but unused |
+| Sound from the SoC on FM transmit? | None found. The microphone goes to the RF chip through 0x31, and DTMF comes from the RF chip's own tone generator (7.16) |
+| A pad, pin or switch that opens the modulation outputs? | None found beside DMR's key-up steps. In DMR they work with 7.16's settings alone, so none is expected |
+| 0x104 for FM on both outputs | Not answered by the image: 0x034C9860 is proven for DMR transmit only |
+| The RF chip's bandwidth word on a carrier modulated through its reference and VCO | Not answered by the image |
+
+If the bench shows a bare carrier, the remaining candidate is the RF chip's own tone generator, the one stock's DTMF uses. It takes register
+writes at the rate of the bits (833 us each), against 569 us for one write at our present bus speed, so it isn't a drop-in replacement.
