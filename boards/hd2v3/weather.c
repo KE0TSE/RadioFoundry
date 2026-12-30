@@ -666,7 +666,11 @@ bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags)
 
 bool hd2_sound(hd2_sound_t source)
 {
+#if CONFIG_BT_AUDIO
+	bool none = hd2_bt_accessory();
+#else
 	bool none = hrc_pin_read(HD2_ACCESSORY_DETECT);
+#endif
 	if (source == HD2_SOUND_FM && (!tuned || fault))
 		source = HD2_SOUND_OFF;
 	bool to_headset = hd2_bt_headset();

@@ -135,6 +135,11 @@ void hd2_audio(bool on)
 	hd2_audio_poll();
 }
 
+bool hd2_audio_idle(void)
+{
+	return !fm_wanted && !routed;
+}
+
 void hd2_audio_mode(bool dmr)
 {
 	in_dmr = dmr;

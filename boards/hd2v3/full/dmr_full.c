@@ -113,6 +113,10 @@ static bool gate_begin(dmr_timing_t timing, int8_t ts, dmr_access_t access)
 	voice_ok = !hrc_pin_read(HD2_PTT);
 	answer = hd2_dmr_answer();
 	data_ok = answer || hd2_dmr_by_user();
+#if CONFIG_BT_AUDIO
+	if (data_ok || !voice_ok)
+		hd2_bt_mic_off();	// data within a transmission that PTT began
+#endif
 	return hd2_tx_may_begin(data_ok) && hrc_dmr.tx_begin(timing, ts, access);
 }
 
@@ -504,6 +508,9 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 #if CONFIG_BT_AUDIO
 		case 6:
 			hd2_bt_line(&b);
+			return true;
+		case 7:
+			hd2_bt_mic_line(&b);
 			return true;
 #endif
 #endif

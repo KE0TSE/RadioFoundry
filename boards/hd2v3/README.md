@@ -843,7 +843,7 @@ the text selects its side. "Dual watch talk back" in Settings > Talk & listen do
 ## Bluetooth headset
 
 In the APRS transmit trial only (`CONFIG_BT_AUDIO`, spec [§7.22](../../docs/spec/hardware-hd2v3.md#722-bluetooth-audio-module)). **Never run on
-the radio.** First stage: the radio's sound to a headset. Off until the user turns it on.
+the radio.** The radio's sound to a headset, and its microphone. Off until the user turns it on.
 
 | Where | What |
 |---|---|
@@ -855,10 +855,14 @@ the radio.** First stage: the radio's sound to a headset. Off until the user tur
 - With a headset connected, FM, DMR, beeps and alerts play there and the radio's speaker is off. **That includes emergency and low battery
   tones**: one sound path carries them all. Their screens show as before. A headset that drops gives the sound back to the speaker
   within about 0.15 s, in the middle of a call too.
-- Talking uses the radio's PTT and microphone as before. The headset is silent meanwhile.
-- **Not there:** the headset's microphone and a bench switch for it (0x3A stays low: whether the radio's own microphone stays open with it isn't
-  known, see HANDOFF.md), and PTT from the headset (no pin for it is known).
-- Accessory detect (0x30) isn't driven as stock does.
+- Talking takes the radio's PTT. The headset is silent meanwhile. **Settings > Connections > Headset mic** chooses the microphone: Off, the
+  radio's own, as before. On, the headset's (0x3A). On + accessory, the same with 0x30 held low during the transmission, **for the bench only, to
+  be removed once the radio has shown whether it matters**. Voice only: packets, texts and answers never have it.
+- Not known: whether 0x3A cuts the radio's own microphone or both are heard. Compare them **without transmitting**: headset connected, Headset mic On,
+  Diagnostics, `*` to the page with the `bt` lines. `mic 45 pk 1200 3A=1 30=1` is the level at the codec's input (0 to 100), the last 10 ms' peak and
+  the two pins. 0x3A is up while that line is shown and nothing is received. In FM the microphone reaches the RF chip by another way (0x31), so
+  this answers which microphone is live, not the FM level. 0x30 isn't driven here.
+- **Not there:** PTT from the headset (no pin for it is known).
 
 ## Radio-wide GPS trial
 

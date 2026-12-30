@@ -35,7 +35,7 @@ enum {
 	HD2_TX_ON = 0x36,
 	HD2_BT_SPEAKER = 0x38, // sound to the Bluetooth module, 1 = on
 	HD2_BT_STATUS = 0x39, // input, 1 = a headset is connected
-	HD2_BT_MIC = 0x3A, // the module's microphone side, kept low
+	HD2_BT_MIC = 0x3A, // the headset's microphone, 1 = on
 	HD2_BT_KEY = 0x3B, // the module's key, 1 = pressed
 	HD2_PTC0 = 0x40,
 	HD2_LCD_RESET = 0x42,

@@ -188,6 +188,9 @@ void hd2_bt_init(void);		// off, from board_early_init
 uint8_t hd2_bt_poll(void);	// radio task. Never waits. Milliseconds to the next call
 void hd2_bt_allow(bool yes);	// false: off at once and for good, for the power-off. Any task
 void hd2_bt_line(sbuf_t *b);	// for Diagnostics
+void hd2_bt_mic_line(sbuf_t *b);	// the same. While it is shown the microphone can be compared without transmitting
+void hd2_bt_talk(void);		// radio task, a voice transmission just begun and not on air yet: the headset's microphone, if set
+void hd2_bt_mic_off(void);	// the radio's own. Any task
 #endif
 
 // The speaker: FM sound, or beeps and DMR voice from the codec (audio_full.c; tone_full.c without DMR). Radio task only.
@@ -195,6 +198,7 @@ void hd2_audio_init(void);
 void hd2_audio(bool on);	// FM sound wanted
 uint8_t hd2_audio_poll(void);	// open and close what is due, follow the accessory pin. Milliseconds to the next call
 void hd2_audio_mode(bool dmr);
+bool hd2_audio_idle(void);	// nothing received or beeping plays. audio_full.c only
 void hd2_audio_cut(void);	// silent now, and what is playing stays so
 void hd2_tone(uint16_t hz, uint8_t level);	// tone_full.c only
 extern const hal_audio_t hd2_pcm;		// audio_full.c only

@@ -19,6 +19,8 @@ HRC_RAMFUNC void board_rf_safe(void)
 	hrc_pin_force(HD2_SPEAKER_AMP, true);
 	hrc_pin_force(HD2_ACCESSORY_AMP, true);
 #if CONFIG_BT_AUDIO
+	hrc_pin_force(HD2_BT_MIC, false);
+	REG32(GPIOB_BASE + GPIO_DDR) &= ~(1u << (HD2_ACCESSORY_DETECT & 31));	// an input again (bt_full.c)
 	hrc_pin_force(HD2_BT_SPEAKER, false);	// its supply stays: a headset outlives a transmission's end and an RF fault
 #endif
 	hrc_pin_force(HD2_FM_AUDIO, false);

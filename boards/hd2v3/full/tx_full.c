@@ -273,6 +273,9 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, 
 	if (last.result != NULL)
 		return false;
 
+#if CONFIG_BT_AUDIO
+	hd2_bt_mic_off();	// whatever comes: only voice opens it, below
+#endif
 	// The guard runs from here, before anything is up
 	was_cut = false;
 	kind = what;
@@ -298,7 +301,12 @@ static bool key_up(uint32_t hz, const hd2_voice_t *voice)
 		rf = hd2_rf_packet(hz, hd2_cal.mic.gain, &last.driver);
 	} else
 #endif
+	{
+#if CONFIG_BT_AUDIO
+		hd2_bt_talk();
+#endif
 		rf = hd2_rf_carrier(hz, voice, &last.driver);
+	}
 	if (rf != HD2_CARRIER_ON) {
 		finish(rf == HD2_CARRIER_DRIVER ? "driver" : rf == HD2_CARRIER_SPEAKER ? "speaker on" : "RF chip failed");
 		was_cut = false;
@@ -463,6 +471,10 @@ bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 	if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, BURSTS, by_user ? LIMIT_DATA_MS : LIMIT_MS))
 		return false;
 	hd2_audio_poll();	// the speaker off, now that a transmission is on
+#if CONFIG_BT_AUDIO
+	if (!by_user)
+		hd2_bt_talk();
+#endif
 	uint8_t gain = hd2_cal.mic.gain;
 	uint32_t write_us = 0;
 	hd2_carrier_t rf = hd2_rf_dmr_begin(hz, gain, &last.driver, &write_us);

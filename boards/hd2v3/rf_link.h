@@ -76,6 +76,7 @@ bool hd2_sound(hd2_sound_t source);
 #if CONFIG_BT_AUDIO
 bool hd2_bt_headset(void);	// a headset is connected: sound opens to it, and neither amplifier does (bt_full.c)
 void hd2_bt_open(void);		// 0x38, but not after a power-off began
+bool hd2_bt_accessory(void);	// the accessory pin, or its last real level while the headset's microphone drives it
 #else
 static inline bool hd2_bt_headset(void) { return false; }
 #endif

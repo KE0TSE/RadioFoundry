@@ -39,7 +39,7 @@ MM Mesh and paging are off in both.
 | Dual watch, Command Center | Spec 7.18. Pauses while the APRS map tracks |
 | Zone sharing | Goes out only when the user sends it, through the same gate as a text. A received zone waits for the user |
 | Debug link | On the programming cable, for the same computer tools. The chip's register, memory and pin **writes** are not in the image, and an injected PTT keys nothing: voice needs the real key. What a tool sends as the user (a text, an APRS packet) passes the board's checks |
-| Bluetooth headset | Not on the DM-32UV build. Receive sound, beeps and alerts to a headset, off by default (README "Bluetooth headset"). Not tried on the radio |
+| Bluetooth headset | Not on the DM-32UV build. Receive sound, beeps and alerts to a headset, and its microphone with Headset mic, both off by default (README "Bluetooth headset"). Not tried on the radio |
 | Satellite | The orbit data comes over the debug link. 12 KB in blank data flash at 0x21A000 |
 | Fast codeplug transfer, task table | Come with the debug link |
 
@@ -66,5 +66,5 @@ MM Mesh and paging are off in both.
 | IP gateway, PPP network link, web page, KISS and rigctl over TCP, APRS-IS, TFTP, mDNS, SNMP | on | off | Code: the gate can't tell a packet from the network from the user's own text. Then the owner's decision, since a computer could then transmit. RAM would hold it (about 64 KB free) |
 | Debug link register writes | on | not in the image | Left out on purpose: they could reach the transmitter's pins |
 | Update from the running firmware (RAM stub) | on | off | Left out on purpose until recovery with this board's loader is proven: it writes the program flash |
-| Bluetooth headset microphone, PTT from a headset | off | off | Spec fact: what 0x3A does to the radio's own microphone, then bench. No pin for a headset's PTT is known |
+| PTT from a Bluetooth headset | off | off | Hardware can't, as far as known: no pin for it was found |
 | Spectrum scope, voice activated transmit | off | off | Same as the DM-32UV build |

@@ -1020,3 +1020,35 @@ the few bytes are the numbers of the new text keys.
 
 To check on the radio, in this order: the setting on, Diagnostics while a headset pairs (`pin` goes to 1), FM receive in the headset and its level
 against the knob, a headset switched off in a call, then a short FM and DMR transmission on a dummy load with the headset connected.
+
+## December 30, 2026 · the headset's microphone · not run on the radio
+
+From spec §7.22 with the spec side's answers of the same day. Headset mic (Off, On, On + accessory) is stored in the second of two reserved
+bytes, so `settings_t` stays 456 bytes. `hd2_bt_talk` raises 0x3A when PTT has begun a voice transmission, `board_rf_safe` and
+`hd2_bt_mic_off` end it. Limits, gates and the microphone's switch to the RF chip (0x31) are as before.
+The level on Diagnostics takes the meter that voice activated transmit has in `platform/hrc7000/audio_pcm.c`, now also built with
+`CONFIG_BT_AUDIO`. It runs only while the line is drawn and stops a second later. That the codec's input runs while idle is taken from
+the key beeps, which read it as their clock on the radio, with a microphone peak of 7188 (spec §7.15).
+
+Tests (`tests/test_bt.h`): ten ends of an FM transmission in both On values, with and without an accessory plugged in (PTT, the core, the limit,
+`board_rf_safe`, a dead RF chip, headset gone, either change of the setting, Bluetooth off, a search), power-off, refusals, a failure and a cut in the key-up,
+packets, DMR voice with its limit and a lost RF task, a text's transmission, the level line, and 0x30's return with a slow rise. All of
+test_calls.h runs with the headset's microphone set: each voice burst had it, no data burst did. Eight deliberate faults were each caught.
+
+| Suite | Result |
+|---|---|
+| Board tests, six codec cases each | default, receive trial, HD2_TX=on, the APRS trial, and the trial with `CONFIG_BT_AUDIO=n` passed |
+| radioCoreTest, radioCoreTestAprs, radioFeaturesTest | 11,687, 11,694 and 1,717 checks passed |
+| uiFlowTest, no color, satellite | 4,212, 3,273 and 3,616 flows passed |
+
+| Image | Bytes | Before | RAM of 218,804 |
+|---|---:|---:|---:|
+| receive trial | 506,660 | 506,644 | 135,888 |
+| HD2_TX=on | 515,268 | 515,260 | 135,272 |
+| APRS trial | 696,080 | 694,584 | 154,296 |
+
+Built without a translation, the default, receive trial and HD2_TX=on images are byte for byte those of 5debc5ba.
+
+To check on the radio, in this order: the level on Diagnostics with Headset mic On, speaking into the headset, then into the radio. Receive sound in
+the headset. Then on a dummy load at 0.5 W with a second radio: FM with Off, On and On + accessory, a DMR call with the value that worked, and
+the headset switched off while talking.

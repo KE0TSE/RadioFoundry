@@ -22,8 +22,9 @@ APRS map tracks and stands still during our packets (README "Dual watch"). What 
 [PARITY.md](PARITY.md). The "keep dual watch disabled" line above is for the receive-only GPS trial. The owner asked for it in this one.
 **Top key** (December 30, owner's choice): press for the next power level, hold for digital monitor, in every image. It was previous and
 next zone. Host tested only. Details in README "Keys that can be set".
-**Bluetooth, first stage** (December 30): the radio's sound to a headset, in the APRS trial behind `CONFIG_BT_AUDIO`, off until the
-user turns it on. Host tested only. README "Bluetooth headset", spec §7.22. The other images are unchanged but for the numbers of text keys.
+**Bluetooth** (December 30): the radio's sound to a headset, and Headset mic for talking with the radio's PTT, in the APRS trial behind
+`CONFIG_BT_AUDIO`, both off until the user turns them on. Host tested only. README "Bluetooth headset", spec §7.22. The other images are
+unchanged but for the numbers of text keys. "On + accessory" is a bench value: remove it (`HAL_BT_MIC_LINE`) once the radio has answered.
 **APRS transmit trial, code only** — `HD2_APRS_TX=on` with `HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y`. Host tests and
 image checks pass. **Never run on the radio, and the modulation route is unproven.** The owner approved APRS transmission, first
 on a dummy load at 0.5 W. Read README "APRS transmit trial" and spec §7.20 first. Timer 4 is now the guard of every transmission
@@ -184,15 +185,8 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-Bluetooth (§7.22), December 30, each with the default used:
-
-1. With 0x3A = 1 and 0x31 = 1 in an FM transmission, does the radio's own microphone still reach the RF chip? Is it cut by 0x3A itself, by another
-   pin, a codec register or an RF chip register, or do both mix? Is 0x3A still 1 at key-up on stock's VOX channel, and is it 0x3A alone or with
-   0x38? Default: 0x3A stays 0 and there is no headset microphone, not even as a bench setting.
-2. 0x30 driven low while a headset is connected: does stock do it before or after 0x38, what reads it back, and does it switch any sound path
-   (0x22, or a part on the board)? Default: never driven.
-3. Do any IO mux bits for PTB8 and PTB24 to PTB27 (0x28, 0x38 to 0x3B) change in stock's Bluetooth set-up? Default: no mux write.
-4. Which volume does stock use for the headset? The knob works on the radio's own amplifier. Default: none, the level is as it comes.
+Bluetooth (§7.22): the four questions of December 30 are answered there. Open for the radio: does 0x3A cut the built-in microphone, and does
+0x30 matter for it?
 
 APRS transmit (§7.20), December 29. Each has a default in use:
 
@@ -331,8 +325,8 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 5. **Private calls.** Verify two-way individual DMR voice calls and return to group operation.
    Check call alerts and radio checks with a second radio.
 
-6. **Bluetooth functionality.** First stage written: receive sound to a headset. Bench it with the owner, no transmitter needed for the
-   first four steps (HANDOFF-LOG.md, December 30). The headset's microphone waits for question 1 of the spec side.
+6. **Bluetooth functionality.** Written, sound and microphone. Bench it with the owner: the level on Diagnostics and receive sound first, without
+   transmitting, then the microphone on a dummy load (HANDOFF-LOG.md, December 30, headset's microphone).
 
 7. **Other modes, starting with P25.** Verify P25 receive on a known signal before NXDN and YSF.
    On the VFO, use `*` then 4 to step modes. Keep broadcast FM and accessory audio for later.

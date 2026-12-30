@@ -43,8 +43,10 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 static uint32_t now_us;
 static unsigned lock_depth;
 
+static void time_seen(void);
 uint32_t hal_millis(void)	// goes on past the microseconds' wrap, as the radio's does
 {
+	time_seen();
 	static uint64_t all;
 	static uint32_t last;
 	all += now_us - last;
@@ -108,6 +110,15 @@ const hal_stream_t hrc_host_uart_stream;
 // --- Pins -------------------------------------------------------------------------------------------------------------
 
 static bool level[96], output[96];
+#if CONFIG_BT_AUDIO
+static bool bt_mic_ok;		// the headset's microphone may go up now
+static bool plug = true;	// the accessory pin's own level while it is driven, and for 5 ms after
+static uint32_t plug_due;
+static bool bt_mic_at_open;	// its level as the microphone's switch to the RF chip last closed
+static bool accessory_none(void) { return output[HD2_ACCESSORY_DETECT] || plug_due ? plug : level[HD2_ACCESSORY_DETECT]; }
+#else
+static bool accessory_none(void) { return level[HD2_ACCESSORY_DETECT]; }
+#endif
 static bool key_down[KEY_COUNT];
 #if HD2_TRANSMIT
 #define HD2_MODEM &hd2_dmr
@@ -161,14 +172,37 @@ static void settle(void)
 	}
 }
 
+static void time_seen(void)
+{
+#if CONFIG_BT_AUDIO
+	if (plug_due && (int32_t)(now_us - plug_due) >= 0) {
+		plug_due = 0;
+		level[HD2_ACCESSORY_DETECT] = plug;
+		settle();
+	}
+#endif
+}
+
 static bool amp_heard(void)
 {
 	return !level[HD2_SPEAKER_AMP] || !level[HD2_ACCESSORY_AMP] || level[HD2_BT_SPEAKER];	// any output, the module's too
 }
 
 // board_rf_safe writes the bank registers itself. Take its levels over into the model.
+#if CONFIG_BT_AUDIO
+static void plug_free(void)
+{
+	output[HD2_ACCESSORY_DETECT] = false;
+	plug_due = now_us + 5000;
+	plug_due += !plug_due;
+}
+#endif
 static void sync_pins(void)
 {
+#if CONFIG_BT_AUDIO
+	if (output[HD2_ACCESSORY_DETECT] && !(REG32(GPIOB_BASE + GPIO_DDR) >> HD2_ACCESSORY_DETECT % 32 & 1))
+		plug_free();
+#endif
 	for (unsigned p = 32; p < 64; ++p)
 		if (output[p] || REG32(GPIOB_BASE + GPIO_DDR) >> p % 32 & 1) {
 			output[p] = true;
@@ -187,11 +221,23 @@ void hrc_pin_write(uint8_t pin, bool high)
 		assert(high == level[pin] || !amp_heard());
 	if ((pin == HD2_SPEAKER_AMP || pin == HD2_ACCESSORY_AMP) && !high) {
 		assert(!amp_heard()); // one output at a time, the one the detect pin asks for
-		assert((pin == HD2_SPEAKER_AMP) == level[HD2_ACCESSORY_DETECT]);
-		assert(level[HD2_OUTPUT_SELECT] == level[HD2_ACCESSORY_DETECT]);
+		assert((pin == HD2_SPEAKER_AMP) == accessory_none());
+		assert(level[HD2_OUTPUT_SELECT] == accessory_none());
 	}
 #if CONFIG_BT_AUDIO
-	assert(pin != HD2_BT_STATUS && !(pin == HD2_BT_MIC && high));
+	assert(pin != HD2_BT_STATUS);
+	if (pin == HD2_BT_MIC && high)
+		assert(bt_mic_ok && !on_packet && level[HD2_BT_POWER] && !level[HD2_BT_KEY] && !amp_heard() && !level[HD2_PA_EN] && !level[HD2_TX_ON]);
+	if (pin == HD2_BT_KEY && high)
+		assert(!level[HD2_BT_MIC]);
+	if (pin == HD2_FM_AUDIO && high)
+		bt_mic_at_open = level[HD2_BT_MIC];
+	if (pin == HD2_ACCESSORY_DETECT && !output[pin]) {	// driven: low, for the microphone, in a transmission
+		assert(!high && level[HD2_BT_MIC] && hd2_tx_live());
+		plug = accessory_none();
+		plug_due = 0;
+	}
+	assert(!(pin == HD2_ACCESSORY_DETECT && high));
 	if (pin == HD2_BT_SPEAKER && high)
 		assert(!amp_heard() && level[HD2_BT_POWER] && !level[HD2_BT_KEY] && !level[HD2_PA_EN] && !level[HD2_TX_ON]);
 	if (pin == HD2_BT_KEY && high)
@@ -214,6 +260,10 @@ void hrc_pin_in(uint8_t pin)
 {
 	sync_pins();
 	assert(pin != HD2_PA_EN && pin != HD2_TX_ON);
+#if CONFIG_BT_AUDIO
+	if (pin == HD2_ACCESSORY_DETECT && output[pin])
+		plug_free();
+#endif
 	output[pin] = false;
 	settle();
 }
@@ -3158,10 +3208,13 @@ static void test_packet(void)
 #endif
 
 #if HD2_AUTO_REPLY
+static void bt_queued(uint8_t kind);
 #include "test_calls.h"
 #endif
 #if CONFIG_BT_AUDIO
 #include "test_bt.h"
+#elif HD2_AUTO_REPLY
+static void bt_queued(uint8_t kind) { (void)kind; }
 #endif
 
 static void test_carrier(bool codec)
@@ -3675,10 +3728,17 @@ static void test_carrier(bool codec)
 	test_packet();
 #endif
 #if HD2_AUTO_REPLY
+#if CONFIG_BT_AUDIO
+	bt_calls(true);		// with the headset's microphone set, watched in spy_queue
+#endif
 	test_calls();
+#if CONFIG_BT_AUDIO
+	bt_calls(false);
+#endif
 #endif
 #if CONFIG_BT_AUDIO
 	test_bt(codec);
+	test_bt_mic();
 #else
 	(void)codec;
 #endif

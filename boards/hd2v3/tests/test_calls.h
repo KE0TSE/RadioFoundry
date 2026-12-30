@@ -28,6 +28,7 @@ static bool spy_queue(const dmr_tx_burst_t *b)
 {
 	if (!hd2_dmr.tx_queue(b))
 		return false;
+	bt_queued(b->kind);
 	assert(went_n < sizeof went / sizeof went[0]);
 	went[went_n].kind = b->kind;
 	went[went_n].at = hal_millis();
