@@ -52,7 +52,7 @@ by the UI simulator (`make -C tests/host ui-gallery`).</sub>
 
 This table covers every radio RadioFoundry supports. The MM ComTech installer has the ones named at the top of this page.
 
-The web flasher also has the **Ailunce / Retevis HD2 V3**, on an install page of its own. It is experimental and tested on
+The web flasher also has the **Ailunce / Retevis HD2 V3**. It is experimental and tested on
 one radio: FM and DMR both ways, GPS, APRS and DMR texts work. Its firmware is built from the `mmcomtech-hd2v3` branch.
 
 <!-- generated: tools/boards.py docs radios; edit boards/*/board.toml [status] and docs/spec/radios.md -->

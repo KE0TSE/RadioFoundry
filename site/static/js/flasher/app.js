@@ -44,6 +44,7 @@ import { FakeRadio, FakeVersionRadio, simulation, randomBytes, rng } from "./fak
 import { t, tOr, num, LANG, ROOT, HOME, h, download, filePicker, progressBar, stopBars, logBox, notice, button, spinner, panel, localTime, partNames, barsRunning } from "./dom.js";
 import { stepHistory } from "./stephistory.js";
 import * as c7ui from "./c7000ui.js";
+import * as hd2ui from "./hd2ui.js";
 import * as atui from "./anytoneui.js";
 import { variantWarning, variantVerdict } from "./iapui.js";
 import { groups as variantGroups, recordFor, cardForName, variantForBoard } from "./variant.js";
@@ -257,11 +258,15 @@ function analysisOffer(cand, boardId, problem = null) {
 		h("p", {}, t(internal ? "flash.analysis.text_internal" : dump ? (cand.unsure ? "flash.analysis.text_unsure" : "flash.analysis.text_dump") : "flash.analysis.text", { name })), note, send, status);
 }
 
-// A radio with an install page of its own (radios.json others) answered: that page
-function toOwnPage(name) {
-	const r = S.data.others.find((x) => x.codeplug.names.includes(name));
-	if (r) location.href = ROOT + r.page;
-	return !!r;
+// A radio outside the board registry (radios.json others: the HD2 V3, hd2ui.js) answered on stream: it is selected, and
+// its backend takes the open cable from there. false: it's none of them
+function selectOther(p, stream) {
+	const r = S.data.others.find((x) => x.codeplug.names.includes(p.board));
+	if (!r) return false;
+	selectRadio(r);
+	S.now = { kind: "rfoundry", probe: p, stubOffer: null };
+	hd2ui.adopt(stream, p);
+	return true;
 }
 const radioName = (id) => fb().boards[id]?.name || S.data?.radios?.find((r) => r.id === id || r.flash?.board === id)?.name || id || "";
 
@@ -416,6 +421,10 @@ async function loadData() {
 	// repository texts in the page's language where the catalog overrides them (feature.<SWITCH>.*, variant.<id>.*)
 	const feats = features.features.map((f) => ({ ...f, title: tOr(`feature.${f.name}.title`, f.title), help: tOr(`feature.${f.name}.help`, f.help) }));
 	const vars = variants.variants.map((v) => ({ ...v, title: tOr(`variant.${v.id}.title`, v.title), summary: tOr(`variant.${v.id}.summary`, v.summary) }));
+	// the status strip's version of the radios outside the registry: their image's (tools/bundle_hd2.py)
+	await Promise.all((radios.others || []).map(async (r) => {
+		r.version = (await fetch(`${ROOT}static/firmware/${r.id}.json`).then((x) => (x.ok ? x.json() : null)).catch(() => null))?.version;
+	}));
 	return { radios: radios.radios, others: radios.others || [], features: feats, groups: features.groups, reported: features.reported || [],
 		variants: vars, fb, releases: releases.releases, site, bundled: await loadBundledList(), fork: await loadForkBuilds(ROOT) };
 }
@@ -988,7 +997,7 @@ async function connectForUpdate(status) {
 		p = await probe(link);
 		if (!p) throw await noAnswer(link);
 		found = cardForName(S.data.radios, S.data.fb, p.board);
-		if (!found && toOwnPage(p.board)) return;
+		if (!found && stream && selectOther(p, stream)) return;
 		if (!found) throw new Error(t("flash.err.unknown_board", { board: p.board }));
 	} catch (e) {
 		// the port isn't S.link's or the cable session's yet, so dropSerial and dropC7 can't close it: the next Connect
@@ -1169,7 +1178,7 @@ function updateView() {
 // install and backup: the radio
 
 function radioView() {
-	const list = h("div", { class: "choice-grid" }, S.data.radios.map((r) => {
+	const list = h("div", { class: "choice-grid" }, [...S.data.radios, ...(S.task === "help" ? [] : S.data.others)].map((r) => {
 		const ok = available(r, S.task === "backup" ? "backup" : "install");
 		return h("button", { class: "choice", type: "button", "aria-pressed": String((S.card || S.radio)?.id === r.id), disabled: !ok,
 			onclick: () => { selectRadio(r); next(); } },
@@ -1177,9 +1186,7 @@ function radioView() {
 		h("span", { class: "small muted" }, r.also.join(", ")),
 		h("span", { class: "small" }, ok ? t(`status.${r.status}`) : t("flash.radio.not_yet")),
 		...variantLines(r));
-	}), S.task === "help" ? [] : S.data.others.map((r) => h("a", { class: "choice", href: ROOT + r.page },	// a radio with its own page
-		r.image ? h("img", { src: ROOT + r.image, alt: "" }) : null,
-		h("strong", {}, r.name), h("span", { class: "small" }, t("status.testing")))));
+	}));
 	const detect = button(t("flash.radio.detect"), async () => {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
@@ -1187,7 +1194,10 @@ function radioView() {
 			const p = await probe(link);
 			if (!p) throw await noAnswer(link);
 			const found = cardForName(S.data.radios, S.data.fb, p.board);
-			if (!found && toOwnPage(p.board)) return;
+			if (!found && selectOther(p, link.s)) {
+				S.link = null;	// the backend's from here on
+				return next();
+			}
 			if (!found) throw new Error(t("flash.err.unknown_board", { board: p.board }));
 			selectReported(found);
 			optionsFromProbe(p);
@@ -1260,6 +1270,10 @@ function selectRadio(r) {
 	}
 	S.card = r;
 	S.radio = r;
+	if (S.data.others.includes(r)) {	// no board profile, no build to pick
+		S.board = S.selection = S.firmware = S.variant = S.stockRead = S.atChosen = null;
+		return;
+	}
 	S.board = fb().boards[r.flash.board];
 	S.selection = newSelection(r);
 	S.selection.useVariant("full");
@@ -3181,8 +3195,14 @@ function bundleView() {
 	const status = h("div");
 	const vendor = S.radio && backend().vendorRestore;
 	return panel(t("flash.restore.title"), h("p", {}, t(vendor ? "flash.restore.lead_or_file" : "flash.restore.lead", { radio: S.radio?.name })),
-		filePicker(t(vendor ? "flash.restore.pick_or_file" : "flash.restore.pick"), vendor ? ".zip,.bin" : ".zip", async (f) => {
+		filePicker(t(vendor ? "flash.restore.pick_or_file" : "flash.restore.pick"), ".zip,.bin", async (f) => {
 			try {
+				const other = await hd2ui.ownsFile(f.data) && S.data.others.find(hd2ui.isHd2);
+				if (other) {
+					selectRadio(other);
+					S.hd2file = f.data;
+					return next();
+				}
 				const files = await unzip(f.data).catch(() => null);
 				if (!files || bundleFolder(files) === null) {
 					if (vendor) return await vendorRestoreFile(f, status);
@@ -3654,6 +3674,7 @@ async function main() {
 		toSecond, stepName: () => stepsFor()[S.step], stubJson: () => fetch(`${ROOT}data/c7000-stub.json`).then((r) => r.json()) };
 	c7ui.init(backendCtx);
 	atui.init(backendCtx);
+	hd2ui.init(backendCtx);
 	// #sim=<board>[-stock|-romfail|-slowcable|-deafcable|-openfw|-openfw-nocodec][-bstock]: that board, running RadioFoundry, its stock firmware or another
 	// open firmware (a board the page backs up from one: openfw.js; -nocodec: one without the codec, for the stock-file
 	// fallback); -romfail: an HR_C7000 radio on stock firmware whose boot ROM refuses the load, for the factory update
@@ -3702,7 +3723,7 @@ async function main() {
 	}
 	S.backupParts = [];
 	const m = location.hash.match(/radio=(\w+)/);
-	const r = m && S.data.radios.find((x) => x.id === m[1]);
+	const r = m && [...S.data.radios, ...S.data.others].find((x) => x.id === m[1]);
 	// #update: the Update task (the Codeplug Editor's Update Firmware button)
 	const launch = /^#task=(install|backup|restore|help|restart)$/.exec(location.hash);
 	if (launch) {

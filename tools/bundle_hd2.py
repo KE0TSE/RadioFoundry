@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 MM ComTech
-"""Put the HD2 V3 image into the site for its install page (site/static/hd2/).
+"""Put the HD2 V3 image into the site for the web flasher (site/static/js/flasher/hd2ui.js).
 
     tools/bundle_hd2.py --repo DIR --version NAME --out site/static/firmware
 
@@ -18,7 +18,7 @@ import struct
 import subprocess
 import sys
 
-APP_BASE, SLOT = 0x0300D000, 0x030D6000  # boards/hd2v3/memory.ld, as in static/hd2/install.js
+APP_BASE, SLOT = 0x0300D000, 0x030D6000  # boards/hd2v3/memory.ld, as in site/static/js/flasher/hd2.js
 
 
 def check(image, codec):

@@ -1,41 +1,6 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 MM ComTech -->
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ailunce / Retevis HD2 V3 · MM ComTech</title>
-<style>
-body{font:18px/1.5 system-ui,sans-serif;background:#071527;color:#e5f3ff;max-width:720px;margin:0 auto;padding:28px 20px}
-h1{font-size:27px;margin:12px 0 4px}h2{font-size:21px;margin:26px 0 4px}p{margin:8px 0}.sub{color:#a9c0d6}a{color:#68e9ca}
-ol,ul{padding-left:24px}li{margin:6px 0}
-button{font:600 18px system-ui;padding:12px 20px;border:0;border-radius:8px;background:#68e9ca;color:#071527;margin:8px 10px 8px 0;cursor:pointer}
-button:disabled{opacity:.4;cursor:default}button.alt{background:#1b3a5c;color:#e5f3ff}
-progress{width:100%;height:14px;accent-color:#68e9ca}input[type=file]{font:16px system-ui;color:#e5f3ff;margin:8px 0;display:block;max-width:100%}
-#box{border-radius:10px;padding:18px;margin:14px 0;background:#0a203c;font-size:20px;white-space:pre-line}
-#box.go{background:#7a4b00}#box.ok{background:#125c33}#box.bad{background:#6e2020}
-.warn{background:#0a203c;border-left:4px solid #f0a030;border-radius:8px;padding:12px 16px}
-</style></head><body>
-<p><a href="../../flash/index.html">&larr; Web flasher</a></p>
-<h1>Ailunce / Retevis HD2 V3</h1>
-<p class="sub">MM ComTech firmware, version <b id="version">...</b></p>
-<div class="warn"><b>Experimental.</b> Tested on one radio. FM, DMR, GPS, APRS and DMR texts work. It transmits on 144 to 148 and 420 to 450 MHz only. Bluetooth headset sound is new and hasn't been tested on a radio, so it starts switched off. There is no emergency transmit, and P25, NXDN and YSF only receive. For the HD2 <b>V3</b> with firmware <b>V3.2.1</b> only.</div>
-<h2>1. Install or update</h2>
-<ol><li>Put a <b>full battery</b> on and turn the radio <b>off</b>.</li>
-<li>Plug the programming cable in and close any CPS program.</li>
-<li>Click <b>Install</b> and pick the cable's COM port.</li>
-<li>When the box turns orange, turn the radio <b>on</b>. Its screen stays dark, which is normal.</li></ol>
-<p>The first time, the page saves a backup of the original firmware to your downloads before it changes anything. That takes about 4 minutes. After that, updates need no file.</p>
-<button id="install">Install</button><button id="report" class="alt">Save report</button>
-<div id="choice" hidden><button id="yes">Go ahead</button><button id="no" class="alt">Stop</button></div>
-<progress id="bar" value="0" max="1"></progress>
-<div id="box" role="status">Loading...</div>
-<p class="sub">The radio's bootloader and its original channels and settings are never written, so they are still there if you go back.</p>
-<h2>2. Channels</h2>
-<p>Turn the radio off and on, let it start normally, then open the <a href="../../codeplug/index.html">Codeplug Editor</a>.</p>
-<ul><li>To copy another MM ComTech radio's codeplug: plug it in, click <b>Read from Radio</b>, then <b>Save</b> and pick the .bin codeplug file. Plug in the HD2 instead, click <b>Open File</b>, then <b>Write to Radio</b>.</li>
-<li>Check each channel's <b>power level</b> before you transmit. The HD2 has four: 0.5W, Low, Mid and High.</li></ul>
-<h2>Backup and going back</h2>
-<p>To put the original firmware back, choose your backup, <b>HD2-program-memory-PRIVATE.bin</b>. Keep it private. It stays on this computer.</p>
-<input type="file" id="file" accept=".bin">
-<button id="back" class="alt">Put original back</button><button id="backup" class="alt">Back up only</button>
-<script type="module" src="page.js"></script>
-</body></html>
+<html lang="en"><head><meta charset="utf-8"><title>Ailunce / Retevis HD2 V3 · MM ComTech</title>
+<meta http-equiv="refresh" content="0; url=../../flash/index.html#radio=hd2v3">
+</head><body><p>The HD2 V3 is in the <a href="../../flash/index.html#radio=hd2v3">web flasher</a> now.</p></body></html>

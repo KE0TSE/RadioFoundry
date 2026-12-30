@@ -68,11 +68,16 @@ BOARD_ORDER = {"supported": 0, "testing": 1, "in_progress": 2, "planned": 3}
 DOC_ORDER = ("hardware", "install", "codec", "bringup")
 
 
-# The HD2 V3 is on a branch of its own (mmcomtech-hd2v3) and outside the board registry: its page is static/hd2/, its
-# image tools/bundle_hd2.py's. codeplug: its flash map (boards/hd2v3/full/board_full.c there) as boards.py gives a board's. end: with the
-# ID database in the upper half of its chip; the radio itself reports less when it has less (codeplug/transport.js)
-OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "page": "static/hd2/index.html",
-		 "image": "static/img/radios/hd2v3.svg",
+# The HD2 V3 is on a branch of its own (mmcomtech-hd2v3) and outside the board registry: the flasher's own backend for it
+# is static/js/flasher/hd2ui.js, its image tools/bundle_hd2.py's. codeplug: its flash map (boards/hd2v3/full/board_full.c
+# there) as boards.py gives a board's. end: with the ID database in the upper half of its chip; the radio itself reports
+# less when it has less (codeplug/transport.js)
+OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "model": "HD2 V3", "also": [], "status": "testing",
+		 "image": "static/img/radios/hd2v3.svg", "frame_image": "static/img/radios/hd2v3.svg", "gallery": "160x128",
+		 "frame_geometry": {"aspect": 0.328, "screen_pct": {"left": 23.2, "top": 61, "width": 51.8, "height": 14.5}},
+		 "flash": {"backend": "hd2-rom", "board": "hd2v3",
+			   "notice": "For the HD2 V3 with firmware V3.2.1 only. It transmits on 144 to 148 and 420 to 450 MHz. "
+				     "Check each channel's power level before you transmit."},
 		 "codeplug": {"base": 0x200000, "end": 0x16FF000, "tftp": False, "names": ["HD2-V3", "hd2v3"]}}]
 
 
@@ -203,7 +208,7 @@ class Site:
 				      "release": self.release, "beta": self.beta,
 				      "branch": self.branch, "repo": self.repo_url, "community": COMMUNITY_URL, "donate": DONATE_URL, "wishlist": WISHLIST_URL, "languages": self.i18n.languages, "default_language": self.i18n.default,
 				      "reports": {"sentry_dsn": self.sentry_dsn}, "tool": self.tool},
-			# others: radios with their own install page (static/hd2/), for the Codeplug Editor to recognize
+			# others: radios outside the board registry (OTHER_RADIOS), for the flasher and the Codeplug Editor
 			"radios.json": {"radios": radios, "planned": planned, "others": OTHER_RADIOS},
 			"features.json": {"groups": self.groups, "features": features, "reported": repo.reported_features()},
 			"variants.json": {"variants": self.variants},

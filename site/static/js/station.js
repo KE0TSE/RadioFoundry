@@ -155,7 +155,7 @@ export function releaseRows(data, selected) {
 	}
 	for (const [board, versions] of bundled) rows.set(board, [...versions]);
 	const keys = selected ? [selected.id] : [...new Set([...bundled.keys(), ...rows.keys()])];
-	return keys.map(id => [selected?.name || names.get(id) || id, rows.get(id)?.join(" / ") || "No published version"]);
+	return keys.map(id => [selected?.name || names.get(id) || id, rows.get(id)?.join(" / ") || selected?.version || "No published version"]);
 }
 
 export function showVersions(el, data, selected) {

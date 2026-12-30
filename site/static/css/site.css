@@ -484,6 +484,8 @@ a.choice { text-decoration: none; }
 @keyframes rt-key { 50% { outline-color: rgb(255 176 32 / 40%); } }
 .radio-top[data-screen="loader"] .rt-screen, .radio-top[data-screen="rfoundry"] .rt-screen { background: #000; }
 .radio-top[data-screen="on"] .rt-screen { background: #1d3550; }
+/* a photo with its screen lit (the HD2 V3): dark while the radio's is */
+.rt-photo[data-screen="off"] .rt-screen { background: #0b0e12; }
 .rt-lamp { display: flex; justify-content: center; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm); }
 .radio-top[data-led="off"] .rt-lamp { display: none; }
 .rt-led { fill: #3a3d42; stroke: #000; stroke-width: 1; }

@@ -178,12 +178,16 @@ test("a version link to an older version: the build leaves out the features that
 	assert.equal(p.step(), "Connect");
 });
 
-test("the HD2 card shows its photo and opens the dedicated installer", async () => {
+test("the HD2 V3 is installed on this page like the other radios", async () => {
 	const p = await openPage("");
 	await p.press("Install");
-	const card = p.root.all().find((e) => e.tagName === "A" && e.textContent.includes("HD2 V3"));
-	assert.ok(card.attrs.href.endsWith("static/hd2/index.html"));
-	const photo = card.all().find((e) => e.tagName === "IMG");
-	assert.ok(photo.attrs.src.endsWith("static/img/radios/hd2v3.svg"));
-	assert.equal(photo.attrs.alt, "");
+	const card = p.root.all().find((e) => e.tagName === "BUTTON" && e.textContent.includes("HD2 V3"));
+	assert.ok(card.all().find((e) => e.tagName === "IMG").attrs.src.endsWith("static/img/radios/hd2v3.svg"));
+	await p.press("HD2 V3");
+	assert.equal(p.step(), "Connect");
+	assert.match(p.text(), /Connect Your Ailunce/);
+	assert.ok(p.find("Choose Cable").length);
+	assert.ok(!p.calls.some((c) => /^serial\.requestPort|^port\.open/.test(c)), "no port is opened before the button");
+	const q = await openPage("#radio=hd2v3");
+	assert.equal(q.step(), "Connect");
 });

@@ -47,7 +47,7 @@
 //
 // The stock firmware and codec here are random bytes shaped like the real ones: no vendor code is in RadioFoundry.
 
-import { concat, crc32, le32, sha256, sleep, u32le } from "./bytes.js";
+import { concat, crc32, le32, sha256, sleep, toHex, u32le } from "./bytes.js";
 import { frame, parseFrames } from "./link.js";
 import { ACK, NAK, CRC_REQ, STX, EOT, BLOCK, HEADER_BLOCK, xmodem } from "./bfloader.js";
 import { encodeBlock } from "./lz4.js";
@@ -298,7 +298,7 @@ export class FakeC7000 {
 	// firmware: "stock" | "rfoundry" (with stub entry) | "rfoundry-nostub"; speed: how many times faster than a real cable
 	// nand: the data bus holds an SPI NAND (a sparse 256 MB chip with a few used areas) instead of the data flash, and
 	// nand.calibration ({progmem, nand, magic}, the board profile's) where its two calibration copies go
-	constructor({ progmem, dataSize = 0x1000000, board = "DM-1801 Pro", codecId = "dm1801pro-049", stubEntry = true, speed = 1,
+	constructor({ progmem, dataSize = 0x1000000, board = "DM-1801 Pro", codecId = "dm1801pro-049", stubEntry = true, cpsRestart = false, speed = 1,
 		romWindow = 400, bootTime = 1500, faults = {}, stubSpan = [0x17000, 0x18000], usmart = null, loaderId = null,
 		rx2 = false, nand = null, stubWrite = true, stubPass = true, variant = "DBB", romEntry = null, iap = null, chips = null } = {}) {
 		this.rx2 = rx2;
@@ -343,6 +343,7 @@ export class FakeC7000 {
 		this.boardName = board;
 		this.codecId = codecId;
 		this.stubEntry = stubEntry;
+		this.cpsRestart = cpsRestart;	// the CPS protocol's restart is answered (the radios without a stub entry)
 		this.speed = speed;
 		this.romWindow = romWindow;
 		this.bootTime = bootTime;
@@ -568,6 +569,13 @@ export class FakeC7000 {
 		const fw = this.firmware();
 		const f = parseFrames(this.inb)[0];
 		if (!f) {
+			// the CPS protocol's programming mode, then its restart (C 0, C 6 1): a soft reset
+			if (this.cpsRestart && fw === "rfoundry" && toHex(this.inb).endsWith("4300430601")) {
+				this.events.push("cps restart");
+				this.softReset = true;
+				this.boot();
+				return 0;
+			}
 			if (this.inb.length > 4096) this.inb = new Uint8Array(0);
 			return 0;
 		}

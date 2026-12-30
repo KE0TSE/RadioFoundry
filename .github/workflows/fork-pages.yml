@@ -3,7 +3,7 @@
 # which the flasher installs without the build service (tools/bundle_firmware.py, static/firmware/bundled.json):
 #   - the MD-UV380 family from this repository (5 W: MD-UV380, MD-UV390, RT3S; 10 W: MD-UV390 Plus)
 #   - the DM-32UV from a RadioWorks fork (KE0TSE/radioworks)
-#   - the Ailunce / Retevis HD2 V3 from its own branch (mmcomtech-hd2v3), for its own install page (site/static/hd2/):
+#   - the Ailunce / Retevis HD2 V3 from its own branch (mmcomtech-hd2v3), for the web flasher:
 #     experimental, so the site goes on without it if it doesn't build
 #   - the DM-36 from the same fork and branch, with the DM-32UV's features (bring-up: the site goes on without it if
 #     it doesn't build)
@@ -181,7 +181,7 @@ jobs:
         with:
           path: site-tools
           sparse-checkout: tools
-      - name: The image and what its install page needs
+      - name: The image and what the web flasher needs
         run: |
           set -eu
           ver="ke0tse-$(git log -1 --format=%cd --date=format:%Y%m%d)-$(git rev-parse --short HEAD)"
@@ -261,7 +261,7 @@ jobs:
           dirs="build/dist"
           [ -d build/dist-dm32 ] && dirs="$dirs build/dist-dm32"
           python3 tools/bundle_firmware.py --name "KE0TSE Firmware" --out site/static/firmware $dirs
-          # the HD2 V3's image and hd2v3.json, for its own page (site/static/hd2/)
+          # the HD2 V3's image and hd2v3.json, for the web flasher
           if [ -d build/dist-hd2v3 ]; then cp build/dist-hd2v3/* site/static/firmware/; else echo "::warning::No HD2 V3 image in this site"; fi
           # the feature picker (site/static/js/flasher/forkbuilds.js): the switches of each image, and the build service's
           # address, the repository variable MMCT_BUILD_API (tools/fork_build/README.md). Without the variable the flasher
