@@ -3938,6 +3938,11 @@ msgid "Pink"
 msgstr "Rose"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_HEADSET_MIC_LINE"
+msgid "On + accessory"
+msgstr "Oui + prise"
+
+#: core/ui/ui_menus.c
 msgctxt "VALUE_3_MIN"
 msgid "3 min"
 msgstr "3 min"
@@ -4676,6 +4681,11 @@ msgstr "Casque Bluetooth"
 msgctxt "SET_ROW_PAIR_HEADSET"
 msgid "Pair headset"
 msgstr "Associer casque"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_HEADSET_MIC"
+msgid "Headset mic"
+msgstr "Micro casque"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TEXT_RATE"

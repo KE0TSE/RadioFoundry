@@ -3940,6 +3940,11 @@ msgid "Pink"
 msgstr "粉"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_HEADSET_MIC_LINE"
+msgid "On + accessory"
+msgstr "开 + 接口"
+
+#: core/ui/ui_menus.c
 msgctxt "VALUE_3_MIN"
 msgid "3 min"
 msgstr "3 分钟"
@@ -4678,6 +4683,11 @@ msgstr "Bluetooth 音频"
 msgctxt "SET_ROW_PAIR_HEADSET"
 msgid "Pair headset"
 msgstr "配对设备"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_HEADSET_MIC"
+msgid "Headset mic"
+msgstr "设备麦克风"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TEXT_RATE"

@@ -821,8 +821,19 @@ turns it on. `full/bt_full.c`, in the radio task's pass every 20 ms or less. No 
 | Search | The sound goes to the radio's output, 0x38 = 0, then the same pulse and wait. The headset counts as gone until its status is read again |
 | Transmit | 0x38 = 0 before the chip is keyed, with the amplifiers. The module keeps its supply, and a pulse goes on |
 | RF fault, crash | `board_rf_safe` puts 0x38 low. The supply stays after a fault, and a restart takes it away |
-| Off, power-off | 0x3B, 0x38 and 0x28 = 0 |
+| Off, power-off | 0x3B, 0x3A, 0x38 and 0x28 = 0 |
 
-0x3A stays 0. **0x30 is left alone**: it stays the accessory's input and is never driven, since its part in the module's work isn't known. If a
+**Headset mic** (off by default; `hd2_bt_talk` and `hd2_bt_mic_off`), host model only:
+
+| Step | Pins |
+|---|---|
+| A voice transmission that PTT began, FM or DMR, a headset connected | The outputs off, then 0x3A = 1, before 0x31 = 1 (FM) or the first burst (DMR). In DMR it stays over all bursts and pauses |
+| With "On + accessory", a **test value to be removed once the radio has answered** | Also 0x30 = 0 as an output, for the transmission only. Stock drives it for as long as a headset is connected |
+| Any end: PTT up, limit, refused, RF fault, power-off, `board_rf_safe` | 0x3A = 0, and 0x30 an input again |
+| Headset gone, search, a Bluetooth setting changed | The same, and the transmission goes on with the radio's own microphone |
+| APRS packets, texts, acknowledgments, answers | 0x3A = 0 |
+| The microphone's line on Diagnostics is shown, idle, nothing received plays | 0x3A = 1 with either On, 0x30 not driven |
+
+While 0x30 is driven, and for 50 ms after, the accessory reading is the one from before. Apart from this 0x30 is left alone. If a
 headset connects and stays silent, that is the first thing to look at. A restart of the RF chip after a fault holds the radio task for about
 0.4 s, so a pulse then can last up to about 0.9 s, still short of the 2 s one.

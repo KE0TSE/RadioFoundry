@@ -552,7 +552,7 @@ free.
 ### 3.9 Bluetooth headset sound (CONFIG_BT_AUDIO)
 
 A Bluetooth audio module that pairs and connects by itself, and that the board gives the speaker's sound
-(`board.bt_audio`, `hal_bt_audio_t` in `hal/hal_audio.h`). Its PTT, keys and microphone aren't part of it (3.8 has
+(`board.bt_audio`, `hal_bt_audio_t` in `hal/hal_audio.h`). Its PTT and keys aren't part of it (3.8 has
 the PTT and keys of a module on a UART). Which radios have one: [feature-matrix.md](../feature-matrix.md).
 
 | Call | What the board does |
@@ -560,6 +560,7 @@ the PTT and keys of a module on a UART). Which radios have one: [feature-matrix.
 | `enable(on)` | The user's setting, at start-up and on each change. The module has no supply until the first `true` |
 | `pair()` | Has the module look for a headset. False while the setting is off |
 | `state()` | Off, waiting for a headset, or connected |
+| `mic(which)` | Whose microphone a voice transmission uses: the radio's, the headset's, or the headset's with the board's accessory line held. NULL on a board without a way to it |
 
 Each call returns at once. The board does the module's timing in a task that never waits for it, so neither a key-up nor
 a DMR burst nor the UI is held up.
@@ -567,9 +568,14 @@ a DMR burst nor the UI is held up.
 - **Sound.** While a headset is connected, everything the speaker would play goes to the headset and the speaker's amplifier
   stays off: FM, DMR, key beeps, and alerts too (an emergency, a low battery). The board has one sound path and can't tell an alert
   from a beep. The alerts keep their screens. When the headset goes, the sound that is playing continues on the speaker.
-- **Transmitting.** Nothing goes to the headset while the radio transmits. The radio's own microphone is used.
+- **Transmitting.** Nothing goes to the headset while the radio transmits. Headset mic (`UI_SET_BT_MIC`, `settings_t.bt_mic`, off by default)
+  gives a voice transmission that the radio's own PTT began the headset's microphone, if a headset is connected then. Data, answers and
+  packets never have it. When the headset goes, or a Bluetooth setting changes, the transmission continues with the radio's own microphone, and
+  a headset that comes back waits for the next press. The headset can't key the radio.
+- **On + accessory** is a value for the bench: whether a module needs the accessory line for its microphone isn't known yet. It goes once a radio
+  has shown that.
 - **Setting.** Settings > Connections > Bluetooth headset (`UI_SET_BT_AUDIO`, `settings_t.bt_audio`, 0 = off, the default) and
-  Pair headset, whose value is the state. Both are dimmed on a radio without a module, Pair headset also while the setting is off.
+  Pair headset, whose value is the state. They are dimmed on a radio without a module, Pair headset and Headset mic also while the setting is off.
 - **Status.** The status strip's icon ([ui.md](ui.md)) and the debug link key `input.bt_audio` (0 off, 1 waiting, 2 connected).
 
 ## 4. Beeps (CONFIG_BEEP)

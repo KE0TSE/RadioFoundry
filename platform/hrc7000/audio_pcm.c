@@ -38,7 +38,7 @@
 #include "dmr_glue.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#if CONFIG_VOX
+#if CONFIG_VOX || CONFIG_BT_AUDIO
 #include "audio/miclevel/miclevel.h"
 #endif
 
@@ -88,7 +88,7 @@ static uint32_t gate_at;		// hrc_micros() at the last close
 static volatile uint32_t gates, loud_at_gate, ring_on_air;
 static bool isr_registered;
 
-#if CONFIG_VOX
+#if CONFIG_VOX || CONFIG_BT_AUDIO
 #define METER_IDLE_BLOCKS	100u	// halves (1 s) without a mic_level() call: the meter stops
 static miclevel_t meter;
 static volatile bool meter_on;
@@ -100,7 +100,7 @@ static volatile int16_t *const pcm_mic = (volatile int16_t *)C7_PCM_MIC_ADDR;
 static void isr_pcm_wr(void)
 {
 	hrc7000_wr(modem, C7_INTERP_CLEAR, C7_INT_PCM_WR);
-#if CONFIG_VOX
+#if CONFIG_VOX || CONFIG_BT_AUDIO
 	if (meter_on) {
 		miclevel_block(&meter, pcm_mic, HALF);
 		if (++meter_idle >= METER_IDLE_BLOCKS) {
@@ -472,7 +472,7 @@ void hrc_audio_pcm_stop(void)
 	fifo_settling = false;
 	hrc_timer_stop(TIMER_PCM);
 	block_cb = NULL;
-#if CONFIG_VOX
+#if CONFIG_VOX || CONFIG_BT_AUDIO
 	bool keep = meter_on;
 #else
 	bool keep = false;
@@ -515,7 +515,7 @@ void hrc_audio_pcm_reset_stats(void)
 	blocks = overruns = underruns = 0;
 }
 
-#if CONFIG_VOX
+#if CONFIG_VOX || CONFIG_BT_AUDIO
 // hal_power_t.mic_level. Task level (the radio task's VOX poll, the debug link). The first call after the meter
 // stopped turns it on and returns 0: the level needs a block
 uint8_t hrc_audio_pcm_mic_level(void)

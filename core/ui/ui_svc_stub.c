@@ -210,6 +210,7 @@ WEAK uint8_t ui_svc_gps_power(void) { return UI_GPS_POWER_NONE; }
 #if CONFIG_BT_AUDIO
 WEAK uint8_t ui_svc_bt(void) { return UI_BT_NONE; }
 WEAK bool ui_svc_bt_pair(void) { return false; }
+WEAK bool ui_svc_bt_has_mic(void) { return false; }
 #endif
 WEAK bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out) { (void)i; (void)out; return false; }
 WEAK bool ui_svc_emergency(bool on) { (void)on; return false; }

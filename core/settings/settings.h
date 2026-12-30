@@ -272,7 +272,8 @@ typedef struct {
 	uint8_t w2_audio[2];
 	uint8_t bt_audio;		// Settings > Connections > Bluetooth headset, 1 on (CONFIG_BT_AUDIO; was
 					// reserved12[0]: an older record reads 0, off)
-	uint8_t reserved12;		// 0
+	uint8_t bt_mic;			// Settings > Connections > Headset mic, hal_bt_mic_t (was reserved12[1]: an older
+					// record reads 0, the radio's own)
 	// MM ComTech: zero means default disconnect destination, or an empty saved ID.
 	uint32_t disconnect_tg, mm_ids[8];	// four buddies, four manually pinned stations
 } settings_t;

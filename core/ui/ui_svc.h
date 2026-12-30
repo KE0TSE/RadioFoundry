@@ -313,6 +313,7 @@ uint8_t ui_svc_gps_power(void);
 // The Bluetooth module for a headset's sound (board.bt_audio)
 enum { UI_BT_NONE, UI_BT_OFF, UI_BT_WAITING, UI_BT_CONNECTED };
 uint8_t ui_svc_bt(void);
+bool ui_svc_bt_has_mic(void);	// the headset's microphone can be used
 bool ui_svc_bt_pair(void);	// look for a headset. False: the module is off, or there is none
 #endif
 // One satellite for the GPS screen's sky plot and signal bars
@@ -564,6 +565,7 @@ typedef enum {
 #endif
 #if CONFIG_BT_AUDIO
 	UI_SET_BT_AUDIO,	// Settings > Connections > Bluetooth headset (settings_t.bt_audio)
+	UI_SET_BT_MIC,		// ... > Headset mic, hal_bt_mic_t (settings_t.bt_mic)
 #endif
 	UI_SET_COUNT
 } ui_setting_t;

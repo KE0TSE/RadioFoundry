@@ -1036,6 +1036,7 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, bt_off), 406 },
 		{ offsetof(settings_t, field_theme), 407 },
 		{ offsetof(settings_t, bt_audio), 418 },
+		{ offsetof(settings_t, bt_mic), 419 },
 		{ offsetof(settings_t, aes_mi_res), 408 },
 		{ offsetof(settings_t, mic_gain_fm), 412 },
 		{ offsetof(settings_t, mic_gain_p25), 415 },

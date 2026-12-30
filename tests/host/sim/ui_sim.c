@@ -2729,6 +2729,7 @@ uint8_t ui_svc_bt(void)
 	return !sim_bt_fitted ? UI_BT_NONE : ui_svc_setting_get(UI_SET_BT_AUDIO) == 0 ? UI_BT_OFF :
 	       sim_bt_conn ? UI_BT_CONNECTED : UI_BT_WAITING;
 }
+bool ui_svc_bt_has_mic(void) { return sim_bt_fitted; }
 bool ui_svc_bt_pair(void)
 {
 	bool on = ui_svc_bt() >= UI_BT_WAITING;
@@ -3272,6 +3273,7 @@ static bool check(const char *kv, char *err, size_t len)
 #if CONFIG_BT_AUDIO
 	else if (strcmp(key, "bt") == 0) snprintf(got, sizeof got, "%u", s.bt);		// UI_BT_*: the strip's icon
 	else if (strcmp(key, "btset") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_BT_AUDIO));
+	else if (strcmp(key, "btmic") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_BT_MIC));
 	else if (strcmp(key, "btpairs") == 0) snprintf(got, sizeof got, "%u", sim_bt_pairs);
 #endif
 	else if (strcmp(key, "gps") == 0) snprintf(got, sizeof got, "%u", s.gps);	// UI_GPS_*: the strip's icon
@@ -4280,6 +4282,7 @@ static bool run_token(char *t, char *err, size_t len)
 		sim_bt_fitted = strcmp(arg, "none") != 0;
 		sim_bt_conn = strcmp(arg, "conn") == 0;
 		ui_svc_setting_set(UI_SET_BT_AUDIO, sim_bt_conn || strcmp(arg, "wait") == 0);
+		ui_svc_setting_set(UI_SET_BT_MIC, 0);
 		step();
 		return true;
 	}

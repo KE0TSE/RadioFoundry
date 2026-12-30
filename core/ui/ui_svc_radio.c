@@ -688,6 +688,10 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		if (board.bt_audio != NULL)
 			board.bt_audio->enable(value != 0);
 		return;
+	case UI_SET_BT_MIC:
+		if (board.bt_audio != NULL && board.bt_audio->mic != NULL)
+			board.bt_audio->mic((hal_bt_mic_t)value);
+		return;
 #endif
 	case UI_SET_GPS:		// the module's power and the position sources, now (not a radio core setting)
 		board_gps_enable(value != 0);
@@ -717,6 +721,7 @@ uint8_t ui_svc_bt(void)
 {
 	return board.bt_audio == NULL ? UI_BT_NONE : (uint8_t)(UI_BT_OFF + board.bt_audio->state());
 }
+bool ui_svc_bt_has_mic(void) { return board.bt_audio != NULL && board.bt_audio->mic != NULL; }
 bool ui_svc_bt_pair(void) { return board.bt_audio != NULL && board.bt_audio->pair(); }
 #endif
 

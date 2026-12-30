@@ -62,9 +62,9 @@ void hrc_audio_pcm_stats(uint32_t *blocks, uint32_t *overruns, uint32_t *underru
 void hrc_audio_pcm_reset_stats(void);
 #endif
 
-// The microphone level for VOX (hal_power_t.mic_level), from the mic PCM (audio_pcm.c, drivers/audio/miclevel).
+// The microphone level for VOX (hal_power_t.mic_level) and a Bluetooth microphone's check, from the mic PCM (audio_pcm.c, drivers/audio/miclevel).
 // HRC_MIC_LEVEL is the hook for a board's hal_power_t, NULL in a build without the PCM stream or VOX
-#if CONFIG_DMR && CONFIG_VOX
+#if CONFIG_DMR && (CONFIG_VOX || CONFIG_BT_AUDIO)
 uint8_t hrc_audio_pcm_mic_level(void);
 // The meter now: its level, the last half's peak from its mean (0..32767), halves measured, running. Doesn't start it
 void hrc_audio_pcm_mic_stats(uint8_t *level, uint16_t *peak, uint32_t *halves, bool *on);

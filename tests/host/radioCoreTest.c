@@ -317,7 +317,9 @@ static int bt_enables, bt_on = -1;	// what the board was last told
 static void fake_bt_enable(bool on) { bt_enables++; bt_on = on; }
 static bool fake_bt_pair(void) { return bt_on == 1; }
 static hal_bt_state_t fake_bt_state(void) { return bt_on == 1 ? HAL_BT_WAITING : HAL_BT_OFF; }
-static const hal_bt_audio_t fake_bt = { .enable = fake_bt_enable, .pair = fake_bt_pair, .state = fake_bt_state };
+static int bt_mic = -1;
+static void fake_bt_mic(hal_bt_mic_t which) { bt_mic = (int)which; }
+static const hal_bt_audio_t fake_bt = { .mic = fake_bt_mic, .enable = fake_bt_enable, .pair = fake_bt_pair, .state = fake_bt_state };
 #endif
 
 static int brightness_set = -1;	// the debug link's last ui_brightness_override (the UI task isn't linked here)
@@ -6281,10 +6283,19 @@ static void test_ui_glue(void)
 	CHECK(bt_enables == 1 && bt_on == 0 && ui_svc_bt() == UI_BT_OFF && !ui_svc_bt_pair());
 	CHECK(ui_svc_setting_set(UI_SET_BT_AUDIO, 1) && bt_enables == 1);
 	settings_read(&sv);
-	CHECK(sv.bt_audio == 1 && sv.bt_off == 0 && sv.reserved12 == 0 && ui_svc_setting_get(UI_SET_BT_AUDIO) == 1);
+	CHECK(sv.bt_audio == 1 && sv.bt_off == 0 && sv.bt_mic == 0 && ui_svc_setting_get(UI_SET_BT_AUDIO) == 1);
 	ui_svc_apply(UI_SET_BT_AUDIO, ui_svc_setting_get(UI_SET_BT_AUDIO));
 	CHECK(bt_enables == 2 && bt_on == 1 && ui_svc_bt() == UI_BT_WAITING && ui_svc_bt_pair());
 	CHECK(ui_svc_setting_set(UI_SET_BT_AUDIO, 0) && ui_svc_setting_get(UI_SET_BT_AUDIO) == 0);
+	// Headset mic: the radio's own by default, stored, handed over. A value from another build reads as the radio's own
+	CHECK(ui_svc_setting_get(UI_SET_BT_MIC) == HAL_BT_MIC_RADIO && ui_svc_bt_has_mic());
+	CHECK(ui_svc_setting_set(UI_SET_BT_MIC, HAL_BT_MIC_LINE) && ui_svc_setting_get(UI_SET_BT_MIC) == HAL_BT_MIC_LINE);
+	ui_svc_apply(UI_SET_BT_MIC, ui_svc_setting_get(UI_SET_BT_MIC));
+	CHECK(bt_mic == HAL_BT_MIC_LINE);
+	settings_begin()->bt_mic = 9;
+	settings_end(now);
+	CHECK(ui_svc_setting_get(UI_SET_BT_MIC) == HAL_BT_MIC_RADIO);
+	CHECK(ui_svc_setting_set(UI_SET_BT_MIC, HAL_BT_MIC_RADIO));
 #endif
 	// Settings > Location > GPS reaches the board: the stored value at start-up (ui_app applies every setting), then
 	// each change (the setting store keeps it either way)
@@ -7887,13 +7898,13 @@ static void test_factory_reset(void)
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);
 #if CONFIG_BT_AUDIO
 	// Bluetooth headset is kept over a power cycle, and a factory reset turns it off
-	CHECK(ui_svc_setting_set(UI_SET_BT_AUDIO, 1) && settings_flush());
+	CHECK(ui_svc_setting_set(UI_SET_BT_AUDIO, 1) && ui_svc_setting_set(UI_SET_BT_MIC, 1) && settings_flush());
 	settings_init();
-	CHECK(ui_svc_setting_get(UI_SET_BT_AUDIO) == 1);
+	CHECK(ui_svc_setting_get(UI_SET_BT_AUDIO) == 1 && ui_svc_setting_get(UI_SET_BT_MIC) == 1);
 	CHECK(ui_svc_factory_reset());
 	storage_job_poll();
 	settings_init();
-	CHECK(ui_svc_setting_get(UI_SET_BT_AUDIO) == 0);
+	CHECK(ui_svc_setting_get(UI_SET_BT_AUDIO) == 0 && ui_svc_setting_get(UI_SET_BT_MIC) == 0);
 #endif
 	sim_flash.map = NULL;
 	storage_init();			// back to no flash for anything after

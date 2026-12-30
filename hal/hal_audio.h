@@ -87,10 +87,14 @@ typedef struct {
 // headset is connected the board sends it the speaker's sound. Each call returns at once: the board does the module's
 // timing in a task of its own
 typedef enum { HAL_BT_OFF, HAL_BT_WAITING, HAL_BT_CONNECTED } hal_bt_state_t;
+// Whose microphone a voice transmission started with the radio's PTT uses. The radio's own while no headset is connected.
+// LINE is a bench value: the headset's, with the board's accessory line held as with an accessory plugged in
+typedef enum { HAL_BT_MIC_RADIO, HAL_BT_MIC_HEADSET, HAL_BT_MIC_LINE } hal_bt_mic_t;
 typedef struct {
 	void (*enable)(bool on);	// the user's setting. The module is off until the first call with true
 	bool (*pair)(void);		// look for a headset. False: the module is off
 	hal_bt_state_t (*state)(void);
+	void (*mic)(hal_bt_mic_t which);	// NULL: the board has no way to the headset's microphone
 } hal_bt_audio_t;
 
 #endif

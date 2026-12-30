@@ -7047,6 +7047,12 @@ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE
 	TRN(SET_VALUE_ACCENT_TEAL, "Teal"), TRN(SET_VALUE_ACCENT_LIGHT_BLUE, "Light blue"),
 	TRN(SET_VALUE_ACCENT_PURPLE, "Purple"), TRN(SET_VALUE_ACCENT_PINK, "Pink") };
 #endif
+#if CONFIG_BT_AUDIO
+static const int16_t v_btmic[] = { HAL_BT_MIC_RADIO, HAL_BT_MIC_HEADSET, HAL_BT_MIC_LINE };
+// The last one is for the bench, until the first radio with it has shown whether it is needed (radio-features.md 3.9)
+static const tr_id_t n_btmic[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_ON, "On"),
+	TRN(SET_VALUE_HEADSET_MIC_LINE, "On + accessory") };
+#endif
 static const int16_t v_tot[] = { 0, 30, 60, 120, 180, 300, 600 };
 static const tr_id_t n_tot[] = { TRN(VALUE_OFF, "Off"), TRX(VALUE_30_S, "30 s"), TRN(VALUE_1_MIN, "1 min"),
 	TRN(VALUE_2_MIN, "2 min"), TRN(VALUE_3_MIN, "3 min"), TRN(VALUE_5_MIN, "5 min"), TRN(VALUE_10_MIN, "10 min") };
@@ -7532,6 +7538,7 @@ static const set_item_t s_connections[] = {
 #if CONFIG_BT_AUDIO
 	TOGGLE(TRN(SET_LABEL_BLUETOOTH_HEADSET, "Bluetooth headset"), "wireless speaker audio", UI_SET_BT_AUDIO),
 	ACTION(TRN(SET_ROW_PAIR_HEADSET, "Pair headset"), "Bluetooth search connect", SA_BT_PAIR),
+	LIST(TRN(SET_LABEL_HEADSET_MIC, "Headset mic"), "Bluetooth microphone", UI_SET_BT_MIC, v_btmic, n_btmic),
 #endif
 #if CONFIG_DMR_DATA_CORE
 	// KE0TSE (dmr-data.md 12.10): just above Data services, the last row, which flows reach with one Up
@@ -8100,10 +8107,12 @@ static bool mic_agc_on(void)
 static const char *set_why_not(const set_item_t *s)
 {
 #if CONFIG_BT_AUDIO
-	if (s->type == ST_ACTION ? s->id == SA_BT_PAIR : s->id == UI_SET_BT_AUDIO) {
+	if (s->type == ST_ACTION ? s->id == SA_BT_PAIR : s->id == UI_SET_BT_AUDIO || s->id == UI_SET_BT_MIC) {
 		uint8_t bt = ui_svc_bt();
+		if (bt != UI_BT_NONE && s->type == ST_LIST && !ui_svc_bt_has_mic())
+			return TR(WHY_NOT_ON_THIS_RADIO, "Not on this radio");
 		return bt == UI_BT_NONE ? TR(SET_WHY_NO_BLUETOOTH_MODULE, "No Bluetooth module found") :
-		       bt == UI_BT_OFF && s->id == SA_BT_PAIR && s->type == ST_ACTION ?
+		       bt == UI_BT_OFF && s->type != ST_TOGGLE ?
 			TR(SET_WHY_BLUETOOTH_HEADSET_OFF, "Turn on Bluetooth headset first") : NULL;
 	}
 #endif

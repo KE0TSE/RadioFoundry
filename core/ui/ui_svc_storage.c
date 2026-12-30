@@ -361,6 +361,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 #if CONFIG_BT_AUDIO
 	case UI_SET_BT_AUDIO:
 		return SETTINGS_FIELD(bt_audio) == 1;
+	case UI_SET_BT_MIC: {
+		uint8_t mic = SETTINGS_FIELD(bt_mic);
+		return mic <= HAL_BT_MIC_LINE ? mic : HAL_BT_MIC_RADIO;
+	}
 #endif
 	case UI_SET_POS_FORMAT: {
 		uint8_t format = SETTINGS_FIELD(pos_format);
@@ -599,6 +603,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_BT_AUDIO:
 		st = settings_begin();
 		st->bt_audio = value != 0;
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_BT_MIC:
+		st = settings_begin();
+		st->bt_mic = (uint8_t)clamp16(value, 0, HAL_BT_MIC_LINE);
 		settings_end(hal_millis());
 		return true;
 #endif
