@@ -84,7 +84,7 @@ static void gate_configure(const dmr_config_t *cfg)
 
 bool hd2_dmr_by_user(void)
 {
-	// "ip" is a text that wants its delivery confirmed: this build has no gateway. The name is only good while a list is starting
+	// "ip" is a text that wants its delivery confirmed, or a zone the user shares: this build has no gateway. The name is only good while a list is starting
 	// or on air
 	if (!dmrDataServiceIsBusy() || dmrDataServicePendingIsOwn())
 		return false;
@@ -104,7 +104,7 @@ static bool answer_csbk(const uint8_t *p)
 	uint8_t opcode = p[0] & 0x3F;
 	return opcode == DMR_CSBKO_PREAMBLE || opcode == DMR_CSBKO_CALL_ALERT_ACK || opcode == DMR_CSBKO_RADIO_CHECK;
 }
-_Static_assert(!CONFIG_DMR_IP_GATEWAY && !CONFIG_NET_PPP && DMR_DATA_TMS_ACK_IS_REPLY, "every ip list is the user's text");
+_Static_assert(!CONFIG_DMR_IP_GATEWAY && !CONFIG_NET_PPP && DMR_DATA_TMS_ACK_IS_REPLY, "every ip list is the user's text or zone");
 
 static bool voice_ok, data_ok, answer;	// what the transmission begun last may hold. answer: data_ok for that
 
@@ -309,7 +309,7 @@ void hd2_packet_modem_on(uint32_t hz)
 	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);
 	hd2_dmr_levels(hz, 0);
 	hrc7000_codec_wr(&hd2_modem, C7_CODEC_GCR_ADCL, 0x80);
-	// 0 dB, as on the RT10, where this route was measured. The speaker's gain here is another
+	// 0 dB, as on the board where this route was measured. The speaker's gain here is another
 	hrc7000_codec_wr(&hd2_modem, C7_CODEC_GCR_DACL, C7_GCR_DACL_0DB);
 }
 

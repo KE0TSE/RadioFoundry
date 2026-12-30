@@ -191,6 +191,8 @@ static const hal_flash_map_t flash_map = {
 	.openfw_end = 0x700000u,
 	.native_addr = 0x700000u,
 	.native_size = 0x100000u,
+	.satellite_addr = CONFIG_SATELLITE_TLE ? 0x21A000u : 0u,	// after the journal's two sectors
+	.satellite_size = CONFIG_SATELLITE_TLE ? 0x003000u : 0u,
 };
 _Static_assert(HRC_FLASH_WRITE_END == STORE_END, "the driver's limit and the layout");
 _Static_assert(CODEPLUG_OPENFW_EEPROM_BASE == 0x200000u && CODEPLUG_OPENFW_FLASH_BASE == 0x220000u,

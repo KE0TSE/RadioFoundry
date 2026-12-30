@@ -1,0 +1,68 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<!-- Copyright (c) 2026 MM ComTech -->
+
+# HD2 V3 and DM-32UV, feature by feature
+
+The aim is the DM-32UV build's features, settings and tools on the HD2. Compared: the switches of `make BOARD=dm32` with this
+branch's defaults, and of the APRS transmit trial (`HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on`). List both with
+`make BOARD=... print-vars VARS=FEATURE_DEFS`. Nothing new here has run on the radio.
+
+"HD2 now" is the trial image. Other HD2 images leave out transmitting, dual watch, the debug link, satellites and zone sharing
+as before.
+
+## Already the same
+
+59 of the DM-32UV's 93 switches are on in both, among them: FM and DMR both ways, private calls, call alert, radio check, texts
+(ETSI, short data, TMS), basic privacy and AES, talker alias, CTCSS and DCS, zone and VFO scan, **dual watch**, the Command
+Center, contacts, zone and channel editing, key assignment, beeps and signaling tones, GPS with its screens, APRS
+both ways, trunking receive, P25, NXDN and YSF **receive**, the ID database, codeplug over the cable, crash log and support info.
+
+Settings, Tools and the menus are one shared table, so names, order and defaults are the same. A row whose feature is missing
+is shown dimmed, or left out in Tools, and the tools keep their numbers.
+
+| Default that differs | DM-32UV | HD2 | Why |
+|---|---|---|---|
+| Power levels | 0.5, 1, 2.5, 5 and 8 (VHF 9) W, start at 1 W | 0.5W, Low, Mid, High, start at Low | The factory table has four levels |
+| APRS power | The radio's current level | 0.5W | The transmit trial, first on a dummy load |
+| Dual watch | 150 ms a side, looks at the other side during the delay | 400 ms, stays through the delay | Spec 7.18 |
+| Keys | SK1 Monitor, SK2 A/B, P1 and P2 | SK1 Monitor, SK2 A/B, Top user keys | The HD2 has a Top key and no P1 or P2 |
+| Text size | Large and smoothed | Small | The panel is 160 x 128 |
+
+The HD2 also has three things that this branch's DM-32UV build leaves off: tactical themes, the RSSI graph and the APRS map.
+MM Mesh and paging are off in both.
+
+## Turned on in the trial with this change
+
+| Item | Note |
+|---|---|
+| Dual watch, Command Center | Spec 7.18. Pauses while the APRS map tracks |
+| Zone sharing | Goes out only when the user sends it, through the same gate as a text. A received zone waits for the user |
+| Debug link | On the programming cable, for the same computer tools. The chip's register, memory and pin **writes** are not in the image, and an injected PTT keys nothing: voice needs the real key. What a tool sends as the user (a text, an APRS packet) passes the board's checks |
+| Satellite | The orbit data comes over the debug link. 12 KB in blank data flash at 0x21A000 |
+| Fast codeplug transfer, task table | Come with the debug link |
+
+## Missing
+
+| Item | DM-32UV | HD2 now | What is needed |
+|---|---|---|---|
+| Large, smoothed fonts | on | off | Hardware can't: the panel is too small |
+| Synthesizer lock watch | on | off | Hardware can't, as far as known: no lock reading found on the RF chip |
+| FM broadcast radio | on | off | Spec fact: the RDA5807's audio path and pins |
+| AM air band receive | on | off | Spec fact: whether and how this RF chip receives AM |
+| Receive past the bands | on | off | Bench: where the synthesizer and receiver still work |
+| FM transmit tones (1750 Hz, roger beep) and DTMF | on | off | Spec fact: the RF chip's tone generator, all its registers and levels. Or bench: the APRS route, once its modulation is proven, then code |
+| CTCSS and DCS turn-off tail | on | off | Spec fact and code: the tail phase bits and timing |
+| Frequency trim | on | off | Code: the FreqErr value is used, but no user trim. Bench to check its direction |
+| Receiver sleep in Battery saver | on | row dimmed | Spec fact: the RF chip's sleep and wake sequence |
+| P25, NXDN and YSF transmit, YSF Rooms | on | off | Owner's decision, then code (the board's gate) and bench. Receive has not been checked on a signal yet |
+| D-STAR | off | off | Same as the DM-32UV build |
+| Hotspot, split hotspot, single frequency repeater | on | off | Owner's decision (transmits by itself), code (the gate) and bench |
+| ARS registration, LRRP position answers, positions in calls | on | off | Owner's decision: transmit by themselves |
+| Emergency alarm sending, remote monitor | on | refused at the gate | Owner's decision |
+| Trunking transmit and its services | on | off | Owner's decision: registers by itself. Receive is there |
+| APRS iGate | on | off | Needs the network link below |
+| IP gateway, PPP network link, web page, KISS and rigctl over TCP, APRS-IS, TFTP, mDNS, SNMP | on | off | Code: the gate can't tell a packet from the network from the user's own text. Then the owner's decision, since a computer could then transmit. RAM would hold it (about 64 KB free) |
+| Debug link register writes | on | not in the image | Left out on purpose: they could reach the transmitter's pins |
+| Update from the running firmware (RAM stub) | on | off | Left out on purpose until recovery with this board's loader is proven: it writes the program flash |
+| Spectrum scope, voice activated transmit | off | off | Same as the DM-32UV build |

@@ -11,7 +11,8 @@ CONFIG_SFR ?= n
 CONFIG_DMR_ARS ?= n
 CONFIG_DMR_LRRP ?= n
 CONFIG_DMR_TRUNK_TX ?= n
-CONFIG_ZONE_SHARE ?= n
+# The trial shares zones: only what the user sends, as confirmed data like a text (PARITY.md)
+CONFIG_ZONE_SHARE ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 # The IP gateway, and the network services over it
 CONFIG_NET_PPP ?= n
 # The transmitter (full/tx_full.c, spec 7.16): off refuses everything, on sends FM and DMR at four power levels
@@ -75,14 +76,14 @@ endif
 # APRDFH on the air. The board stays out of the registry
 BOARD_APRS_TOCALL := H
 BOARD_AFSK_KEY := y
-# The tones' peak a step of the APRS level (0 to 100, 50 to start with). 55 gave 3 kHz at 50 on the RT10 by this route.
+# The tones' peak a step of the APRS level (0 to 100, 50 to start with). 55 gave 3 kHz at 50 on another board by this route.
 # About half of it here, until the deviation is measured on this radio
 HD2_APRS_AMP ?= 28
 $(if $(filter $(HD2_APRS_AMP),$(shell seq 1 55)),,$(error HD2_APRS_AMP is 1 to 55, not $(HD2_APRS_AMP)))
 # The tones run on TIMER_PA, which this board's DMR never arms: TIMER_AFSK is the transmission's guard (tx_full.c).
 # Packets start at the 0.5 W level. APRS settings saved by another build, which could hold automatic beacons or a higher
 # power nobody chose for a radio that transmits, aren't taken over: a mark of their own
-# The trial also answers by itself what is sent to our own DMR ID, as the DM-32UV does (spec 7.21)
+# The trial also answers by itself what is sent to our own DMR ID (spec 7.21)
 MCU_DEFS += -DHD2_AUTO_REPLY=1
 # Alternating dual watch on the one receiver (spec 7.18), ahead of the GPS and APRS defaults below that leave it out
 CONFIG_DUAL_WATCH ?= y
@@ -99,9 +100,18 @@ CONFIG_APRS_MAP ?= y
 CONFIG_DUAL_WATCH ?= n
 CONFIG_APRS_IGATE ?= n
 endif
-# Neither the RAM stub, which can write the program flash, nor the debug link, whose register and pin commands could
-# reach the transmitter's pins
+# Neither the RAM stub, which can write the program flash, nor the debug link's register, memory and pin writes, which could
+# reach the transmitter's pins. The trial has the debug link without those writes, and with it the satellite screen, the
+# fast codeplug transfer and the task table. A PTT it injects keys nothing: voice needs the real key
 CONFIG_STUB_ENTRY ?= n
+CONFIG_DEBUG_MEM ?= n
+ifeq ($(HD2_APRS_TX),on)
+ifeq ($(CONFIG_DEBUG_MEM),y)
+$(error HD2_APRS_TX=on does not take CONFIG_DEBUG_MEM=y)
+endif
+MCU_DEFS += -DHRC_REG_READ_ONLY=1
+CONFIG_DEBUGLINK ?= y
+endif
 CONFIG_DEBUGLINK ?= n
 CONFIG_FM_TX_TONES ?= n
 CONFIG_DTMF ?= n

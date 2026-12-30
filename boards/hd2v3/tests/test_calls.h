@@ -7,6 +7,8 @@
 #include "dmr/call/dmr_call.h"
 #include "dmr/dmrDataService.h"
 #include "dmr/dmr_data_api.h"
+#include "dmr/dmrAirQueue.h"
+#include "dmr/zone_share_api.h"
 
 enum { ME = 1234567, PEER = 7654321, OTHER = 5555555, TG = 91, FM_CHANNEL = 146520000 };
 
@@ -136,6 +138,8 @@ static void core_turn(void)
 		const dmrDataChannel_t c = {.ownId = ME, .talkGroup = talk_group, .rmo = conf.rmo, .canTransmit = true,
 					    .channelKey = 1};
 		dmrDataServiceTick(ms, &c);
+		airqTick(ME, ms);
+		zone_share_tick(ms);
 	}
 }
 
@@ -567,6 +571,29 @@ static void signals(bool rmo)
 	}
 }
 
+// Zone sharing: what the user sends passes the gate as confirmed text does, and nothing goes by itself
+static void zones(bool rmo)
+{
+	channel(rmo);
+	forget();
+	assert(zone_share_request(PEER));
+	go(8000);
+	wait_quiet();
+	const uint8_t *h = last_of(DMR_BURST_DATA_HEADER);
+	assert(h && count_of(DMR_BURST_DATA_HEADER) == 1 && id_at(h + 2) == PEER && id_at(h + 5) == ME && !count_of(DMR_BURST_VOICE));
+	forget();
+	go(10000);
+	assert(!went_n);
+	// Out of band: refused as the rest
+	uint32_t hz = call_hz;
+	call_hz = 451000000;
+	assert(zone_share_request(PEER));
+	go(12000);
+	assert(!went_n && !strcmp(result(), "band"));
+	call_hz = hz;
+	wait_quiet();
+}
+
 // --- Voice ---
 
 static void sink_begin(const dmr_caller_t *c, void *ctx) { (void)c; (void)ctx; ++heard_begin; }
@@ -701,10 +728,13 @@ static void test_calls(void)
 	dmr_call_set_voice(&sink, &source);
 	dmr_call_set_data_rx(on_data, NULL);
 	dmrDataServiceInit(&env);
+	airqInit();
+	zone_share_init();
 	assert(dmr_call_start());
 	for (unsigned rmo = 0; rmo < 2; ++rmo) {
 		texts(rmo);
 		signals(rmo);
+		zones(rmo);
 		private_calls(rmo);
 	}
 	dmr_call_stop();
@@ -713,5 +743,5 @@ static void test_calls(void)
 	next_slot = 0;
 	board.radio->set_mode(RADIO_MODE_FM);
 	assert(board.radio->rx(FM_CHANNEL, RADIO_BW_25K, &none));
-	puts("Texts, private calls, alerts and checks from end to end, simplex and through a repeater");
+	puts("Texts, private calls, alerts, checks and zone requests from end to end, simplex and through a repeater");
 }

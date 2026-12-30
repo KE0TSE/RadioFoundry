@@ -96,8 +96,14 @@ if packets:
 else:
     require(not (PACKET | {'hrc_audio_pcm_ring_tones'}) & set(symbols), 'the packet transmitter in the image')
 found = sorted(n for n in symbols if banned.match(n) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))) and
-               not (packets and n in PACKET | PACKET_MORE))
+               not (packets and (n in PACKET | PACKET_MORE or n.startswith('debuglink_') or n == 'dl_mem_allowed')))	# READ_MEM's windows
 require(not found, 'must not be in the image: ' + ', '.join(found))
+# The trial's debug link reads the chip's registers and pins and never writes them: no memory or pin commands, and the
+# register hook stores once, the value read
+if packets:
+    require('debuglink_cmd_mem' not in symbols, 'memory and pin writes')
+    hook = tool('objdump', '-d', '--no-show-raw-insn', '--disassemble=reg')
+    require(len(symbols.get('reg', ())) == 1 and len(re.findall(r'\tst\.\w+\s+\w+, \((?!r14|sp)', hook)) == 1, 'the register hook writes')
 # The tocall names a radio only where one is sent
 require((b'APRDFH' in image) == packets and (b'APRDF0' not in image or not packets), 'the APRS tocall')
 # The transmission's guard is timer 4 (tx_full.c). The platform's symbol timer would take its interrupt
@@ -202,5 +208,4 @@ ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
       f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {"FM AND DMR TRANSMITTER, up to 52 % drive, codec encoder" if transmit else "no transmitter, no encoder"}, '
-      f'{"APRS PACKETS ON FM, " if packets else ""}no codec bytes, '
-      'stub or debug link')
+      f'{"APRS PACKETS ON FM, debug link without register writes, no codec bytes or stub" if packets else "no codec bytes, stub or debug link"}')

@@ -920,7 +920,7 @@ then DMR calls and a lost burst after packets.
 
 **Results.** full-test 6 of 6 codec cases in each of four profiles (default, GPS + APRS receive, HD2_TX=on, the trial). radioCoreTestAprs
 7,423 checks, aprsRadioTest 781 (770 before). With the version string fixed, the default and the GPS + APRS receive images are
-byte for byte those of b6f1bb99. On the DM-32UV the four shared files touched compile to the same code.
+byte for byte those of b6f1bb99. On other boards the four shared files touched compile to the same code.
 Trial image 521,488 bytes, 138,112 of 218,804 bytes of RAM, least free stack 148 bytes (idle task, as before).
 
 **Found on the way.** The image check took two adjacent instructions for a DAC register's address. It now skips instructions. Diagnostics

@@ -98,6 +98,9 @@ void radio_req_ptt(bool down)
 	core_released++;
 }
 const hal_system_t hrc_system;
+#if CONFIG_DEBUGLINK
+void dlog(const char *fmt, ...) { (void)fmt; }
+#endif
 const hal_stream_t hrc_host_uart_stream;
 
 // --- Pins -------------------------------------------------------------------------------------------------------------
@@ -710,15 +713,18 @@ static void test_storage(void)
 	const hal_flash_map_t *m = f->map;
 	const uint32_t areas[][2] = {
 		{m->openfw_eeprom, 0x10000}, {m->settings_addr, m->settings_size}, {m->journal_addr, 0x2000},
-		{m->openfw_flash, m->openfw_end - m->openfw_flash}, {m->native_addr, m->native_size}
+		{m->openfw_flash, m->openfw_end - m->openfw_flash}, {m->native_addr, m->native_size},
+#if CONFIG_SATELLITE_TLE
+		{m->satellite_addr, m->satellite_size},
+#endif
 	};
-	for (unsigned i = 0; i < 5; ++i) {
+	for (unsigned i = 0; i < sizeof areas / sizeof areas[0]; ++i) {
 		assert(areas[i][1] && areas[i][0] >= OURS && areas[i][0] + areas[i][1] <= OURS_END);
 		assert(!(areas[i][0] & 4095) && !(areas[i][1] & 4095));
 		for (unsigned j = 0; j < i; ++j)
 			assert(areas[i][0] >= areas[j][0] + areas[j][1] || areas[j][0] >= areas[i][0] + areas[i][1]);
 	}
-	assert(!m->calibration_size && !m->staging_size && !m->satellite_size);
+	assert(!m->calibration_size && !m->staging_size && !!m->satellite_size == !!CONFIG_SATELLITE_TLE);
 
 	for (unsigned i = 0; i < sizeof buf; ++i)
 		buf[i] = i * 7;

@@ -149,3 +149,4 @@ docs/spec/sfr.md#6-known-issues-by-radio the per-radio known issues of the exper
 docs/spec/paging.md the paging spec compares how each radio hears a page (its FM audio tap)
 # The start-screen art's script: the sizes it renders are the two screens' sizes
 tools/boot_art/mountain_mark.py its usage lines name the screen each rendering is for
+boards/hd2v3/PARITY.md the comparison with the radio whose features and settings this port is to match

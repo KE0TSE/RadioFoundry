@@ -14,6 +14,10 @@
 #include "debuglink/debuglink_proto.h"
 #endif
 
+#ifndef HRC_REG_READ_ONLY
+#define HRC_REG_READ_ONLY	0	// 1: a board whose debug link reads the SoC's registers and never writes them
+#endif
+
 #define WDT_KEY			0x5ADA7200u
 #define WDT_FEED		0x55AADD22u
 // The restart's watchdog (hardware-dm32.md 3.5, counting up to 2^35 at the 24 MHz crystal): 1 ms to the overflow, then
@@ -80,13 +84,15 @@ static bool mem_window(unsigned i, hal_mem_window_t *w)
 // between them
 static bool reg(uint32_t addr, uint32_t *val, bool write)
 {
-	if (!hrc_reg_allowed(addr)) {
+	if (!hrc_reg_allowed(addr) || (HRC_REG_READ_ONLY && write)) {
 		return false;
 	}
 	uint32_t psr = hrc_irq_save();
+#if !HRC_REG_READ_ONLY
 	if (write) {
 		REG32(addr) = *val;
 	}
+#endif
 	*val = REG32(addr);
 	hrc_irq_restore(psr);
 	return true;
