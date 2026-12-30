@@ -1176,3 +1176,32 @@ The field theme executable needed a non-PIE build here and the framebuffer edge 
 ran with leak detection off because the sandbox cannot run LeakSanitizer under tracing.
 Running the interrupted protocol group separately exposed one radioKeysTest key-range
 assertion at line 235. It failed identically on 4470a0c0b. The remaining protocol tests passed.
+
+## December 30, 2026 — Follow-up to D-STAR and MM Mesh
+
+GitHub branch mmcomtech-hd2v3 received 0f0bb0d65 with [skip ci]. Verified the
+parent 4470a0c0b and an identical tree to local fde413616. No main merge,
+web deployment, flash or RF test.
+
+The pre-existing display failures came from changing the space reserved for
+volume bars when a status appeared, drawing the caller card across dual-watch
+text, a clipped monochrome header and the long Connections label. Keep both
+panes in place during status changes. In Modern Pro, show the card in place
+of the panes during a call. On mono the volume overlay can replace the header.
+The menu now says Text rate. Regenerated both galleries and compared them.
+Updated the 36 affected individual screens only. Composite sheets also contain
+unrelated changes from the older checked-in gallery and were left alone.
+
+The host radio key test assumed upstream keys only. The fork already assigns
+0x805B to Text rate. Keep that assignment, test saved settings and reject an
+invalid rate. The field theme color test now links only the sections it uses.
+
+Three HD2 image and stack checks and all 18 board simulations passed. The
+GPS/APRS TX image uses 725236 bytes and 158664 bytes RAM, leaving 98060 bytes
+before the codec slot. Hardware status unchanged. Use one install for the
+pending D-STAR and MM Mesh checks.
+
+The aggregate host run passed with ASAN_OPTIONS=detect_leaks=0 for the
+sandbox tracing limitation. Both graphics tests and all UI flows passed.
+The layout check went from 524 reports to zero on 10175 screens. All 44
+radio key checks passed. Documentation links and all four catalogs passed.

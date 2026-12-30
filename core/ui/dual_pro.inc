@@ -215,7 +215,7 @@ static void pro_row_text(const ui_dual_pane_t *p, char *out, size_t len)
 	}
 }
 
-static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx)
+static void pro_pane(const ui_state_t *s, int i, int y, int h, bool tx)
 {
 	const ui_dual_pane_t *p = &s->dual.pane[i];
 	int w = gfx_width();
@@ -225,8 +225,8 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 	int row = big ? 20 : 8;
 	int title = big ? row : h >= 36 ? 12 : row;
 	const font_t *label = !big && title == 12 ? PRO_6X12 : f;
-	color_t ink = dim ? PRO_LINE : PRO_TEXT, blue = dim ? PRO_LINE : PRO_BLUE;
-	color_t accent = dim ? PRO_LINE : tx ? PRO_TX : p->rx ? PRO_RX : sel ? PRO_BLUE : PRO_LINE;
+	color_t ink = PRO_TEXT, blue = PRO_BLUE;
+	color_t accent = tx ? PRO_TX : p->rx ? PRO_RX : sel ? PRO_BLUE : PRO_LINE;
 	pro_box(margin, y, w - 2 * margin, h, big ? 6 : 3, accent, PRO_PANEL);
 	int top = y + (big ? 4 : 2);
 	int tag = big ? 24 : 10;
@@ -238,7 +238,7 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 	if (s->dual.pro2 && big) {
 		int cx = end - 25, cy = y + h / 2;
 		int signal = p->rx && p->rssi_dbm < 0 ? p->rssi_dbm : 0;
-		pro_dial(cx, cy, 22, signal ? (signal + 130) * 100 / 60 : 0, dim ? PRO_LINE : PRO_RX);
+		pro_dial(cx, cy, 22, signal ? (signal + 130) * 100 / 60 : 0, PRO_RX);
 		char db[12];
 		sbuf_t meter;
 		sb_init(&meter, db, sizeof db);
@@ -251,7 +251,7 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 		pro_freq(buf, sizeof buf, "", p->rx_hz);
 		pro_text(f, x, y + h - 42, end - x - 54, row, buf, -1, ink);
 		pro_row_text(p, buf, sizeof buf);
-		pro_text(f, x, y + h - row - 2, end - x, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
+		pro_text(f, x, y + h - row - 2, end - x, row, buf, -1, PRO_SOFT);
 		return;
 	}
 	if (big) {
@@ -273,30 +273,30 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool dim, bool tx
 	pro_freq(buf, sizeof buf, "RX ", p->rx_hz);
 	pro_text(freq, x, fy, half - 1, freq_h, buf, -1, ink);
 	pro_freq(buf, sizeof buf, "TX ", p->tx_hz);
-	pro_text(freq, x + half, fy, half, freq_h, buf, 1, dim ? PRO_LINE : PRO_TX);
+	pro_text(freq, x + half, fy, half, freq_h, buf, 1, PRO_TX);
 	pro_row_text(p, buf, sizeof buf);
 	int dy = y + h - row - 2, mw = big ? 78 : 40;
 	if (s->dual.pro2 && !big) {
-		pro_text(f, x, dy, end - x - 35, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
+		pro_text(f, x, dy, end - x - 35, row, buf, -1, PRO_SOFT);
 		if (p->rx && p->rssi_dbm < 0 && p->rssi_dbm != INT16_MIN) {
 			sbuf_t b;
 			sb_init(&b, buf, sizeof buf);
 			sb_i32(&b, p->rssi_dbm);
-			pro_text(f, end - 34, dy, 34, row, buf, 1, dim ? PRO_LINE : PRO_RX);
+			pro_text(f, end - 34, dy, 34, row, buf, 1, PRO_RX);
 		} else
 			pro_meter(end - 30, dy + 2, 30, 4, 0, PRO_LINE);
 		return;
 	}
-	pro_text(f, x, dy, end - x - mw - 3, row, buf, -1, dim ? PRO_LINE : PRO_SOFT);
-	pro_meter(end - mw, dy + row / 4, mw, row / 2, p->rx ? p->rssi_dbm : 0, dim ? PRO_LINE : PRO_RX);
+	pro_text(f, x, dy, end - x - mw - 3, row, buf, -1, PRO_SOFT);
+	pro_meter(end - mw, dy + row / 4, mw, row / 2, p->rx ? p->rssi_dbm : 0, PRO_RX);
 }
 
-static void pro_history(const ui_state_t *s, int y, int bottom, bool dim)
+static void pro_history(const ui_state_t *s, int y, int bottom)
 {
 	int w = gfx_width(), left = 6;
 	bool big = bottom - y >= 70;
 	const font_t *f = big ? PRO_8X16 : &font_5x8;
-	color_t ink = dim ? PRO_LINE : PRO_TEXT;
+	color_t ink = PRO_TEXT;
 	if (big) {
 		gfx_fill(left, y, w - 2 * left, 18, PRO_BAR);
 		pro_text(f, 12, y, w - 24, 18, "LAST HEARD", -1, ink);
@@ -317,7 +317,7 @@ static void pro_history(const ui_state_t *s, int y, int bottom, bool dim)
 		gfx_fill(left, y, w - left * 2, row, PRO_PANEL);
 		if (row > f->h)
 			gfx_hline(left, y + row - 1, w - left * 2, PRO_LINE);
-		gfx_fill(left + 2, y + (row - f->h) / 2, tw, f->h, dim ? PRO_LINE : PRO_BLUE);
+		gfx_fill(left + 2, y + (row - f->h) / 2, tw, f->h, PRO_BLUE);
 		pro_text(f, left + 2, y, tw, row, d->hist[i].pane ? "B" : "A", 0, PRO_BG);
 		int x = left + tw + 7, end = w - left - 3;
 		char age[16];
@@ -327,7 +327,7 @@ static void pro_history(const ui_state_t *s, int y, int bottom, bool dim)
 		const char *name = d->hist[i].caller;
 		int aw = gfx_text_width(f, age);
 		if (gfx_text_width(f, name) + aw + 2 * f->w <= end - x) {
-			pro_text(f, end - aw, y, aw, row, age, 1, dim ? PRO_LINE : PRO_SOFT);
+			pro_text(f, end - aw, y, aw, row, age, 1, PRO_SOFT);
 			end -= aw + f->w;
 		}
 		pro_text(f, x, y, end - x, row, name, -1, ink);
@@ -357,6 +357,11 @@ static int pro_volume_height(const ui_state_t *s)
 #define PRO_TX_WAITS(v) false
 #endif
 
+static int pro_card_height(bool big, bool mono)
+{
+	return big ? 218 : mono ? 62 : 106;
+}
+
 static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_state_t *s, bool tx)
 {
 	const ui_dual_t *d = &s->dual;
@@ -365,7 +370,7 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	int w = gfx_width(), h = gfx_height();
 	bool big = h >= 280, mono = gfx_bpp() == 1;
 	int pad = big ? 12 : mono ? 1 : 5, x = pad + (big ? 11 : 4), width = w - 2 * x;
-	int height = big ? 218 : mono ? 62 : 106, y = (h - height) / 2;
+	int height = pro_card_height(big, mono), y = (h - height) / 2;
 	int bars = pro_volume_height(s);
 	if (!d->on && !mono) {		// one channel: under the status strip
 		y = ui_layout.strip_h + (h - ui_layout.strip_h - height) / 2;
@@ -378,11 +383,14 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	color_t ink = mono ? 1 : PRO_TEXT, paper = mono ? 0 : PRO_BG;
 	pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, accent, mono ? 0 : PRO_PANEL);
 	int head = big ? 25 : mono ? 9 : 13;
-	gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, accent);
 	const font_t *f = big ? PRO_8X16 : &font_5x8;
-	pro_text(big ? ui_layout.medium : f, x, y + 2, width - (big ? 55 : 32), head,
-		 tx ? PRO_TX_WAITS(v) ? "WAITING" : "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
-	pro_text(f, w - x - 5 * f->w, y + 2, 5 * f->w, head, !d->on ? dual_mode_word(p) : pane ? "VFO B" : "VFO A", 1, paper);
+	// On a 64-row display the volume bar replaces the header temporarily.
+	if (!mono || bars <= y + 2) {
+		gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, accent);
+		pro_text(big ? ui_layout.medium : f, x, y + 2, width - (big ? 55 : 32), head,
+			 tx ? PRO_TX_WAITS(v) ? "WAITING" : "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
+		pro_text(f, w - x - 5 * f->w, y + 2, 5 * f->w, head, !d->on ? dual_mode_word(p) : pane ? "VFO B" : "VFO A", 1, paper);
+	}
 	y += head + 3;
 	char name[48], value[48];
 	bool more;
@@ -492,7 +500,7 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	if (ui_field != NULL)
 		ui_field_backdrop(0);
 #endif
-	int top = big ? 23 : 13, gap = big ? 5 : 2;
+	int strip = big ? 23 : 13, top = strip, gap = big ? 5 : 2;
 	// The panes keep the full height whatever shows at the bottom: the key lock, talk back, a toast and a banner draw
 	// over the last heard list. Reserving room for them shrank the panes below their minimum, so Home went back to
 	// the classic layout every time one appeared.
@@ -502,17 +510,21 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	if (ph < (big ? 90 : 28))
 		return false;
 	int bars = pro_volume_height(s);
-	if (!status && bars >= top) {
+	if (bars >= top) {
 		// Keep the pane fonts and use space from the history while the bars cover the strip.
 		top = bars + 1;
-	} else {
-		pro_strip(v, s, top - 1);
 	}
-	for (int i = 0; i < 2; i++)
-		pro_pane(s, i, top + i * (ph + gap), ph, show, tx && i == d->sel);
-	pro_history(s, top + 2 * (ph + gap), h - 1, show);
-	if (show)
+	if (!show || top <= (h - pro_card_height(big, false)) / 2)
+		pro_strip(v, s, strip - 1);
+	// The opaque call card crosses both panes. Leave the backdrop clear so
+	// letters from a pane cannot peek out around the rounded edges.
+	if (show) {
 		pro_card(v, s, tx);
+	} else {
+		for (int i = 0; i < 2; i++)
+			pro_pane(s, i, top + i * (ph + gap), ph, tx && i == d->sel);
+		pro_history(s, top + 2 * (ph + gap), h - 1);
+	}
 	if (status)
 		ui_draw_bottom(s, dual_hint(v, s));
 	if (banner)

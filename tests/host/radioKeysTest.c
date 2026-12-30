@@ -14,7 +14,7 @@ static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
 // ---- fake settings area: one slot per key, a flag for "the area can't be written" ----
-#define SLOTS	16
+#define SLOTS	(CODEPLUG_KEY_KE_TEXT_RATE + 1u)
 static struct { bool present; uint8_t len; uint8_t v[12]; } kv[SLOTS];
 static bool kv_held;
 static int kv_writes;	// batches written
@@ -232,7 +232,8 @@ static void test_radio_keys(void)
 	memset(kv, 0, sizeof(kv));
 	// the rows are unique, known keys of the assigned range
 	for (size_t i = 0; i < RADIO_KEYS_N; i++) {
-		CHECK(radio_keys[i].key >= 1 && radio_keys[i].key <= 0x7FFF);
+		uint16_t key = radio_keys[i].key;
+		CHECK((key >= 1 && key <= 0x7FFF) || key == CODEPLUG_KEY_KE_TEXT_RATE);
 		for (size_t j = i + 1; j < RADIO_KEYS_N; j++) {
 			CHECK(radio_keys[i].key != radio_keys[j].key);
 		}
@@ -250,6 +251,21 @@ static void test_radio_keys(void)
 	set.arsServer = 3100111;
 	set.ipGatewayId = 5;
 	CHECK(codeplug_keys_field(ars, &set) == 3100111 && codeplug_keys_field(gw, &set) == 5);
+
+	// The fork's documented extension stays compatible with saved codeplugs.
+	CHECK(CODEPLUG_KEY_KE_TEXT_RATE == 0x805B);
+	CHECK((codeplug_keys_find(radio_keys, RADIO_KEYS_N, CODEPLUG_KEY_KE_TEXT_RATE) != NULL) ==
+	      !!CONFIG_DMR_DATA_CORE);
+#if CONFIG_DMR_DATA_CORE
+	was = set;
+	set.ipRate = 1;
+	CHECK(codeplug_keys_store(radio_keys, RADIO_KEYS_N, &was, &set));
+	CHECK(kv[0x805B].len == 1 && stored(0x805B) == 1);
+	CHECK(codeplug_keys_apply(radio_keys, RADIO_KEYS_N, &was) && was.ipRate == 1);
+	kv[0x805B].v[0] = 2;
+	CHECK(!codeplug_keys_apply(radio_keys, RADIO_KEYS_N, &was) && was.ipRate == 1);
+	memset(kv, 0, sizeof kv);
+#endif
 
 	// absent keys leave the settings alone
 	CHECK(!codeplug_keys_apply(radio_keys, RADIO_KEYS_N, &set) && set.arsServer == 3100111 && set.ipGatewayId == 5);

@@ -4689,7 +4689,7 @@ msgstr "Micro auricular"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TEXT_RATE"
-msgid "Text data rate"
+msgid "Text rate"
 msgstr "Velocidad texto"
 
 #: core/ui/ui_menus.c

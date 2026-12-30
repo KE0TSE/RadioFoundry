@@ -4691,7 +4691,7 @@ msgstr "设备麦克风"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TEXT_RATE"
-msgid "Text data rate"
+msgid "Text rate"
 msgstr "消息速率"
 
 #: core/ui/ui_menus.c

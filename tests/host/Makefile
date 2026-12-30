@@ -997,7 +997,7 @@ TESTS   += uiFlowTestSatellite uiFlowTestMesh
 # KE0TSE: the tactical themes' contrast (docs/spec/ui.md 8.1). Only the color table runs: what the file draws with isn't linked
 TESTS   += fieldThemeTest
 fieldThemeTest: fieldThemeTest.c $(CORE)/ui/field_themes.inc $(CORE)/ui/easy_read.inc $(wildcard $(CORE)/ui/*.h)
-	$(CC) $(UIFLAGS) -DCONFIG_FIELD_THEMES=1 -o $@ fieldThemeTest.c -lm -Wl,--unresolved-symbols=ignore-all
+	$(CC) $(UIFLAGS) -DCONFIG_FIELD_THEMES=1 -ffunction-sections -fdata-sections -o $@ fieldThemeTest.c -lm -Wl,--gc-sections
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz

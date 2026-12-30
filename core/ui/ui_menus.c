@@ -7542,7 +7542,7 @@ static const set_item_t s_connections[] = {
 #endif
 #if CONFIG_DMR_DATA_CORE
 	// KE0TSE (dmr-data.md 12.10): just above Data services, the last row, which flows reach with one Up
-	LIST(TRN(SET_LABEL_TEXT_RATE, "Text data rate"), "SMS message confirmed data rate hotspot BrandMeister Motorola",
+	LIST(TRN(SET_LABEL_TEXT_RATE, "Text rate"), "SMS message confirmed data rate hotspot BrandMeister Motorola",
 		UI_SET_TEXT_RATE, v_textrate, n_textrate),
 #endif
 #if DATA_IDS	// last, so the rows above keep their places

@@ -8,7 +8,10 @@ Updated December 30, 2026
 
 ## Resume here
 
-**December 30 · D-STAR and MM Mesh based on 4470a0c0b.** Both are in the same
+**December 30 · Display and host checks.** See HANDOFF-LOG for the follow-up
+to the baseline failures. The Text rate setting keeps its existing codeplug ID.
+
+**December 30 · D-STAR and MM Mesh pushed as 0f0bb0d65.** Both are in the same
 GPS/APRS image. See README for setup. D-STAR shares idle engine memory with
 YSF and NXDN on the HD2. Its first hardware TX check is limited to the 0.5 W
 setting and 15 seconds. The other modes retain their standard power controls.
@@ -301,7 +304,7 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-**Next, one install for D-STAR, then mesh texting.** Ask before pushing to
+**Next, one install for D-STAR, then mesh texting.** Confirm the display fix is included before building. Ask before pushing new commits to
 `mmcomtech-hd2v3`. Joe runs Fork web site from main and checks the built revision.
 Use the existing full GPS/APRS build. Confirm new transmissions with Joe. Check saved power before keying. See README for the bench steps.
 Keep air_verified unset. Capture the revision and mode for each result.

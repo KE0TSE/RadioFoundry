@@ -833,7 +833,7 @@ portable (confirmed: also its TMS ACK back). Each failing case was sent at least
 
 ### 12.10 Text data rate (KE0TSE)
 
-Settings > Connections > Text data rate picks the rate of our confirmed IP packets, our texts among them
+Settings > Connections > Text rate picks the rate of our confirmed IP packets, our texts among them
 (`dmrDataSettings_t.ipRate`): **3/4 Motorola** (the default, 12.9) or **1/2 network**. It is kept in the codeplug's
 settings area as key 0x805B ([codeplug-settings.md](codeplug-settings.md); 0 rate 3/4, 1 rate 1/2, absent = the
 radio's own) and in the settings store (`ds_ip_cnf` bit 7, `SETTINGS_DS_IP_RATE_12`), so the CPS and the radio set

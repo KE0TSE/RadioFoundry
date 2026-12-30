@@ -4689,7 +4689,7 @@ msgstr "Micro cuffia"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TEXT_RATE"
-msgid "Text data rate"
+msgid "Text rate"
 msgstr "Velocità testi"
 
 #: core/ui/ui_menus.c
