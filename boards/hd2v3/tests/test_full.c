@@ -2644,6 +2644,58 @@ static void test_carrier(void)
 		assert(key_level == HD2_HALF_WATT);
 	}
 
+#ifdef HD2_FM_BENCH
+	// Synthetic profiles only. Exercise the PTT path on both frequencies.
+	for (unsigned j = 0; j < 2; ++j) {
+		hd2_fm_profile_t *row = &hd2_trials[j];
+		uint32_t hz = bench[j].hz;
+		memcpy(row->base, bench[j].percent, sizeof row->base);
+		for (unsigned n = 0; n < HD2_HIGH; ++n)
+			row->add[n] = 20 * (1 + j + n);
+		for (unsigned n = 0; n < HD2_LEVELS; ++n) {
+			unsigned want = row->base[n] + (n < HD2_HIGH ? row->add[n] : 0);
+			ready();
+			key_level = n;
+			ptt(true);
+			assert(key(hz));
+			hd2_tx_diag_t t;
+			hd2_tx_diag(&t);
+			assert(t.percent100 == want && DAC_DATA_B == want * 4095u / 10000u);
+			r->tx_off();
+			expect_rest(fm);
+			assert(hd2_cal_power(hz, n) == row->base[n]);
+			assert(hd2_cal_fm_bench(hz + 1, n) == hd2_cal_power(hz + 1, n));
+		}
+		ready();
+		key_level = HD2_HIGH;
+		adc_raw = 733;
+		ptt(true);
+		assert(key(hz));
+		assert(DAC_DATA_B == row->base[HD2_LOW] * 4095u / 10000u);
+		r->tx_off();
+		expect_rest(fm);
+		adc_raw = 825;
+		// Missing ID stops before RF, after computing the DMR drive.
+		ready();
+		ptt(true);
+		assert(!hd2_tx_start_dmr(hz, HD2_LOW, 0, false));
+		hd2_tx_diag_t d;
+		hd2_tx_diag(&d);
+		assert(!strcmp(d.result, "no DMR ID") && d.percent100 == row->base[HD2_LOW]);
+		row->base[HD2_HIGH]--;
+		assert(hd2_cal_fm_bench(hz, 0) == row->base[0]);
+		row->base[HD2_HIGH]++;
+		row->add[1] = 101;
+		assert(hd2_cal_fm_bench(hz, 0) == row->base[0]);
+		row->add[1] = 100;
+		assert(hd2_cal_fm_bench(hz, 1) == 2200);
+		hd2_cal.levels_ok &= ~1u;
+		assert(!hd2_cal_fm_bench(hz, 0));
+		assert(hd2_cal_fm_bench(hz, 1) == row->base[1]);
+		hd2_cal_load();
+	}
+	memset(hd2_trials, 0, sizeof hd2_trials);
+#endif
 	// Four levels, and the two higher ones held down to Low on a low battery
 	for (unsigned i = 0; i < 8; ++i) {
 		static const uint16_t percent[] = {1050, 2100, 3050, 4550};

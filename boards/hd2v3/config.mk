@@ -16,6 +16,16 @@ CONFIG_ZONE_SHARE ?= n
 CONFIG_NET_PPP ?= n
 # The transmitter (full/tx_full.c, spec 7.16): off refuses everything, on sends FM and DMR at four power levels
 HD2_TX ?= off
+# Private FM bench profile only. No profile in the repository or normal builds.
+HD2_FM_BENCH ?= off
+ifeq ($(HD2_FM_BENCH),on)
+ifneq ($(HD2_TX),on)
+$(error HD2_FM_BENCH=on requires HD2_TX=on)
+endif
+MCU_DEFS += -DHD2_FM_BENCH=1
+else ifneq ($(HD2_FM_BENCH),off)
+$(error HD2_FM_BENCH must be off or on)
+endif
 $(if $(filter off on,$(HD2_TX)),,$(error HD2_TX is off or on, not $(HD2_TX)))
 MCU_DEFS += -DHD2_TRANSMIT=$(if $(filter on,$(HD2_TX)),1,0)
 # BOARD_RX_ONLY stays for everything but the DMR glue and the codec's encoder. The data service names a TMS ACK a reply, so the

@@ -200,7 +200,7 @@ static const char *refusal(uint32_t hz, const char *mode, bool by_user, bool fre
 }
 
 // The checks and the start of the limit. False: refused, nothing touched
-static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user)
+static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, bool fm)
 {
 	bool fresh = pressed_anew;
 	if (!by_user)
@@ -208,7 +208,14 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user)
 	uint32_t battery = hd2_battery_now_mv();
 	bool held = battery < BATTERY_LOW_MV && level > HD2_LOW;
 	last = (hd2_tx_diag_t){ .hz = hz, .count = last.count, .blocked = last.blocked, .level = held ? HD2_LOW : level, .held = held };
-	last.percent100 = (uint16_t)hd2_cal_power(hz, last.level);
+	uint32_t percent = hd2_cal_power(hz, last.level);
+#ifdef HD2_FM_BENCH
+	if (fm && battery >= BATTERY_LOW_MV)
+		percent = hd2_cal_fm_bench(hz, last.level);
+#else
+	(void)fm;
+#endif
+	last.percent100 = (uint16_t)percent;
 	last.drive = (uint16_t)(last.percent100 * 4095u / 10000u);
 	last.result = refusal(hz, mode, by_user, fresh);
 	if (last.result == NULL && battery < BATTERY_MIN_MV)
@@ -226,7 +233,7 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user)
 
 bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice)
 {
-	if (!attempt(hz, level, NULL, false))
+	if (!attempt(hz, level, NULL, false, true))
 		return false;
 	// 7.16 steps 1 and 2: the receiver off, the RF chip on the frequency and transmitting
 	hd2_carrier_t rf = hd2_rf_carrier(hz, voice, &last.driver);
@@ -344,7 +351,7 @@ bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 		++last.blocked;
 		return false;
 	}
-	if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user))
+	if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, false))
 		return false;
 	hd2_audio_poll();	// the speaker off, now that a transmission is on
 	uint8_t gain = hd2_cal.mic.gain;

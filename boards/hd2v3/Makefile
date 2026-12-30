@@ -55,7 +55,7 @@ test:
 
 # The full image's board files (full/) with the switches its build has, on a model of the radio.
 # $(shell) doesn't get what was given on make's command line
-FULL_DEFS = $(shell $(if $(HD2_TX),HD2_TX=$(HD2_TX)) $(if $(HD2_DMR_WORDS),HD2_DMR_WORDS=$(HD2_DMR_WORDS)) $(MAKE) -s --no-print-directory -C $(ROOT) BOARD=hd2v3 print-vars \
+FULL_DEFS = $(shell $(if $(HD2_FM_BENCH),HD2_FM_BENCH=$(HD2_FM_BENCH)) $(if $(HD2_TX),HD2_TX=$(HD2_TX)) $(if $(HD2_DMR_WORDS),HD2_DMR_WORDS=$(HD2_DMR_WORDS)) $(MAKE) -s --no-print-directory -C $(ROOT) BOARD=hd2v3 print-vars \
 	VARS="MCU_DEFS FEATURE_DEFS" | sed 's/^[A-Z_]*DEFS=//')
 FULL_SRC := $(wildcard full/*.c) board.c weather.c rf_id.c $(INPUT) matrix_hd2v3.c radio_hd2v3.c \
 	$(RF)/at1846s/at1846s.c $(RF)/subaudio/subaudio.c $(LCD)/st7735.c $(KEYS)/keymatrix.c \

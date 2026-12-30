@@ -578,3 +578,12 @@ past detail matters. Add new entries at the end.
   band cannot establish exact RF output. No stock comparison for Low, Mid or High was found.
   Next spec check is whether FM applies bias or supply compensation after table interpolation.
   No radio changes.
+
+- December 28 · Based on 78ce94e. Added opt-in private FM trials for 146.550 and 446.050 MHz.
+  The owner agreed to separate adjustments. The one-point maximum is a conservative trial choice,
+  not a measured correction. Reject a mismatched row, disabled level, overlap or excess adjustment
+  by retaining factory behavior. No changes to factory storage, DAC ceiling, timeout or band limits.
+  Host full-test passed all six codec cases each for receive-only, normal TX and bench TX. Covered
+  factory matching, bad levels, battery hold, DMR selection, adjacent frequencies, High and DAC writes.
+  C-SKY GCC cross-compiled cal_full and tx_full as objects using the local private profile.
+  No linked trial image, hardware test or push. Keep the original firmware analysis on the spec side.

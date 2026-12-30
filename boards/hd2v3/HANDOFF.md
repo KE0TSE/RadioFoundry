@@ -17,7 +17,9 @@ bootloader and the programming cable. Both chips are backed up.
 | Everyday build under bench test, power tile verified on VHF and UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
-**Next step** is the FM compensation question in Questions for the spec side. Only the half-watt setting has a documented stock comparison.
+**Morning resume** — private FM bench adjustment code tested offline. The owner still has Power tile 1.
+Resolve the FM compensation question before hardware trials. No new installer, flash or push.
+Only the half-watt setting has a documented stock comparison.
 Both bands keyed all four levels. The half-watt indications on both bands and UHF Low were below meter range.
 `HD2_TX=off` is still the default build.
 
@@ -224,6 +226,14 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    The earlier half-watt comparison was below meter range on each band with both firmwares.
    No repeat needed for photo timing. No reflash requested. Avoid extrapolating either High setting.
    Keep calibration private. Confirm the compensation question before changing drive. Preserve all limits.
+   The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
+   Target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.
+   Each row holds four factory percentages and three nonnegative additions, all in hundredths of a
+   percentage point. Keep it private and outside commits. A missing file stops the target build.
+   Each valid adjustment is limited to one percentage point above factory and strictly below
+   the next original drive. High, DMR, other frequencies and low battery use the regular path.
+   Before a private installer, review the spec answer, run both image checks, and verify rollback.
+   Ask before each push to KE0TSE only. No release or CI.
    **Everyday checklist (`HD2_TX=on`)**, dummy load connected, the owner's word first. In this order, a photo of the fourth Diagnostics page after each:
    1. Receive as before: FM, a DMR call with voice, key beeps. The channels are there and show Low. `ok15` on the page: all four levels usable.
    2. FM on 146.550 and 446.050 at 0.5W, Low, Mid, High, 5 s each, meter noted. Let the radio cool between the High ones. Stop if a level reads lower than the one

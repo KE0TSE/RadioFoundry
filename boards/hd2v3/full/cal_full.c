@@ -87,6 +87,37 @@ uint32_t hd2_cal_power(uint32_t hz, uint8_t level)
 	return level < HD2_LEVELS && hd2_cal.levels_ok >> level & 1 ? between(&hd2_cal.power[0][level], HD2_LEVELS, hz) : 0;
 }
 
+#ifdef HD2_FM_BENCH
+#ifdef HD2_FULL_HOST_H
+hd2_fm_profile_t hd2_trials[2];
+#else
+static const hd2_fm_profile_t hd2_trials[2] = {
+#include "../../../build/hd2-fm-private.inc"
+};
+#endif
+
+// Manual FM tests only. A mismatch rejects the entire row. No factory writes,
+// no extrapolation to other frequencies, and no adjustment to High.
+uint32_t hd2_cal_fm_bench(uint32_t hz, uint8_t level)
+{
+	uint32_t factory = hd2_cal_power(hz, level);
+	if (level >= HD2_HIGH || !factory || (hz != 146550000u && hz != 446050000u))
+		return factory;
+	const hd2_fm_profile_t *row = &hd2_trials[hz == 446050000u];
+	static const uint16_t max100[HD2_HIGH] = {2000, 2200, 4000};
+	for (unsigned i = 0; i < HD2_LEVELS; ++i) {
+		if (!row->base[i] || row->base[i] != hd2_cal_power(hz, i))
+			return factory;
+		if (i < HD2_HIGH) {
+			unsigned trial = row->base[i] + row->add[i];
+			if (row->add[i] > 100 || trial > max100[i] || trial >= row->base[i + 1])
+				return factory;
+		}
+	}
+	return factory + row->add[level];
+}
+#endif
+
 void hd2_cal_dmr(uint32_t hz, uint8_t *gain, uint8_t *first, uint8_t *second)
 {
 	uint8_t *out[] = {gain, first, second};

@@ -64,6 +64,16 @@ void hd2_cal_load(void);
 
 #if HD2_TRANSMIT
 uint32_t hd2_cal_power(uint32_t hz, uint8_t level);	// the drive in hundredths of a percent, 0 none
+#ifdef HD2_FM_BENCH
+typedef struct {
+	uint16_t base[HD2_LEVELS]; // factory drive at the exact bench frequency, hundredths of a percent
+	uint16_t add[HD2_HIGH];    // one trial step for each level below High
+} hd2_fm_profile_t;
+uint32_t hd2_cal_fm_bench(uint32_t hz, uint8_t level);
+#ifdef HD2_FULL_HOST_H
+extern hd2_fm_profile_t hd2_trials[2];
+#endif
+#endif
 void hd2_cal_dmr(uint32_t hz, uint8_t *gain, uint8_t *first, uint8_t *second);
 uint32_t hd2_battery_now_mv(void);		// not averaged
 
