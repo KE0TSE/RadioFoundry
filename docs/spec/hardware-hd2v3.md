@@ -74,7 +74,7 @@ All four bit-bang pins are driven high at start-up (bus idle).
 | 0x36 | PTB22 | TX on (T/R switch or TX supply) | out | high = TX; set after the PA and band select, cleared with 0x23 at TX end | confirmed (timing), part unknown |
 | 0x38 | PTB24 | Speaker audio to the Bluetooth module | out | high while a Bluetooth headset is connected and the speaker is open | confirmed |
 | 0x39 | PTB25 | Bluetooth connected status | in | debounced over 5 reads | confirmed |
-| 0x3A | PTB26 | Bluetooth module control | out | | probable |
+| 0x3A | PTB26 | Bluetooth module, microphone side by its use (7.22) | out | 1 on a VOX channel with Bluetooth on | probable |
 | 0x3B | PTB27 | Bluetooth module key | out | high pulses of 500 ms and 2000 ms (short and long press) | confirmed |
 | 0x3C / 0x3D | PTB28 / 29 | Two-wire serial to an unidentified audio part: 0x3C strobe/clock, 0x3D data | out | 25 ms start pulse on 0x3C, then 8 bits MSB first; commands are 0x60 + n | unknown part |
 | 0x40 | PTC0 | Output, set high once at start-up | out | no later write with a fixed pin number was found | unknown |
@@ -776,3 +776,25 @@ the trunking engine's requests stay refused.
 **After a long idle time** no fault was found: texts, their acknowledgments and private calls work in the model after 20 and 75 minutes, past
 the wrap of the microsecond clock, direct and through a repeater that has to be woken. Before this change a text to this radio was shown but
 never acknowledged, so its sender tried again and reported a failure.
+
+### 7.22 Bluetooth audio module
+
+From the V3.2.1 image, not run and not measured. The module is the BTA512 of the board photos. **Stock drives it with five pins and nothing
+else**: no serial port, no commands, no pairing list, no device name. So the module does pairing and the connection by itself.
+
+| Pin | Direction | Use |
+|---|---|---|
+| 0x28 (PTB8) | out | Supply, 1 = on. 0 at start-up |
+| 0x3B (PTB27) | out | The module's key. One **500 ms** high pulse right after the supply comes on, and the same pulse again from the menu's search item. A 2,000 ms pulse exists in the image but nothing uses it |
+| 0x39 (PTB25) | in | 1 = a headset is connected. Taken as changed after 5 equal readings in a row. Ignored while the supply is off |
+| 0x38 (PTB24) | out | Speaker sound to the module. 1 when sound opens and 0x39 is up. Then the radio's own amplifiers (0x2A, 0x2E) aren't opened. 0 when sound closes, and before each key pulse |
+| 0x3A (PTB26) | out | Microphone side of the module, by its use. The one use traced: 1 while a channel with **VOX** is active and Bluetooth is on in the menu, else 0. A second function raises 0x3A and 0x38 together while a headset is connected, but no caller of it was found |
+
+- **On:** 0x28 = 1, 0x38 = 0, key pulse of 500 ms. The status is looked at after a further wait (a count of 20 passes of the main loop's callback).
+- **Off:** 0x28, 0x3A and 0x38 = 0.
+- **0x30** changes with the connection: pulled input normally, driven low as an output while a headset is connected, input again after.
+- **The headset's microphone on a press of PTT: not settled.** No step that raises 0x3A was found in the key-up of 7.16, in FM or DMR. It may be that stock uses the headset's microphone with VOX only.
+- **PTT over Bluetooth:** none found. The headset's button doesn't reach the radio by any pin or port that stock reads for it.
+
+To check on a radio: that 0x39 rises with a headset, that receive sound comes through with 0x38 = 1, its level, and the microphone in FM on a dummy load.
+Receive sound and the connected mark need no transmitter and can come first.
