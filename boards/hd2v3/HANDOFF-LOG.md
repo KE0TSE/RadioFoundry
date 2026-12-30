@@ -927,3 +927,36 @@ Trial image 521,488 bytes, 138,112 of 218,804 bytes of RAM, least free stack 148
 read past the power names after a refusal for an unknown level. It prints `level?`.
 
 **Open.** Everything on the air: route, deviation, decoding. Questions for the spec side are in HANDOFF.md.
+
+## December 29, 2026 · dual watch, private calls and parity in the APRS trial · not run on the radio
+
+By owner's instruction dual watch is in the `HD2_APRS_TX=on` image. The receive-only GPS trial still leaves it out.
+
+- Dual watch and APRS: the map's tracking pauses it and brings the same pair back, a packet of ours waits for a call, its reply
+  delay and the answer to our data. A packet lasts longer than one side's 400 ms, so an APRS frequency as side A or B
+  hears only what starts on its turn.
+- A text on the side that isn't selected was acknowledged there already. The user's answer went out on the selected side,
+  where the sender doesn't listen. Opening the text now selects its side. This changes the other radios with dual watch too.
+- Private calls: received, talked back to within the reply window, back to the talkgroup after it, and started by us,
+  direct and through a repeater. Alerts and checks are answered for our own ID alone.
+- A burst's limit: 36 guard ticks, of which the first may come at once, so 35 to 36 ms and never less than 35.
+- PARITY.md compares the build with the build it is to match. Turned on in the trial: zone sharing, the debug link without register, memory
+  and pin writes, satellites, fast codeplug transfer.
+
+| Check | Result |
+|---|---|
+| radioCoreTest, radioCoreTestAprs, aprsRadioTest | 11,687, 11,679 and 915 checks passed |
+| radioFeaturesTest, without dual watch | 1,717 and 1,305 passed |
+| uiFlowTest, no color, satellite | 4,203, 3,264 and 3,552 flows passed |
+| uiFlowTest built with the APRS map | 3,911 of 3,913. The two side key rows failed at 2ecb0cf1 too: that build isn't in the Makefile |
+| Board tests, six codec cases each | default, receive trial, HD2_TX=on and the APRS trial passed |
+
+| Image | Bytes | RAM of 218,804 |
+|---|---:|---:|
+| default | 502,244 | 133,088 |
+| receive trial | 506,496 | 135,888 |
+| HD2_TX=on | 515,120 | 135,272 |
+| APRS trial | 692,140 | 154,200 |
+
+Built without a translation, the default and receive trial images are byte for byte those of b6f1bb99. With Spanish only the
+numbers of text keys differ, since three texts are new. The idle task has the least stack room, 120 bytes past the margin.

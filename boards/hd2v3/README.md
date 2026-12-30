@@ -807,7 +807,17 @@ about 400 ms on each side. This target comes from the stock timing estimate in
 [§7.18](../../docs/spec/hardware-hd2v3.md#718-dual-watch). A call, transmission or
 reply delay keeps the receiver on one side. You can miss traffic on the other side,
 including short calls. The existing dual delay setting controls the wait after activity.
-Both GPS test profiles default to dual watch off.
+Both receive-only GPS profiles default to dual watch off. The APRS transmit trial has it on: the user's setting starts and stops
+it, as on the other radios. In that image it shares the receiver with APRS:
+
+| While | Dual watch |
+|---|---|
+| The APRS map tracks stations | Is paused. Home and the map say so ("Dual watch paused: APRS", "A/B paused"). It continues with the same pair when the map is left or PTT is pressed |
+| A packet of ours goes out | Stands still from the channel check until the receiver is back. A call, its reply delay and an answer to our text come first |
+| Side A or B is on the APRS frequency | Runs. A packet that starts during that side's 400 ms is heard whole, one that starts on the other side's turn is lost. Use the map's tracking to hear them all |
+
+A text or a private call on the side that isn't selected is acknowledged and heard there. PTT talks on the selected side. Opening
+the text selects its side. "Dual watch talk back" in Settings > Talk & listen does the same for 10 s after a call. It is off by default.
 
 ## Radio-wide GPS trial
 
@@ -903,6 +913,9 @@ Unproven on the air. GPS, APRS both ways, FM and DMR in one image. The facts, li
 make -C boards/hd2v3 full-test CONFIG_GPS=y CONFIG_APRS=y HD2_TX=on HD2_APRS_TX=on
 make -C boards/hd2v3 image-check CONFIG_GPS=y CONFIG_APRS=y HD2_TX=on HD2_APRS_TX=on
 ```
+
+The image also has dual watch, zone sharing, satellites and a debug link that can't write the chip's registers
+([PARITY.md](PARITY.md)).
 
 All four switches are needed. APRS or GPS beside a transmitter without `HD2_APRS_TX=on` still stops the build, and the UART
 diagnostic stays receive-only. Every build writes the same file, so copy the image before the next one.

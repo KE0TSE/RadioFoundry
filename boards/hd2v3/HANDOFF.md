@@ -16,6 +16,10 @@ Use DM-32UV behavior for shared settings. GPS is radio-wide. For dual watch foll
 §7.18. Leave board.rx2 unset. Alternate every 400 ms while idle, hold through calls,
 PTT and the configured reply delay, and skip other-side checks during that delay.
 The dwell is an estimate. Keep dual watch disabled in the GPS trial.
+**Next test image: the APRS transmit trial with dual watch** (December 29). Dual watch, private calls, automatic answers to our own
+ID, zone sharing, satellites and a read-only debug link are in it. All of it is host tested only. Dual watch pauses while the
+APRS map tracks and stands still during our packets (README "Dual watch"). What still differs from the build it is to match is in
+[PARITY.md](PARITY.md). The "keep dual watch disabled" line above is for the receive-only GPS trial. The owner asked for it in this one.
 **APRS transmit trial, code only** — `HD2_APRS_TX=on` with `HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y`. Host tests and
 image checks pass. **Never run on the radio, and the modulation route is unproven.** The owner approved APRS transmission, first
 on a dummy load at 0.5 W. Read README "APRS transmit trial" and spec §7.20 first. Timer 4 is now the guard of every transmission
@@ -185,6 +189,15 @@ APRS transmit (§7.20), December 29. Each has a default in use:
 4. Does the RF chip's bandwidth (0x30 bits 13:12, the 12.5 kHz set) touch a carrier modulated through its reference and VCO?
    Default: DMR's 12.5 kHz set for packets on 25 kHz channels too.
 
+From the parity list (December 29), each with the default used:
+
+1. FM transmit tones and DTMF: every register of the RF chip's tone generator, its frequency and level scale, and what stock restores
+   after it. §7.16 names only 0x41, 0x57 and 0x79. Default: no tones.
+2. The CTCSS and DCS turn-off tail: which phase in 0x4E bits 15:14, how long, and what stock sends for DCS. Default: no tail.
+3. RDA5807 broadcast radio: its power or enable pin and the path of its audio to the speaker. Default: off.
+4. RF chip sleep and wake for the battery saver: registers, order and settling time. Default: always on.
+5. Does stock receive AM on the air band with this chip, and with which words? Default: off.
+
 - Answered by the spec side in §7.18. Stock uses one two-way tuner. Offer dual watch.
   Verify idle timing and hold behavior on hardware in a later non-GPS test.
 
@@ -289,7 +302,10 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    Investigate SPREAD_US if late. For new RF faults, check rf_bus.half_us in weather.c against 5.
    Keep TX off by default pending completion of the full Everyday checks, including messaging.
 
-3. **GPS and full APRS.** GPS, APRS reception and station plotting passed on
+3. **One session with the trial image**, `build/hd2v3-trial/aprs-tx.bin`, on a dummy load at 0.5 W, with a second DMR radio and an APRS
+   receiver. In this order: the APRS packet (README "First try"), dual watch with one FM and one DMR side, a text and a private call
+   on the side not selected, the map's pause and return, a call alert and a radio check, then a zone share.
+   **GPS and full APRS.** GPS, APRS reception and station plotting passed on
    hardware. Keep those results. APRS messaging and beaconing remain unverified.
    Confirm owner approval before enabling automatic transmissions.
 
