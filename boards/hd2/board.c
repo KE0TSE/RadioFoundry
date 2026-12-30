@@ -508,8 +508,25 @@ static bool diag_line(uint8_t i, char *buf, uint8_t len)
 {
 #if CONFIG_DMR
 	if (selected == RADIO_MODE_DMR) {
+		if (i == 1) {
+			dl_fmt(buf, len, "mode %02X L2 %02X RX %02X",
+			       (unsigned)hrc7000_rd(&modem, C7_WORK_MODE),
+			       (unsigned)hrc7000_rd(&modem, C7_LAYER2_CONTROL),
+			       (unsigned)hrc7000_rd(&modem, C7_LAYER2_TXRX_CTRL));
+			return true;
+		}
+		if (i == 2) {
+			dl_fmt(buf, len, "AF %04X filt %04X", (unsigned)receiver.gain,
+			       (unsigned)receiver.filter);
+			return true;
+		}
+		if (i == 3) {
+			dl_fmt(buf, len, "RF %08X ADC %04X", (unsigned)hrc7000_rd(&modem, C7_RF_MODE),
+			       (unsigned)hrc7000_rd(&modem, C7_ADC_CONTROL));
+			return true;
+		}
 		if (i != 0)
-			return hrc_dmr_stats_line(i - 1u, buf, len);
+			return hrc_dmr_stats_line(i - 4u, buf, len);
 		uint32_t phase = hrc7000_rd(&modem, C7_PHASE_OUT);
 		dl_fmt(buf, len, "ph %ld/%ld RSSI %u", (long)((int32_t)(phase << 2) >> 18),
 			(long)((int32_t)(phase << 18) >> 18), (unsigned)receiver.signal);

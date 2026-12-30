@@ -5,6 +5,8 @@
 #include "receiver.h"
 
 #define RF_ID 0x1846u
+#define RX_ENABLE 0x0020u
+#define VOICE_FILTER_BYPASS 0x00e0u
 
 // AT1846S programming guide v1.4, reg 30h bit 7. Keep RX active
 // for software squelch. Only use the verified tune word as a base.
@@ -138,13 +140,18 @@ bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 	rx->step = 7;
 	if (!at1846s_set_mode(chip, digital ? AT1846S_MODE_DMR : AT1846S_MODE_FM))
 		return fail(rx);
-	// Direct AFOUT bypasses the modem's de-emphasis. AT1846S guide
-	// sections 12 and 15: RX gain from the volume setting, de-emphasis
-	// active. Retain the TX gain and the DMR profile.
-	uint8_t gain = rx->attenuated ? 0 : fm_gain[rx->volume_step];
-	if (!digital && (!at1846s_modify(chip, 0, 0x44, 0xff00, gain) ||
-			 !at1846s_modify(chip, 0, 0x58, 0xff7f, 0)))
-		return fail(rx);
+	if (digital) {
+		// Pass the 4FSK discriminator signal to the modem with the voice filters
+		// and de-emphasis bypassed. AT1846S programming guide v1.4, section 15.
+		if (!at1846s_modify(chip, 0, 0x58, 0xffffu, VOICE_FILTER_BYPASS))
+			return fail(rx);
+	} else {
+		// FM AFOUT goes to the speaker. Apply local volume and de-emphasis.
+		uint8_t gain = rx->attenuated ? 0 : fm_gain[rx->volume_step];
+		if (!at1846s_modify(chip, 0, 0x44, 0xff00, gain) ||
+		    !at1846s_modify(chip, 0, 0x58, 0xff7f, 0))
+			return fail(rx);
+	}
 	rx->step = 8;
 	if (!at1846s_set_freq(chip, hz, hz))
 		return fail(rx);
@@ -153,13 +160,13 @@ bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 		return fail(rx);
 	rx->step = 10;
 	uint16_t expected = at1846s_state_value(width, AT1846S_STATE_RX);
-	if (!digital && width == AT1846S_BW_12K5) {
-		// HD2 analog direct output. Use narrow analog and DSP filters with
-		// the 26 MHz reference. See HD2 Developer Handbook, analog FM RX.
-		expected = 0x4826;
-		if (!at1846s_modify(chip, 0, 0x3A, rx->tone == AT1846S_TONE_NONE ? 0 : 0x001f,
-				   rx->tone == AT1846S_TONE_NONE ? 0x80e1 : 0x80e0) ||
-		    !at1846s_write_force(chip, 0, 0x30, 0x4806) ||
+	if (width == AT1846S_BW_12K5) {
+		// Use narrow analog and DSP filters with the HD2's 26 MHz reference.
+		// The FM-only tail elimination bit stays clear for digital receive.
+		expected = digital ? 0x4026u : 0x4826u;
+		if ((!digital && !at1846s_modify(chip, 0, 0x3A, rx->tone == AT1846S_TONE_NONE ? 0 : 0x001f,
+						rx->tone == AT1846S_TONE_NONE ? 0x80e1 : 0x80e0)) ||
+		    !at1846s_write_force(chip, 0, 0x30, expected & ~RX_ENABLE) ||
 		    !at1846s_write_force(chip, 0, 0x30, expected))
 			return fail(rx);
 		chip->state = AT1846S_STATE_RX;

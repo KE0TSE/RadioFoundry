@@ -76,6 +76,27 @@ with raw RSSI 48–53. For a bench comparison, build with
 `HD2_TEST19=y HD2_DMR_AF_TEST=y` to try the platform's shared analog setup and a
 DAC C bias of 1762. The bias and its effect on HD2 DMR receive remain unverified.
 
+### Validate DMR receive on HD2 V2 GPS
+
+The initial port called the shared AT1846S DMR profile from commit `d5d8adfb`.
+Its receive gain and AGC were measured on the DM-1701 with an HR_C6000 modem.
+The HD2 uses the independent RadioFoundry HR_C7000 Layer 2 engine. Treat the
+shared RF values as starting points for this board. See the [AT1846S
+profile](../../drivers/rf/at1846s/at1846s.c), [DM-1701
+measurements](../../docs/spec/hardware-dm1701.md#55-mode-tables-data) and
+[HR_C7000 modem](../../docs/spec/modem-hrc7000.md).
+
+| Stage | Evidence on the HD2 V2 GPS |
+| --- | --- |
+| RF tune and bandwidth | The RF chip identifies as `0x1846` and the PLL locked. The initial DMR control word `0x6026` used a 25 kHz analog filter with a 12.5 kHz DSP filter. The HD2 profile now sets both to 12.5 kHz (`0x4026`) and bypasses the voice low-pass, voice high-pass, and de-emphasis stages (`0x58` = `0x9CFD`). Verify the RF control and filter readbacks. |
+| Modem clocks and resets | The radio read `SYS_SOFT_RSTN = 0x1FF` and `CLK_MGR_GATES = 0x00FF07FF`. The modem's PHY and protocol blocks are out of reset. The AF test build counted 14 receive-slot and 20 system interrupts in one observation, with no voice headers. Diagnostics reports work mode, Layer 2 mode and receive control. |
+| Discriminator and AF gain | The AF test changed idle phase from `-1213/-1213` to `1216/-1213`. Confirm that the phase follows a known signal, then measure centering, polarity and decode quality at several signal levels. |
+| DMR framing | Check the received color code on clear simplex. Require a voice header, voice bursts and decoded frames. Check both numbered slots in dual-capacity direct mode or through a repeater. Use both direct-mode and repeater signals to test their sync patterns. |
+| Codec and speaker | The radio accepted the preserved stock AMBE+2 code and tables and reports `dmr.codec=1`. Confirm understandable speech on the HD2 speaker, then check that the speaker closes between calls and after switching back to FM. |
+
+Register references are the [AT1846S programming guide v1.4](https://www.opengd77.com/downloads/datasheets/AT1846S/AT1846S-ProgrammingGuide-1.4.pdf)
+and the [HR_C7000 user manual](https://www.connectsystems.com/products/top/radios/CS120D/HR_C7000%20Document%201.pdf).
+
 ## Offline checks
 
 From the repository root on Linux or WSL with Python 3, GCC and Make, initialize the pinned kernel and run the native tests in a temporary directory.

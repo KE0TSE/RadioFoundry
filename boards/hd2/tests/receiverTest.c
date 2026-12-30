@@ -138,8 +138,8 @@ static void test_receiver(void)
 				assert(hd2_receiver_mute(&rx, true) && rx.control == 0x70a6);
 				assert(hd2_receiver_mute(&rx, false) && rx.control == 0x7026);
 			}
-			assert(rx.filter == (m ? 0x9cdd : 0xbc05));
-			assert(regs[0][0x30] == (m ? 0x6026 : 0x7026));
+			assert(rx.filter == (m ? 0x9cfd : 0xbc05));
+			assert(regs[0][0x30] == (m ? 0x4026 : 0x7026));
 			assert((((uint32_t)regs[0][0x29] << 16) | regs[0][0x2A]) == at1846s_freq_word(channels[i]));
 		}
 	}
