@@ -67,7 +67,7 @@ uint32_t hd2_cal_power(uint32_t hz, uint8_t level);	// the drive in hundredths o
 #ifdef HD2_FM_BENCH
 typedef struct {
 	uint16_t base[HD2_LEVELS]; // factory drive at the exact bench frequency, hundredths of a percent
-	uint16_t add[HD2_HIGH];    // one trial step for each level below High
+	uint16_t add[HD2_LEVELS];  // optional trial step per level, including High
 } hd2_fm_profile_t;
 uint32_t hd2_cal_fm_bench(uint32_t hz, uint8_t level);
 #ifdef HD2_FULL_HOST_H

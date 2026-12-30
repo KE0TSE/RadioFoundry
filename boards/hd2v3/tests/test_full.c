@@ -2659,8 +2659,10 @@ static void test_carrier(void)
 		memcpy(row->base, bench[j].percent, sizeof row->base);
 		for (unsigned n = 0; n < HD2_HIGH; ++n)
 			row->add[n] = 20 * (1 + j + n);
+		assert(hd2_cal_fm_bench(hz, HD2_HIGH) == row->base[HD2_HIGH]);
+		row->add[HD2_HIGH] = 100;
 		for (unsigned n = 0; n < HD2_LEVELS; ++n) {
-			unsigned want = row->base[n] + (n < HD2_HIGH ? row->add[n] : 0);
+			unsigned want = row->base[n] + row->add[n];
 			ready();
 			key_level = n;
 			ptt(true);
@@ -2689,6 +2691,22 @@ static void test_carrier(void)
 		hd2_tx_diag_t d;
 		hd2_tx_diag(&d);
 		assert(!strcmp(d.result, "no DMR ID") && d.percent100 == row->base[HD2_LOW]);
+		ready();
+		ptt(true);
+		assert(!hd2_tx_start_dmr(hz, HD2_HIGH, 0, false));
+		hd2_tx_diag(&d);
+		assert(d.percent100 == row->base[HD2_HIGH]);
+		row->add[HD2_HIGH] = 101;
+		assert(hd2_cal_fm_bench(hz, HD2_HIGH) == row->base[HD2_HIGH]);
+		assert(hd2_cal_fm_bench(hz, HD2_LOW) == row->base[HD2_LOW]);
+		row->add[HD2_HIGH] = 100;
+		unsigned point = j ? 16 : 1;
+		hd2_cal.power[point][HD2_HIGH] = hd2_cal.power[point + 1][HD2_HIGH] = HD2_POWER_TOP;
+		row->base[HD2_HIGH] = HD2_POWER_TOP * 100;
+		assert(hd2_cal_fm_bench(hz, HD2_HIGH) == HD2_POWER_TOP * 100);
+		assert(hd2_cal_fm_bench(hz, HD2_LOW) == row->base[HD2_LOW]);
+		hd2_cal_load();
+		row->base[HD2_HIGH] = bench[j].percent[HD2_HIGH];
 		row->base[HD2_HIGH]--;
 		assert(hd2_cal_fm_bench(hz, 0) == row->base[0]);
 		row->base[HD2_HIGH]++;
