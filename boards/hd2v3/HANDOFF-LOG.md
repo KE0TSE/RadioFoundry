@@ -671,3 +671,17 @@ meter tests. Do not attribute those voltages or durations to the meter runs.
 Watts as reported. Both lowest UHF readings fall below the recorded 0.1 W meter range.
 Verify actual commanded percentages and DACs from page 4 before tuning. The pre-key
 battery check only reduces Mid and High to Low. No change to firmware, trims or High.
+
+### December 29 · Private FM trial 1 ready for owner testing
+
+All six lower-level page 4 photos agree with whole-percent truncation and the DAC formula.
+The radio reported levels OK. Meter readings near zero remain uncertain.
+Private a45fab6 trial adds one percentage point at 0.5 W, Low and Mid on 146.550 and
+446.050 MHz FM with matching calibration and adequate battery. High and DMR unchanged.
+No profile or installer committed. No change to defaults. No push or release.
+
+Image and stack checks passed. A temporary host fixture checked both bands, all four
+DAC outputs and fallback on profile mismatch. All six codec scenarios passed.
+Installer checks covered image hashes, backup rejection and simulated write bounds.
+Installation, physical rollback and RF results unverified. Next collect watts at 3 s
+for the lower three settings on each frequency, with 60 s cooling between tests.
