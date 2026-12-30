@@ -639,3 +639,9 @@ whole-percent build has not been measured. No tuning, installation or push.
   No firmware changes or push.
 
 - December 29 · Owner added Bluetooth to the roadmap. Provisionally placed sixth after private calls, before P25. Power calibration remains first.
+
+- December 29 · FM voltage 1 (a45fab6) downloaded and attempted. Owner report shows four
+  attempts at RAM stub block 0 with repeated ROM greetings and sign-offs (00 10 00 03).
+  No ACK. Stopped before flash access. No wattage or voltage readings. Cause unresolved.
+  Retry once with a seated cable, direct USB and radio off until prompted. If repeated,
+  check normal stock startup and cable communication before another install. Keep timed baseline.

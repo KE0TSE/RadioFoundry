@@ -9,7 +9,7 @@ Updated December 29, 2026
 ## Resume here
 
 Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The owner restored stock for comparison. Both chips are backed up.
-Private HD2-FM-Voltage.html prepared from a45fab6. Download failed. Stock still installed. See timed baseline below.
+Private HD2-FM-Voltage.html prepared from a45fab6. Download succeeded. ROM did not acknowledge RAM block 0. Stock still installed. See timed baseline below.
 
 | State | What |
 |---|---|
@@ -230,7 +230,7 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 1. **Power levels.** Both firmware versions had low indications. VHF High uses the same drive
    with either rounding rule, yet the runs differed by 1.05 W. Owner reports 100% charge on stock.
    The latest offline build adds pre-key and loaded FM millivolts on page 4. Stock High at 3 s was
-   7.07 W at 146.550 MHz and 6.40 W at 446.050 MHz. Resume with installer delivery, then compare
+   7.07 W at 146.550 MHz and 6.40 W at 446.050 MHz. Retry from cold power-off after reseating the cable. Only after verified installation, compare
    at the same 3 s mark with the same meter and dummy load, allowing 60 s between tests.
    Check the whole-percent baseline before revising any private profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
