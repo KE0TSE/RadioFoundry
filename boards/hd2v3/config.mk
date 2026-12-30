@@ -16,6 +16,15 @@ CONFIG_ZONE_SHARE ?= n
 CONFIG_NET_PPP ?= n
 # The transmitter (full/tx_full.c, spec 7.16): off refuses everything, on sends FM and DMR at four power levels
 HD2_TX ?= off
+HD2_GPS_TEST ?= off
+ifeq ($(HD2_GPS_TEST),on)
+ifneq ($(HD2_TX),off)
+$(error HD2_GPS_TEST requires HD2_TX=off)
+endif
+MCU_DEFS += -DHD2_GPS_TEST=1
+else ifneq ($(HD2_GPS_TEST),off)
+$(error HD2_GPS_TEST must be off or on)
+endif
 # Private FM bench profile only. No profile in the repository or normal builds.
 HD2_FM_BENCH ?= off
 ifeq ($(HD2_FM_BENCH),on)

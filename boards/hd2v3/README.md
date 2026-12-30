@@ -801,6 +801,32 @@ points. Neither a timeout nor a saturated ADC value is a usable measurement.
 The numbers in the tests are synthetic. Do not use them as a shutdown threshold.
 The separate V3 conversion below needs comparison to a calibrated meter.
 
+## GPS receive-only bench test
+
+Use `make -C boards/hd2v3 image-check HD2_GPS_TEST=on HD2_TX=off` from the repository root.
+This optional build measures the owner's §7.17 findings. Normal builds leave GPS off.
+No module commands, coordinates on screen, automatic packets or RF transmission.
+At startup, UART2 listens with PTB15 low for at least three seconds. The radio then
+raises PTB15 and keeps listening until shutdown, even after five seconds of silence.
+Only PTA11 is routed for receive. PTA12 is left alone.
+
+Outdoors with a clear sky, open Diagnostics and press `*` three times. On page 4 check
+
+- `GPS UART2 ON` and the saved off interval. Record off bytes and errors separately.
+  A held-low UART line can produce framing errors without usable data.
+- Increasing on bytes and checksum-valid lines (`ok`). `bad` counts rejected lines,
+  `err` flagged UART characters and `lost` ring overflow. Record any nonzero counts.
+- `first ms` from power-on to the first valid sentence processed by the radio task.
+  This includes polling latency. It is independent of time to satellite fix.
+- Up to twelve distinct talker and sentence IDs, with + for additional types.
+  RMC/GGA counters require a parsed sentence of at least twelve fields.
+  `fix yes` requires a valid RMC A in the last three seconds. This short freshness
+  window is for diagnosis. Satellites come from the last parsed GGA.
+
+Save a photo after first reception and another after an outdoor fix. If no data
+arrives, record the page after a minute. A nonzero off count, UART setup error,
+persistent data errors or missing fix needs investigation before APRS integration.
+
 ## GPS capture check
 
 After the host tests, feed an existing NMEA text capture to the offline reader.
@@ -815,7 +841,7 @@ sentences may describe the same fix. Exit status 0 means at least one valid
 sentence, 1 means none and 2 means an input error. The replay has no timing
 information. The separate simulated power test exercises the shared platform's
 five-second discovery window, including a disabled user setting and timer wrap.
-The HD2 GPS UART, baud rate, supply control and its polarity remain unverified.
+The UART and supply findings still need verification on the radio.
 
 ## Before integration
 

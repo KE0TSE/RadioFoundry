@@ -253,7 +253,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    Investigate SPREAD_US if late. For new RF faults, check rf_bus.half_us in weather.c against 5.
    Keep TX off by default pending completion of the full Everyday checks, including messaging.
 
-3. **GPS and full APRS.** Verify GPS power, serial pins, fix acquisition and recovery. Check
+3. **GPS and full APRS.** Next run the optional receive-only GPS test (README, Diagnostics
+   page 4). Confirm off-state silence, on-state bytes, time to first valid line, talkers,
+   sentence types, outdoor RMC fix and GGA satellites. See December 29 GPS log. Then check
    APRS receive, position display, messaging and beacon operation end to end. Confirm owner
    approval for automatic transmissions before enabling them.
 

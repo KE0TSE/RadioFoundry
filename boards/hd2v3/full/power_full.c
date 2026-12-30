@@ -41,6 +41,10 @@ static bool switch_on(void)
 static void latch(bool on)
 {
 	if (!on) {
+#ifdef HD2_GPS_TEST
+		hd2_gps_stop();
+		hal_delay_ms(50);
+#endif
 #if HD2_TRANSMIT
 		hd2_tx_power_off();
 #endif

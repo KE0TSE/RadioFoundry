@@ -289,6 +289,12 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 	if (len == 0)
 		return false;
 	sb_init(&b, buf, len);
+#ifdef HD2_GPS_TEST
+	if (i >= 36)
+		return hd2_gps_line(i - 36, &b);
+	if (i == 35)
+		return true;
+#endif
 	if (i == 0) {
 		uint8_t signal, noise;
 		uint16_t lost;

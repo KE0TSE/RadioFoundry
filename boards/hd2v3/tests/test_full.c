@@ -208,9 +208,38 @@ void hrc_gpio_ack(uint32_t bank, uint32_t bits) { (void)bank; (void)bits; }
 void hrc_gpio_watch_register(const hrc_gpio_watch_t *w) { knob_isr = w->isr; }
 void hrc_gpio_watch_scan(void) {}
 void hrc_gpio_watch_stats(hal_encoder_stats_t *st) { (void)st; }
+#ifdef HD2_GPS_TEST
+static hrc_irq_fn gps_irq;
+static bool gps_enabled, gps_rx_irq;
+static const char *gps_input;
+void hrc_uart_rx_irq(uint32_t base, bool on)
+{
+	assert(base == UART2_BASE);
+	gps_rx_irq = on;
+}
+void hrc_uart_rx_clear(uint32_t base)
+{
+	assert(base == UART2_BASE && !level[HD2_GPS_POWER]);
+}
+uint32_t hrc_uart_rx_isr(uint32_t base, void (*receive)(uint8_t, bool))
+{
+	assert(base == UART2_BASE && gps_enabled && gps_rx_irq);
+	unsigned n = 0;
+	while (*gps_input && n < 64) {
+		receive(*gps_input, *gps_input == '!');
+		++gps_input;
+		++n;
+	}
+	return n;
+}
+#endif
+
 void hrc_irq_register(uint8_t source, hrc_irq_fn fn) 
 {
 	switch (source) {
+	#ifdef HD2_GPS_TEST
+	case IRQ_UART2: gps_irq = fn; break;
+#endif
 	case IRQ_PCM_WR: mic_isr = fn; break;
 	case IRQ_TIMER6: fifo_isr = fn; break;
 #if HD2_TRANSMIT
@@ -229,6 +258,10 @@ void hrc_irq_register(uint8_t source, hrc_irq_fn fn)
 static bool modem_on;
 void hrc_irq_enable(uint8_t source, bool on)
 {
+#ifdef HD2_GPS_TEST
+	if (source == IRQ_UART2)
+		gps_enabled = on;
+#endif
 	if (source == IRQ_MODEM_SYS)
 		modem_on = on;
 	if (source == IRQ_PCM_WR)
@@ -620,6 +653,9 @@ static void start_up(void)
 	assert(output[HD2_POWER_HOLD] && level[HD2_POWER_HOLD]);
 	assert(output[HD2_PTC0] && level[HD2_PTC0] && level[HD2_FLASH_CS] && bus_is_gpio());
 	assert((IO_DIPLEX0 & 3u << 7) == 3u << 7 && !(IO_DIPLEX1 & 0x3fu << 3) && (IO_DIPLEX1 & 7u << 27) == 7u << 27);
+#ifdef HD2_GPS_TEST
+	IO_DIPLEX0 |= 3u << 11;
+#endif
 	board_init();
 	safe();
 }
@@ -1345,7 +1381,12 @@ static void test_sound_page(void)
 	for (unsigned i = 0; i < 11; ++i) {
 		assert(board.diag_line(24 + i, line, sizeof line) && line[0] && strlen(line) <= 36);
 	}
+#ifdef HD2_GPS_TEST
+	assert(board.diag_line(35, line, sizeof line) && !line[0]);
+	assert(board.diag_line(36, line, sizeof line) && strstr(line, "GPS UART2"));
+#else
 	assert(board.diag_line(35, line, sizeof line) == HD2_TRANSMIT);
+#endif
 	assert(board.diag_line(23, line, sizeof line) && !line[0]);
 	memcpy(after, (void *)(uintptr_t)HRC7000_REG_BASE, sizeof after);
 	assert(!memcmp(before, after, sizeof after));
@@ -2983,11 +3024,64 @@ static void test_carrier(void)
 }
 #endif
 
+#ifdef HD2_GPS_TEST
+static void feed_gps(const char *s)
+{
+	gps_input = s;
+	while (*gps_input)
+		gps_irq();
+	hd2_gps_watch();
+}
+
+// Before modem setup only the GPS page can be queried.
+static void gps_has(const char *text)
+{
+	char line[40];
+	for (unsigned i = 36; board.diag_line(i, line, sizeof line); ++i)
+		if (strstr(line, text))
+			return;
+	fprintf(stderr, "GPS page missing %s\n", text);
+	assert(0);
+}
+
+static void test_gps(void)
+{
+	assert(gps_irq && gps_enabled && gps_rx_irq && !level[HD2_GPS_POWER]);
+	assert(!(IO_DIPLEX0 & (1u << 11)) && (IO_DIPLEX0 & (1u << 12)));
+	assert(REG32(UART2_BASE) == 0x22 && REG32(UART2_BASE + 4) == 2);
+	assert(REG32(UART2_BASE + 8) == 0x67 && REG32(UART2_BASE + 12) == 3);
+	feed_gps("!");
+	now_us += 3000000;
+	hd2_gps_watch();
+	assert(level[HD2_GPS_POWER]);
+	gps_has("off ms 3000 bytes 0");
+	gps_has("off errors 1");
+	now_us += 6000000;
+	feed_gps("$GPRMC,bad*FF\r\n");
+	gps_has("first pending");
+	feed_gps("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A\r\n");
+	gps_has("first ms 6000");
+	now_us += 100000;
+	feed_gps("$GNGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*59\r\n");
+	gps_has("GPRMC GNGGA");
+	gps_has("RMC 1 GGA 1");
+	gps_has("fix yes sats 8");
+	gps_has("ok 2 bad 1 lost 0");
+	now_us += 3000000;
+	gps_has("fix no");
+	gps_has("first ms 6000");
+}
+#endif
+
 static void test_off(void)
 {
 	board.radio->audio(true);
 	assert(amp_heard());
 	board.power->latch(false);
+#ifdef HD2_GPS_TEST
+	hd2_gps_watch();
+	assert(!level[HD2_GPS_POWER] && !gps_enabled && !gps_rx_irq);
+#endif
 	sync_pins();
 	safe();
 	assert(!level[HD2_POWER_HOLD] && !amp_heard() && !level[HD2_RX_EN]);
@@ -3054,7 +3148,7 @@ int main(int argc, char **argv)
 {
 	bool codec = false;
 	const uint32_t pages[] = {
-		SYS_BASE, LCDC_BASE, GPIOA_BASE, GPIOB_BASE, GPIOC_BASE, PWM_BASE, ADC_BASE, DAC_BASE, TIMER_BASE,
+		UART2_BASE, SYS_BASE, LCDC_BASE, GPIOA_BASE, GPIOB_BASE, GPIOC_BASE, PWM_BASE, ADC_BASE, DAC_BASE, TIMER_BASE,
 		HRC7000_BUF_BASE, PIC_BASE
 	};
 	for (unsigned i = 0; i < sizeof pages / sizeof pages[0]; ++i)
@@ -3079,6 +3173,9 @@ int main(int argc, char **argv)
 	}
 #endif
 	start_up();
+#ifdef HD2_GPS_TEST
+	test_gps();
+#endif
 	test_storage();
 	test_input();
 	test_display();

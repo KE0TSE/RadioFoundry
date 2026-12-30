@@ -194,6 +194,11 @@ static void status(radio_status_t *st)
 static uint8_t watch(void)
 {
 	uint8_t next = hd2_audio_poll();
+#ifdef HD2_GPS_TEST
+	hd2_gps_watch();
+	if (next > 20)
+		next = 20;
+#endif
 #if CONFIG_DMR
 	if (dmr)
 		hd2_dmr_watch();

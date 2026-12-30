@@ -749,3 +749,26 @@ Next is GPS acquisition before APRS. The spec lists PTB15 active high as
 probable power control and UART2 at 9600 baud as a possible GPS port.
 Confirm routing and NMEA reception before enabling position features.
 Automatic beaconing remains off. Documentation only, no push.
+
+### December 29 · GPS receive-only diagnostic
+
+Owner supplied the spec-side §7.17 findings in chat. The local hardware spec
+still ends at §7.16. Stock-derived facts awaiting bench verification include
+PTB15 active high, UART2 at 0x14050000, IRQ 11, 9600 8N1, APB 84 MHz and
+divisor 546. Stock clears IO_DIPLEX0 bits 11 and 12. PTA11 is RX and PTA12
+is inferred TX. No module commands. Stock switches power per channel (byte 30
+bit 2), waits 50 ms after power-off before RF shutdown and holds a lost fix
+for about 30 RMC sentences. No per-channel behavior implemented in this probe.
+
+HD2_GPS_TEST=on requires HD2_TX=off. Uses shared UART formatting and ISR,
+GPS ring, checksum framer and NMEA parser directly so the off interval is
+observable and slow modules can answer after five seconds. Only RX mux changed.
+Diagnostics page 4 retains off counts and reports on counts, errors, first
+valid sentence processing time, talker/type IDs and fresh fix status. No
+coordinates published, APRS or automatic TX. Normal builds leave GPS off.
+
+Six host codec scenarios passed including delayed first line at 6000 ms,
+checksum rejection, two talkers, fix expiry and power-down. TX combination
+rejected. C-SKY image and stack checks passed (505856 bytes, RAM 133592,
+no transmitter). No hardware run, installer, push or release. Next collect
+page 4 outdoors using the README procedure after private installation.

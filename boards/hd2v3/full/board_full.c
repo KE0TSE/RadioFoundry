@@ -200,4 +200,7 @@ void board_init(void)
 	hrc_flash_spi0_configure(&flash_cfg);
 	hd2_power.init();
 	hrc_flash_spi0.init();
+#ifdef HD2_GPS_TEST
+	hd2_gps_init();
+#endif
 }

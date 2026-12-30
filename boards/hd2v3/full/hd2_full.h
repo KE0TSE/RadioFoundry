@@ -128,6 +128,13 @@ extern hd2_codec_t hd2_codec;
 void hd2_codec_start(void);
 enum { HD2_CODEC_MIC_DB = 14, HD2_CODEC_DAC_CODE = 0x39 };	// stock's gains: GCR_ADCL 0x8E, GCR_DACL 0xB9
 
+#ifdef HD2_GPS_TEST
+void hd2_gps_init(void);
+void hd2_gps_watch(void);
+void hd2_gps_stop(void);
+bool hd2_gps_line(uint8_t i, sbuf_t *b);
+#endif
+
 // DMR receive (dmr_full.c). Radio task only, but for the diagnostics
 void hd2_dmr_enter(void);
 void hd2_dmr_leave(void);
