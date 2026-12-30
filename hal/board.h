@@ -206,6 +206,8 @@ typedef struct {
 	const hal_gps_t *gps;
 	// Optional: a second receiver, so dual watch hears both channels at once (hal_rx2.h); NULL on one-receiver radios
 	const hal_rx2_t *rx2;
+	uint16_t dual_dwell_ms;	// idle time per side, zero uses the shared default
+	bool dual_hold;		// stay through the call and reply delay without sampling the other side
 	// Optional: the temperature sensors and the fan (hal_temp.h); NULL on a radio with none the firmware reads
 	const hal_temp_t *temp;
 	// Optional: the radio is about to jump to the RAM monitor (CONFIG_STUB_ENTRY), past the transmit checks and

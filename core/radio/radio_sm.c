@@ -5737,6 +5737,10 @@ static void scan_config(const radio_sm_t *sm, uint8_t kind, scan_cfg_t *cfg)
 		cfg->resume = SCAN_RESUME_CARRIER;	// a signal holds dual watch; it doesn't end it
 	}
 	if (kind == SCAN_DUAL) {
+		if (board.dual_dwell_ms >= SCAN_SETTLE_MS)
+			cfg->dwell_ms = board.dual_dwell_ms;
+		if (board.dual_hold)
+			cfg->resume = SCAN_RESUME_CARRIER;
 		cfg->delay_ms = sm->set.dual_delay_ms;
 	}
 }
@@ -6046,6 +6050,8 @@ static bool dual_wait_service(radio_sm_t *sm, const radio_status_t *st, uint32_t
 	scan_t *sc = &sm->scan;
 	uint32_t dwell = sc->cfg.dwell_ms;
 	sc->cfg.delay_ms = sm->set.dual_delay_ms;	// a new setting applies at once
+	if (board.dual_hold)
+		return false;	// scan_poll handles the whole reply delay on this channel
 	if (sm->dual_peek) {
 		uint32_t since = now_ms - sc->tuned_ms;
 		uint8_t bit = (uint8_t)(1u << sm->dual_at);

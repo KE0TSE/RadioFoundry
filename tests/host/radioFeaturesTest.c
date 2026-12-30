@@ -3086,6 +3086,61 @@ static void test_dual_level(void)
 	hw.lag_ms = 0;
 }
 
+static void test_dual_continuous_hold(void)
+{
+	start();
+	board.dual_dwell_ms = 400;
+	board.dual_hold = true;
+	settings(set_resume_time);	// ordinary scans would leave after two seconds
+	settings(set_dual_delay_3s);
+	const radio_dual_ref_t a = { false, 0, 0 }, b = { false, 0, 1 };
+	dual(a, b, 0);
+	CHECK(sm.scan.cfg.dwell_ms == 400 && !sm.view.rx2);
+	CHECK(wait_on(b, 450));
+	uint32_t tuned = sm.scan.tuned_ms;
+	run(375);
+	CHECK(on_ref(b));
+	run(25);
+	CHECK(on_ref(a) && sm.scan.tuned_ms - tuned == 400);
+	signal_on(0, 146520000, 30, no_tone);
+	run(250);
+	CHECK(sm.scan.phase == SCAN_PH_HOLD);
+	uint32_t steps = sm.scan.steps;
+	run(2500);
+	CHECK(on_ref(a) && sm.scan.steps == steps);
+	hw.sig[0].hz = 0;
+	run(2800);
+	CHECK(sm.scan.phase == SCAN_PH_RESUME && sm.scan.steps == steps && !sm.dual_peek);
+	CHECK(wait_on(b, 500));
+	req(RREQ_PTT, 1);
+	run(1000);
+	CHECK(sm.view.state == RS_TX && on_ref(a));
+	req(RREQ_PTT, 0);
+	steps = sm.scan.steps;
+	run(2800);
+	CHECK(on_ref(a) && sm.scan.steps == steps && !sm.dual_peek);
+	CHECK(wait_on(b, 600));
+	dual_stop();
+	// Mixed FM/DMR. A DMR call and its reply window keep the tuner on DMR.
+	const radio_dual_ref_t dmr = { false, 0, 5 };
+	signal_on(0, 438500000, 30, no_tone);
+	dual(dmr, a, 0);
+	CHECK(wait_on(dmr, 500));
+	lc_private = true;
+	hear_call(9996543, 1, 1, false);
+	CHECK(sm.view.dmr.state == RDMR_RX && sm.scan.phase == SCAN_PH_HOLD);
+	steps = sm.scan.steps;
+	hear_call(9996543, 1, 2, true);
+	lc_private = false;
+	hw.sig[0].hz = 0;
+	run(4000);
+	CHECK(on_ref(dmr) && sm.view.dmr.reply_active && sm.scan.steps == steps);
+	CHECK(wait_on(a, 20000));
+	dual_stop();
+	board.dual_dwell_ms = 0;
+	board.dual_hold = false;
+}
+
 static void test_dual_wait(void)
 {
 	start();
@@ -6230,6 +6285,7 @@ int main(void)
 	test_dual_watch();
 #if CONFIG_DUAL_WATCH
 	test_dual_hop_quiet();
+	test_dual_continuous_hold();
 	test_dual_wait();
 	test_dual_wait_dmr();
 	test_dual_level();

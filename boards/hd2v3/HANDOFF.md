@@ -12,9 +12,10 @@ Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The 
 Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed. The owner subsequently installed d08c1c0 FM Trial 2.
 
 **December 29 checkpoint** — GitHub merge 2bb53caa includes §7.17 and the 26 recovered changes.
-Use DM-32UV behavior for shared settings. GPS is radio-wide. Dual reception is the exception.
-Use board.rx2 only after independently verifying simultaneous tuning. The shared state machine
-falls back to alternating VFOs on RX2 failure. Keep that fallback out of the HD2 trial.
+Use DM-32UV behavior for shared settings. GPS is radio-wide. For dual watch follow
+§7.18. Leave board.rx2 unset. Alternate every 400 ms while idle, hold through calls,
+PTT and the configured reply delay, and skip other-side checks during that delay.
+The dwell is an estimate. Keep dual watch disabled in the GPS trial.
 The new GPS trial is opt-in, receive-only and awaiting hardware verification. See README.
 
 **Now installed** — 618eea6 GPS RX diagnostic. TX disabled. Outdoor fix with seven satellites. Investigate the off interval before APRS. See the latest HANDOFF-LOG.md entry.
@@ -160,11 +161,8 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-- Joseph reports simultaneous A/B reception. Claude, what independently tuned RF path serves
-  the other VFO on this exact V3 GPS revision? Please identify the device, bus or select pins,
-  tuning and status registers, audio routing and concurrent FM/DMR combinations. If a single
-  tuner is retuned, document the evidence and timing. Hardware facts only, through Joseph.
-  The documented RDA5807 broadcast FM receiver alone does not establish a second VHF/UHF path.
+- Answered by the spec side in §7.18. Stock uses one two-way tuner. Offer dual watch.
+  Verify idle timing and hold behavior on hardware in a later non-GPS test.
 
 - Answered December 29 by the spec side for V3.2.1. FM and DMR interpolate TPWR at TX frequency,
   truncate to whole percent and cap at 100. Beyond a band’s samples stock uses the nearest endpoint.

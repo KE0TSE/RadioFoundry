@@ -828,3 +828,19 @@ in a disposable test copy was rejected.
 Dual watch UI disabled for the shared GPS trial. Fixed Easy Read's reliance on
 dual-watch-only helpers. Do not claim simultaneous reception until the second RF
 path is identified and overlapping signals verified. See HANDOFF.md for Claude.
+
+## December 29, 2026 · single-receiver dual watch
+
+The spec-side response (§7.18) resolves the earlier RX2 question. Joseph chose stock-style
+alternation. The HD2 leaves board.rx2 unset and uses a 400 ms idle dwell on each side.
+Active calls hold through the reply interval even with timed scan resume configured.
+The tuner skips other-side checks during hang time. The existing adjustable delay defaults
+to one second because the factory hang duration is unknown. Other boards retain their
+defaults. Both GPS trial profiles default to dual watch off.
+
+Radio core passed 7453 checks. Radio features passed 1717 with dual watch and 1305
+without. Tests cover idle timing, FM hold, mixed FM/DMR, reply delay, simulated PTT
+and resumption. All six codec cases passed for each of normal RX, shared GPS RX and
+diagnostic GPS RX. C-SKY image and stack checks passed for normal RX (502228 bytes)
+and shared GPS RX (471656 bytes) with FreeRTOS as the platform dependency. No hardware
+run. On a later normal build, verify idle timing and retention during overlapping traffic.

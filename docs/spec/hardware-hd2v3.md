@@ -656,3 +656,20 @@ stock has no such limit, so the HD2 module's time to its first sentence has to b
 
 **To check on a radio** (no transmitting): bytes on UART2 with 0x2F = 1 and silence with 0x2F = 0, time from power-on to the first valid
 sentence, the sentence types and talkers, and a fix outdoors.
+
+### 7.18 Dual watch
+
+Source: V3.2.1 spec-side findings supplied by Joseph. No radio timing measurements.
+
+Stock uses one AT1846S/RDA1846S for two-way reception. All RF transactions use bus B
+(0x07/0x08), address 0xE2. Board photos show one package. No chip select was found.
+Pin 0x33 selects VHF or UHF and 0x24 enables reception. One register pair (0x29/0x2A)
+sets the frequency. There is one status register (0x1B), one modem input and one audio
+path. FM and DMR each require their own tuning interval. The RDA5807 handles broadcast
+FM only. Stock sets up bus A (0x05/0x06) without transferring data on it. An unused
+part there remains possible, with no supporting evidence.
+
+Stock alternates A and B while idle. About 20 passes of up to 20 ms give an estimated
+400 ms per side. A signal, call, transmission or hang interval keeps the receiver on
+one side. Traffic on the other side can be missed for that entire interval. The
+duration of the hang interval is unspecified.

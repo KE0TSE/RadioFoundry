@@ -72,6 +72,8 @@ static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
 
 const board_t board = {
 	.name = "HD2-V3",
+	.dual_dwell_ms = 400,	// §7.18 estimate for one receiver, about 20 idle passes
+	.dual_hold = true,
 #if CONFIG_GPS
 	.gps = &hrc_gps,
 #endif

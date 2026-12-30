@@ -800,13 +800,22 @@ points. Neither a timeout nor a saturated ADC value is a usable measurement.
 The numbers in the tests are synthetic. Do not use them as a shutdown threshold.
 The separate V3 conversion below needs comparison to a calibrated meter.
 
+## Dual watch
+
+The normal build alternates between A and B on one receiver. While idle it spends
+about 400 ms on each side. This target comes from the stock timing estimate in
+[§7.18](../../docs/spec/hardware-hd2v3.md#718-dual-watch). A call, transmission or
+reply delay keeps the receiver on one side. You can miss traffic on the other side,
+including short calls. The existing dual delay setting controls the wait after activity.
+Both GPS test profiles default to dual watch off.
+
 ## Radio-wide GPS trial
 
 Build with `make -C boards/hd2v3 image-check CONFIG_GPS=y HD2_TX=off`.
 The shared driver probes UART2 at 9600 baud for five seconds. After detection, Settings →
 Location → GPS controls PTB15 across channels. Only PTA11 is routed. Shutdown disables
 the UART interrupt and supply 50 ms before RF shutdown. This profile defaults to dual
-watch off pending verification of a second independent receiver. APRS stays off.
+watch off for GPS testing. APRS stays off.
 
 One private install by Joseph can cover these outstanding checks. On three cold starts,
 record the first valid sentence time on diagnostic page four. This measures the first

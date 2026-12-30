@@ -659,6 +659,7 @@ static void start_up(void)
 	IO_DIPLEX0 |= 3u << 11;
 #endif
 	board_init();
+	assert(!board.rx2 && board.dual_hold && board.dual_dwell_ms == 400);
 	safe();
 }
 

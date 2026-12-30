@@ -21,6 +21,7 @@ ifeq ($(HD2_GPS_TEST),on)
 ifneq ($(HD2_TX),off)
 $(error HD2_GPS_TEST requires HD2_TX=off)
 endif
+CONFIG_DUAL_WATCH ?= n
 MCU_DEFS += -DHD2_GPS_TEST=1
 else ifneq ($(HD2_GPS_TEST),off)
 $(error HD2_GPS_TEST must be off or on)
@@ -83,7 +84,7 @@ BOARD_UNSUPPORTED += SPEAKER_SELECT	# the accessory output is chosen by its dete
 # Normal GPS and the UART diagnostic are exclusive. Keep the trial receive-only.
 CONFIG_GPS ?= n
 ifeq ($(CONFIG_GPS),y)
-# No time-sliced dual watch in the GPS trial. The second RF path is unverified.
+# Keep alternating dual watch out of the shared GPS trial.
 CONFIG_DUAL_WATCH ?= n
 ifneq ($(HD2_TX):$(HD2_GPS_TEST),off:off)
 $(error Normal GPS requires HD2_TX=off and HD2_GPS_TEST=off)
