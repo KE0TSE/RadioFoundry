@@ -499,6 +499,16 @@ static bool diag_digit(uint8_t digit)
 // by the RF task only. No board I/O or decoder resets on menu entry.
 static bool diag_line(uint8_t i, char *buf, uint8_t len)
 {
+#if CONFIG_DMR
+	if (selected == RADIO_MODE_DMR) {
+		if (i != 0)
+			return hrc_dmr_stats_line(i - 1u, buf, len);
+		uint32_t phase = hrc7000_rd(&modem, C7_PHASE_OUT);
+		dl_fmt(buf, len, "ph %ld/%ld RSSI %u", (long)((int32_t)(phase << 2) >> 18),
+			(long)((int32_t)(phase << 18) >> 18), (unsigned)receiver.signal);
+		return true;
+	}
+#endif
 	hal_encoder_stats_t e = {0};
 	uint32_t port = REG32(GPIOB_BASE + GPIO_EXT);
 	switch (i) {

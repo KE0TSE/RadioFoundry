@@ -62,6 +62,14 @@ For read-only checks with the cable connected, run `python tools/hd2/hd2_status.
 on the COM4 bench. Look for DMR voice frames or P25 units and decoded frames during a call.
 An advancing `p25.rx_chunks` counter alone only confirms that the receiver is processing samples.
 
+On the first confirmed DMR simplex test, a separate receiver decoded the call.
+Test 19 saw raw RSSI rise from about 50 to 95 while its call and voice counters
+stayed at zero. In subsequent builds, **Tools → Diagnostics** on a DMR channel
+shows the modem's maximum and minimum AF phase (`ph`), RF chip RSSI, and the
+shared HR_C7000 timing and burst counters. The same lines are available through
+`tools/rfoundry_debug.py --port DEV diag`. Compare them before and during a
+known call to see whether the RF chip's discriminator signal reaches the modem.
+
 ## Offline checks
 
 From the repository root on Linux or WSL with Python 3, GCC and Make, initialize the pinned kernel and run the native tests in a temporary directory.
