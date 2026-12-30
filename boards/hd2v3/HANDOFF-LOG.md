@@ -969,3 +969,12 @@ The owner's private install page ("HD2 MM ComTech APRS Trial v1", not in Git) ho
 install, upgrade, switch, restore, cut-off, bad and flaky writes and wrong files behaved, and nothing outside the application area could be
 written. It doesn't know 3e2d5df by name and asks before replacing it.
 Bluetooth pin facts are in spec 7.22. Next: the owner's session on a dummy load, starting with the first packet.
+
+## December 30, 2026 · the top key's default · not run on the radio
+
+By owner's instruction the top key steps the power level on a press and turns digital monitor on or off on a hold, in every HD2 V3
+image. Stored assignments still win. Two shared changes for any key with these functions: Power level now shows its level in a toast, does
+nothing while transmitting and says so on a radio with one level. Monitor toggle on a DMR channel now also ends a squelch latched open on
+an FM channel, where a hold could only add to it and SK1 was the way out.
+Tests: test_full.c holds the key through the scan and the gesture engine (one event a hold, no power step), uiFlowTest has the wrap, FM,
+lock, transmit and dual watch cases. full-test and image-check passed for the APRS trial and the receive-only GPS and APRS profile.

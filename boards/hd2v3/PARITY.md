@@ -26,7 +26,7 @@ is shown dimmed, or left out in Tools, and the tools keep their numbers.
 | Power levels | 0.5, 1, 2.5, 5 and 8 (VHF 9) W, start at 1 W | 0.5W, Low, Mid, High, start at Low | The factory table has four levels |
 | APRS power | The radio's current level | 0.5W | The transmit trial, first on a dummy load |
 | Dual watch | 150 ms a side, looks at the other side during the delay | 400 ms, stays through the delay | Spec 7.18 |
-| Keys | SK1 Monitor, SK2 A/B, P1 and P2 | SK1 Monitor, SK2 A/B, Top user keys | The HD2 has a Top key and no P1 or P2 |
+| Keys | SK1 Monitor, SK2 A/B, P1 and P2 | SK1 Monitor, SK2 A/B. Top: press Power level, hold Monitor toggle | The HD2 has a Top key and no P1 or P2. The owner chose its default |
 | Text size | Large and smoothed | Small | The panel is 160 x 128 |
 
 The HD2 also has three things that this branch's DM-32UV build leaves off: tactical themes, the RSSI graph and the APRS map.

@@ -800,6 +800,27 @@ points. Neither a timeout nor a saturated ADC value is a usable measurement.
 The numbers in the tests are synthetic. Do not use them as a shutdown threshold.
 The separate V3 conversion below needs comparison to a calibrated meter.
 
+## Keys that can be set
+
+Settings > Keys lists SK1, SK2 and Top, each with a row for the press and one for the hold. What is stored there wins. "Default" is:
+
+| Key | Press | Hold |
+|---|---|---|
+| SK1 | Monitor | Monitor |
+| SK2 | A/B | Dual watch, or scan in a build without it |
+| Top | Power level: 0.5W, Low, Mid, High, then 0.5W again | Monitor toggle: digital monitor on or off |
+
+The top key, marked as an emergency key, never sends an emergency unless the user sets that. It no longer steps the zone.
+
+- **Power level.** For now, as the Power tile does it: a toast and Home show the level. In dual watch it is the selected side's. Ignored
+  while transmitting. A receive-only build has one level and says so.
+- **Monitor toggle on DMR.** Every talkgroup, slot and color code. A toast says on or off and Home shows DMon. It ends with the channel, the mode
+  or a restart, unless Settings has "Monitor by default". In dual watch each side has its own.
+- **On FM.** The squelch is held open until the next hold. Home shows MON, and there is no toast. It lasts through channel changes, not a restart.
+  Dual watch stays on the selected side meanwhile. On a DMR channel it acts as digital monitor, and a hold ends it there.
+- **On P25, NXDN and YSF.** No effect on the sound: only the MON mark, and scan and dual watch stand still.
+- With the keys locked both only show the lock's toast. A hold during an APRS packet stops the packet, as other keys do.
+
 ## Dual watch
 
 The normal build alternates between A and B on one receiver. While idle it spends

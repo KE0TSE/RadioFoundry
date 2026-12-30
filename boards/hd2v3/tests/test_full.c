@@ -26,6 +26,8 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 #include "codec_slot.h"
 #include "dmr/ambe/ambeVoice.h"
 #include "dmr_glue.h"
+#include "input/input_engine.h"
+#include "input/keyassign.h"
 #include "nxdn/nxdn.h"
 #include "p25/p25.h"
 #include "radio/beep.h"
@@ -780,6 +782,55 @@ static void knob(bool a, bool b)
 	knob_isr();
 }
 
+static input_event_t key_events[8];
+static unsigned key_event_count;
+static void key_event(const input_event_t *ev, void *ctx)
+{
+	(void)ctx;
+	assert(key_event_count < 8);
+	key_events[key_event_count++] = *ev;
+}
+
+// The top key held for ms and let go, through the scan and the gesture engine: what it sent, one event at most
+static input_event_t top_key(const keymap_entry_t *map, uint32_t ms)
+{
+	static input_engine_t e;
+	static uint32_t at;
+	input_engine_init(&e, map, board.keymap_len, at);
+	key_event_count = 0;
+	for (uint32_t t = 0; t < ms + 100; t += 10, at += 10) {
+		key_down[KEY_TOP] = t >= 50 && t < ms + 50;
+		settle();
+		input_engine_step(&e, board.input->scan(), 0, at, key_event, NULL);
+	}
+	assert(!key_down[KEY_TOP] && key_event_count < 2);
+	return key_event_count ? key_events[0] : (input_event_t){0};
+}
+
+static void test_top_key(void)
+{
+	assert(board.side_key_count == 3 && board.side_keys[2] == KEY_TOP && !strcmp(board.side_key_names[2], "Top"));
+	for (unsigned i = 0; i < board.keymap_len; ++i)
+		assert(board.keymap[i].short_action != ACT_EMERGENCY && board.keymap[i].long_action != ACT_EMERGENCY);
+	// A press is the next power level. A hold is digital monitor, once however long, and no power step when let go
+	for (unsigned i = 0; i < 2; ++i) {
+		input_event_t ev = top_key(board.keymap, 200);
+		assert(ev.action == ACT_POWER && ev.gesture == GESTURE_PRESS);
+		ev = top_key(board.keymap, i ? 5000 : INPUT_LONG_MS + 50);
+		assert(ev.action == ACT_MONITOR_TOGGLE && ev.gesture == GESTURE_LONG);
+	}
+	// What the user stored wins, each half by itself
+	uint16_t slots[KEYASSIGN_SLOTS] = {0};
+	keymap_entry_t map[INPUT_KEYS_MAX];
+	keyassign_set(slots, 2, false, KEYFN_SCAN);
+	keyassign_build(board.keymap, board.keymap_len, board.side_keys, board.side_key_count, slots, map);
+	assert(top_key(map, 200).action == ACT_SCAN && top_key(map, 2000).action == ACT_MONITOR_TOGGLE);
+	keyassign_set(slots, 2, false, KEYFN_DEFAULT);
+	keyassign_set(slots, 2, true, KEYFN_NONE);
+	keyassign_build(board.keymap, board.keymap_len, board.side_keys, board.side_key_count, slots, map);
+	assert(top_key(map, 200).action == ACT_POWER && top_key(map, 2000).action == ACT_NONE);
+}
+
 static void test_input(void)
 {
 	board.input->init();
@@ -792,6 +843,7 @@ static void test_input(void)
 	for (unsigned i = 0; i < board.keymap_len; ++i)
 		mapped |= 1u << board.keymap[i].bit;
 	assert(mapped == (1u << KEY_COUNT) - 1);
+	test_top_key();
 	// B first is a click to the right (spec 7.9), two steps a click.
 	knob(false, true);
 	assert(board.input->encoder() == 0);

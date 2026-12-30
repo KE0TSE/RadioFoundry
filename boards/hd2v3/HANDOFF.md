@@ -20,6 +20,8 @@ The dwell is an estimate. Keep dual watch disabled in the GPS trial.
 ID, zone sharing, satellites and a read-only debug link are in it. All of it is host tested only. Dual watch pauses while the
 APRS map tracks and stands still during our packets (README "Dual watch"). What still differs from the build it is to match is in
 [PARITY.md](PARITY.md). The "keep dual watch disabled" line above is for the receive-only GPS trial. The owner asked for it in this one.
+**Top key** (December 30, owner's choice): press for the next power level, hold for digital monitor, in every image. It was previous and
+next zone. Host tested only. Details in README "Keys that can be set".
 **APRS transmit trial, code only** — `HD2_APRS_TX=on` with `HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y`. Host tests and
 image checks pass. **Never run on the radio, and the modulation route is unproven.** The owner approved APRS transmission, first
 on a dummy load at 0.5 W. Read README "APRS transmit trial" and spec §7.20 first. Timer 4 is now the guard of every transmission

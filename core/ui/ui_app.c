@@ -1561,7 +1561,42 @@ static void quick_monitor(uint8_t kind)
 // the tile is TX freq and the monitor stays on its key)
 void ui_monitor_toggle(void)
 {
+#if CONFIG_DMR
+	// A squelch latched open on an FM channel stays with the radio, and on DMR it is digital monitor: end it, or the
+	// key could only add the DMR latch to it and never turn digital monitor off
+	if (view->ch.mode == RADIO_MODE_DMR && view->monitor) {
+		(void)ui_svc_monitor(false);
+		if (ui_st.hear_all && ui_svc_hear_all(false))
+			ui_st.hear_all = false;
+		ui_toast(dmon_text(false));
+		return;
+	}
+#endif
 	quick_monitor(view->ch.mode == RADIO_MODE_DMR ? QT_HEAR_ALL : QT_MONITOR);
+}
+
+static void power_toast(uint8_t level)
+{
+	static char msg[16];
+	sbuf_t b;
+	sb_init(&b, msg, sizeof msg);
+	sb_str(&b, TR(QUICK_TOAST_POWER, "Power "));
+	sb_str(&b, ui_power_name(level, view->ch.tx_hz));
+	ui_toast(msg);
+}
+
+// A side key set to Power level: the next one, after the last the first. Not while transmitting: the level on air was
+// taken at the key-up, so the screen would show one that isn't sent
+static void power_key(void)
+{
+	if (view->state == RS_TX)
+		return;
+	if (board.power_count < 2) {
+		ui_toast(TR(SET_WHY_ONE_POWER_LEVEL, "This radio has one power level"));
+		return;
+	}
+	radio_req_power(1);
+	power_toast((uint8_t)((view->power + 1u) % board.power_count));
 }
 
 // A side key set to Talkaround/Rev: a duplex channel's repeat, talkaround and reverse in turn, no reverse on DMR
@@ -1724,12 +1759,7 @@ static void quick_activate(int tile)
 		else
 			for (int n = next - view->power; n != 0; n += n > 0 ? -1 : 1)
 				radio_req_power(n > 0 ? 1 : -1);
-		static char msg[16];
-		sbuf_t b;
-		sb_init(&b, msg, sizeof msg);
-		sb_str(&b, TR(QUICK_TOAST_POWER, "Power "));
-		sb_str(&b, ui_power_name(next, view->ch.tx_hz));
-		ui_toast(msg);
+		power_toast(next);
 		break;
 	}
 	default:	// value tiles: squelch, brightness
@@ -2503,7 +2533,7 @@ void ui_app_key(const input_event_t *ev)
 	if (ev->gesture == GESTURE_PRESS || ev->gesture == GESTURE_LONG) {
 		switch (ev->action) {
 		case ACT_POWER:
-			radio_req_power(1);
+			power_key();
 			return;
 		case ACT_ZONE_UP:
 		case ACT_ZONE_DOWN:

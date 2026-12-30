@@ -55,7 +55,7 @@ static const keymap_entry_t keymap[] = {
 	{ KEY_9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
 	{ KEY_SK1, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
 	{ KEY_SK2, ACT_AB, ACT_USER_2, false, false, 0 },
-	{ KEY_TOP, ACT_USER_1, ACT_USER_4, false, false, 0 },
+	{ KEY_TOP, ACT_POWER, ACT_MONITOR_TOGGLE, false, false, 0 },	// never emergency unless the user sets it
 	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
 };
 static const uint8_t side_keys[] = { KEY_SK1, KEY_SK2, KEY_TOP };
