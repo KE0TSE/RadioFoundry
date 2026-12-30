@@ -469,6 +469,11 @@ static void link_section(dl_text_t *t)
 		dl_text(t, "input.bt_lines=%u\ninput.bt_errors=%u\ninput.bt_links=%u\n", (unsigned)bt.lines,
 			(unsigned)bt.errors, (unsigned)bt.links);
 	}
+#if CONFIG_BT_AUDIO
+	if (board.bt_audio != NULL) {	// 0 off, 1 waiting for a headset, 2 connected
+		dl_text(t, "input.bt_audio=%u\n", (unsigned)board.bt_audio->state());
+	}
+#endif
 	dl_text(t, "input.long_ms=%u\ninput.ptt_downs=%u\n", (unsigned)input_long_ms(), (unsigned)input_ptt_downs());
 	if (board.system != NULL && board.system->irq_unhandled != NULL) {
 		// Interrupts with no handler, each masked for good by the platform's fallback: any count here is a bug

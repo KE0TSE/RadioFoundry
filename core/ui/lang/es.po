@@ -523,6 +523,16 @@ msgid "VOX: not on this radio yet"
 msgstr "VOX: aún no en esta radio"
 
 #: core/ui/ui_app.c
+msgctxt "QUICK_TOAST_POWER"
+msgid "Power "
+msgstr "Potencia "
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "SET_WHY_ONE_POWER_LEVEL"
+msgid "This radio has one power level"
+msgstr "Un solo nivel de potencia"
+
+#: core/ui/ui_app.c
 msgctxt "HOME_TOAST_KEY_NOT_USED"
 msgid "Not used here"
 msgstr "No se usa aquí"
@@ -606,11 +616,6 @@ msgstr "Privacidad off"
 msgctxt "QUICK_WHY_NO_PRIVACY_KEY"
 msgid "No privacy key: set one in Settings > Privacy"
 msgstr "Sin clave: defínela en Ajustes > Privacidad"
-
-#: core/ui/ui_app.c
-msgctxt "QUICK_TOAST_POWER"
-msgid "Power "
-msgstr "Potencia "
 
 #: core/ui/ui_app.c
 msgctxt "QUICK_TOAST_ALL_DIGITS_TYPED"
@@ -4663,6 +4668,16 @@ msgid "USB address"
 msgstr "Dirección USB"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_BLUETOOTH_HEADSET"
+msgid "Bluetooth headset"
+msgstr "Auricular Bluetooth"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_PAIR_HEADSET"
+msgid "Pair headset"
+msgstr "Buscar auricular"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TEXT_RATE"
 msgid "Text data rate"
 msgstr "Velocidad texto"
@@ -4878,6 +4893,16 @@ msgid " steps"
 msgstr " pasos"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_WHY_NO_BLUETOOTH_MODULE"
+msgid "No Bluetooth module found"
+msgstr "Sin módulo Bluetooth"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_WHY_BLUETOOTH_HEADSET_OFF"
+msgid "Turn on Bluetooth headset first"
+msgstr "Activa antes Auricular Bluetooth"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_FM_END_DEFAULT"
 msgid "Set FM end tone to Default"
 msgstr "Fin FM: elige Predet."
@@ -4891,11 +4916,6 @@ msgstr "Tono de permiso: no disponible"
 msgctxt "WHY_DMR_NOT_IN_BUILD"
 msgid "DMR: not in this build"
 msgstr "DMR: no disponible"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_WHY_ONE_POWER_LEVEL"
-msgid "This radio has one power level"
-msgstr "Un solo nivel de potencia"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_WHY_NO_VIBRATION_MOTOR"
@@ -4953,11 +4973,6 @@ msgid "No GPS on this radio"
 msgstr "Sin GPS en esta radio"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_WHY_NO_BLUETOOTH_MODULE"
-msgid "No Bluetooth module found"
-msgstr "Sin módulo Bluetooth"
-
-#: core/ui/ui_menus.c
 msgctxt "WHY_DMR_POSITION_NOT_IN_BUILD"
 msgid "DMR position: not in this build"
 msgstr "Posición DMR: no disponible"
@@ -4973,9 +4988,24 @@ msgid "Live + 3s"
 msgstr "En vivo + 3 s"
 
 #: core/ui/ui_menus.c
+msgctxt "BT_VALUE_CONNECTED"
+msgid "Connected"
+msgstr "Conectado"
+
+#: core/ui/ui_menus.c
+msgctxt "BT_VALUE_WAITING"
+msgid "Waiting"
+msgstr "En espera"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"
 msgid "Diagnostics: not in this build"
 msgstr "Diagnóstico: no disponible"
+
+#: core/ui/ui_menus.c
+msgctxt "BT_TOAST_SEARCHING"
+msgid "Searching for a headset"
+msgstr "Buscando un auricular"
 
 #: core/ui/ui_menus.c
 msgctxt "GPS_POSITION_SAVED"

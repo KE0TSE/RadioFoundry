@@ -73,6 +73,17 @@ typedef struct {
 #define TALK_BACK	"ok 7 3 down down down down down down down down down down ok long:back quick 7 ctx 3 5 ok "	// on, and A 3 / B 5
 
 static const flow_t flows[] = {
+#if CONFIG_BT_AUDIO
+	// A Bluetooth headset (radio-features.md 3.9): off, then the status strip's icon (UI_BT_*) and Settings > Connections
+	{ "BT: no module", "bt:none", "ok 7 6 up up up up ok", "bt=0 focus=Bluetooth_headset toast=No_Bluetooth_module_found btset=0", 8, false },
+	{ "BT: off by default, no icon", "bt:off", "", "screen=home bt=1 btset=0", 0, false },
+	{ "BT: pairing needs it on", "bt:off", "ok 7 6 up up up ok", "focus=Pair_headset toast=Turn_on_Bluetooth_headset_first btpairs=0", 7, false },
+	{ "BT: on is stored and waits", "bt:off ok 7 6 up up up up", "ok", "btset=1 bt=2 focus=Bluetooth_headset shows=Waiting", 1, false },
+	{ "BT: pair", "bt:wait ok 7 6 up up up", "ok", "btpairs=1 toast=Searching_for_a_headset screen=group", 1, false },
+	{ "BT: the row follows the headset", "bt:wait ok 7 6 up up up", "bt:conn", "bt=3 shows=Connected hides=Waiting", 0, false },
+	{ "BT: off again", "bt:conn ok 7 6 up up up up", "ok", "btset=0 bt=1 hides=Connected", 1, false },
+	{ "BT: the icon beside the others", "gps:fix bt:conn msg:9991234,Hi quick 7", "", "bt=3 gps=3 dual=1", 0, false },
+#endif
 #if CONFIG_SATELLITE_TLE
 #if CONFIG_SPECTRUM_SCOPE
 	// KE0TSE Tools > Spectrum scope, before the RSSI graph: the sweep's peak, zoom, peak hold, listen

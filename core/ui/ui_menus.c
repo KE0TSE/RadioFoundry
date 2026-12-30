@@ -6998,7 +6998,8 @@ static const ui_scr_def_t tools_screen = {
 
 typedef enum { ST_TOGGLE, ST_LIST, ST_NUMBER, ST_ACTION } set_type_t;
 enum { SA_DIAG, SA_FIRMWARE, SA_CODEPLUG, SA_RESET, SA_MY_RADIO, SA_CRASH, SA_LANGUAGE, SA_DISCONNECT, SA_DUAL_PRO, SA_DUAL_CARD, SA_HARDWARE, SA_FIXED_POS,
-	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE };	// signaling tone steps, by sig_event_t
+	SA_SAVE_GPS_POS, SA_DATA_SERVICES, SA_BL_TEST, SA_SIG_BEGIN, SA_SIG_END, SA_SIG_IDLE,	// signaling tone steps, by sig_event_t
+	SA_BT_PAIR };
 
 typedef struct {
 	tr_id_t name;			// TRN; TR_NONE for a key's row (set_name)
@@ -7527,6 +7528,10 @@ static const set_item_t s_connections[] = {
 #endif
 #if CONFIG_BT_PTT
 	TOGGLE(TRX(WORD_BLUETOOTH, "Bluetooth"), "PTT hand mic key fob", UI_SET_BLUETOOTH),
+#endif
+#if CONFIG_BT_AUDIO
+	TOGGLE(TRN(SET_LABEL_BLUETOOTH_HEADSET, "Bluetooth headset"), "wireless speaker audio", UI_SET_BT_AUDIO),
+	ACTION(TRN(SET_ROW_PAIR_HEADSET, "Pair headset"), "Bluetooth search connect", SA_BT_PAIR),
 #endif
 #if CONFIG_DMR_DATA_CORE
 	// KE0TSE (dmr-data.md 12.10): just above Data services, the last row, which flows reach with one Up
@@ -8094,6 +8099,14 @@ static bool mic_agc_on(void)
 // Why a setting can't be used on this radio or in this build (the row is dimmed and OK says it), NULL if it can
 static const char *set_why_not(const set_item_t *s)
 {
+#if CONFIG_BT_AUDIO
+	if (s->type == ST_ACTION ? s->id == SA_BT_PAIR : s->id == UI_SET_BT_AUDIO) {
+		uint8_t bt = ui_svc_bt();
+		return bt == UI_BT_NONE ? TR(SET_WHY_NO_BLUETOOTH_MODULE, "No Bluetooth module found") :
+		       bt == UI_BT_OFF && s->id == SA_BT_PAIR && s->type == ST_ACTION ?
+			TR(SET_WHY_BLUETOOTH_HEADSET_OFF, "Turn on Bluetooth headset first") : NULL;
+	}
+#endif
 	if (s->type == ST_ACTION)
 		return s->id >= SA_SIG_BEGIN && s->id <= SA_SIG_IDLE && !(CONFIG_BEEP && CONFIG_SIG_TONES) ?
 			TR(WHY_TONES_NOT_IN_BUILD, "Tones: not in this build") : NULL;
@@ -8240,6 +8253,13 @@ static void group_item(uint16_t i, ui_item_t *it)
 #endif
 	else if (s->id == SA_LANGUAGE)
 		str_copy(it->value, sizeof it->value, lang_name(lang_current()));
+#if CONFIG_BT_AUDIO
+	else if (s->id == SA_BT_PAIR) {
+		uint8_t bt = ui_svc_bt();
+		str_copy(it->value, sizeof it->value, bt == UI_BT_CONNECTED ? TR(BT_VALUE_CONNECTED, "Connected") :
+			 bt == UI_BT_WAITING ? TR(BT_VALUE_WAITING, "Waiting") : TR(VALUE_OFF, "Off"));
+	}
+#endif
 #if CONFIG_SIG_TONES
 	else if (s->id >= SA_SIG_BEGIN && s->id <= SA_SIG_IDLE)
 		sc_summary(it->value, sizeof it->value, (uint8_t)(s->id - SA_SIG_BEGIN));
@@ -8332,6 +8352,12 @@ static void group_select(uint16_t i, bool hold)
 			break;
 #endif
 		case SA_LANGUAGE: ui_push(SCR_LANGUAGE, 0); break;
+#if CONFIG_BT_AUDIO
+		case SA_BT_PAIR:	// the row's value says when one has connected
+			ui_toast(ui_svc_bt_pair() ? TR(BT_TOAST_SEARCHING, "Searching for a headset") :
+				 TR(SET_WHY_BLUETOOTH_HEADSET_OFF, "Turn on Bluetooth headset first"));
+			break;
+#endif
 #if CONFIG_SIG_TONES
 		case SA_SIG_BEGIN ... SA_SIG_IDLE: ui_push(SCR_SIG_CHAIN, (uint16_t)(s->id - SA_SIG_BEGIN)); break;
 #endif

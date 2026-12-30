@@ -309,6 +309,12 @@ bool ui_svc_satellite_update_busy(void);
 // The radio's GPS for the status strip: none, or one with Settings > Location > GPS off or on, however it was set
 enum { UI_GPS_POWER_NONE, UI_GPS_POWER_OFF, UI_GPS_POWER_ON };
 uint8_t ui_svc_gps_power(void);
+#if CONFIG_BT_AUDIO
+// The Bluetooth module for a headset's sound (board.bt_audio)
+enum { UI_BT_NONE, UI_BT_OFF, UI_BT_WAITING, UI_BT_CONNECTED };
+uint8_t ui_svc_bt(void);
+bool ui_svc_bt_pair(void);	// look for a headset. False: the module is off, or there is none
+#endif
 // One satellite for the GPS screen's sky plot and signal bars
 enum { UI_GNSS_GPS, UI_GNSS_GLONASS, UI_GNSS_GALILEO, UI_GNSS_BEIDOU, UI_GNSS_QZSS, UI_GNSS_COUNT };
 typedef struct {
@@ -555,6 +561,9 @@ typedef enum {
 	UI_SET_FIELD_THEME,
 #if CONFIG_MM_MESH
 	UI_SET_MESH_ROLE,
+#endif
+#if CONFIG_BT_AUDIO
+	UI_SET_BT_AUDIO,	// Settings > Connections > Bluetooth headset (settings_t.bt_audio)
 #endif
 	UI_SET_COUNT
 } ui_setting_t;

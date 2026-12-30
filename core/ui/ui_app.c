@@ -3033,6 +3033,13 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 		}
 	}
 #endif
+#if CONFIG_BT_AUDIO
+	uint8_t bt = ui_svc_bt();
+	if (bt != ui_st.bt) {
+		ui_st.bt = bt;		// the strip's icon and the Pair headset row
+		dirty = true;
+	}
+#endif
 	bool scanning = v->scan != 0 && v->scan != 3;	// 3: dual watch, which Home shows on its own (ui_dual.c)
 #if CONFIG_DUAL_WATCH
 	if (ui_dual_tick(v, now_ms))
@@ -3196,6 +3203,9 @@ void ui_app_status(ui_app_status_t *s)
 	s->count = (d->flags & SF_LIST) && d->count != NULL ? d->count() : 0;
 	s->locked = ui_st.locked;
 	s->gps = ui_st.gps;
+#if CONFIG_BT_AUDIO
+	s->bt = ui_st.bt;
+#endif
 	s->unlock_key = board_no_key_lock() ? "none" : has_quick_key ? "quick" : has_unlock_key ? "back" : "none";
 	s->ab_key = ui_svc_ab_key();
 	s->field_use = (d->flags & SF_FIELD) != 0;

@@ -136,6 +136,9 @@ typedef struct {
 	bool scanning;
 	uint8_t usb_net;	// UI_USB_NET_*: the status strip's USB network word and link arrows
 	uint8_t gps;		// UI_GPS_*: the status strip's GPS icon
+#if CONFIG_BT_AUDIO
+	uint8_t bt;		// UI_BT_*: the status strip's Bluetooth icon
+#endif
 	bool hints;		// the hint row is shown (Settings > Display)
 	bool large_text;	// Home shows only the channel and the talk target (Settings > Display)
 	bool privacy;		// the next DMR transmission is encrypted

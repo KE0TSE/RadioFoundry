@@ -513,8 +513,12 @@ the waves' width, so the strip doesn't move when a fix comes. On is what the pos
 (`ui_state_t.gps`, debug link view key `ui.gps`). On a radio without a GPS, Settings > Location > GPS reads Off whatever is stored: the
 stored value stays, as the module is detected after start-up and its driver follows the setting once heard.
 
+The status strip's Bluetooth icon (`CONFIG_BT_AUDIO`), left of the GPS icon: the Bluetooth rune while Settings > Connections >
+Bluetooth headset is on, with a dot on each side once a headset is connected, none while it is off. 7, 9 or 13 pixels tall. The dots' columns
+are always kept (`ui_state_t.bt`).
+
 Small displays (under 200 px tall) merge a screen's title into the status strip: the state pill shows only when not
-idle, the bars, the GPS icon and the battery (icon and percent) give way, so the title is centered across the whole row; the lock
+idle, the bars, the GPS and Bluetooth icons and the battery (icon and percent) give way, so the title is centered across the whole row; the lock
 and the unread count stay. Home shows the battery, and the low battery banner warns on any screen. On a radio without
 a battery, `CAP_NO_BATTERY`, the battery is drawn nowhere, and Settings > Power saving > Battery saver and Low battery
 warning are left out of their lists. The Battery tool is not present; tools retain their assigned numbers. Only the name part of the title is

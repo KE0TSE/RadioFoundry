@@ -683,6 +683,12 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	case UI_SET_BLUETOOTH:		// use the Bluetooth module or ignore it, now (not a radio core setting)
 		board_bt_enable(value != 0);
 		return;
+#if CONFIG_BT_AUDIO
+	case UI_SET_BT_AUDIO:		// the module's supply, now (not a radio core setting)
+		if (board.bt_audio != NULL)
+			board.bt_audio->enable(value != 0);
+		return;
+#endif
 	case UI_SET_GPS:		// the module's power and the position sources, now (not a radio core setting)
 		board_gps_enable(value != 0);
 #if CONFIG_GPS
@@ -705,6 +711,14 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	}
 	rs_send(&was);
 }
+
+#if CONFIG_BT_AUDIO
+uint8_t ui_svc_bt(void)
+{
+	return board.bt_audio == NULL ? UI_BT_NONE : (uint8_t)(UI_BT_OFF + board.bt_audio->state());
+}
+bool ui_svc_bt_pair(void) { return board.bt_audio != NULL && board.bt_audio->pair(); }
+#endif
 
 #if CONFIG_SPECTRUM_SCOPE
 bool ui_svc_scope_available(void)

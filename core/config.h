@@ -312,6 +312,9 @@
 #ifndef CONFIG_BT_PTT
 #define CONFIG_BT_PTT			0
 #endif
+#ifndef CONFIG_BT_AUDIO
+#define CONFIG_BT_AUDIO			0
+#endif
 #ifndef CONFIG_GPS
 #define CONFIG_GPS			1
 #endif

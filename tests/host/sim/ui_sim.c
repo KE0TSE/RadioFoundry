@@ -2720,6 +2720,23 @@ uint8_t ui_svc_gps_power(void)
 	       ui_svc_setting_get(UI_SET_GPS) != 0 ? UI_GPS_POWER_ON : UI_GPS_POWER_OFF;
 }
 
+#if CONFIG_BT_AUDIO
+// "bt:none" / "bt:off" / "bt:wait" / "bt:conn": the board's Bluetooth module, the setting and whether a headset is there
+static bool sim_bt_fitted, sim_bt_conn;
+static unsigned sim_bt_pairs;
+uint8_t ui_svc_bt(void)
+{
+	return !sim_bt_fitted ? UI_BT_NONE : ui_svc_setting_get(UI_SET_BT_AUDIO) == 0 ? UI_BT_OFF :
+	       sim_bt_conn ? UI_BT_CONNECTED : UI_BT_WAITING;
+}
+bool ui_svc_bt_pair(void)
+{
+	bool on = ui_svc_bt() >= UI_BT_WAITING;
+	sim_bt_pairs += on;
+	return on;
+}
+#endif
+
 bool ui_svc_gps_sat(uint8_t i, ui_gps_sat_t *out)
 {
 	if (i >= SIM_SATS)
@@ -2913,6 +2930,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	board.caps = maps[map].caps;
 	board.gps = NULL;
 	sim_gps = SIM_GPS_NONE;
+#if CONFIG_BT_AUDIO
+	sim_bt_fitted = sim_bt_conn = false;
+	sim_bt_pairs = 0;
+#endif
 	board.bands = bands;
 	board.band_count = sizeof bands / sizeof bands[0];
 	board.power_count = sizeof power_names / sizeof power_names[0];
@@ -3248,6 +3269,11 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "talk") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.dmr.target_id);
 	else if (strcmp(key, "vol") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_VOLUME));
 	else if (strcmp(key, "locked") == 0) snprintf(got, sizeof got, "%u", s.locked);
+#if CONFIG_BT_AUDIO
+	else if (strcmp(key, "bt") == 0) snprintf(got, sizeof got, "%u", s.bt);		// UI_BT_*: the strip's icon
+	else if (strcmp(key, "btset") == 0) snprintf(got, sizeof got, "%d", (int)ui_svc_setting_get(UI_SET_BT_AUDIO));
+	else if (strcmp(key, "btpairs") == 0) snprintf(got, sizeof got, "%u", sim_bt_pairs);
+#endif
 	else if (strcmp(key, "gps") == 0) snprintf(got, sizeof got, "%u", s.gps);	// UI_GPS_*: the strip's icon
 	else if (strcmp(key, "volhold") == 0) snprintf(got, sizeof got, "%u", vol_held);
 	else if (strcmp(key, "query") == 0) snprintf(got, sizeof got, "%s", s.query);
@@ -4249,6 +4275,15 @@ static bool run_token(char *t, char *err, size_t len)
 		}
 		return true;
 	}
+#if CONFIG_BT_AUDIO
+	if (strcmp(t, "bt") == 0 && arg != NULL) {	// above ui_svc_bt
+		sim_bt_fitted = strcmp(arg, "none") != 0;
+		sim_bt_conn = strcmp(arg, "conn") == 0;
+		ui_svc_setting_set(UI_SET_BT_AUDIO, sim_bt_conn || strcmp(arg, "wait") == 0);
+		step();
+		return true;
+	}
+#endif
 	if (strcmp(t, "gps") == 0 && arg != NULL) {	// gps:none, gps:off, gps:search, gps:fix (above ui_svc_position)
 		// Settings > Location > GPS: flows share the store
 		ui_svc_setting_set(UI_SET_GPS, strcmp(arg, "off") != 0);

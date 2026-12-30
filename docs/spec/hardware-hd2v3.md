@@ -798,3 +798,21 @@ else**: no serial port, no commands, no pairing list, no device name. So the mod
 
 To check on a radio: that 0x39 rises with a headset, that receive sound comes through with 0x38 = 1, its level, and the microphone in FM on a dummy load.
 Receive sound and the connected mark need no transmitter and can come first.
+
+**What the port does** (host model only, not run on the radio), in the APRS transmit trial (7.20) with `CONFIG_BT_AUDIO`, off until the user
+turns it on. `full/bt_full.c`, in the radio task's pass every 20 ms or less. No step waits.
+
+| Step | Pins |
+|---|---|
+| Start-up | 0x28, 0x38, 0x3A and 0x3B low as outputs, 0x39 input |
+| On | 0x28 = 1 and 0x3B = 1. After 500 ms 0x3B = 0. After another 400 ms (stock's 20 passes, taken as 20 ms each) 0x39 is looked at |
+| Headset | 0x39 every 15 to 20 ms, five readings in a row that differ make the change: 75 to 120 ms |
+| Sound opens | With a headset: 0x38 = 1, and 0x22, 0x2A and 0x2E stay as they are. Else section 5. A change moves open sound within one pass, all outputs off and the source muted in between |
+| Search | The sound goes to the radio's output, 0x38 = 0, then the same pulse and wait. The headset counts as gone until its status is read again |
+| Transmit | 0x38 = 0 before the chip is keyed, with the amplifiers. The module keeps its supply, and a pulse goes on |
+| RF fault, crash | `board_rf_safe` puts 0x38 low. The supply stays after a fault, and a restart takes it away |
+| Off, power-off | 0x3B, 0x38 and 0x28 = 0 |
+
+0x3A stays 0. **0x30 is left alone**: it stays the accessory's input and is never driven, since its part in the module's work isn't known. If a
+headset connects and stays silent, that is the first thing to look at. A restart of the RF chip after a fault holds the radio task for about
+0.4 s, so a pulse then can last up to about 0.9 s, still short of the 2 s one.

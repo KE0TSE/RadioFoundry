@@ -270,7 +270,9 @@ typedef struct {
 	// w2_audio[0] bits 0-1 Mic sensitivity, 2-3 Receive sensitivity, 4-6 the speaker's EQ style; w2_audio[1] bits 0-2
 	// the microphone's. The same packing as RadioWorks'
 	uint8_t w2_audio[2];
-	uint8_t reserved12[2];		// 0
+	uint8_t bt_audio;		// Settings > Connections > Bluetooth headset, 1 on (CONFIG_BT_AUDIO; was
+					// reserved12[0]: an older record reads 0, off)
+	uint8_t reserved12;		// 0
 	// MM ComTech: zero means default disconnect destination, or an empty saved ID.
 	uint32_t disconnect_tg, mm_ids[8];	// four buddies, four manually pinned stations
 } settings_t;

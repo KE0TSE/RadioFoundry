@@ -312,6 +312,14 @@ static void fake_gps_enable(bool on)
 }
 static const hal_gps_t fake_gps = { .present = fake_gps_present, .enable = fake_gps_enable };
 
+#if CONFIG_BT_AUDIO
+static int bt_enables, bt_on = -1;	// what the board was last told
+static void fake_bt_enable(bool on) { bt_enables++; bt_on = on; }
+static bool fake_bt_pair(void) { return bt_on == 1; }
+static hal_bt_state_t fake_bt_state(void) { return bt_on == 1 ? HAL_BT_WAITING : HAL_BT_OFF; }
+static const hal_bt_audio_t fake_bt = { .enable = fake_bt_enable, .pair = fake_bt_pair, .state = fake_bt_state };
+#endif
+
 static int brightness_set = -1;	// the debug link's last ui_brightness_override (the UI task isn't linked here)
 void ui_brightness_override(uint8_t pct) { brightness_set = pct; }
 
@@ -593,6 +601,9 @@ board_t board = {
 	.hwopt_count = 1,
 	.caps = CAP_GPS | (FAKE_MODEM_VOICE ? CAP_MODEM_VOICE : 0),
 	.gps = &fake_gps,
+#if CONFIG_BT_AUDIO
+	.bt_audio = &fake_bt,
+#endif
 	.bands = bands,
 	.band_count = 4,
 	.rx_ext_count = 1,
@@ -6263,6 +6274,18 @@ static void test_ui_glue(void)
 	CHECK((sv.accent & SETTINGS_AUDIO_MASK) == 0);
 	ui_svc_apply(UI_SET_NOISE_REDUCTION, ui_svc_setting_get(UI_SET_NOISE_REDUCTION));
 	CHECK(ambeVoiceEncodeOptions() == VOCODER_OPT_DEFAULT);
+#if CONFIG_BT_AUDIO
+	// Settings > Connections > Bluetooth headset: off in an older record and by default, stored, handed to the board
+	CHECK(ui_svc_setting_get(UI_SET_BT_AUDIO) == 0 && bt_enables == 0);
+	ui_svc_apply(UI_SET_BT_AUDIO, ui_svc_setting_get(UI_SET_BT_AUDIO));	// at start-up
+	CHECK(bt_enables == 1 && bt_on == 0 && ui_svc_bt() == UI_BT_OFF && !ui_svc_bt_pair());
+	CHECK(ui_svc_setting_set(UI_SET_BT_AUDIO, 1) && bt_enables == 1);
+	settings_read(&sv);
+	CHECK(sv.bt_audio == 1 && sv.bt_off == 0 && sv.reserved12 == 0 && ui_svc_setting_get(UI_SET_BT_AUDIO) == 1);
+	ui_svc_apply(UI_SET_BT_AUDIO, ui_svc_setting_get(UI_SET_BT_AUDIO));
+	CHECK(bt_enables == 2 && bt_on == 1 && ui_svc_bt() == UI_BT_WAITING && ui_svc_bt_pair());
+	CHECK(ui_svc_setting_set(UI_SET_BT_AUDIO, 0) && ui_svc_setting_get(UI_SET_BT_AUDIO) == 0);
+#endif
 	// Settings > Location > GPS reaches the board: the stored value at start-up (ui_app applies every setting), then
 	// each change (the setting store keeps it either way)
 	ui_svc_apply(UI_SET_GPS, ui_svc_setting_get(UI_SET_GPS));
@@ -7862,6 +7885,16 @@ static void test_factory_reset(void)
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);
+#if CONFIG_BT_AUDIO
+	// Bluetooth headset is kept over a power cycle, and a factory reset turns it off
+	CHECK(ui_svc_setting_set(UI_SET_BT_AUDIO, 1) && settings_flush());
+	settings_init();
+	CHECK(ui_svc_setting_get(UI_SET_BT_AUDIO) == 1);
+	CHECK(ui_svc_factory_reset());
+	storage_job_poll();
+	settings_init();
+	CHECK(ui_svc_setting_get(UI_SET_BT_AUDIO) == 0);
+#endif
 	sim_flash.map = NULL;
 	storage_init();			// back to no flash for anything after
 	settings_init();

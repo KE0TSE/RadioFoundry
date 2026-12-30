@@ -358,6 +358,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		return SETTINGS_FIELD(gps) != 0;
 	case UI_SET_BLUETOOTH:
 		return SETTINGS_FIELD(bt_off) == 0;
+#if CONFIG_BT_AUDIO
+	case UI_SET_BT_AUDIO:
+		return SETTINGS_FIELD(bt_audio) == 1;
+#endif
 	case UI_SET_POS_FORMAT: {
 		uint8_t format = SETTINGS_FIELD(pos_format);
 		return format <= 2 ? format : 0;
@@ -591,6 +595,13 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st->bt_off = value == 0;
 		settings_end(hal_millis());
 		return true;
+#if CONFIG_BT_AUDIO
+	case UI_SET_BT_AUDIO:
+		st = settings_begin();
+		st->bt_audio = value != 0;
+		settings_end(hal_millis());
+		return true;
+#endif
 	case UI_SET_FIELD_THEME:	// KE0TSE (docs/spec/ui.md 8.1)
 		st = settings_begin();
 		st->field_theme = (uint8_t)clamp16(value, 0, UI_FIELD_COUNT - 1);

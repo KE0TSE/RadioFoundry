@@ -409,6 +409,41 @@ static void gps_icon(int x, int y, const gps_glyph_t *g, uint8_t state, color_t 
 }
 #endif
 
+#if CONFIG_BT_AUDIO
+// The Bluetooth icon while the module is on: its rune, and a dot either side once a headset is connected. Shape, not color,
+// as the GPS icon. 7, 9 or 13 pixels, the tallest that fits in h. The dots' columns are always kept
+static int bt_q(int h) { return h >= 13 ? 3 : h >= 9 ? 2 : 0; }
+static int bt_width(int h) { return (bt_q(h) == 3 ? 7 : 5) + 4; }
+static int bt_height(int h) { return bt_q(h) ? 4 * bt_q(h) + 1 : 7; }
+
+static void bt_icon(int x, int y, int h, bool connected, color_t fg)
+{
+	int q = bt_q(h), tall = bt_height(h), w = bt_width(h);
+	x += 2;
+	if (q == 0) {
+		static const uint8_t rows[7] = { 0x04, 0x0C, 0x15, 0x0E, 0x15, 0x0C, 0x04 };
+		for (int r = 0; r < 7; r++)
+			for (int c = 0; c < 5; c++)
+				if (rows[r] & (1u << c))
+					gfx_pixel(x + c, y + r, fg);
+	} else {
+		gfx_vline(x + q, y, tall, fg);
+		for (int i = 0; i <= q; i++) {			// the points, top and bottom
+			gfx_pixel(x + q + i, y + i, fg);
+			gfx_pixel(x + q + i, y + 4 * q - i, fg);
+		}
+		for (int i = 0; i <= 2 * q; i++) {		// the crossing strokes
+			gfx_pixel(x + 2 * q - i, y + q + i, fg);
+			gfx_pixel(x + 2 * q - i, y + 3 * q - i, fg);
+		}
+	}
+	if (connected) {
+		gfx_pixel(x - 2, y + tall / 2, fg);
+		gfx_pixel(x + w - 3, y + tall / 2, fg);
+	}
+}
+#endif
+
 // Repeat, talkaround (direct) or reverse, as the status strip and the key's toast show them
 const char *ui_split_word(uint8_t split)
 {
@@ -536,6 +571,13 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 			const gps_glyph_t *g = gps_glyph(bh + 1);
 			rx -= g->w + f->w / 2;
 			gps_icon(rx, ty + f->ascent - g->h, g, s->gps, sfg);
+		}
+#endif
+#if CONFIG_BT_AUDIO
+		if (s->bt >= UI_BT_WAITING) {
+			int h = bt_height(bh + 1);
+			rx -= bt_width(bh + 1) + f->w / 2;
+			bt_icon(rx, ty + f->ascent - h, bh + 1, s->bt == UI_BT_CONNECTED, sfg);
 		}
 #endif
 	}

@@ -549,6 +549,29 @@ transmission. The board answers the hand mic's hello through the tunnel. No core
 a KISS bridge would add a decoder, an inbound ring and a send buffer, more RAM than the boards with a module have
 free.
 
+### 3.9 Bluetooth headset sound (CONFIG_BT_AUDIO)
+
+A Bluetooth audio module that pairs and connects by itself, and that the board gives the speaker's sound
+(`board.bt_audio`, `hal_bt_audio_t` in `hal/hal_audio.h`). Its PTT, keys and microphone aren't part of it (3.8 has
+the PTT and keys of a module on a UART). Which radios have one: [feature-matrix.md](../feature-matrix.md).
+
+| Call | What the board does |
+|---|---|
+| `enable(on)` | The user's setting, at start-up and on each change. The module has no supply until the first `true` |
+| `pair()` | Has the module look for a headset. False while the setting is off |
+| `state()` | Off, waiting for a headset, or connected |
+
+Each call returns at once. The board does the module's timing in a task that never waits for it, so neither a key-up nor
+a DMR burst nor the UI is held up.
+
+- **Sound.** While a headset is connected, everything the speaker would play goes to the headset and the speaker's amplifier
+  stays off: FM, DMR, key beeps, and alerts too (an emergency, a low battery). The board has one sound path and can't tell an alert
+  from a beep. The alerts keep their screens. When the headset goes, the sound that is playing continues on the speaker.
+- **Transmitting.** Nothing goes to the headset while the radio transmits. The radio's own microphone is used.
+- **Setting.** Settings > Connections > Bluetooth headset (`UI_SET_BT_AUDIO`, `settings_t.bt_audio`, 0 = off, the default) and
+  Pair headset, whose value is the state. Both are dimmed on a radio without a module, Pair headset also while the setting is off.
+- **Status.** The status strip's icon ([ui.md](ui.md)) and the debug link key `input.bt_audio` (0 off, 1 waiting, 2 connected).
+
 ## 4. Beeps (CONFIG_BEEP)
 
 | Beep | Sound | When |

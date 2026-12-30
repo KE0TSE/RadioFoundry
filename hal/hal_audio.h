@@ -83,4 +83,14 @@ typedef struct {
 	bool slow_start;
 } hal_audio_t;
 
+// A Bluetooth audio module that pairs and connects by itself (CONFIG_BT_AUDIO, docs/spec/radio-features.md 3.9). While a
+// headset is connected the board sends it the speaker's sound. Each call returns at once: the board does the module's
+// timing in a task of its own
+typedef enum { HAL_BT_OFF, HAL_BT_WAITING, HAL_BT_CONNECTED } hal_bt_state_t;
+typedef struct {
+	void (*enable)(bool on);	// the user's setting. The module is off until the first call with true
+	bool (*pair)(void);		// look for a headset. False: the module is off
+	hal_bt_state_t (*state)(void);
+} hal_bt_audio_t;
+
 #endif

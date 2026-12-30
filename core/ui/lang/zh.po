@@ -525,6 +525,16 @@ msgid "VOX: not on this radio yet"
 msgstr "VOX：本机尚未支持"
 
 #: core/ui/ui_app.c
+msgctxt "QUICK_TOAST_POWER"
+msgid "Power "
+msgstr "功率 "
+
+#: core/ui/ui_app.c core/ui/ui_menus.c
+msgctxt "SET_WHY_ONE_POWER_LEVEL"
+msgid "This radio has one power level"
+msgstr "本机只有一个功率"
+
+#: core/ui/ui_app.c
 msgctxt "HOME_TOAST_KEY_NOT_USED"
 msgid "Not used here"
 msgstr "此处未使用"
@@ -608,11 +618,6 @@ msgstr "加密关"
 msgctxt "QUICK_WHY_NO_PRIVACY_KEY"
 msgid "No privacy key: set one in Settings > Privacy"
 msgstr "无密钥：在设置 > 加密 中设置"
-
-#: core/ui/ui_app.c
-msgctxt "QUICK_TOAST_POWER"
-msgid "Power "
-msgstr "功率 "
 
 #: core/ui/ui_app.c
 msgctxt "QUICK_TOAST_ALL_DIGITS_TYPED"
@@ -4665,6 +4670,16 @@ msgid "USB address"
 msgstr "USB 地址"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_BLUETOOTH_HEADSET"
+msgid "Bluetooth headset"
+msgstr "Bluetooth 音频"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_ROW_PAIR_HEADSET"
+msgid "Pair headset"
+msgstr "配对设备"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_TEXT_RATE"
 msgid "Text data rate"
 msgstr "消息速率"
@@ -4880,6 +4895,16 @@ msgid " steps"
 msgstr " 步"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_WHY_NO_BLUETOOTH_MODULE"
+msgid "No Bluetooth module found"
+msgstr "未找到 Bluetooth"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_WHY_BLUETOOTH_HEADSET_OFF"
+msgid "Turn on Bluetooth headset first"
+msgstr "请先打开 Bluetooth 音频"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_FM_END_DEFAULT"
 msgid "Set FM end tone to Default"
 msgstr "FM 结束音设为默认"
@@ -4893,11 +4918,6 @@ msgstr "通话许可音：本版本无"
 msgctxt "WHY_DMR_NOT_IN_BUILD"
 msgid "DMR: not in this build"
 msgstr "DMR：本版本无"
-
-#: core/ui/ui_menus.c
-msgctxt "SET_WHY_ONE_POWER_LEVEL"
-msgid "This radio has one power level"
-msgstr "本机只有一个功率"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_WHY_NO_VIBRATION_MOTOR"
@@ -4955,11 +4975,6 @@ msgid "No GPS on this radio"
 msgstr "本机无 GPS"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_WHY_NO_BLUETOOTH_MODULE"
-msgid "No Bluetooth module found"
-msgstr "未找到 Bluetooth"
-
-#: core/ui/ui_menus.c
 msgctxt "WHY_DMR_POSITION_NOT_IN_BUILD"
 msgid "DMR position: not in this build"
 msgstr "DMR 定位：本版本无"
@@ -4975,9 +4990,24 @@ msgid "Live + 3s"
 msgstr "当前 + 3 秒"
 
 #: core/ui/ui_menus.c
+msgctxt "BT_VALUE_CONNECTED"
+msgid "Connected"
+msgstr "已连接"
+
+#: core/ui/ui_menus.c
+msgctxt "BT_VALUE_WAITING"
+msgid "Waiting"
+msgstr "等待"
+
+#: core/ui/ui_menus.c
 msgctxt "WHY_DIAGNOSTICS_NOT_IN_BUILD"
 msgid "Diagnostics: not in this build"
 msgstr "诊断：本版本无"
+
+#: core/ui/ui_menus.c
+msgctxt "BT_TOAST_SEARCHING"
+msgid "Searching for a headset"
+msgstr "正在搜索设备"
 
 #: core/ui/ui_menus.c
 msgctxt "GPS_POSITION_SAVED"

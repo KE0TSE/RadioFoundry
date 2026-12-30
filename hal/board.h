@@ -153,6 +153,9 @@ typedef struct {
 	const hal_flash_range_t *flash_range;	// optional (NULL: none): a range of flash claimable for foreign data
 	const hal_dmr_modem_t *dmr;	// NULL on FM-only radios
 	const hal_audio_t *audio;
+#if defined(CONFIG_BT_AUDIO) && CONFIG_BT_AUDIO
+	const hal_bt_audio_t *bt_audio;	// optional: a Bluetooth module for a headset's sound; NULL when the board has none
+#endif
 	const hal_vocoder_t *vocoder;
 	// Optional, a board whose modem plays the voice (CAP_MODEM_VOICE, no vocoder): VERSION's codec= for the modem's own
 	// voice code, "<chip>-<software version>" as the modem reports it, "<chip>-unknown" until it answers. NULL: none
