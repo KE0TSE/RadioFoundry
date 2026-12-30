@@ -69,9 +69,10 @@ DOC_ORDER = ("hardware", "install", "codec", "bringup")
 
 
 # The HD2 V3 is on a branch of its own (mmcomtech-hd2v3) and outside the board registry: its page is static/hd2/, its
-# image tools/bundle_hd2.py's. codeplug: its flash map (boards/hd2v3/full/board_full.c there) as boards.py gives a board's
+# image tools/bundle_hd2.py's. codeplug: its flash map (boards/hd2v3/full/board_full.c there) as boards.py gives a board's. end: with the
+# ID database in the upper half of its chip; the radio itself reports less when it has less (codeplug/transport.js)
 OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "page": "static/hd2/index.html",
-		 "codeplug": {"base": 0x200000, "end": 0x700000, "tftp": False, "names": ["HD2-V3", "hd2v3"]}}]
+		 "codeplug": {"base": 0x200000, "end": 0x16FF000, "tftp": False, "names": ["HD2-V3", "hd2v3"]}}]
 
 
 class Site:

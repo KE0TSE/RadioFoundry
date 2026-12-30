@@ -13,6 +13,7 @@ import { APP, APP_END, SIZE, SLOT, STOCK_LEN, allowed, backup, flash, slotFrom, 
 import { FakeC7000 } from "../static/js/flasher/fakec7000.js";
 import { randomBytes, rng } from "../static/js/flasher/fake.js";
 import { FakeCpsRadio } from "../static/js/codeplug/fakecps.js";
+import * as iddb from "../static/js/codeplug/iddb.js";
 import { CodeplugImage } from "../static/js/codeplug/image.js";
 import { decode, empty, encode, newChannel } from "../static/js/codeplug/model.js";
 import { numberingFor } from "../static/js/codeplug/channelmodes.js";
@@ -142,7 +143,7 @@ test("HD2: the Codeplug Editor knows the radio and where its codeplug is", async
 	const hd2 = others.find((r) => r.id === "hd2v3");
 	assert.ok(!radios.some((r) => r.id === "hd2v3"));
 	assert.ok(readFileSync(new URL("../" + hd2.page, import.meta.url)).length);
-	const fake = new FakeCpsRadio({ board: "HD2-V3", base: hd2.codeplug.base, end: hd2.codeplug.end, cable: true });
+	const fake = new FakeCpsRadio({ board: "HD2-V3", base: hd2.codeplug.base, end: hd2.codeplug.end, size: 0x2000000, cable: true });
 	const tr = new CpsSerial(fake.stream(), { cable: true });
 	assert.equal((await tr.identify([...radios, ...others])).radio.id, "hd2v3");
 	assert.equal(tr.base, 0x200000);
@@ -157,7 +158,24 @@ test("HD2: the Codeplug Editor knows the radio and where its codeplug is", async
 	const res = await tr.write(want, have);
 	await tr.verify(want, res.plan);
 	await tr.finish();
-	assert.ok(fake.writes.length && fake.writes.every(([a, n]) => a >= 0x200000 && a + n <= 0x700000));
+	assert.ok(fake.writes.length && fake.writes.every(([a, n]) => a >= 0x200000 && a + n <= hd2.codeplug.end));
 	const back = decode(await tr.read()).channels[0];
 	assert.deepEqual([back.name, back.rxHz, back.txHz, back.mode, back.power], ["Repeater", 446000000, 441000000, "dmr", 6]);
+});
+
+test("HD2: a whole RadioID database fits, and is written across 0x700000", async () => {
+	const { radios, others } = json("radios.json"), cp = others.find((r) => r.id === "hd2v3").codeplug;
+	const end = cp.end - cp.base;
+	assert.ok(iddb.capacity(iddb.recordSize(32), end) > 750000);
+	const records = Array.from({ length: 260000 }, (_, i) => ({ id: 1000000 + 7 * i, text: `W${(i * 7919) % 100000}X Name${i} City` }));
+	const img = CodeplugImage.blank(), res = iddb.write(img, records, { format: "N", textLen: 32, end });
+	assert.equal(res.dropped, 0);
+	assert.ok(cp.base + res.top > 0x700000);
+	const fake = new FakeCpsRadio({ board: "HD2-V3", base: cp.base, end: cp.end, size: 0x2000000, cable: true });
+	const tr = new CpsSerial(fake.stream(), { cable: true });
+	await tr.identify([...radios, ...others]);
+	assert.equal(tr.end, end);
+	await tr.write(img, await tr.read({ iddb: false }), { iddb: true });
+	assert.ok(fake.writes.some(([a]) => a >= 0x700000) && fake.writes.every(([a, n]) => a + n <= cp.end));
+	assert.equal(sha(fake.spi.subarray(cp.base + iddb.AREA2, cp.base + res.top)), sha(img.bytes.subarray(iddb.AREA2, res.top)));
 });
