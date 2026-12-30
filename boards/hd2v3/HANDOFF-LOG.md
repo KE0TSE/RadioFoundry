@@ -630,3 +630,10 @@ whole-percent build has not been measured. No tuning, installation or push.
   Chromium unavailable. No real serial install or restore tested with this page. No push or release.
   Repeat stock VHF High before changing firmware. Then record High FM forward watts and page 4
   pre-key and loaded mV at 146.550 and 446.050 MHz with the same load and meter.
+
+- December 29 · Stock V3.2.1 High FM timed baseline complete. Surecom SW-33PLUS into dummy load.
+  At exactly 3 s, 146.550 MHz produced 7.07 W and 446.050 MHz produced 6.40 W.
+  Earlier 6.92 and 7.75 W readings had inconsistent PTT duration. Exclude from timed comparison.
+  Owner previously reported 100% charge. Loaded voltage unknown. Installer download failed before
+  installation. Resume with private installer delivery, then matching High FM tests and page 4 photos.
+  No firmware changes or push.
