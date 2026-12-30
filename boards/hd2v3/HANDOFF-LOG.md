@@ -1236,3 +1236,15 @@ Compared 40 paired tactical renders and 36 unchanged controls. The standard
 gallery was identical. All three C-SKY image and stack checks passed.
 The full build used 726952 bytes of flash and 158672 bytes of RAM. No flash
 or live radio check performed.
+
+## December 30, 2026 · Owner results and handoff at 09086b14
+
+- **D-STAR:** transmits fine from the HD2 (Joe). Calls from his DM-32UV showed the caller but had no voice, between two
+  DM-32UVs as well, so the fault was in that radio's transmit. Fixed on radioworks `p25-tx-audio`: 1ad0ea4 starts the
+  microphone's stream before transmit and restarts it if it stops, f2a975b turns the speaker route off at key-up, which a
+  start tone had left on. Joe confirmed that D-STAR receive with voice works on the HD2. Fixed in radioworks only. This branch was not changed or checked for the same fault.
+- **MM Mesh:** texts did not pass because every radio had the same DMR ID on its mesh channel, and a radio ignores its own
+  ID. With separate IDs it works. A copied codeplug carries the ID along, so change it on each radio.
+- **Power trim:** 09086b14 pushed. The published profile passed `full-test` and `image-check`: 97 KB free before the codec
+  slot. Not run on the radio.
+- **Known gap:** the web Codeplug Editor has no row for the trim (key 0x8059). It should keep the key as it is. Not tested.

@@ -8,13 +8,23 @@ Updated December 30, 2026
 
 ## Resume here
 
+**December 30, 16:15 · Start from 09086b14.** That is the pushed head of `mmcomtech-hd2v3`. It adds Power trim VHF and
+UHF (Settings > Advanced), host tested only. Joe's next step is the Fork web site workflow, the HD2 update from the main
+web flasher (main b46680cc, the HD2 is in the normal page now, no separate page), then a trim check on a dummy load
+with a wattmeter. Nothing else is open on the HD2 side. Ask Joe what he wants next.
+
+**December 30 · D-STAR and MM Mesh in use.** Joe reports D-STAR transmits fine from the HD2, and that
+everything is working after two causes outside this branch were found: the missing D-STAR voice came from the
+DM-32UV (fixed in radioworks), and mesh texts failed because every radio had the same DMR ID on the mesh channel. See the
+log. He confirmed at 16:15 that D-STAR receive works on the HD2 too.
+
 **December 30 · Display and host checks.** See HANDOFF-LOG for the follow-up
 to the baseline failures. The Text rate setting keeps its existing codeplug ID.
 
 **December 30 · D-STAR and MM Mesh pushed as 0f0bb0d65.** Both are in the same
 GPS/APRS image. See README for setup. D-STAR shares idle engine memory with
 YSF and NXDN on the HD2. By the owner's request it now uses the selected power and
-the standard 180 s voice guard, like the other modes. Not verified on air yet.
+the standard 180 s voice guard, like the other modes.
 Keep the hardware verification flag clear. MM2 relays can transmit automatically
 on the dedicated channel. Use Client only for the initial texting test.
 
@@ -304,7 +314,7 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-**Next, one install for D-STAR, then mesh texting.** Confirm the display fix is included before building. Ask before pushing new commits to
+**Next, one install of 09086b14 for the power trim check.** D-STAR transmit and mesh texting are done. Ask before pushing new commits to
 `mmcomtech-hd2v3`. Joe runs Fork web site from main and checks the built revision.
 Use the existing full GPS/APRS build. Confirm new transmissions with Joe. Check saved power before keying. See README for the bench steps.
 Keep air_verified unset. Capture the revision and mode for each result.
@@ -316,7 +326,7 @@ The remaining items below are historical planning notes. Skip completed tests.
    and DMR. Factory data stays read-only. Low battery and incomplete tables retain factory
    drive. The next original level and per-level ceilings still constrain the adjustment.
    Only the two original FM points have bench measurements. Check DMR burst power and
-   other frequencies during stability testing. A DM-32UV-style adjustment is optional later.
+   other frequencies during stability testing. The DM-32UV-style adjustment is in as Power trim (09086b14).
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
    Only FM bench target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.
    Each row holds four factory percentages and four nonnegative additions, all in hundredths of a
