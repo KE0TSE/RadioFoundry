@@ -1248,3 +1248,11 @@ or live radio check performed.
 - **Power trim:** 09086b14 pushed. The published profile passed `full-test` and `image-check`: 97 KB free before the codec
   slot. Not run on the radio.
 - **Known gap:** the web Codeplug Editor has no row for the trim (key 0x8059). It should keep the key as it is. Not tested.
+
+## December 30, 2026 · Street map under the APRS map
+
+Joe asked for the N2UGS firmware's street map on the HD2 and the DM-32UV. The core reads a map from the last 2 MiB of the
+codeplug image (`docs/spec/aprs-map.md` 6, N2UGS's MIT code) and draws its roads under the stations. The Codeplug Editor
+builds and writes it. The HD2's image ends in the upper data flash window, so the ID database keeps about 19 MB. No
+board code changed. Host tests and the published profile pass. **Not yet run on the radio:** check drawing speed when
+zoomed in, and that audio stays clean while the map redraws.

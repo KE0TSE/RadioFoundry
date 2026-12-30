@@ -546,9 +546,12 @@ static struct {
 	aprs_cfg_t cfg;
 	uint32_t sent;
 } aprs_sim;
+static uint8_t street[0x20000];
+static uint32_t street_len;
 static void aprs_sim_reset(void)
 {
 	memset(&aprs_sim, 0, sizeof aprs_sim);
+	street_len = 0;
 	aprs_sim.cfg.region = APRS_REGION_NA;
 	aprs_sim.cfg.ssid = 7;
 	aprs_sim.cfg.path = APRS_PATH_WIDE1_WIDE2;
@@ -624,6 +627,13 @@ bool ui_svc_aprs_range(const aprs_station_t *s, uint32_t *m, uint16_t *deg)
 		return false;
 	*m = 14461;
 	*deg = 40;
+	return true;
+}
+bool ui_svc_map_read(uint32_t off, void *buf, uint32_t len)
+{
+	if (off > street_len || len > street_len - off)
+		return false;
+	memcpy(buf, street + off, len);
 	return true;
 }
 uint8_t ui_svc_aprs_msg_count(void) { return aprs_sim.message ? 1 : 0; }
@@ -4080,6 +4090,18 @@ static bool run_token(char *t, char *err, size_t len)
 	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "rxon") == 0) {	// APRS receive on (Settings)
 		aprs_sim.cfg.rx_on = true;
 		return true;
+	}
+	// aprs:street a street map in the data flash (tests/data), aprs:streetbad one that fails its checksum
+	if (strcmp(t, "aprs") == 0 && arg != NULL && strncmp(arg, "street", 6) == 0) {
+		FILE *f = fopen("../data/street_map_town.n2map", "rb");
+		street_len = f != NULL ? (uint32_t)fread(street, 1, sizeof street, f) : 0;
+		if (f != NULL)
+			fclose(f);
+		if (strcmp(arg, "streetbad") == 0)
+			street[street_len - 1u] ^= 1u;
+		static uint32_t loads;
+		sim_cp_serial += 1000u + ++loads;	// not one an earlier flow's map had
+		return street_len != 0;
 	}
 	if (strcmp(t, "aprs") == 0 && arg != NULL && strcmp(arg, "packet") == 0) {	// a packet heard: the flags stay
 		aprs_sim.rx_frames++;

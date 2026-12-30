@@ -1200,6 +1200,11 @@ msgid "0 tracking on / off"
 msgstr "0 跟踪 开 / 关"
 
 #: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_OSM"
+msgid "Map: OpenStreetMap"
+msgstr "来源：OpenStreetMap"
+
+#: core/ui/ui_aprs_map.c
 msgctxt "APRS_MAP_EMPTY_NO_POSITION"
 msgid "No position yet"
 msgstr "尚无位置"
@@ -1238,6 +1243,11 @@ msgstr "SK1 SK2 缩放  5 回位  返回"
 msgctxt "APRS_MAP_TOAST_NO_STATIONS"
 msgid "No stations with a position"
 msgstr "无带位置的台站"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_DAMAGED"
+msgid "Street map damaged: write it again"
+msgstr "分布数据无效：请重新写入"
 
 #: core/ui/ui_dual.c core/ui/ui_screens.c
 msgctxt "HOME_CHIP_AIR_BAND_AM"

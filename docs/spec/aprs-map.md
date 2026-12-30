@@ -6,9 +6,9 @@
 `CONFIG_APRS_MAP` (needs `APRS_RX`; which radios build it by default: [feature-matrix.md](../feature-matrix.md)). Code: `core/ui/ui_aprs_map.c`, the radio core's
 tracking in `core/radio/radio_sm.c` (`aprs_listen`), the side key function in `core/input/keyassign.h`.
 
-The stations heard ([aprs.md](aprs.md) 4.3) drawn where they are around our position: a radar, north up, with no
-street map behind it. The idea follows the HK6B firmware's APRS Map, which adds an offline street map; this
-map draws no roads and stores nothing in the data flash.
+The stations heard ([aprs.md](aprs.md) 4.3) drawn where they are around our position: a radar, north up. With a street
+map in the data flash (section 6) its roads are drawn under the stations. The street map is N2UGS's: its format and the
+reader come from the N2UGS firmware, <https://github.com/einsteine77/n2ugs-cps>.
 
 ## 1. What it shows
 
@@ -72,3 +72,49 @@ or 12.5 kHz as the APRS configuration's `narrow` says, and `view.aprs_listen` is
 
 While the map is on top, each packet heard (`aprs_view_t.rx_frames`) gives a toast with the station heard last and its
 distance and direction ("APRS W1ABC-9 3.2 km NE").
+
+## 6. The street map
+
+`core/aprs/aprs_map.c` reads it, `ui_svc_map_read` (`core/ui/ui_svc_aprs.c`) gives it the bytes. The Codeplug Editor builds it
+from OpenStreetMap data and writes it (site `static/js/codeplug/aprsmap.js`). The radio only reads it, 64 bytes at a time:
+it is never in RAM.
+
+**Where.** The last 2 MiB of the open-firmware flash image (`openfw_end` - `APRS_MAP_MAX`). A radio whose image is shorter than
+twice that has none. The ID database grows up from below: the editor refuses a map its database reaches into, and a
+database that would reach into a map. Firmware that reads one lists `STREET_MAP` in its features.
+
+**Finding it.** On opening the map and after each codeplug write (`codeplug_serial`) the header is read and checked. Roads are
+drawn at once, and the checksum is read meanwhile, 8 KB a tick. One that fails says so and leaves the radar.
+
+**Drawing.** The view keeps the ring and its zoom steps, over the whole width. At 110 m a pixel and more level 0 is
+drawn, from 33 m level 1, below that level 2. Stations go where they are on the map, not by distance and bearing. Without
+a position of our own the map's middle is shown. The key box names OpenStreetMap, whose license asks for the credit.
+
+**Format `N2MP`, version 1, little endian.** A 256-byte header, then each level's index and data.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `N2MP` |
+| 4 | 1 | version, 1 |
+| 5 | 1 | levels, 3 |
+| 6 | 2 | header size, 256 |
+| 8 | 4 | size of the whole map |
+| 12 | 4 | CRC-32 (IEEE) of byte 256 to the end |
+| 16 | 24 | name, NUL padded |
+| 40 | 4 + 4 | south-west corner, latitude and longitude x 1e7 |
+| 48 | 4 + 4 | meters per 1e-7 degree of longitude and latitude, x 2^32 |
+| 56 | 4 + 4 | width and height in meters |
+| 64 + 16k | 16 | level k: cell size in m (u16), unit shift (u8), cells across (u16 at +4) and up (u16 at +6), index (u32 at +8), data (u32 at +12) |
+
+A level is a grid of square cells. Its index holds one offset more than it has cells, so cell c is the bytes from index[c]
+to index[c + 1] of the level's data. A cell is a list of lines: class (u8), points (u8), the first point (two i16, units of
+2^shift m from the cell's corner), then each next one as two i8, or 0x80 and two i16 for a longer step.
+
+| Level | Cell | Unit | Holds |
+|---|---|---|---|
+| 0 | 16384 m | 16 m | motorway, trunk, primary, river, water |
+| 1 | 4096 m | 4 m | those, secondary, tertiary, rail |
+| 2 | 1024 m | 1 m | everything |
+
+Classes: 0 motorway, 1 trunk, 2 primary, 3 secondary, 4 tertiary, 5 street, 6 minor, 7 rail, 8 river, 9 stream, 10 water,
+11 park. Tests: `aprsMapTest`, and the APRS map flows of `uiFlowTest`.

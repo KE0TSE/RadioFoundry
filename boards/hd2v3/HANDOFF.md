@@ -8,10 +8,10 @@ Updated December 30, 2026
 
 ## Resume here
 
-**December 30, 16:15 · Start from 09086b14.** That is the pushed head of `mmcomtech-hd2v3`. It adds Power trim VHF and
-UHF (Settings > Advanced), host tested only. Joe's next step is the Fork web site workflow, the HD2 update from the main
-web flasher (main b46680cc, the HD2 is in the normal page now, no separate page), then a trim check on a dummy load
-with a wattmeter. Nothing else is open on the HD2 side. Ask Joe what he wants next.
+**December 30, 16:50 · Two things wait for a radio check.** Power trim VHF and UHF (09086b14: dummy load and wattmeter), and
+the street map under the APRS map (the newest commit: `docs/spec/aprs-map.md` 6). The map is made and written in the
+Codeplug Editor's Map tab, which is on `main`. The display pass a3200a46 is in between and is kept as it was. Joe's
+next step is the Fork web site workflow, then the HD2 update from the main web flasher.
 
 **December 30 · D-STAR and MM Mesh in use.** Joe reports D-STAR transmits fine from the HD2, and that
 everything is working after two causes outside this branch were found: the missing D-STAR voice came from the
@@ -314,7 +314,7 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-**Next, one install of 09086b14 for the power trim check.** D-STAR transmit and mesh texting are done. Ask before pushing new commits to
+**Next, one install for the power trim and street map checks.** D-STAR transmit and mesh texting are done. Ask before pushing new commits to
 `mmcomtech-hd2v3`. Joe runs Fork web site from main and checks the built revision.
 Use the existing full GPS/APRS build. Confirm new transmissions with Joe. Check saved power before keying. See README for the bench steps.
 Keep air_verified unset. Capture the revision and mode for each result.

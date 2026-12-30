@@ -82,6 +82,9 @@ static const char features[] =
 #if CONFIG_APRS_IGATE
 	"APRS_IGATE,"
 #endif
+#if CONFIG_APRS_MAP
+	"STREET_MAP,"	// a street map in the image's last 2 MiB (docs/spec/aprs-map.md 6)
+#endif
 #if CONFIG_DMR_DATA_CORE
 	"DMR_DATA_CORE,"
 #endif
