@@ -659,6 +659,7 @@ static void start_up(void)
 	IO_DIPLEX0 |= 3u << 11;
 #endif
 	board_init();
+	assert(!!(board.caps & CAP_GPS) == !!CONFIG_GPS && !board_has_gps());
 	assert(!board.rx2 && board.dual_hold && board.dual_dwell_ms == 400);
 	safe();
 }
@@ -3109,7 +3110,7 @@ static void test_shared_gps(bool absent)
 	if (absent) {
 		now_us += 200000;
 		gps_poll();
-		assert(hrc_gps_first_ms() == UINT32_MAX);
+		assert(hrc_gps_first_ms() == UINT32_MAX && !board_has_gps());
 		assert(!board.gps->running() && !board.gps->present() && !level[HD2_GPS_POWER]);
 		return;
 	}
@@ -3117,13 +3118,15 @@ static void test_shared_gps(bool absent)
 	while (*gps_input)
 		gps_irq();
 	gps_poll();
-	assert(hrc_gps_first_ms() == 4840);
+	assert(hrc_gps_first_ms() == 4840 && board_has_gps() && board_gps_running());
 	assert(fixes == 1 && board.gps->present() && board.gps->baud() == 9600);
-	board.gps->enable(false);
+	board_gps_enable(false);
 	gps_poll();
+	assert(board_has_gps() && !board_gps_running());
 	assert(!level[HD2_GPS_POWER] && !gps_enabled && !gps_rx_irq);
-	board.gps->enable(true);
+	board_gps_enable(true);
 	gps_poll();
+	assert(board_has_gps() && board_gps_running());
 	assert(level[HD2_GPS_POWER] && gps_enabled && gps_rx_irq);
 }
 #endif

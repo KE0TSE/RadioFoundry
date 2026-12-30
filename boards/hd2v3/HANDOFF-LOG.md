@@ -844,3 +844,11 @@ and resumption. All six codec cases passed for each of normal RX, shared GPS RX 
 diagnostic GPS RX. C-SKY image and stack checks passed for normal RX (502228 bytes)
 and shared GPS RX (471656 bytes) with FreeRTOS as the platform dependency. No hardware
 run. On a later normal build, verify idle timing and retention during overlapping traffic.
+
+## GPS trial · menu detection
+
+The driver was wired at 408ffc51, but CAP_GPS was missing. The menu and Position
+screen check board_has_gps(), which also needs that flag. Advertise the capability
+only with CONFIG_GPS. Check detection and power via the board helpers, including
+no module, startup, a valid sentence, disabling and re-enabling. Keep the diagnostic
+and trial separate. Hardware confirmation of the shared GPS interface is pending.

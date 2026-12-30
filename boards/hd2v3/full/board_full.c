@@ -77,7 +77,7 @@ const board_t board = {
 #if CONFIG_GPS
 	.gps = &hrc_gps,
 #endif
-	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_DMR ? CAP_DMR : 0) |
+	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR : 0) |
 		(HD2_TRANSMIT ? CAP_BEEP_NOT_IN_FM_TX | CAP_BEEP_NOT_ON_AIR : 0),
 	.bands = bands,
 	.band_count = sizeof bands / sizeof bands[0],

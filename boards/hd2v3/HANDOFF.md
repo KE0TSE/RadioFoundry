@@ -16,7 +16,8 @@ Use DM-32UV behavior for shared settings. GPS is radio-wide. For dual watch foll
 §7.18. Leave board.rx2 unset. Alternate every 400 ms while idle, hold through calls,
 PTT and the configured reply delay, and skip other-side checks during that delay.
 The dwell is an estimate. Keep dual watch disabled in the GPS trial.
-The new GPS trial is opt-in, receive-only and awaiting hardware verification. See README.
+The GPS trial is opt-in and receive-only. Use the CAP_GPS fix after 6021640c for the
+normal menus. Hardware verification is pending. See README.
 
 **Now installed** — 618eea6 GPS RX diagnostic. TX disabled. Outdoor fix with seven satellites. Investigate the off interval before APRS. See the latest HANDOFF-LOG.md entry.
 
