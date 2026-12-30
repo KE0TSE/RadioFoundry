@@ -19,7 +19,7 @@ Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed and voltage buil
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
 Power tile 1 used fractional drive. All four levels measured on both bands with whole-percent drive. High wattages taken at 3 s, photos from separate transmissions.
-All six lower-level photos match whole-percent drive. Private HD2-FM-Trial1.zip prepared, installation and measurements pending. Normal builds remain untrimmed.
+All six lower-level photos match whole-percent drive. Private HD2-FM-Trial2.zip supersedes Trial 1, installation and measurements pending. Normal builds remain untrimmed.
 On a45fab6 VHF half watt was at the reported meter floor. UHF half watt and Low were below it.
 `HD2_TX=off` is still the default build.
 
@@ -228,15 +228,15 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 ## Next work in priority order
 
 1. **Power levels.** Owner confirmed separate High diagnostics. At 3 s stock and a45fab6 read
-   7.07 and 7.78 W on VHF, 6.40 and 7.04 W on UHF. Leave High unchanged. See December 29 log.
-   Next collect six FM trial 1 meter readings at 3 s on the dummy load. Check page 4 against the private installer.
+   7.07 and 7.78 W on VHF, 6.40 and 7.04 W on UHF. Owner requested High in Trial 2. See December 29 log.
+   Next collect eight FM trial 2 meter readings at 3 s on the dummy load. Check page 4 against the private installer.
    Stop on a mismatch or held level. Compare with baseline before revising any profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
    Target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.
-   Each row holds four factory percentages and three nonnegative additions, all in hundredths of a
+   Each row holds four factory percentages and four nonnegative additions, all in hundredths of a
    percentage point. Keep it private and outside commits. A missing file stops the target build.
-   Each valid adjustment is limited to one percentage point above factory and strictly below
-   the next original drive. High, DMR, other frequencies and low battery use the regular path.
+   Each valid adjustment is limited to one percentage point above factory. High is capped at 52%. Other levels stay below
+   the next original drive. DMR, other frequencies and low battery use the regular path.
    Both a45fab6 images passed offline checks. Restore write limits passed synthetic checks only.
    Physical rollback with this page remains unverified.
    Ask before each push to KE0TSE only. No release or CI.

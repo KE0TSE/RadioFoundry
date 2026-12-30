@@ -685,3 +685,14 @@ DAC outputs and fallback on profile mismatch. All six codec scenarios passed.
 Installer checks covered image hashes, backup rejection and simulated write bounds.
 Installation, physical rollback and RF results unverified. Next collect watts at 3 s
 for the lower three settings on each frequency, with 60 s cooling between tests.
+
+### December 29 · FM trial 2 supersedes trial 1
+
+Owner requested High too. d08c1c0 allows the same one-point maximum addition for
+High in a private bench profile, subject to the existing 52% ceiling. Trial 2
+steps all four levels once from factory at the same two FM frequencies. Normal
+builds, DMR, battery checks and factory data unchanged. Profile stays private.
+Image, stack, six host scenarios including private DAC checks, installer hashes
+and simulated write gates passed. No push. Physical install and rollback untested.
+Next collect eight 3 s watt readings, plus page 4 pre and FM mV from the same
+High key-ups. Allow 60 s between tests. No measured trial output yet.
