@@ -70,6 +70,12 @@ shared HR_C7000 timing and burst counters. The same lines are available through
 `tools/rfoundry_debug.py --port DEV diag`. Compare them before and during a
 known call to see whether the RF chip's discriminator signal reaches the modem.
 
+The diagnostic build reported zero modem interrupts after several calls. A
+separate 90-second idle capture showed a flat phase reading of `-1213/-1213`
+with raw RSSI 48–53. For a bench comparison, build with
+`HD2_TEST19=y HD2_DMR_AF_TEST=y` to try the platform's shared analog setup and a
+DAC C bias of 1762. The bias and its effect on HD2 DMR receive remain unverified.
+
 ## Offline checks
 
 From the repository root on Linux or WSL with Python 3, GCC and Make, initialize the pinned kernel and run the native tests in a temporary directory.

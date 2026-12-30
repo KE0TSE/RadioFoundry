@@ -375,6 +375,13 @@ static const hrc_dmr_board_t hooks = {
 static void init_radio(void)
 {
 	board_rf_safe();
+#ifdef HD2_DMR_AF_TEST
+	// Use the platform's analog reset and try its usual DAC C bias on the AF ADC.
+	// The HD2's bias wiring and level still need to be checked on the bench.
+	IO_DIPLEX2 &= ~IO_DIPLEX2_DAC_C;
+	hrc_modem_analog_init(1762u);
+	board_rf_safe();
+#endif
 	hrc7000_attach(&modem, (volatile uint32_t *)HRC7000_REG_BASE, (volatile uint8_t *)HRC7000_BUF_BASE);
 	hrc7000_power_on_init(&modem, 128, 0);
 	modem_idle();
