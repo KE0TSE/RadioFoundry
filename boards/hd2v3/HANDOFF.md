@@ -261,7 +261,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 5. **Private calls.** Verify two-way individual DMR voice calls and return to group operation.
    Check call alerts and radio checks with a second radio.
 
-6. **Other modes, starting with P25.** Verify P25 receive on a known signal before NXDN and YSF.
+6. **Bluetooth functionality.** Placement before P25 is provisional. Confirm the desired features with the owner.
+
+7. **Other modes, starting with P25.** Verify P25 receive on a known signal before NXDN and YSF.
    On the VFO, use `*` then 4 to step modes. Keep broadcast FM and accessory audio for later.
    Emergency alarm transmission still requires a separate owner decision.
 

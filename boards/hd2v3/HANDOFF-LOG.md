@@ -637,3 +637,5 @@ whole-percent build has not been measured. No tuning, installation or push.
   Owner previously reported 100% charge. Loaded voltage unknown. Installer download failed before
   installation. Resume with private installer delivery, then matching High FM tests and page 4 photos.
   No firmware changes or push.
+
+- December 29 · Owner added Bluetooth to the roadmap. Provisionally placed sixth after private calls, before P25. Power calibration remains first.
