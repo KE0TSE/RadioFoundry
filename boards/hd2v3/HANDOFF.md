@@ -17,9 +17,9 @@ bootloader and the programming cable. Both chips are backed up.
 | Everyday build under bench test, power tile verified on VHF and UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
-**Power levels first** — private FM bench adjustment code tested offline. The owner still has Power tile 1.
-Resolve the FM compensation question before hardware trials. No new installer, flash or push.
-Only the half-watt setting has a documented stock comparison.
+**Power levels first.** Owner restored factory firmware for a side-by-side meter comparison.
+Power tile 1 used fractional drive. The new whole-percent baseline (1c46e17) has no hardware results yet.
+The old private trial rows no longer match. Keep bench trims disabled pending measurements.
 Both bands keyed all four levels. The half-watt indications on both bands and UHF Low were below meter range.
 `HD2_TX=off` is still the default build.
 
@@ -151,7 +151,12 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
 
 ## Questions for the spec side
 
-- Does FM apply any additional bias or supply compensation between TPWR interpolation and DAC B on this board? Confirm before changing drive.
+- Answered December 29 by the spec side for V3.2.1. FM and DMR interpolate TPWR at TX frequency,
+  truncate to whole percent and cap at 100. Beyond a band’s samples stock uses the nearest endpoint.
+  The ramp ends at floor(percent × 4095 / 100). No extra scale, offset, minimum, PA bias, TBAT,
+  battery, thermal or forward-power adjustment was found in this path. Band differences are table
+  rows and pin 0x33. This does not settle stock low-battery refusal or internal PA regulation.
+  MM ComTech retains the narrower band checks, 52% ceiling and battery guards.
 
 From the carrier step (December 28), each with the default used:
 
@@ -222,17 +227,16 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **Power levels.** Verify FM compensation against section 7.16. Stock Low, Mid and High output unknown on both bands.
-   The earlier half-watt comparison was below meter range on each band with both firmwares.
-   No repeat needed for photo timing. No reflash requested. Avoid extrapolating either High setting.
-   Keep calibration private. Confirm the compensation question before changing drive. Preserve all limits.
+1. **Power levels.** Compare stock FM forward readings at 146.550 and 446.050 MHz with the
+   original Power tile 1 readings. Treat sub-range indications as unquantified. Check the new
+   whole-percent baseline before revising any private profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
    Target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.
    Each row holds four factory percentages and three nonnegative additions, all in hundredths of a
    percentage point. Keep it private and outside commits. A missing file stops the target build.
    Each valid adjustment is limited to one percentage point above factory and strictly below
    the next original drive. High, DMR, other frequencies and low battery use the regular path.
-   Both image checks passed for 30582d1. Review the spec answer and verify rollback before an installer.
+   Both image checks passed for the earlier 30582d1. Verify rollback before any installer.
    Ask before each push to KE0TSE only. No release or CI.
 
 2. **Stabilize DMR and FM.** Basic voice works. Check receive after repeated PTT and idle, both

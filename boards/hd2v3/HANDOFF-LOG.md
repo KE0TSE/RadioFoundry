@@ -595,3 +595,10 @@ past detail matters. Add new entries at the end.
   Both image-check and stack-check passed for private FM bench TX (514228 bytes) and receive-only
   (502116 bytes). Least predicted stack margin 148 bytes in Idle on both. Bench symbols present
   only in TX. No hardware measurements, installer, release or push. Owner still runs Power tile 1.
+
+- December 29 · Owner restored stock for FM comparisons. Applied spec-side rounding facts
+  in 1c46e17. Whole-percent TPWR interpolation for FM and DMR, no change to modulation or
+  guard logic. Added falling-slope boundary tests. Both normal TX and synthetic bench full-test
+  passed all six codec cases each. Normal TX linked and passed image-check and stack-check,
+  with no trial symbols. Old private profiles deliberately left unmatched. No hardware result,
+  installer or push. Await stock meter comparison.
