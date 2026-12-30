@@ -10,7 +10,7 @@
 #include "input/quadrature/quadrature.h"
 
 static uint16_t regs[2][128];
-static unsigned page, writes;
+static unsigned page, writes, resets;
 static int fail_read = -1, fail_write = -1;
 static bool non_echo, wrong_ctrl;
 
@@ -33,6 +33,8 @@ static bool write_reg(void *ctx, uint8_t reg, uint16_t word)
 	writes++;
 	if (reg == fail_write)
 		return false;
+	if (page == 0 && reg == 0x30 && word == 0x0001)
+		resets++;
 	if (reg == 0x7F)
 		page = word;
 	else
@@ -63,6 +65,26 @@ static void test_receiver(void)
 	assert(regs[0][0x3a] == 0x80e1);
 	assert(regs[0][0x44] == 0x06a7);
 	assert(rx.gain == 0x06a7 && rx.filter == 0xbc05);
+	// Both modes use a narrow channel here. FM must get the same receiver
+	// settings on return from DMR that it got immediately after startup.
+	const uint8_t fm_config[] = {0x15, 0x30, 0x32, 0x33, 0x3a, 0x3c, 0x3f, 0x40,
+				     0x41, 0x42, 0x43, 0x44, 0x48, 0x58};
+	uint16_t initial_fm[sizeof(fm_config)];
+	for (unsigned i = 0; i < sizeof(fm_config); i++)
+		initial_fm[i] = regs[0][fm_config[i]];
+	unsigned resets_before = resets;
+	assert(hd2_receiver_tune(&rx, RADIO_MODE_DMR, 462637500, RADIO_BW_12K5, NULL));
+	assert(resets == resets_before);
+	assert(hd2_receiver_tune(&rx, RADIO_MODE_FM, 462637500, RADIO_BW_12K5, NULL));
+	assert(resets == resets_before + 1 && rx.volume_step == 10);
+	for (unsigned i = 0; i < sizeof(fm_config); i++) {
+		if (regs[0][fm_config[i]] != initial_fm[i])
+			fprintf(stderr, "FM register 0x%02x after DMR: 0x%04x, expected 0x%04x\n",
+				(unsigned)fm_config[i], (unsigned)regs[0][fm_config[i]], (unsigned)initial_fm[i]);
+		assert(regs[0][fm_config[i]] == initial_fm[i]);
+	}
+	assert(hd2_receiver_tune(&rx, RADIO_MODE_FM, 462637500, RADIO_BW_12K5, NULL));
+	assert(resets == resets_before + 1);
 	for (unsigned i = 0; i < 100; ++i) {
 		unsigned start = writes;
 		assert(hd2_receiver_mute(&rx, true) && rx.control == 0x48a6);

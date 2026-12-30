@@ -121,6 +121,7 @@ bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 	_Static_assert(HD2_DMR_UHF_RX_OFFSET_HZ >= -6250 && HD2_DMR_UHF_RX_OFFSET_HZ <= 6250,
 		       "HD2 UHF DMR receive offset must be within 6250 Hz");
 	bool digital = mode == RADIO_MODE_DMR;
+	bool returning_to_fm = rx->tuned && rx->digital && !digital;
 	bool uhf = hz >= 400000000u && hz <= 480000000u;
 	rx->digital = digital;
 	rx->gain_valid = rx->control_valid = false;
@@ -138,6 +139,11 @@ bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 	rx->tone = digital ? AT1846S_TONE_NONE : tone_type(tone);
 	rx->high = rx->low = rx->control = rx->pll = 0;
 	rx->step = 5;
+	// On this board the FM AF output can remain quiet after leaving DMR
+	// even when the bandwidth and gain registers have been restored.
+	// Reinitialize the RF chip while the board holds the speaker route muted.
+	if (returning_to_fm && (!at1846s_init(chip) || !at1846s_init_finish(chip)))
+		return fail(rx);
 	if (!at1846s_set_state(chip, AT1846S_STATE_IDLE))
 		return fail(rx);
 	rx->step = 6;
