@@ -22,6 +22,8 @@ APRS map tracks and stands still during our packets (README "Dual watch"). What 
 [PARITY.md](PARITY.md). The "keep dual watch disabled" line above is for the receive-only GPS trial. The owner asked for it in this one.
 **Top key** (December 30, owner's choice): press for the next power level, hold for digital monitor, in every image. It was previous and
 next zone. Host tested only. Details in README "Keys that can be set".
+**ID database room** (December 30, owner's choice): 21.4 MB instead of 4.6 MB, in 32 to 48 MiB of the data flash, in every image. The first start
+checks once that this part is blank. Host tested only. README "Room for the ID database", spec §6.1.
 **Bluetooth** (December 30): the radio's sound to a headset, and Headset mic for talking with the radio's PTT, in the APRS trial behind
 `CONFIG_BT_AUDIO`, both off until the user turns them on. Host tested only. README "Bluetooth headset", spec §7.22. The other images are
 unchanged but for the numbers of text keys. "On + accessory" is a bench value: remove it (`HAL_BT_MIC_LINE`) once the radio has answered.
@@ -332,7 +334,7 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    On the VFO, use `*` then 4 to step modes. Keep broadcast FM and accessory audio for later.
    Emergency alarm transmission still requires a separate owner decision.
 
-Standing rules: storage writes only in 2 to 8 MiB, bootloader and stock's data never written, no codec or stock bytes and no radio's own calibration values in the
+Standing rules: storage writes only in 2 to 8 MiB and, behind the driver's marker, 32 to 48 MiB. Bootloader and stock's data never written, no codec or stock bytes and no radio's own calibration values in the
 repository, no release, flasher or workflow entry until the owner asks. Keep the backups private.
 
 ## Owner observations and hardware inventory
@@ -345,7 +347,7 @@ repository, no release, flasher or workflow entry until the owner asks. Keep the
   ZHONGXINGYU ZXY1612U7M3LF GPS. The BN24.0 part beside the HR_C7000 agrees with the
   24 MHz reference. The 26.00AN can sits with the AT1846S. Broadcast FM part unverified.
 - GigaDevice 25Q16CSIG (2 MiB) and Winbond 25Q512JVEQ (64 MiB).
-  The 2 MiB part holds the program. The larger part remains unverified. Addressing beyond 16 MiB needs proof.
+  The 2 MiB part holds the program. The larger part was read whole by the RAM loader. Our driver's addressing beyond 16 MiB is host tested only.
   The README records flex markings and A–D pad groups. No pad pinout proven.
 - 160 × 128 color panel, 1.77 inches. Stock drives it with ST7735S commands
   and has no other panel type (spec 7.2). The flex reads

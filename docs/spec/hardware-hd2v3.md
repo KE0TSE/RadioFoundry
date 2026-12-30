@@ -127,6 +127,40 @@ Audio start-up state: 0x35 = 0, 0x2E = 1, 0x2A = 1, 0x22 = 1, 0x31 = 0, 0x30 inp
 - Where factory calibration lives in the data flash. On KE0TSE's radio 30 sectors are in use below 2 MiB, 2 to 8 MiB is blank,
   8 to about 28.8 MiB is full (probably the contact list) and the rest is blank (measured).
 
+### 6.1 Storage map
+
+The data flash as RadioFoundry uses it. The driver (`platform/hrc7000/flash_spi0.c`) writes only in the two windows marked "ours" and
+checks the chip address and the extended address register right before every program and erase command.
+
+| Chip address | Content | Address the core sees |
+|---|---|---|
+| 0x0000000 - 0x01FFFFF | The original firmware's data, tuning data at 0x40 (7.16). Never written | The same, read only |
+| 0x0200000 - 0x06FFFFF | Ours: codeplug, settings 0x210000, journal 0x218000, satellites 0x21A000, flash image from 0x220000 with the first part of the ID database | The same |
+| 0x0700000 - 0x07FFFFF | Ours: reserved for the native codeplug | 0x1700000 - 0x17FFFFF |
+| 0x0800000 - 0x1FFFFFF | The original firmware's, full to about 28.8 MiB. Never read or written | None |
+| 0x2000000 - 0x2FFEFFF | Ours: the ID database's second part | 0x0700000 - 0x16FEFFF |
+| 0x2FFF000 - 0x2FFFFFF | The driver's marker, 16 bytes: `RFHIGH01`, then the window's address and size | None |
+| 0x3000000 - 0x3FFFFFF | Not used, never read or written | None |
+
+`openfw_end` is 0x16FF000. The ID database has 21,393,408 bytes instead of 4,620,288: 792,347 records of format N at 27 bytes, or 445,695 at
+48 bytes. A read or write over 0x700000 is two operations on the chip.
+
+The upper window is used only with its marker. Without one, the start-up reads all 16 MiB of it once, with the start screen on. If every
+byte is 0xFF the marker is written and the window is in use from this start on. A cut during the check changes nothing, and one while
+the marker is written leaves a part of it, which the next start completes. At 21 MHz the 16 MiB take 6.4 s on the wire. The driver polls every
+byte, so expect about twice that. Not measured: Diagnostics shows the time.
+
+The window stays closed when it holds anything else, when the chip isn't a Winbond 512 Mbit part (ID EF xx 20) or when a transfer fails.
+Everything is then as before: `openfw_end` 0x700000, the native area at 0x700000, and the chip's first 16 MiB readable at their own
+addresses. Nothing in the window is written. Another image that knows no upper window sees an ID database that runs past 0x700000 as none.
+
+The chip stays on 3-byte addresses. Its extended address register (written with C5h after a write enable, read with C8h) is 2 only for
+one operation on the upper window, under the driver's lock, and goes back to 0 before the lock is given. If it doesn't read back as asked, the
+operation fails. If it doesn't return to 0, nothing more is sent to the chip until it does. A restart in the middle can leave it at 2, and
+the next start of RadioFoundry clears it. What the bootloader or the original firmware does with it after such a restart isn't known: a power cycle clears it.
+
+Whether the original firmware can grow its own data past 32 MiB, with a longer contact list, isn't known. The marker would then still be there.
+
 ## 7. Stock V3.2.1
 
 Read from the stock application `AilunceHD2_Ver_3.2.1_2026_12_24App.bin`, SHA-256 starting `a51f8836`. The image was

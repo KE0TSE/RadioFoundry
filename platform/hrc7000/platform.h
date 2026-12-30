@@ -229,6 +229,10 @@ typedef struct {
 	uint8_t cs_pin;			// GPIO pin index of the chip select, low = selected
 	uint32_t write_floor;		// first byte the firmware may write or erase
 	const hal_flash_map_t *map;	// the core's areas
+#ifdef HRC_FLASH_HIGH_AT
+	const hal_flash_map_t *high_map;	// the areas while the high window is in use
+	void (*first_start)(void);	// optional: called before the high window's check, which takes seconds
+#endif
 } hrc_flash_cfg_t;
 
 extern hal_flash_t hrc_flash_spi0;
@@ -239,6 +243,17 @@ uint32_t hrc_flash_spi0_jedec(void);
 void hrc_chip_set_uid(const uint8_t *id, uint32_t len);
 // The task holding the data flash lock and for how long (ms), "-" when free: a stuck flash user shows here
 const char *hrc_flash_spi0_holder(uint32_t *held_ms);
+#ifdef HRC_FLASH_HIGH_AT
+// The high window (flash_spi0.c): in use, or why not. check_ms: how long this start's check of it took, 0 if none was
+// needed
+typedef enum {
+	HRC_FLASH_HIGH_ON,
+	HRC_FLASH_HIGH_CHIP,		// not the 64 MB part
+	HRC_FLASH_HIGH_NOT_BLANK,	// holds data without our marker: left alone
+	HRC_FLASH_HIGH_FAILED,		// a transfer failed, or the marker didn't take: tried again at the next start
+} hrc_flash_high_t;
+hrc_flash_high_t hrc_flash_spi0_high(uint32_t *check_ms);
+#endif
 
 // --- ADC (adc.c): channels 0..7 (A..H) ---
 

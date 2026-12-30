@@ -588,6 +588,15 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 			sb_str(&b, "none");
 		hd2_number(&b, " frames", (int32_t)(frames & INT32_MAX));
 		return true;
+	case 5 + HRC_DMR_DIAG_LINES: {	// the data flash in use, in MB, and the check of the upper part when this start made it
+		static const char *const why[] = {" + 32-48", ", not 64M chip", ", 32-48 not blank", ", 32-48 failed"};
+		uint32_t ms;
+		sb_str(&b, "store 2-8");
+		sb_str(&b, why[hrc_flash_spi0_high(&ms)]);
+		if (ms)
+			hd2_number(&b, " ms", (int32_t)ms);
+		return true;
+	}
 	default:
 		if (i < 4 + HRC_DMR_DIAG_LINES)
 			return hrc_dmr_stats_line(i - 4, buf, len);

@@ -40,6 +40,7 @@ MM Mesh and paging are off in both.
 | Zone sharing | Goes out only when the user sends it, through the same gate as a text. A received zone waits for the user |
 | Debug link | On the programming cable, for the same computer tools. The chip's register, memory and pin **writes** are not in the image, and an injected PTT keys nothing: voice needs the real key. What a tool sends as the user (a text, an APRS packet) passes the board's checks |
 | Bluetooth headset | Not on the DM-32UV build. Receive sound, beeps and alerts to a headset, and its microphone with Headset mic, both off by default (README "Bluetooth headset"). Not tried on the radio |
+| ID database room | 21.4 MB, spec 6.1. More than the DM-32UV's 16 MB chip holds |
 | Satellite | The orbit data comes over the debug link. 12 KB in blank data flash at 0x21A000 |
 | Fast codeplug transfer, task table | Come with the debug link |
 

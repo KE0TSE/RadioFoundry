@@ -22,15 +22,27 @@ static bool send(const spi_nor_t *nor, const uint8_t *cmd, uint32_t len, uint8_t
 	return ok;
 }
 
+bool spi_nor_bank(const spi_nor_t *nor, uint8_t *bank)
+{
+	static const uint8_t get = CMD_READ_EXT_ADDR;
+	return send(nor, &get, 1, bank);
+}
+
+bool spi_nor_set_bank(const spi_nor_t *nor, uint8_t bank)
+{
+	static const uint8_t enable = CMD_WRITE_ENABLE;
+	const uint8_t set[2] = { CMD_WRITE_EXT_ADDR, bank };
+	uint8_t now = (uint8_t)~bank;
+	return send(nor, &enable, 1, NULL) && send(nor, set, sizeof(set), NULL) && spi_nor_bank(nor, &now) && now == bank;
+}
+
 bool spi_nor_low_16m(const spi_nor_t *nor)
 {
-	static const uint8_t leave = CMD_EXIT_4BYTE, enable = CMD_WRITE_ENABLE, get = CMD_READ_EXT_ADDR;
-	static const uint8_t clear[2] = { CMD_WRITE_EXT_ADDR, 0 };
-	uint8_t st = 0xFF, high = 0xFF;
+	static const uint8_t leave = CMD_EXIT_4BYTE;
+	uint8_t st = 0xFF, bank = 0xFF;
 	if (!send(nor, &leave, 1, NULL) || !spi_nor_status(nor, 3, &st) || (st & STATUS3_ADS) != 0 ||
-	    !send(nor, &get, 1, &high)) {
+	    !spi_nor_bank(nor, &bank)) {
 		return false;
 	}
-	return high == 0 || (send(nor, &enable, 1, NULL) && send(nor, clear, sizeof(clear), NULL) &&
-			     send(nor, &get, 1, &high) && high == 0);
+	return bank == 0 || spi_nor_set_bank(nor, 0);
 }

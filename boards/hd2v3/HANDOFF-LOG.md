@@ -1052,3 +1052,34 @@ Built without a translation, the default, receive trial and HD2_TX=on images are
 To check on the radio, in this order: the level on Diagnostics with Headset mic On, speaking into the headset, then into the radio. Receive sound in
 the headset. Then on a dummy load at 0.5 W with a second radio: FM with Off, On and On + accessory, a DMR call with the value that worked, and
 the headset switched off while talking.
+
+## December 30, 2026 · room for the ID database · not run on the radio
+
+The owner approved the upper half of the data flash for it. 32 to 48 MiB are in use now, at 0x700000 of the addresses the core sees, and the
+native area is behind them at 0x1700000, in its old place on the chip. `openfw_end` 0x700000 → 0x16FF000. Map, first start and limits:
+spec §6.1. Everything stored below 0x700000 stays where it is. No core code changed: the CPS address checks and the ID database's sizes hold
+up to the new end.
+
+Tests (`tests/test_high.h`, on the 64 MiB chip model, which stops on any program or erase outside the two windows, on a lock given back with the
+register not at 0, and on a read that runs into the next 16 MiB): every edge of the map, operations over 0x700000, refused ranges without a
+command, each command of a write failing alone and with all after it, a register that doesn't take, takes another value, slips or
+doesn't go back, a program that never ends, first and second start, cuts in the check and at every command of the marker, foreign data at
+seven places, four other chips, an ID database of each format filling the room, the journal cut over the edge, and the fast codeplug protocol. Nine
+deliberate faults in the driver were each caught.
+
+| ID database, full | Records | Bytes on the bus for a lookup, at most |
+|---|---:|---:|
+| Format N, 27-byte records | 792,347 | 820 |
+| Format C, short names | 1,926,457 | 5,711 |
+
+| Image | Bytes | Before | RAM of 218,804 | Before |
+|---|---:|---:|---:|---:|
+| default | 503,772 | 502,384 | 133,104 | 133,088 |
+| HD2_TX=on | 516,648 | 515,256 | 135,288 | 135,272 |
+| APRS trial | 697,460 | 696,064 | 154,312 | 154,296 |
+| receive trial | 508,036 | 506,644 | 135,896 | 135,888 |
+
+On dm32 and db25d the files changed here compile to the same linked code as before.
+
+To check on the radio: the first start with its time on Diagnostics, page 2. The second start without the wait. Channels and settings as before.
+Then an ID database larger than 4.6 MB, with a high ID looked up, and stock's data unchanged by a backup before and after.

@@ -65,7 +65,8 @@ FULL_SRC := $(if $(filter y,$(CONFIG_APRS)),$(ROOT)/platform/hrc7000/fm_rx_audio
 	$(addprefix $(ROOT)/,drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_cach.c platform/hrc7000/dmr_glue.c platform/hrc7000/audio_pcm.c $(if $(filter on,$(HD2_TX)),platform/hrc7000/dmr_rfburst.c) platform/hrc7000/vocoder.c \
 	core/dmr/fec/dmrFec.c core/dmr/fec/dmrSoftComb.c) \
 	$(ROOT)/drivers/modem/hrc7000/hrc7000_air.c $(wildcard $(addprefix $(ROOT)/core/,air/air_softmodem.c \
-	air/air_framer.c radio/tones.c dmr/ambe/ambeFec.c $(foreach m,p25 nxdn ysf,$(m)/$(m)_[!c]*.c $(m)/$(m)_call.c) fec/*.c)) $(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c
+	air/air_framer.c radio/tones.c dmr/ambe/ambeFec.c $(foreach m,p25 nxdn ysf,$(m)/$(m)_[!c]*.c $(m)/$(m)_call.c) fec/*.c)) $(ROOT)/platform/hrc7000/flash_spi0.c $(ROOT)/platform/hrc7000/backlight.c \
+	$(addprefix $(ROOT)/core/,codeplug/dmr_iddb.c storage/storage.c cps/cps_fast.c cps/cps_lz4.c)
 # The codec's slot and windows, where memory.ld puts them
 CODEC_AT := $(shell sed -n 's/^\(__codec_[a-z_]*\) = \(0x[0-9A-Fa-f]*\);/-Wl,--defsym=\1=\2/p' memory.ld)
 .PHONY: full-test

@@ -42,7 +42,8 @@ decision for the owner ([HANDOFF.md](HANDOFF.md)).
 | DMR receive | Calls, IDs, talkgroup, color code and time slot on the screen, text messages, trunking and roaming by receiving only. Voice when the owner's own codec is in its slot. **Silent** without one, and the screen says so. Encoded only with `HD2_TX=on` |
 | P25, NXDN and YSF receive | On the shared soft modem, untested. P25 voice and YSF VW use the firmware's own decoder; NXDN and the other YSF voice need the codec in its slot |
 | Transmit | In the default build refused in `full/radio_full.c` in every mode. `BOARD_RX_ONLY` builds the shared modem glue receive only, so neither its transmit code nor a voice encoder is in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
-| Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
+| Storage | Only 0x200000 to 0x7FFFFF of the data flash, and 0x2000000 to 0x2FFFFFF once found blank. The driver refuses a write or erase anywhere else |
+| DMR ID database | 21.4 MB of room, 4.6 MB while the upper part of the data flash isn't in use |
 | Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
 | Left out | GPS, broadcast FM, Bluetooth (in the APRS transmit trial, "Bluetooth headset"), the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
 
@@ -139,6 +140,24 @@ The fourth Diagnostics page (`*` three times) shows the last attempt:
 | `mV pre 8000 FM 7510` | Battery millivolts before keying and at the first successful FM check around 250 ms. Example only. A dash pair means no loaded reading. This sample does not change drive. |
 | `bursts up / late` | DMR bursts, shortest and longest time to full power in us, bursts that ended late (0 is right) |
 | `lead write us` | DMR lead in tenths of a ms, one RF chip write in us, and whether the DMR levels are the radio's own. The longest `up` has to stay under the lead plus 850 us. The next transmission's lead grows if it didn't |
+
+### Room for the ID database
+
+The ID database runs on into 32 to 48 MiB of the data flash (spec [6.1](../../docs/spec/hardware-hd2v3.md#61-storage-map)). The first start
+with such an image reads that part once to see that it is blank. The start screen stays on for some seconds longer, and turning the
+radio off waits until the check is over. Later starts are as before. Everything stored so far stays where it is.
+
+The last line on the second Diagnostics page (`*` once) says what is in use, in MiB:
+
+| Line | Meaning |
+|---|---|
+| `store 2-8 + 32-48` | The whole room. `ms` behind it, on the first start only: how long the check took |
+| `store 2-8, 32-48 not blank` | Something is stored there that isn't ours. It is left alone, and the room is the smaller one |
+| `store 2-8, not 64M chip` | Another storage chip. The smaller room |
+| `store 2-8, 32-48 failed` | A read, or the marker's write, failed. The next start tries again |
+
+Programming tools: the fast codeplug protocol reports the area's end (0x14FF000 as an image address). The CPS protocol has no field for
+it. Its raw flash reads use the core's addresses, so 8 to 16 MiB are no longer the original firmware's data.
 
 ### Diagnostics for sound
 

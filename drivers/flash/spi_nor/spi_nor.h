@@ -38,6 +38,11 @@ bool spi_nor_read_uid(const spi_nor_t *nor, uint8_t id[SPI_NOR_UID_LEN]);
 // sends: 4-byte address mode left (0xE9) and the extended address register cleared (0xC5), each read back. False when the
 // chip doesn't confirm both, and then no address is safe to use. Volatile settings only
 bool spi_nor_low_16m(const spi_nor_t *nor);
+// The 16 MB of such a part that 3-byte addresses reach: its extended address register, set (0xC5) and read back (0xC8).
+// False when it doesn't read back as asked. A busy chip ignores both commands. Every other function here works in
+// whichever bank is set, so whoever sets one puts 0 back before anyone else uses the chip
+bool spi_nor_set_bank(const spi_nor_t *nor, uint8_t bank);
+bool spi_nor_bank(const spi_nor_t *nor, uint8_t *bank);
 // Status register 1..3 (0x05 / 0x35 / 0x15)
 bool spi_nor_status(const spi_nor_t *nor, uint8_t which, uint8_t *out);
 

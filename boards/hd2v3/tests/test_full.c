@@ -68,9 +68,11 @@ void hal_delay_ms(uint32_t ms)
 		on_delay(ms);
 }
 SemaphoreHandle_t test_lock_new(void) { return calloc(1, sizeof(int)); }
+static void flash_idle(int by);
 void test_lock(SemaphoreHandle_t lock, int by)
 {
 	*(int *)lock += by;
+	flash_idle(by);
 	assert(*(int *)lock >= 0);
 	lock_depth += by;
 }
@@ -569,14 +571,37 @@ static bool codec_heard(void)
 
 // --- Storage chip: a W25Q512, 64 MiB, whole sectors of it kept only when touched -----------------------------------------
 
-enum { CHIP_SIZE = 64 << 20, OURS = 0x200000, OURS_END = 0x800000 };
+enum { CHIP_SIZE = 64 << 20, OURS = 0x200000, OURS_END = 0x800000, HIGH_PHYS = 0x2000000, HIGH_PHYS_END = 0x3000000 };
 static uint8_t *chip;
+static uint8_t chip_id[3] = {0xef, 0x40, 0x20};
 static bool chip_4byte, chip_wel, chip_deaf;
 static uint8_t chip_high;	// extended address register
 static uint8_t cmd[300];
 static unsigned cmd_len, erases, programs;
 static bool selected;
 static bool any_read;	// a test of the driver itself reads elsewhere
+static unsigned commands;
+static uint64_t bus_bytes, high_read;
+// Faults and cuts, for test_high.h
+static bool faulty;			// the register may be left behind when the lock is given
+static unsigned fault_in, fault_len;	// from the Nth command on this many fail on the bus
+static bool fault_now;
+static unsigned bank_ignore, bank_slip;	// writes of the register that do nothing; it moves right after it was read back
+static bool bank_wrong, bank_hold;	// it takes another value; it doesn't go back to 0
+static bool chip_hang;			// a program or erase never ends
+static uint32_t chip_busy;		// status reads until the last one has
+static unsigned cut_in;			// the power goes in the middle of the Nth command
+
+static bool chip_ours(uint32_t a)
+{
+	return (a >= OURS && a < OURS_END) || (a >= HIGH_PHYS && a < HIGH_PHYS_END);
+}
+
+// Whoever gives a lock, the chip is on its first 16 MB
+static void flash_idle(int by)
+{
+	assert(by > 0 || !chip_high || faulty);
+}
 
 void hrc_ssi_init(uint32_t base, uint16_t baud) { assert(base == SPI0_BASE && baud >= 4); }
 
@@ -592,20 +617,43 @@ void hrc_ssi_select(uint32_t base, bool active)
 	if (active) {
 		cmd_len = 0;
 		selected = true;
+		commands++;
+		fault_now = fault_in && --fault_in == 0 && fault_len;
+		if (fault_now && --fault_len)
+			fault_in = 1;	// the next one too
 		return;
 	}
 	if (!selected || !cmd_len)
 		return;
 	selected = false;
+	bool cut = cut_in && --cut_in == 0;
+	if (cut && cmd[0] != 0x02 && cmd[0] != 0x20)
+		_exit(42);
+	if (chip_busy && cmd[0] != 0x05 && cmd[0] != 0x15 && cmd[0] != 0x35)
+		return;		// a busy chip takes nothing else
+	if (fault_now) {	// cut short on the bus
+		assert(cmd[0] != 0x20 || cmd_len < 4);
+		return;
+	}
 	unsigned head = chip_4byte ? 5 : 4;
 	switch (cmd[0]) {
 	case 0x06: chip_wel = true; break;
 	case 0xe9: chip_4byte = chip_deaf; break;
-	case 0xc5: assert(chip_wel); chip_high = cmd[1]; chip_wel = false; break;
+	case 0xc5:
+		assert(chip_wel && cmd_len == 2 && cmd[1] < 4);
+		chip_wel = false;
+		if (bank_ignore)
+			bank_ignore--;
+		else if (!(bank_hold && !cmd[1]))
+			chip_high = bank_wrong && cmd[1] ? 1 : cmd[1];
+		break;
 	case 0x20:
 		assert(chip_wel && cmd_len == head && !(chip_addr() & 4095));
-		assert(chip_addr() >= OURS && chip_addr() < OURS_END);
-		memset(chip + chip_addr(), 0xff, 4096);
+		assert(chip_ours(chip_addr()) && lock_depth);
+		memset(chip + chip_addr(), 0xff, cut ? 1500 : 4096);
+		if (cut)
+			_exit(42);
+		chip_busy = chip_hang ? UINT32_MAX : 2;
 		erases++;
 		chip_wel = false;
 		break;
@@ -613,9 +661,16 @@ void hrc_ssi_select(uint32_t base, bool active)
 		assert(chip_wel && cmd_len > head && cmd_len <= head + 256);
 		for (unsigned i = head; i < cmd_len; ++i) {
 			uint32_t a = chip_addr() + i - head;
-			assert(a >= OURS && a < OURS_END);
+			assert(chip_ours(a) && a >> 24 == chip_addr() >> 24 && lock_depth);
+			if (cut && i == head + (cmd_len - head) / 2) {	// the byte it stops in has some of its bits
+				chip[a] &= cmd[i] | 0x33;
+				break;
+			}
 			chip[a] &= cmd[i];
 		}
+		if (cut)
+			_exit(42);
+		chip_busy = chip_hang ? UINT32_MAX : 1;
 		programs++;
 		chip_wel = false;
 		break;
@@ -626,8 +681,17 @@ void hrc_ssi_select(uint32_t base, bool active)
 
 bool hrc_ssi_xfer(uint32_t base, const uint8_t *tx, uint8_t *rx, uint32_t len)
 {
-	static const uint8_t id[] = {0xef, 0x40, 0x20};
+	if (fault_now)
+		return false;
 	assert(base == SPI0_BASE && selected && !level[HD2_FLASH_CS]);
+	bus_bytes += len;
+	uint32_t from = chip_addr();
+	if (!tx && rx && len && cmd[0] == 0x03 && cmd_len == 4 && !chip_4byte && !chip_busy && from >= HIGH_PHYS && from + len <= HIGH_PHYS_END) {
+		memcpy(rx, chip + from, len);	// the same at once: the high window's check reads 16 MiB
+		high_read += len;
+		cmd_len += len;
+		return true;
+	}
 	for (uint32_t i = 0; i < len; ++i) {
 		unsigned at = cmd_len;
 		if (cmd_len < sizeof cmd)
@@ -636,17 +700,29 @@ bool hrc_ssi_xfer(uint32_t base, const uint8_t *tx, uint8_t *rx, uint32_t len)
 		uint8_t out = 0xff;
 		if (at) {
 			switch (cmd[0]) {
-			case 0x9f: out = id[(at - 1) % 3]; break;
-			case 0x05: out = chip_wel ? 2 : 0; break;
+			case 0x9f: out = chip_id[(at - 1) % 3]; break;
+			case 0x05:
+				out = (chip_wel ? 2 : 0) | (chip_busy ? 1 : 0);
+				chip_busy -= chip_busy && !chip_hang;
+				break;
 			case 0x15: out = chip_4byte; break;
-			case 0xc8: out = chip_high; break;
+			case 0xc8:
+				out = chip_busy ? 0xff : chip_high;
+				if (bank_slip && chip_high) {
+					bank_slip--;
+					chip_high = 1;
+				}
+				break;
 			case 0x4b: out = (uint8_t)at; break;
 			case 0x03:
 				// Of stock's areas the image reads the tuning data's start, once
-				assert(at < 4 || any_read || chip_addr() + at - 4 >= OURS ||
+				assert(at < 4 || any_read || chip_ours(chip_addr() + at - 4) ||
 				       (chip_addr() == 0x40 && at - 4 < 150) ||
 				       (HD2_TRANSMIT && chip_addr() == 0x40 + 1025 && at - 4 < 76));
-				out = at >= 4 ? chip[(chip_addr() + at - 4) % CHIP_SIZE] : 0xff; break;
+				assert(at < 4 || chip_busy || (chip_addr() + at - 4) >> 24 == chip_high);	// no read goes on into the next bank
+				out = at >= 4 && !chip_busy ? chip[(chip_addr() + at - 4) % CHIP_SIZE] : 0xff;
+				high_read += at >= 4 && chip_high == 2;
+				break;
 			}
 		}
 		if (rx)
@@ -744,8 +820,12 @@ void hrc_lcdc_pixels(const uint16_t *p, uint32_t n)
 
 // --- Tests ------------------------------------------------------------------------------------------------------------
 
+static void set_mark(void);
+static void blank_high(void);
 static void start_up(void)
 {
+	blank_high();	// as after the first start with this image
+	set_mark();
 	level[HD2_ACCESSORY_DETECT] = level[HD2_RF_SDA] = true;
 	IO_DIPLEX0 = IO_DIPLEX1 = 0;	// a bootloader that left every pad on its peripheral
 	IO_DIPLEX2 = 0;
@@ -770,7 +850,7 @@ static void test_storage(void)
 {
 	const hal_flash_t *f = board.flash;
 	uint8_t buf[600], back[600];
-	assert(f->size == 16u << 20 && f->map && f->jedec() == 0xef4020);
+	assert(f->size == 24u << 20 && f->map && f->jedec() == 0xef4020);
 	const hal_flash_map_t *m = f->map;
 	const uint32_t areas[][2] = {
 		{m->openfw_eeprom, 0x10000}, {m->settings_addr, m->settings_size}, {m->journal_addr, 0x2000},
@@ -780,7 +860,7 @@ static void test_storage(void)
 #endif
 	};
 	for (unsigned i = 0; i < sizeof areas / sizeof areas[0]; ++i) {
-		assert(areas[i][1] && areas[i][0] >= OURS && areas[i][0] + areas[i][1] <= OURS_END);
+		assert(areas[i][1] && areas[i][0] >= OURS && areas[i][0] + areas[i][1] <= f->size);
 		assert(!(areas[i][0] & 4095) && !(areas[i][1] & 4095));
 		for (unsigned j = 0; j < i; ++j)
 			assert(areas[i][0] >= areas[j][0] + areas[j][1] || areas[j][0] >= areas[i][0] + areas[i][1]);
@@ -789,24 +869,24 @@ static void test_storage(void)
 
 	for (unsigned i = 0; i < sizeof buf; ++i)
 		buf[i] = i * 7;
-	const uint32_t good[] = {OURS, OURS + 200, OURS_END - 600, m->settings_addr + 4000};
+	const uint32_t good[] = {OURS, OURS + 200, 0x1800000 - 600, m->settings_addr + 4000};
 	for (unsigned i = 0; i < 4; ++i) {
 		assert(f->erase(good[i]) && f->erase(good[i] + 599) && f->write(good[i], buf, 600));
 		assert(f->read(good[i], back, 600) && !memcmp(buf, back, 600));
 	}
 	// Refused in the driver, before a single command reaches the chip (the chip model would stop the test too).
 	unsigned e = erases, p = programs;
-	const uint32_t bad[] = {0, 1, 0x1000, OURS - 4096, OURS - 1, OURS_END, OURS_END + 1, 0x900000, 0xffffff,
-				0x1000000, 0x1200000, 0x3ffffff, 0x4200000, 0xffffffff, 0x80200000};
+	const uint32_t bad[] = {0, 1, 0x1000, OURS - 4096, OURS - 1, 0x16ff000, 0x16fffff, 0x1800000, 0x1800001,
+				0x2000000, 0x2700000, 0x3ffffff, 0x4200000, 0xffffffff, 0x80200000};
 	for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
 		assert(!f->erase(bad[i]));
 		assert(!f->write(bad[i], buf, 1) && !f->write(bad[i], buf, 600));
 	}
-	assert(!f->write(OURS - 1, buf, 2) && !f->write(OURS_END - 599, buf, 600));
-	assert(!f->write(OURS, buf, 0xffffffff) && !f->write(OURS_END - 1, buf, 0xffffffff));
+	assert(!f->write(OURS - 1, buf, 2) && !f->write(0x1800000 - 599, buf, 600));
+	assert(!f->write(OURS, buf, 0xffffffff) && !f->write(0x1800000 - 1, buf, 0xffffffff));
 	assert(e == erases && p == programs);
 	any_read = true;
-	assert(f->read(0, back, 600) && f->read(0xffff00, back, 256) && !f->read(0xffff00, back, 257));
+	assert(f->read(0, back, 600) && f->read(0x17fff00, back, 256) && !f->read(0x17fff00, back, 257));
 	any_read = false;
 
 	// A chip other firmware left in 4-byte mode, or on another 16 MB, is brought back before use.
@@ -819,6 +899,8 @@ static void test_storage(void)
 	chip_4byte = chip_deaf = false;
 	assert(f->init());
 }
+
+#include "test_high.h"
 
 static uint32_t press(unsigned key)
 {
@@ -3968,6 +4050,8 @@ int main(int argc, char **argv)
 	test_shared_gps(argc == 1);
 #endif
 	test_storage();
+	if (argc == 1)
+		test_high();
 	test_input();
 	test_display();
 	test_power();

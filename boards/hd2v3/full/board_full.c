@@ -11,6 +11,7 @@
 #include "pins.h"
 #include "platform.h"
 #include "ui/fmt.h"
+#include "ui/ui.h"
 #if CONFIG_DMR
 #include "dmr_glue.h"
 #endif
@@ -187,7 +188,7 @@ void board_early_init(void)
 	hd2_keypad_lines(true);			// no LCD traffic yet
 }
 
-// The core's areas, all inside the blank 2 to 8 MB of the data flash (section 6). The driver refuses writes elsewhere.
+// The core's areas inside the blank 2 to 8 MB of the data flash (section 6). The driver refuses writes elsewhere.
 enum { STORE_START = 0x200000, STORE_END = 0x800000 };
 static const hal_flash_map_t flash_map = {
 	.openfw_eeprom = 0x200000u,	// 64 KB
@@ -204,11 +205,37 @@ static const hal_flash_map_t flash_map = {
 _Static_assert(HRC_FLASH_WRITE_END == STORE_END, "the driver's limit and the layout");
 _Static_assert(CODEPLUG_OPENFW_EEPROM_BASE == 0x200000u && CODEPLUG_OPENFW_FLASH_BASE == 0x220000u,
 	       "board.mk and the layout");
+// The same while the data flash's 32 to 48 MB are in use too: the driver shows them at 0x700000, for the ID database to run
+// on into, and the native area's place behind them. The last sector before that is the driver's
+static const hal_flash_map_t high_map = {
+	.openfw_eeprom = 0x200000u,
+	.settings_addr = 0x210000u,
+	.settings_size = 0x008000u,
+	.journal_addr = 0x218000u,
+	.openfw_flash = 0x220000u,
+	.openfw_end = 0x16FF000u,
+	.native_addr = 0x1700000u,
+	.native_size = 0x100000u,
+	.satellite_addr = CONFIG_SATELLITE_TLE ? 0x21A000u : 0u,
+	.satellite_size = CONFIG_SATELLITE_TLE ? 0x003000u : 0u,
+};
+_Static_assert(HRC_FLASH_HIGH_AT == 0x700000u && HRC_FLASH_HIGH_SIZE == 0x1000000u, "board.mk and the layout");
+
+// The first start with the high window reads all of it, seconds: the start screen meanwhile. The start-up task does the
+// same again after board_init
+static void first_start(void)
+{
+	hd2_full_display.init();
+	hd2_full_display.set_backlight(100);
+	ui_boot_splash();
+}
 
 static const hrc_flash_cfg_t flash_cfg = {
 	.cs_pin = HD2_FLASH_CS,
 	.write_floor = STORE_START,
 	.map = &flash_map,
+	.high_map = &high_map,
+	.first_start = first_start,
 };
 
 void board_init(void)

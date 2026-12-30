@@ -20,6 +20,9 @@ MCU_DEFS   += -DHD2_FULL_BUILD=1
 # Storage only in 0x200000..0x7FFFFF of the data flash, which is blank on the radio (section 6). The driver refuses a
 # write or erase past the end as it does below the floor (board_full.c), and keeps a part over 16 MB on 3-byte addresses
 MCU_DEFS   += -DHRC_FLASH_WRITE_END=0x800000u -DHRC_FLASH_OVER_16M=1
+# And 0x2000000..0x2FFFFFF once it was found blank (section 6), for the ID database: at 0x700000 of the addresses the core sees
+# (platform/hrc7000/flash_spi0.c)
+MCU_DEFS   += -DHRC_FLASH_HIGH_AT=0x700000u -DHRC_FLASH_HIGH_BASE=0x2000000u -DHRC_FLASH_HIGH_SIZE=0x1000000u
 MCU_DEFS   += -DCODEPLUG_OPENFW_EEPROM_BASE=0x200000u -DCODEPLUG_OPENFW_FLASH_BASE=0x220000u
 BOARD_DIRS := boards/hd2v3/full drivers/rf/at1846s drivers/rf/subaudio drivers/modem/hrc7000 drivers/display/st7735 \
 	drivers/flash/spi_nor drivers/input/keymatrix drivers/input/quadrature drivers/bus/i2c_gpio
