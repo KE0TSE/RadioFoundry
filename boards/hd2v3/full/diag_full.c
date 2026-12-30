@@ -66,6 +66,14 @@ static bool tx_line(unsigned i, sbuf_t *b)
 		hex(b, " 3A=", t.words[3], 4);
 		return true;
 	case 6:
+		if (!t.lead && t.before_mv) {
+			hd2_number(b, "mV pre ", t.before_mv);
+			if (t.fm_mv)
+				hd2_number(b, " FM ", t.fm_mv);
+			else
+				sb_str(b, " FM --");
+			return true;
+		}
 		hd2_number(b, "bursts", (int32_t)t.bursts);
 		hd2_number(b, " up", (int32_t)t.up_min);
 		hd2_number(b, "/", (int32_t)t.up_max);

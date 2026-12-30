@@ -2492,7 +2492,12 @@ static void test_carrier(void)
 		r->status(&st);
 		assert(st.noise == UINT8_MAX);
 		r->audio(true);
-		run(1000);
+		hd2_tx_diag(&t);
+		assert(t.before_mv == 8000 && !t.fm_mv);
+		adc_raw = 775;
+		run(500);
+		adc_raw = 825;
+		run(500);
 		assert(in_air() && !amp_heard() && DAC_DATA_B == t.drive);
 		trace[0] = 0;
 		ptt(false);
@@ -2506,6 +2511,8 @@ static void test_carrier(void)
 		assert(!strcmp(trace + strlen(trace) - 2, "xp") && strchr(trace, 'd'));
 		hd2_tx_diag(&t);
 		assert(!strcmp(t.result, "sent") && t.ms >= 1000 && t.ms <= 1030);
+		assert(t.before_mv == 8000 && t.fm_mv == 7510);
+		diag_has("mV pre 8000 FM 7510");
 		expect_rest(fm);
 		r->tx_off();
 		run(25);

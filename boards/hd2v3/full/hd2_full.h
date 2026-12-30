@@ -85,6 +85,7 @@ typedef struct {
 	uint8_t level;		// as sent. held: a low battery made it Low
 	bool held;
 	uint16_t percent100, drive;
+	uint16_t before_mv, fm_mv; // pre-key and first successful on-air FM check
 	uint32_t ms;
 	uint16_t control, driver;	// the RF chip's 0x30 on air, and its 0x0A read before
 	bool keyed;

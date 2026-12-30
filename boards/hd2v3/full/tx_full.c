@@ -208,6 +208,7 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, 
 	uint32_t battery = hd2_battery_now_mv();
 	bool held = battery < BATTERY_LOW_MV && level > HD2_LOW;
 	last = (hd2_tx_diag_t){ .hz = hz, .count = last.count, .blocked = last.blocked, .level = held ? HD2_LOW : level, .held = held };
+	last.before_mv = (uint16_t)battery;
 	uint32_t percent = hd2_cal_power(hz, last.level);
 #ifdef HD2_FM_BENCH
 	if (fm && battery >= BATTERY_LOW_MV)
@@ -463,6 +464,12 @@ bool hd2_tx_poll(void)
 	if (!hd2_rf_transmitting(&last.control)) {
 		finish("RF chip lost");
 		return true;
+	}
+	// Only FM reaches this check. One sample for comparison, never a drive input.
+	if (live && !last.fm_mv) {
+		uint16_t mv = (uint16_t)hd2_battery_now_mv();
+		if (live)
+			last.fm_mv = mv;
 	}
 	return false;
 }
