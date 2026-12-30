@@ -904,3 +904,26 @@ One snapshot showed 116,800 audio blocks, 0 lost, peak 18,573, 0 failed starts,
 suppresses duplicate valid frames. These counters cannot establish packet loss.
 No second timed sample was recorded. The separate 504 ms reading is consistent
 with the GPS first-sentence field. APRS messaging and beaconing remain untested.
+
+## December 29, 2026 · APRS transmit trial, offline only
+
+Base b6f1bb99. Nothing here has run on a radio. New profile `HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on`.
+
+**Timers.** The 180 s cutoff and the shared APRS tone refill both used timer 4 and its interrupt. The cutoff keeps timer 4, now as a
+1 ms guard that also counts a DMR burst's 35 ms (that was timer 3). The refill can be moved by a board, and runs on timer 3
+here. The tests fail if anything stops, restarts or re-registers timer 4 while a transmission is on.
+
+**Checked on the host model:** packets on both bands decoded back from the FIFO's samples, each refusal, PTT and channel changes in
+the middle, a dead refill timer, a FIFO that never plays, a stuck radio task, the longest packet, a cut at 60 points of the key-up,
+every failing RF chip write, the chip silent on air, power off, the microphone's path at each step, the receive path given back,
+then DMR calls and a lost burst after packets.
+
+**Results.** full-test 6 of 6 codec cases in each of four profiles (default, GPS + APRS receive, HD2_TX=on, the trial). radioCoreTestAprs
+7,423 checks, aprsRadioTest 781 (770 before). With the version string fixed, the default and the GPS + APRS receive images are
+byte for byte those of b6f1bb99. On the DM-32UV the four shared files touched compile to the same code.
+Trial image 521,488 bytes, 138,112 of 218,804 bytes of RAM, least free stack 148 bytes (idle task, as before).
+
+**Found on the way.** The image check took two adjacent instructions for a DAC register's address. It now skips instructions. Diagnostics
+read past the power names after a refusal for an unknown level. It prints `level?`.
+
+**Open.** Everything on the air: route, deviation, decoding. Questions for the spec side are in HANDOFF.md.

@@ -17,10 +17,15 @@
 #include "modem/hrc7000/hrc7000.h"
 #include "ui/fmt.h"
 #include "rf_link.h"
+#ifndef HD2_APRS_TX
+#define HD2_APRS_TX 0	// config.mk
+#endif
 #if CONFIG_APRS_RX
 #include "fm_rx_audio.h"
 extern const hal_afsk_t hd2_afsk;
 void hd2_listen_stop(void);
+void hd2_listen_pause(void);	// for a transmission: the core still has the path, and gets it back with the next FM tune
+void hd2_listen_resume(void);
 bool hd2_listen_wide(void);
 #endif
 #if HD2_TRANSMIT
@@ -118,6 +123,25 @@ bool hd2_tx_live(void);
 void hd2_tx_power_off(void);	// before the power hold goes: nothing comes up again
 void hd2_tx_diag(hd2_tx_diag_t *d);
 void hd2_tx_diag_reset(void);
+#if HD2_APRS_TX
+// An APRS packet of nbits symbols on hz (7.20). mode: why the radio can't now, or NULL. hd2_tx_stop ends it
+bool hd2_tx_start_packet(uint32_t hz, uint8_t level, uint16_t nbits, const char *mode);
+bool hd2_key_packet(uint32_t hz, uint8_t power, uint16_t nbits);	// the same for the core (radio_full.c)
+bool hd2_tx_packet_ready(void);	// nothing in the way that passes by itself
+bool hd2_tx_packet_live(void);	// keyed for a packet
+bool hd2_tx_packet_lost(void);	// the last one was cut
+void hd2_tx_packet_done(void);	// its tones have all gone out
+// The modem's side (dmr_full.c): its levels and audio input for the tones, and as they were
+void hd2_packet_modem_on(uint32_t hz);
+void hd2_packet_modem_off(void);
+typedef struct {
+	const char *result;	// of the last one, or why it was refused
+	uint32_t sent, refused, cut;	// since start-up or the counters' reset
+	uint32_t ms;		// keyed, from the pins to the end
+	uint16_t tones_ms;	// how long its tones take
+} hd2_packet_diag_t;
+void hd2_tx_packet_diag(hd2_packet_diag_t *d);
+#endif
 #else
 static inline bool hd2_tx_live(void) { return false; }
 #endif

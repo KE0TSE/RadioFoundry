@@ -118,7 +118,7 @@ data and repeaters have not been keyed yet: first with a dummy load, and after t
 | Frequencies | Inside 144 to 148 and 420 to 450 MHz, the edges themselves refused |
 | Voice | While PTT itself is held, after it has been up for 0.1 s. FM with the channel's bandwidth and CTCSS or DCS. DMR with its talkgroup, color code and slot, and never without a DMR ID |
 | Data | DMR texts, call alerts and radio checks that the user sends. Nothing else goes without PTT |
-| Length | 180 s by a hardware timer, 30 s for data, besides the menu's time-out. A DMR call may finish for 1 s after PTT. One DMR burst: 35 ms |
+| Length | 180 s by a hardware timer of its own (timer 4), 30 s for data, besides the menu's time-out. A DMR call may finish for 1 s after PTT. One DMR burst: 35 ms |
 | Again | 0.3 s after a normal end, 3 s after a cut or a failure |
 | Mic gain | The setting's middle is the radio's own gain. A step is one count on FM, 2 dB on DMR |
 
@@ -893,3 +893,46 @@ frames and FCS errors. Use Tools → APRS → Stations heard to check reception.
 With a GPS fix, open APRS map, select 1 for tracking and check a station with
 a position. Exit and verify return to the prior channel. An empty map alone
 cannot distinguish quiet air from an audio or decoder fault.
+
+### APRS transmit trial
+
+Unproven on the air. GPS, APRS both ways, FM and DMR in one image. The facts, limits and what has to be measured are in
+[spec 7.20](../../docs/spec/hardware-hd2v3.md#720-aprs-transmit-trial). The receive-only build above is unchanged.
+
+```sh
+make -C boards/hd2v3 full-test CONFIG_GPS=y CONFIG_APRS=y HD2_TX=on HD2_APRS_TX=on
+make -C boards/hd2v3 image-check CONFIG_GPS=y CONFIG_APRS=y HD2_TX=on HD2_APRS_TX=on
+```
+
+All four switches are needed. APRS or GPS beside a transmitter without `HD2_APRS_TX=on` still stops the build, and the UART
+diagnostic stays receive-only. Every build writes the same file, so copy the image before the next one.
+
+| Item | In this build |
+|---|---|
+| Destination | `APRDFH`. The board stays out of the registry (`BOARD_APRS_TOCALL` in config.mk) |
+| APRS settings | Start over: what another build saved isn't taken. Set the region, SSID and mute again. Position settings stay |
+| Power | 0.5 W to start with. Tools > APRS > Power steps through As channel and the four levels. **As channel can mean High** |
+| Automatic beacons, boot, after PTT | off. Send position now sends one |
+| Callsign | from Settings > My radio or the codeplug. Without one nothing goes out |
+| Position | a GPS fix not older than 60 s. A fixed position set in Settings > Location is sent as it is |
+| Acknowledgments | **automatic**: a message to our callsign with a number is acknowledged on the air while the radio listens on the APRS frequency, automatic beacons on or off. They pass every check of a packet. TX inhibit in the settings holds them back, as it does all packets, and a receive-only build has no way to send them |
+| KISS on USB | off. Turned on, a program on the cable can send frames under our callsign |
+| PTT during a packet | stops the packet. The voice needs a new press after 0.3 s |
+| Level | `HD2_APRS_AMP=28`, an estimated 1.5 kHz at 25 kHz. Not in the menus: another value is another build |
+
+The fourth Diagnostics page is the transmitter's, the fifth has GPS, APRS receive and packets:
+
+| Line | |
+|---|---|
+| `pkt sent 3 ref 1 cut 0` | whole packets, refused or failed before the carrier, cut on the air |
+| `pkt band` | how the last one ended: `sent`, `stopped` (PTT or a key), `cut by timer`, `RF chip lost`, or why it was refused: `band`, `length`, `PTT down`, `not in FM`, `battery`, `no level`, `wait`, `busy`, `driver`, `speaker on`, `RF chip` |
+| `air ms 1010 tones 900` | how long the carrier was up, and how long the tones take. Far apart: the tones stalled. The FIFO has no underrun flag to count |
+
+First try, in this order, on a dummy load, with the owner's word:
+
+1. Check on page four that the last transmission is `none`. In Tools > APRS check Automatic beacons Off and Power 0.5W.
+2. Set the callsign, region and SSID. Wait for a GPS fix.
+3. Send position now, once. Page five: `pkt sent 1`, `air ms` about 100 above `tones`. Page four: 30=4046, 0A=4381.
+4. A second radio beside it: tones, not a bare carrier. Then its decoder. Measure the deviation if possible.
+5. FM voice, then a DMR call, then reception of both and of a packet.
+6. A message to and from a second station, with its acknowledgment.

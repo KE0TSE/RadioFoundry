@@ -685,3 +685,45 @@ squelch control and releases the copy interrupt before DMR takes over.
 The owner confirmed packet reception from a second radio and station plotting
 on build 3e2d5df. Sensitivity and speaker leakage remain unmeasured. The trial provides
 no AFSK transmit callbacks, transmit bands or DMR transmit path.
+
+### 7.20 APRS transmit trial
+
+**Unproven.** No packet has been sent by this radio. Stock has no APRS, so there is no factory reference for this route or its
+deviation. This section describes what the port does, not what stock does. It is in one build only (`HD2_APRS_TX=on`).
+
+**Route.** The HR_C7000's FM transmitter plays the tones from its prompt FIFO onto the two modulation outputs
+([modem-hrc7000.md](modem-hrc7000.md) 8.4), as on the RT10 ([hardware-rt10.md](hardware-rt10.md) 7.2). The RF chip only
+makes the carrier.
+
+| Part | Set to | Why |
+|---|---|---|
+| RF chip registers | those of a DMR burst (7.16): the DMR receive set at 12.5 kHz, then 0x0A = 0x4381, 0x44, 0x33, 0x39, 0x58, 0x41 and 0x59 bits 15:6 = 0, 0x40 = 0x30, 0x30 = 0x4046 | The only set proven on this radio with modulation from the modem. In its FM set the chip takes the microphone (0x3A bits 14:12 = 4) and its own deviation. Its bandwidth filters its own audio, which is off. Whether it matters for a 25 kHz packet isn't known |
+| Pins | 0x31 = 0, line out off, both amplifiers off, key-up order and 3 ms ramp of FM | as DMR and FM |
+| 0x114 | the levels of `DTDE` for the frequency, receive DC from t | as DMR |
+| 0x108, 0x104, DAC C | t from FreqErr, 0x034C9860, 1825 | as DMR |
+| 0x100, 0x500, 0x504, 0x560 | FM, 0x5F (25 kHz) or 0x50 (12.5 kHz), limiter 0x0F, 1 while the tones play | the shared FM transmitter. The two channel widths have different deviation coefficients, so each has to be measured |
+| Codec | the DAC into the record path by the mixer, the ADC's input there zeroed before the transmitter starts. Both gains 0 dB | The RT10 sent a bare carrier without the mixer. Its level was measured with 0 dB |
+
+**Deviation.** PCM peak = level x `HD2_APRS_AMP`, level 50 to start with. On the RT10 55 gives 3.0 kHz. Both radios' DMR levels
+are set for the same 4FSK deviation, so about the same is expected here, and the trial starts at 28: about 1.5 kHz, an estimate.
+**It must be measured** before a 3 kHz setting (`make HD2_APRS_AMP=n`, 1 to 55). A wrong guess about the route could show as a bare
+carrier, one-sided or distorted tones, or a level far off.
+
+**Timers.** Timer 4 is the transmission's guard in every transmitting build. It ticks every millisecond from before the RF chip's
+set-up to the end, and its handler counts down the transmission's limit and a DMR burst's 35 ms. Nothing else in the image starts,
+stops or reloads it, or registers its interrupt. The tones' FIFO is topped up on timer 3 (`HRC_AFSK_TIMER`), which the DMR glue
+registers but never arms on this board. Interrupts don't nest, so a handler that never returned would hold the guard off too.
+The 4 s watchdog is the last resort for that, as before.
+
+| Transmission | Limit |
+|---|---|
+| Voice, FM and DMR | 180 s |
+| DMR data | 30 s |
+| Packet | its tones + 700 ms. The longest buffer is 512 bytes, 4,096 symbols: 3,414 ms, so 4.1 s |
+
+**Gates.** The packet's key-up (`hal_afsk_t.tx_key`) is called by the core's APRS job alone. It checks what voice checks (144 to 148
+and 420 to 450 MHz, power table, battery, RF chip, radio switching off), and that FM is selected, PTT is up and the length is
+sane. Voice still takes a fresh press of PTT, and a packet doesn't count as one.
+
+**To measure**, on a dummy load at 0.5 W: a carrier with tones at all, then deviation at 1200 and 2200 Hz on both bands and both
+channel widths, frequency error during the tones, decoding by a second radio.

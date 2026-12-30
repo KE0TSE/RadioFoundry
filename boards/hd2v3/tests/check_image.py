@@ -2,9 +2,9 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 """Check the finished full image (make -C boards/hd2v3 image-check): where it lies, what it may not contain, who may
-write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|on], the
+write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|on|aprs], the
 image's HD2_TX: off has no transmitter, on the code of tx_full.c, the shared DMR transmitter behind the board's gate and the codec's
-encoder"""
+encoder. aprs is on with HD2_APRS_TX=on: the packet's key-up and the modem's FM transmitter too"""
 import re
 import subprocess
 import sys
@@ -23,8 +23,9 @@ def require(condition, message):
 
 prefix, elf, image = sys.argv[1], sys.argv[2], Path(sys.argv[3]).read_bytes()
 profile = sys.argv[4] if len(sys.argv) > 4 else 'off'
-require(profile in ('off', 'on'), f'profile {profile}')
-transmit = profile == 'on'
+require(profile in ('off', 'on', 'aprs'), f'profile {profile}')
+transmit = profile != 'off'
+packets = profile == 'aprs'
 
 
 def tool(name, *args):
@@ -70,23 +71,37 @@ banned = re.compile(r'^(hrc7000_fm_tx|hrc7000_dmr_(tx_|set_embedded|set_burst)|h
                     r'hrc_rfburst|hrc_afsk|hotspot_(init|task|poll)|i2c_gpio_recover|hd2_weather|hd2_v3_)')
 # The transmitting build's own, and the tone selector
 TRANSMITTER = {'hd2_tx_start', 'hd2_tx_stop', 'hd2_tx_poll', 'hd2_tx_power_off', 'hd2_rf_carrier', 'hd2_rf_transmitting', 'hd2_cal_power',
-           'pa_drive', 'pa_power', 'raise', 'limit', 'kill', 'ramp'}
+           'pa_drive', 'pa_power', 'raise', 'guard', 'kill', 'ramp'}
 if transmit:
-    for name in TRANSMITTER - {'raise', 'ramp', 'kill', 'limit'}:
+    for name in TRANSMITTER - {'raise', 'ramp', 'kill', 'guard'}:
         at(name)
 else:
     require(not any(n in symbols for n in TRANSMITTER) and not any(n.startswith('hd2_tx') for n in symbols),
             'transmitter code in the image')
 DMR_TX = re.compile(r'hrc7000_dmr_(tx_|set_embedded|set_burst)|hrc_rfburst|hrc_audio_pcm_tx_gate$|enc_start$|encode_run$')
 DMR_GATE = {'hd2_tx_start_dmr', 'hd2_tx_may_begin', 'hd2_dmr', 'hd2_burst', 'hd2_rf_dmr_begin', 'hd2_rf_burst_on', 'hd2_rf_burst_off',
-            'hd2_dmr_levels', 'burst_limit', 'gate_begin', 'gate_queue', 'hd2_rf_voice_words', 'hd2_dmr_by_user'}
+            'hd2_dmr_levels', 'gate_begin', 'gate_queue', 'hd2_rf_voice_words', 'hd2_dmr_by_user'}
 if transmit:
     for name in DMR_GATE | {'hrc_rfburst_arm', 'enc_flags'}:
         at(name)
 else:
     require(not DMR_GATE & set(symbols), 'the DMR transmitter in the image')
-found = sorted(n for n in symbols if banned.match(n) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))))
+# The packet's own: only in its profile, and there each once
+PACKET = {'hd2_tx_start_packet', 'hd2_key_packet', 'hd2_rf_packet', 'hd2_packet_modem_on', 'hd2_packet_modem_off', 'tones_route', 'tones_key',
+          'tones_start', 'hrc_afsk', 'hrc_afsk_attach', 'hrc_afsk_modem_tx', 'hrc7000_fm_tx', 'hrc7000_codec_dac_to_tx'}
+PACKET_MORE = {'hrc_afsk_modem_fm', 'hrc7000_fm_tx_dev_coef'}	# may be there
+if packets:
+    for name in PACKET:
+        at(name)
+else:
+    require(not (PACKET | {'hrc_audio_pcm_ring_tones'}) & set(symbols), 'the packet transmitter in the image')
+found = sorted(n for n in symbols if banned.match(n) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))) and
+               not (packets and n in PACKET | PACKET_MORE))
 require(not found, 'must not be in the image: ' + ', '.join(found))
+# The tocall names a radio only where one is sent
+require((b'APRDFH' in image) == packets and (b'APRDF0' not in image or not packets), 'the APRS tocall')
+# The transmission's guard is timer 4 (tx_full.c). The platform's symbol timer would take its interrupt
+require('hrc_symbol_timer_start' not in symbols, 'a second user of the guard timer')
 SLOT, SLOT_END, RUN, RUN_END = (at(f'__codec_{n}') for n in ('slot', 'slot_end', 'run_lo', 'run_hi'))
 require(ENTRY + len(image) <= SLOT < SLOT_END <= TESTED_END, 'the image reaches into the codec slot')
 require(SLOT_END - SLOT >= 0x156B4 and RUN_END - RUN >= 0x1294C, 'the codec does not fit (spec 7.13)')
@@ -178,12 +193,14 @@ for function, code in bias_code.items():
         else:
             known[reg] = None
     require(sorted(stores) == ([0, 4, 0x10] if function == 'af_bias_on' else [0, 0x10]), f'{function}: DAC stores {stores}')
-require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 for i in range(0, len(image) - 3, 4)),
-        "a DAC register's address in a table")
+# Two instructions side by side can look like one: "bnez; addi r14, r14, 60" does. Literals show as .long
+starts = {int(m[1], 16) for m in re.finditer(r'^\s*([0-9a-f]+):\t(?!\.long)', tool('objdump', '-d', '--no-show-raw-insn'), re.M)}
+require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 and ENTRY + i + 2 not in starts
+                for i in range(0, len(image) - 3, 4)), "a DAC register's address in a table")
 
 ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
       f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {"FM AND DMR TRANSMITTER, up to 52 % drive, codec encoder" if transmit else "no transmitter, no encoder"}, '
-      f'no codec bytes, '
+      f'{"APRS PACKETS ON FM, " if packets else ""}no codec bytes, '
       'stub or debug link')

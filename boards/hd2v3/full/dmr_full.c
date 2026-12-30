@@ -18,6 +18,10 @@
 #include "pins.h"
 #include "vocoder.h"
 #endif
+#if HD2_APRS_TX
+#include "hrc_afsk.h"
+static const hrc_afsk_board_t tones;	// below, with what it does
+#endif
 
 hrc7000_t hd2_modem;
 
@@ -173,6 +177,9 @@ void hd2_modem_init(void)
 #if CONFIG_APRS_RX
 	hrc_fm_rx_attach(&hd2_modem);
 #endif
+#if HD2_APRS_TX
+	hrc_afsk_attach(&hd2_modem, &tones);
+#endif
 #if HD2_TRANSMIT
 	gate_init();
 #endif
@@ -203,11 +210,17 @@ static __attribute__((noinline)) void af_bias_off(void)
 }
 
 #if CONFIG_APRS_RX
-_Static_assert(!HD2_TRANSMIT && HRC_DMR_RX_ONLY && RFOUNDRY_RX_ONLY, "APRS trial requires RX only");
+_Static_assert(HD2_TRANSMIT ? HD2_APRS_TX : HRC_DMR_RX_ONLY && RFOUNDRY_RX_ONLY, "APRS beside a transmitter: its own profile only");
 static bool copying;
+#if HD2_TRANSMIT
+static bool paused;	// for a transmission, with the core still reading
+#endif
 
 void hd2_listen_stop(void)
 {
+#if HD2_TRANSMIT
+	paused = false;
+#endif
 	if (!copying)
 		return;
 	hrc_fm_rx_stop();
@@ -232,8 +245,98 @@ static bool listen_start(void)
 	return true;
 }
 
-// No transmit callbacks, even if a saved profile requests a beacon.
+#if HD2_TRANSMIT
+void hd2_listen_pause(void)
+{
+	bool was = copying;
+	hd2_listen_stop();
+	paused = was;
+}
+
+void hd2_listen_resume(void)
+{
+	if (paused) {
+		paused = false;
+		listen_start();
+	}
+}
+#endif
+
+#if HD2_APRS_TX
+// --- An APRS packet's tones (7.20): the modem's FM transmitter plays the prompt FIFO on the two modulation outputs, at the
+// levels of a DMR burst. The RF chip adds nothing (weather.c) and the microphone is off three times over: its switch to the
+// RF chip is shut, its gain is at the least, and the codec's mix zeroes it before the transmitter starts
+_Static_assert(HD2_APRS_AMP > 0 && HD2_APRS_AMP <= 55, "HD2_APRS_AMP: 1 to 55");
+static bool wide;
+
+static bool tones_route(bool on)
+{
+	if (on) {
+		if (!hd2_tx_packet_live())
+			return false;
+		hrc7000_codec_dac_to_tx(&hd2_modem, true);	// before the transmitter: nothing of the microphone, not even at first
+		hrc_afsk_modem_tx(true, wide);
+	} else {
+		hrc7000_fm_idle(&hd2_modem);
+		hrc_afsk_modem_tx(false, wide);
+	}
+	return true;
+}
+
+static const hrc_afsk_board_t tones = { .tx_route = tones_route, .amp_per_level = HD2_APRS_AMP, .modem_tx = true };
+
+void hd2_packet_modem_on(uint32_t hz)
+{
+	hrc7000_fm_idle(&hd2_modem);
+	af_bias_on();
+	hrc7000_wr(&hd2_modem, C7_WORK_MODE, C7_WORK_MODE_FM);
+	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);
+	hd2_dmr_levels(hz, 0);
+	hrc7000_codec_wr(&hd2_modem, C7_CODEC_GCR_ADCL, 0x80);
+	// 0 dB, as on the RT10, where this route was measured. The speaker's gain here is another
+	hrc7000_codec_wr(&hd2_modem, C7_CODEC_GCR_DACL, C7_GCR_DACL_0DB);
+}
+
+void hd2_packet_modem_off(void)
+{
+	hrc_afsk.tx_stop();	// after a cut its timer still runs
+	hrc7000_fm_idle(&hd2_modem);
+	hd2_dmr_levels(0, 0);
+	hrc7000_codec_wr(&hd2_modem, C7_CODEC_GCR_DACL, (uint8_t)(C7_GCR_DACL_0DB | hd2_modem.dac_gain));
+	af_bias_off();
+}
+
+static bool tones_key(uint32_t hz, bool wide_channel, uint8_t power, uint16_t nbits)
+{
+	wide = wide_channel;
+	return hd2_key_packet(hz, power, nbits);
+}
+
+static bool tones_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark, uint16_t space, uint8_t level)
+{
+	return hd2_tx_packet_live() && hrc_afsk.tx_start(t, n, baud, mark, space, level > 100 ? 100 : level);
+}
+
+// After a cut it stays busy until the core stops it: silence isn't a packet sent
+static bool tones_busy(void)
+{
+	return hd2_tx_packet_lost() || hrc_afsk.tx_busy();
+}
+
+static void tones_stop(void)
+{
+	if (!hrc_afsk.tx_busy())
+		hd2_tx_packet_done();
+	hrc_afsk.tx_stop();
+}
+#endif
+
+// Without HD2_APRS_TX no transmit callbacks, even if a saved profile requests a beacon.
 const hal_afsk_t hd2_afsk = {
+#if HD2_APRS_TX
+	.tx_ready = hd2_tx_packet_ready, .tx_key = tones_key,
+	.tx_start = tones_start, .tx_busy = tones_busy, .tx_stop = tones_stop,
+#endif
 	.rx_rate_hz = HAL_AFSK_RX_RATE(HRC7000_FM_RX_RATE), .rx_ungated = true,
 	.rx_start = listen_start, .rx_stop = hd2_listen_stop,
 	.rx_read = hrc_fm_rx_read, .rx_stats = hrc_fm_rx_stats,
@@ -328,7 +431,27 @@ void hd2_number(sbuf_t *b, const char *label, int32_t v)
 	sb_u32(b, (uint32_t)v, 1);
 }
 
-enum { SOUND_PAGE = 24 };	// the third page: 12 lines each on this panel
+// The third page: 12 lines each on this panel. GPS and APRS have the fourth, or the fifth behind the transmitter's
+enum { SOUND_PAGE = 24, RX_PAGE = HD2_APRS_TX ? 48 : 36, APRS_LINE = RX_PAGE + (CONFIG_GPS ? 3 : 0) };
+
+#if HD2_APRS_TX
+static void packet_line(unsigned i, sbuf_t *b)
+{
+	hd2_packet_diag_t p;
+	hd2_tx_packet_diag(&p);
+	if (i == 0) {
+		hd2_number(b, "pkt sent ", (int32_t)p.sent);
+		hd2_number(b, " ref ", (int32_t)p.refused);
+		hd2_number(b, " cut ", (int32_t)p.cut);
+	} else if (i == 1) {
+		sb_str(b, "pkt ");
+		sb_str(b, p.result);
+	} else {	// the tones' own length, and how long the carrier was up: more than about 100 apart, the tones stalled
+		hd2_number(b, "air ms ", (int32_t)p.ms);
+		hd2_number(b, " tones ", p.tones_ms);
+	}
+}
+#endif
 
 bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 {
@@ -337,15 +460,15 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 		return false;
 	sb_init(&b, buf, len);
 #if CONFIG_APRS_RX
-	// Follow the GPS lines on page four. The radio task owns the counters.
-	if (i == 35)
+	// Follow the GPS lines. The radio task owns the counters.
+	if (i == RX_PAGE - 1)
 		return true;
-	if (i >= (CONFIG_GPS ? 39 : 36)) {
+	if (i >= APRS_LINE) {
 		aprs_rx_stats_t stats;
 		uint32_t blocks, lost;
 		hrc_fm_rx_stats(&blocks, &lost);
 		aprs_rx_stats(&stats);
-		switch (i - (CONFIG_GPS ? 39 : 36)) {
+		switch (i - APRS_LINE) {
 		case 0:
 			hd2_number(&b, "APRS blocks ", blocks);
 			hd2_number(&b, " lost ", lost);
@@ -358,6 +481,11 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 			hd2_number(&b, "frames ", stats.frames);
 			hd2_number(&b, " fcs ", stats.fcs_errors);
 			return true;
+#if HD2_APRS_TX
+		case 3: case 4: case 5:
+			packet_line(i - APRS_LINE - 3, &b);
+			return true;
+#endif
 		default:
 			return false;
 		}
@@ -369,13 +497,13 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 	if (i == 35)
 		return true;
 #elif CONFIG_GPS
-	if (i == 35)
+	if (i == RX_PAGE - 1)
 		return true;
-	if (i == 36) {
+	if (i == RX_PAGE) {
 		sb_str(&b, hrc_gps.running() ? "GPS UART2 on" : "GPS UART2 off");
 		return true;
 	}
-	if (i == 37) {
+	if (i == RX_PAGE + 1) {
 		uint32_t ms = hrc_gps_first_ms();
 		if (ms != UINT32_MAX)
 			hd2_number(&b, "first ms ", (int32_t)ms);
@@ -383,14 +511,14 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 			sb_str(&b, hrc_gps.running() ? "first pending" : "no sentence");
 		return true;
 	}
-	if (i == 38) {
+	if (i == RX_PAGE + 2) {
 		uint32_t good, bad, bytes;
 		hrc_gps.counts(&good, &bad, &bytes);
 		hd2_number(&b, "ok ", (int32_t)good);
 		hd2_number(&b, " bad ", (int32_t)bad);
 		return true;
 	}
-	if (i > 38)
+	if (i > RX_PAGE + 2)
 		return false;
 #endif
 	if (i == 0) {

@@ -45,6 +45,10 @@ static bool tune(void)
 	// Sound stays off until the core's next audio(), or the next watch if it is still wanted.
 	if (!receiving)
 		lost();
+#if HD2_TRANSMIT && CONFIG_APRS_RX
+	else if (!dmr)
+		hd2_listen_resume();
+#endif
 	return receiving;
 }
 
@@ -148,6 +152,16 @@ static void tx_off(void)
 {
 	end_tx();
 }
+
+#if HD2_APRS_TX
+bool hd2_key_packet(uint32_t hz, uint8_t power, uint16_t nbits)
+{
+	bool ok = hd2_tx_start_packet(hz, power, nbits, dmr ? "not in FM" : NULL);
+	if (!ok)
+		end_tx();
+	return ok;
+}
+#endif
 #else
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {

@@ -57,6 +57,9 @@ enum {
 	HD2_BURST_WRITES = 5		// register writes in hd2_rf_burst_on
 };
 hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint32_t *write_us);
+#if HD2_APRS_TX
+hd2_carrier_t hd2_rf_packet(uint32_t hz, uint8_t gain, uint16_t *driver);	// as hd2_rf_carrier, for the modem's tones
+#endif
 bool hd2_rf_burst_on(void);	// the RF task's two. The radio task keeps off the chip meanwhile (hd2_tx_live)
 bool hd2_rf_burst_off(void);
 bool hd2_rf_dmr_listen(bool listen);	// between a transmission's bursts, while a repeater is waited for

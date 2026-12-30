@@ -611,6 +611,20 @@ hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *dr
 	return ok && !fault ? HD2_CARRIER_ON : HD2_CARRIER_FAILED;
 }
 
+#if HD2_APRS_TX
+// 7.20. A packet is modulated as a DMR burst is, by the modem on the chip's oscillators, so the chip holds exactly what a
+// burst holds: its DMR receive set, then a transmission's words with its own deviation at 0, then one burst's key-up. The
+// microphone's switch stays shut. The next tune of FM writes everything back, as after DMR
+hd2_carrier_t hd2_rf_packet(uint32_t hz, uint8_t gain, uint16_t *driver)
+{
+	uint32_t write_us;
+	if (!hd2_rf_tune_dmr(hz))
+		return HD2_CARRIER_FAILED;
+	hd2_carrier_t rf = hd2_rf_dmr_begin(hz, gain, driver, &write_us);
+	return rf != HD2_CARRIER_ON || hd2_rf_burst_on() ? rf : HD2_CARRIER_FAILED;
+}
+#endif
+
 bool hd2_rf_transmitting(uint16_t *control)
 {
 	return !fault && at1846s_read(&chip, 0, CTRL, control) && (*control & 0xE0) == 0x40;

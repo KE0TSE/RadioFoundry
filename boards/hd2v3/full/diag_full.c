@@ -46,7 +46,7 @@ static bool tx_line(unsigned i, sbuf_t *b)
 		hd2_number(b, " keyed", (int32_t)t.count);
 		return true;
 	case 3:
-		sb_str(b, board.power_names[t.level]);
+		sb_str(b, t.level < HD2_LEVELS ? board.power_names[t.level] : "level?");	// refused for it
 		sb_str(b, t.held ? " held " : " ");
 		sb_u32(b, t.percent100 / 100u, 1);
 		sb_chr(b, '.');
@@ -84,6 +84,10 @@ static bool tx_line(unsigned i, sbuf_t *b)
 		hd2_number(b, " write us", t.write_us);
 		sb_str(b, hd2_cal.dmr_ok ? " levels ok" : " levels def");
 		return true;
+#if HD2_APRS_TX
+	case 8: case 9: case 10: case 11:	// empty: GPS and APRS start a page of their own (dmr_full.c)
+		return true;
+#endif
 	}
 #endif
 	(void)i;

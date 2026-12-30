@@ -64,11 +64,33 @@ $(if $(filter full steps,$(HD2_CODEC_START)),,$(error HD2_CODEC_START is full or
 MCU_DEFS += -DHD2_CODEC_START_FULL=$(if $(filter full,$(HD2_CODEC_START)),1,0)
 MCU_DEFS += -DHD2_DMR_STOCK_WORDS=$(if $(filter stock,$(HD2_DMR_WORDS)),1,0)
 CONFIG_APRS ?= n
+# The APRS transmit trial (docs/spec/hardware-hd2v3.md 7.20), unproven on the air: GPS, APRS both ways, FM and DMR in one image.
+# Named in full or not built: make HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on
+HD2_APRS_TX ?= off
+$(if $(filter off on,$(HD2_APRS_TX)),,$(error HD2_APRS_TX is off or on, not $(HD2_APRS_TX)))
+ifeq ($(HD2_APRS_TX),on)
+ifneq ($(HD2_TX):$(CONFIG_GPS):$(CONFIG_APRS):$(CONFIG_DMR):$(HD2_GPS_TEST):$(HD2_FM_BENCH),on:y:y:y:off:off)
+$(error HD2_APRS_TX=on requires HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y CONFIG_DMR=y, without HD2_GPS_TEST and HD2_FM_BENCH)
+endif
+# APRDFH on the air. The board stays out of the registry
+BOARD_APRS_TOCALL := H
+BOARD_AFSK_KEY := y
+# The tones' peak a step of the APRS level (0 to 100, 50 to start with). 55 gave 3 kHz at 50 on the RT10 by this route.
+# About half of it here, until the deviation is measured on this radio
+HD2_APRS_AMP ?= 28
+$(if $(filter $(HD2_APRS_AMP),$(shell seq 1 55)),,$(error HD2_APRS_AMP is 1 to 55, not $(HD2_APRS_AMP)))
+# The tones run on TIMER_PA, which this board's DMR never arms: TIMER_AFSK is the transmission's guard (tx_full.c).
+# Packets start at the 0.5 W level. APRS settings saved by another build, which could hold automatic beacons or a higher
+# power nobody chose for a radio that transmits, aren't taken over: a mark of their own
+MCU_DEFS += -DHD2_APRS_TX=1 -DHD2_APRS_AMP=$(HD2_APRS_AMP) -DHRC_AFSK_TIMER=3 -DAPRS_POWER_DEFAULT=1 -DSETTINGS_APRS_STORED=2
+endif
 ifeq ($(CONFIG_APRS),y)
+ifneq ($(HD2_APRS_TX),on)
 ifneq ($(HD2_TX):$(HD2_GPS_TEST):$(CONFIG_DMR),off:off:y)
-$(error HD2 APRS requires HD2_TX=off HD2_GPS_TEST=off CONFIG_DMR=y)
+$(error HD2 APRS requires HD2_TX=off HD2_GPS_TEST=off CONFIG_DMR=y, or HD2_APRS_TX=on)
 endif
 BOARD_APRS_LISTEN_ONLY := y
+endif
 CONFIG_APRS_MAP ?= y
 CONFIG_DUAL_WATCH ?= n
 CONFIG_APRS_IGATE ?= n
@@ -95,8 +117,10 @@ CONFIG_GPS ?= n
 ifeq ($(CONFIG_GPS),y)
 # Keep alternating dual watch out of the shared GPS trial.
 CONFIG_DUAL_WATCH ?= n
+ifneq ($(HD2_APRS_TX),on)
 ifneq ($(HD2_TX):$(HD2_GPS_TEST),off:off)
-$(error Normal GPS requires HD2_TX=off and HD2_GPS_TEST=off)
+$(error Normal GPS requires HD2_TX=off and HD2_GPS_TEST=off, or HD2_APRS_TX=on)
+endif
 endif
 endif
 BOARD_NOT_WRITTEN += BCAST_FM	# the RDA5807 answers on the RF bus, its audio path isn't known

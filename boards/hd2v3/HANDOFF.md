@@ -16,6 +16,11 @@ Use DM-32UV behavior for shared settings. GPS is radio-wide. For dual watch foll
 §7.18. Leave board.rx2 unset. Alternate every 400 ms while idle, hold through calls,
 PTT and the configured reply delay, and skip other-side checks during that delay.
 The dwell is an estimate. Keep dual watch disabled in the GPS trial.
+**APRS transmit trial, code only** — `HD2_APRS_TX=on` with `HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y`. Host tests and
+image checks pass. **Never run on the radio, and the modulation route is unproven.** The owner approved APRS transmission, first
+on a dummy load at 0.5 W. Read README "APRS transmit trial" and spec §7.20 first. Timer 4 is now the guard of every transmission
+and counts a DMR burst's 35 ms too, so the HD2_TX=on image changed as well and wants a short voice and DMR check.
+The receive-only images are byte for byte the same as before.
 **Now installed** — 3e2d5df APRS RX replaced 3188c1b GPS interface RX.
 Joseph received his other radio’s station and verified Stations heard, the APRS
 map, return to the previous channel, audio and shutdown. TX and dual watch
@@ -169,6 +174,16 @@ menu. Each step needs KE0TSE's OK. Stop if a step fails.
   key, a beep or a reception. `HD2_CODEC_START=steps` is the default. To try: one key after 10 s of rest, then several quickly.
 
 ## Questions for the spec side
+
+APRS transmit (§7.20), December 29. Each has a default in use:
+
+1. In FM (0x100 = 0x80, 0x560 = 1), does the modem drive both modulation outputs with 0x104 = 0x034C9860, at the levels of 0x114?
+   Does any pad or mux write separate DMR's modulation from it? Default: as DMR, no extra write.
+2. Does stock ever start the HR_C7000's own FM transmitter, for any tone, and with which 0x500, 0x504 and codec mixer values?
+   Default: the shared driver's.
+3. Does stock put any CPU or codec audio on the air in FM, and by which path? Default: none known.
+4. Does the RF chip's bandwidth (0x30 bits 13:12, the 12.5 kHz set) touch a carrier modulated through its reference and VCO?
+   Default: DMR's 12.5 kHz set for packets on 25 kHz channels too.
 
 - Answered by the spec side in §7.18. Stock uses one two-way tuner. Offer dual watch.
   Verify idle timing and hold behavior on hardware in a later non-GPS test.

@@ -3,9 +3,9 @@
 // Copyright (c) 2026 MM ComTech
 // The transmitter (docs/spec/hardware-hd2v3.md 7.16), at the levels of the radio's own table. FM voice with the channel's
 // sub-audio while PTT is held. DMR voice while PTT is held, and the data that the user asked for: there the shared RF task
-// (dmr_rfburst.h) runs the same key-up and key-down for every burst.
+// (dmr_rfburst.h) runs the same key-up and key-down for every burst. With HD2_APRS_TX, an APRS packet (7.20).
 //
-// live means that the pins and the drive may be up. The limit timer's interrupt, a power off and every failure clear it and
+// live means that the pins and the drive may be up. The guard timer's interrupt, a power off and every failure clear it and
 // switch both off. Every step that raises something checks it with interrupts off, so
 // nothing comes up again after a cut, wherever the radio task was.
 #include "board.h"
@@ -22,9 +22,9 @@
 #endif
 
 enum {
-	LIMIT_ROUND_US = 30000000,	// the timer holds 51 s at most
-	LIMIT_ROUNDS = 6,	// 180 s from before the first pin to the cut
-	LIMIT_ROUNDS_DATA = 1,
+	// From before the first pin to the cut
+	LIMIT_MS = 180000,
+	LIMIT_DATA_MS = 30000,
 	REST_MS = 3000,		// after a transmission, but
 	REST_SENT_MS = 300,	// after one that PTT ended
 	CHECK_MS = 250,	// between looks at the RF chip on air: its bus could be heard in the voice
@@ -37,24 +37,36 @@ enum {
 	// Stock's steps are 8 and 4 turns of a delay loop of unknown length. Ours: 3 ms up, 1.5 ms down
 	UP_US = 50, DOWN_US = 25,
 	BURST_UP_US = 8, BURST_DOWN_US = 5,	// a DMR burst's: 0.5 and 0.3 ms
-	BURST_MAX_US = 35000,	// the PA in one burst, by its own timer
+	BURST_MAX_MS = 35,	// the PA in one burst
 	WAKE_US = 200,		// for the RF task to start, and the pins
 	SPREAD_US = 600,	// how much later than the shortest key-up others came on the bench
 	LEAD_MAX = 35,		// 3.5 ms
 	PTT_TAIL_MS = 1000,	// a DMR call may finish its superframe and its terminator after PTT, no longer
-	LIMIT_TIMER = TIMER_AFSK, LIMIT_IRQ = IRQ_TIMER4,	// the RF task waits on TIMER_BOARD. No APRS in this build
+	// The guard: one timer that nothing else in this image starts, stops, reloads or takes the interrupt of. It ticks
+	// from before the first pin to the end and counts every limit down itself. The RF task waits on TIMER_BOARD, the
+	// glue stops TIMER_PA, and APRS's tones run on TIMER_PA (HRC_AFSK_TIMER in config.mk)
+	GUARD_TIMER = TIMER_AFSK, GUARD_IRQ = IRQ_TIMER4,
+	GUARD_US = 1000,
+	// A packet's longest: 512 bytes of tones (aprs_int.h) at 1200 baud are 3,414 ms, flags before and after included.
+	// Beside its own tones it gets time for the RF chip's set-up, the ramp, the core's 25 ms polls and the FIFO's end
+	PACKET_BITS = 4096, PACKET_BAUD = 1200, PACKET_SPARE_MS = 700,
 };
+#if HD2_APRS_TX
+_Static_assert(HRC_AFSK_TIMER != GUARD_TIMER, "APRS's tones may not share the transmission's guard");
+#endif
 _Static_assert(DRIVE_MAX == 2129, "52 % of the DAC's range");
 
 static const char *volatile cut_by;
 static volatile bool live, was_cut, stopped;	// stopped: the radio is switching off, for good
 static volatile uint32_t began_us, ended_us;
-static volatile uint8_t rounds;	// of the limit timer, left to run
+static volatile uint32_t limit_left, burst_left;	// the guard's ticks to the cut. burst_left 0: no burst is up
+static enum { VOICE, BURSTS, PACKET } kind;		// what the transmission is
 static bool pressed_anew;	// PTT was released since start-up and since the last attempt
 static bool up;			// PTT read as released
 static uint32_t up_since, rest_from;
 static uint32_t rest_ms, checked_at;	// rest_ms 0: none due
 static uint32_t pad;		// channel B's pad as start-up found it
+static const char sent[] = "sent";
 static hd2_tx_diag_t last = { .result = "none" };
 
 // The only writer of the PA drive besides board_rf_safe, and the ceiling
@@ -114,27 +126,22 @@ static void cut(const char *why)
 	hrc_irq_restore(s);
 }
 
-static void limit(void)
+static void guard(void)
 {
-	hrc_timer_ack(LIMIT_TIMER);
-	if (rounds > 1) {
-		--rounds;
-		return;
-	}
-	hrc_timer_stop(LIMIT_TIMER);
-	cut("cut by timer");
+	hrc_timer_ack(GUARD_TIMER);
+	if (burst_left && !--burst_left)
+		cut("burst over 35 ms");
+	if (limit_left && !--limit_left)
+		cut("cut by timer");
+	if (!live)
+		hrc_timer_stop(GUARD_TIMER);
 }
-
-static void burst_limit(void);
 
 void hd2_tx_init(void)
 {
 	pad = IO_DIPLEX2 & IO_DIPLEX2_DAC_B;
-	hrc_irq_register(LIMIT_IRQ, limit);
-	hrc_irq_enable(LIMIT_IRQ, true);
-	// The glue arms this timer only for a board without burst sequences
-	hrc_irq_register(IRQ_TIMER3, burst_limit);
-	hrc_irq_enable(IRQ_TIMER3, true);
+	hrc_irq_register(GUARD_IRQ, guard);
+	hrc_irq_enable(GUARD_IRQ, true);
 }
 
 void hd2_tx_power_off(void)
@@ -148,11 +155,31 @@ bool hd2_tx_live(void)
 	return live;
 }
 
+#if HD2_APRS_TX
+static bool packet_lost;	// the packet ended before the core said so: its tones never count as sent
+static bool packet_done;	// all its tones went out
+static hd2_packet_diag_t packets = { .result = "none" };
+#endif
+
 static void finish(const char *result)
 {
 	kill();
-	hrc_timer_stop(LIMIT_TIMER);
+	hrc_timer_stop(GUARD_TIMER);
+	burst_left = 0;
 	pa_power(false);
+#if HD2_APRS_TX
+	if (kind == PACKET) {
+		hd2_packet_modem_off();
+		packet_lost = result != sent;
+		if (!packet_lost && !packet_done)
+			result = "stopped";	// the core let go before the end: PTT, a key
+		packets.sent += !packet_lost && packet_done;
+		packets.refused += packet_lost && !last.keyed;
+		packets.cut += packet_lost && last.keyed;
+		packets.result = result;
+		packets.ms = last.keyed ? (ended_us - began_us) / 1000u : 0;
+	}
+#endif
 	last.result = result;
 	last.ms = last.keyed ? (ended_us - began_us) / 1000u : 0;
 	rest_ms = REST_MS;
@@ -220,8 +247,8 @@ static uint32_t adjusted_power(uint32_t hz, uint8_t level, uint32_t factory)
 }
 #endif
 
-// The checks and the start of the limit. False: refused, nothing touched
-static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, bool fm)
+// The checks and the start of the guard. False: refused, nothing touched. by_user: without a press of PTT
+static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, uint8_t what, uint32_t limit_ms)
 {
 	bool fresh = pressed_anew;
 	if (!by_user)
@@ -232,10 +259,9 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, 
 	last.before_mv = (uint16_t)battery;
 	uint32_t percent = hd2_cal_power(hz, last.level);
 #ifdef HD2_FM_BENCH
-	if (fm && battery >= BATTERY_LOW_MV)
+	if (what == VOICE && battery >= BATTERY_LOW_MV)
 		percent = hd2_cal_fm_bench(hz, last.level);
 #else
-	(void)fm;
 	if (battery >= BATTERY_LOW_MV)
 		percent = adjusted_power(hz, last.level, percent);
 #endif
@@ -247,20 +273,32 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, 
 	if (last.result != NULL)
 		return false;
 
-	// The limit runs from here, before anything is up
+	// The guard runs from here, before anything is up
 	was_cut = false;
+	kind = what;
+	burst_left = 0;
+	limit_left = limit_ms;
 	live = true;
-	rounds = by_user ? LIMIT_ROUNDS_DATA : LIMIT_ROUNDS;
-	hrc_timer_periodic(LIMIT_TIMER, LIMIT_ROUND_US);
+	hrc_timer_periodic(GUARD_TIMER, GUARD_US);
 	return true;
 }
 
-bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice)
+// FM voice, or with no voice given a packet, which has passed its own checks
+static bool key_up(uint32_t hz, const hd2_voice_t *voice)
 {
-	if (!attempt(hz, level, NULL, false, true))
-		return false;
+#if CONFIG_APRS_RX
+	hd2_listen_pause();
+#endif
 	// 7.16 steps 1 and 2: the receiver off, the RF chip on the frequency and transmitting
-	hd2_carrier_t rf = hd2_rf_carrier(hz, voice, &last.driver);
+	hd2_carrier_t rf;
+#if HD2_APRS_TX
+	if (!voice) {
+		hd2_audio_poll();	// the speaker off, now that a transmission is on
+		hd2_packet_modem_on(hz);
+		rf = hd2_rf_packet(hz, hd2_cal.mic.gain, &last.driver);
+	} else
+#endif
+		rf = hd2_rf_carrier(hz, voice, &last.driver);
 	if (rf != HD2_CARRIER_ON) {
 		finish(rf == HD2_CARRIER_DRIVER ? "driver" : rf == HD2_CARRIER_SPEAKER ? "speaker on" : "RF chip failed");
 		was_cut = false;
@@ -285,6 +323,60 @@ bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice)
 	return true;
 }
 
+bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice)
+{
+	return attempt(hz, level, NULL, false, VOICE, LIMIT_MS) && key_up(hz, voice);
+}
+
+#if HD2_APRS_TX
+// 7.20. The one way to key without a press of PTT in FM: a packet of a known length, from the core's APRS job alone
+// (hal_afsk_t.tx_key). The microphone stays off, and the limit is this packet's own
+bool hd2_tx_start_packet(uint32_t hz, uint8_t level, uint16_t nbits, const char *mode)
+{
+	packet_lost = packet_done = false;
+	if (mode == NULL && (nbits == 0 || nbits > PACKET_BITS))
+		mode = "length";
+	if (mode == NULL && !hrc_pin_read(HD2_PTT))
+		mode = "PTT down";
+	uint32_t tones_ms = nbits * 1000u / PACKET_BAUD + 1;
+	bool ok = attempt(hz, level, mode, true, PACKET, tones_ms + PACKET_SPARE_MS);
+	packets.tones_ms = (uint16_t)tones_ms;
+	if (!ok) {
+		packets.refused++;
+		packets.result = last.result;
+		packets.ms = 0;
+		return false;
+	}
+	packets.result = "on air";
+	return key_up(hz, NULL);
+}
+
+bool hd2_tx_packet_ready(void)
+{
+	return !stopped && !live && hrc_pin_read(HD2_PTT) && hal_millis() - rest_from >= rest_ms && hd2_rf_ok();
+}
+
+bool hd2_tx_packet_live(void)
+{
+	return live && kind == PACKET && last.keyed;
+}
+
+bool hd2_tx_packet_lost(void)
+{
+	return packet_lost || (kind == PACKET && was_cut);
+}
+
+void hd2_tx_packet_done(void)
+{
+	packet_done = hd2_tx_packet_live();
+}
+
+void hd2_tx_packet_diag(hd2_packet_diag_t *d)
+{
+	*d = packets;
+}
+#endif
+
 static bool sending;			// the transmission is DMR
 static volatile bool burst;		// its PA is up, or going up
 static uint32_t bursts_before, late_before;
@@ -292,13 +384,6 @@ static bool by_user_now;		// the bursts are the user's data, so PTT doesn't end 
 static uint8_t lead;			// kept for all: the RF task learns the modem's timing at one lead. It only grows
 static uint32_t slowest;		// the longest key-up measured, us
 static bool listening, quiet;		// the RF chip has its receive values back. No burst at the last look
-
-static void burst_limit(void)
-{
-	hrc_timer_stop(TIMER_PA);
-	if (burst)
-		cut("burst over 35 ms");
-}
 
 // RF task. The lead has the ramp done at the first symbol
 static void burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
@@ -312,7 +397,7 @@ static void burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
 		return;
 	}
 	burst = true;
-	hrc_timer_oneshot(TIMER_PA, BURST_MAX_US);
+	burst_left = BURST_MAX_MS;
 	if (raise(HD2_PA_EN, true) && raise(HD2_UHF, last.hz >= 400000000u) && raise(HD2_TX_ON, true))
 		ramp(last.drive, true, BURST_UP_US);
 }
@@ -327,8 +412,8 @@ static void burst_off(hrc_rfburst_wait_fn wait)
 		hrc_pin_write(HD2_PA_EN, false);
 	}
 	burst = false;
+	burst_left = 0;
 	hrc_irq_restore(s);
-	hrc_timer_stop(TIMER_PA);
 	// Once a transmission: does the chip still hold its transmit state
 	if (live && !last.keyed) {
 		last.keyed = true;
@@ -375,7 +460,7 @@ bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 		++last.blocked;
 		return false;
 	}
-	if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, false))
+	if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, BURSTS, by_user ? LIMIT_DATA_MS : LIMIT_MS))
 		return false;
 	hd2_audio_poll();	// the speaker off, now that a transmission is on
 	uint8_t gain = hd2_cal.mic.gain;
@@ -417,8 +502,7 @@ static void stop_dmr(void)
 	cut_short |= was_cut;
 	was_cut = false;
 	last.keyed = true;	// for the length
-	finish(cut_short ? cut_by : "sent");
-	hrc_timer_stop(TIMER_PA);
+	finish(cut_short ? cut_by : sent);
 	burst = false;
 	if (!cut_short)
 		rest_ms = REST_SENT_MS;
@@ -452,7 +536,7 @@ void hd2_tx_stop(void)
 	hrc_irq_restore(s);
 	bool cut_short = was_cut;
 	was_cut = false;
-	finish(cut_short ? cut_by : "sent");
+	finish(cut_short ? cut_by : sent);
 	if (!cut_short)
 		rest_ms = REST_SENT_MS;
 }
@@ -477,7 +561,7 @@ bool hd2_tx_poll(void)
 		if (live)
 			return false;
 	}
-	if (was_cut || (live && released)) {
+	if (was_cut || (live && released && kind == VOICE)) {	// a packet ends with its tones
 		hd2_tx_stop();
 		return true;
 	}
@@ -511,5 +595,8 @@ void hd2_tx_diag(hd2_tx_diag_t *d)
 void hd2_tx_diag_reset(void)
 {
 	last.count = last.blocked = 0;
+#if HD2_APRS_TX
+	packets.sent = packets.refused = packets.cut = 0;
+#endif
 }
 #endif
