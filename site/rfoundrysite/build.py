@@ -72,6 +72,7 @@ DOC_ORDER = ("hardware", "install", "codec", "bringup")
 # image tools/bundle_hd2.py's. codeplug: its flash map (boards/hd2v3/full/board_full.c there) as boards.py gives a board's. end: with the
 # ID database in the upper half of its chip; the radio itself reports less when it has less (codeplug/transport.js)
 OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "page": "static/hd2/index.html",
+		 "image": "static/img/radios/hd2v3.svg",
 		 "codeplug": {"base": 0x200000, "end": 0x16FF000, "tftp": False, "names": ["HD2-V3", "hd2v3"]}}]
 
 

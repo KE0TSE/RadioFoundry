@@ -177,3 +177,13 @@ test("a version link to an older version: the build leaves out the features that
 	await p.press("Next", 100);
 	assert.equal(p.step(), "Connect");
 });
+
+test("the HD2 card shows its photo and opens the dedicated installer", async () => {
+	const p = await openPage("");
+	await p.press("Install");
+	const card = p.root.all().find((e) => e.tagName === "A" && e.textContent.includes("HD2 V3"));
+	assert.ok(card.attrs.href.endsWith("static/hd2/index.html"));
+	const photo = card.all().find((e) => e.tagName === "IMG");
+	assert.ok(photo.attrs.src.endsWith("static/img/radios/hd2v3.svg"));
+	assert.equal(photo.attrs.alt, "");
+});

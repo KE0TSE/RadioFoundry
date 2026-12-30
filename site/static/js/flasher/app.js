@@ -1178,6 +1178,7 @@ function radioView() {
 		h("span", { class: "small" }, ok ? t(`status.${r.status}`) : t("flash.radio.not_yet")),
 		...variantLines(r));
 	}), S.task === "help" ? [] : S.data.others.map((r) => h("a", { class: "choice", href: ROOT + r.page },	// a radio with its own page
+		r.image ? h("img", { src: ROOT + r.image, alt: "" }) : null,
 		h("strong", {}, r.name), h("span", { class: "small" }, t("status.testing")))));
 	const detect = button(t("flash.radio.detect"), async () => {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
