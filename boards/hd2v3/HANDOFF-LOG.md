@@ -978,3 +978,14 @@ nothing while transmitting and says so on a radio with one level. Monitor toggle
 an FM channel, where a hold could only add to it and SK1 was the way out.
 Tests: test_full.c holds the key through the scan and the gesture engine (one event a hold, no power step), uiFlowTest has the wrap, FM,
 lock, transmit and dual watch cases. full-test and image-check passed for the APRS trial and the receive-only GPS and APRS profile.
+
+## APRS trial v2, 8df097b3 · owner hardware results, December 30, 2026
+
+Installed over 3e2d5df: 192 blocks in 94 s, none written again, none wrong after, no repeats. The owner's report says "Everything worked in
+every step. All testing passed". The page's steps were: one position packet (tones, decode), an FM and a DMR call both ways, dual watch with
+FM on A and DMR on B, a text on the unselected side with its delivery and the answer, a private call and the return to the talkgroup, a
+call alert and a radio check, and the APRS map pausing dual watch. Don't ask for these again.
+
+The report has no figures. Still not measured: packet deviation (`HD2_APRS_AMP=28` stays an estimate), power per level on packets, the
+packet counters on Diagnostics. The top key wasn't a test step of its own. Not covered: P25, NXDN and YSF on a real signal, a long time idle,
+APRS messages with their acknowledgment, automatic beacons.

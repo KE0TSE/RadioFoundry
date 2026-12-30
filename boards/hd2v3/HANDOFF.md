@@ -27,7 +27,8 @@ image checks pass. **Never run on the radio, and the modulation route is unprove
 on a dummy load at 0.5 W. Read README "APRS transmit trial" and spec §7.20 first. Timer 4 is now the guard of every transmission
 and counts a DMR burst's 35 ms too, so the HD2_TX=on image changed as well and wants a short voice and DMR check.
 The receive-only images are byte for byte the same as before.
-**Now installed** — 3e2d5df APRS RX replaced 3188c1b GPS interface RX.
+**Now installed** — 8df097b3 APRS transmit trial v2 replaced 3e2d5df. The owner reports every step passed (HANDOFF-LOG.md, December 30).
+Before it: 3e2d5df APRS RX replaced 3188c1b GPS interface RX.
 Joseph received his other radio’s station and verified Stations heard, the APRS
 map, return to the previous channel, audio and shutdown. TX and dual watch
 remain off. Packet reception rate is unmeasured.
