@@ -228,7 +228,8 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 ## Next work in priority order
 
 1. **Power levels.** Both firmware versions had low indications. VHF High uses the same drive
-   with either rounding rule, yet the runs differed by 1.05 W. Before tuning, check repeatability
+   with either rounding rule, yet the runs differed by 1.05 W. Owner reports 100% charge on stock.
+   The latest offline build adds pre-key and loaded FM millivolts on page 4. Check repeatability
    at VHF High with stock still installed, noting battery state and consistent meter setup.
    Check the whole-percent baseline before revising any private profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.

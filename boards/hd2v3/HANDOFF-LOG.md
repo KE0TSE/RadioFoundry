@@ -617,3 +617,9 @@ distinct from displayed zero. Neither establishes zero RF. Separate sessions, ba
 temperature not controlled. Power tile 1 read higher in all five in-range pairs. VHF High
 uses an integer drive already, so truncation cannot explain that difference. The newer
 whole-percent build has not been measured. No tuning, installation or push.
+
+- December 29 · Owner reported 100% charge for the stock FM comparison. No loaded voltage
+  was recorded and the earlier Power tile 1 charge is unknown. Local a45fab6 captures pre-key
+  and first successful FM poll voltage on page 4. One loaded sample cannot establish minimum
+  voltage. No change to drive or safety limits. Normal and synthetic bench TX each passed six
+  codec cases, including simulated sag. Normal TX passed image and stack checks. No install or push.

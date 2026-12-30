@@ -128,6 +128,7 @@ The fourth Diagnostics page (`*` three times) shows the last attempt:
 | `Low 16.00% dac655 ok15` | Level (`held` if the battery lowered it), drive, and the usable levels as a sum: 1, 2, 4, 8 from the lowest |
 | `tx ms 30= 0A=` | Length, then RF chip registers read back: 7046 or 6046 and 4380 on FM, 4046 and 4381 on DMR |
 | `41= 59= 58= 3A=` | More of them, FM only |
+| `mV pre 8000 FM 7510` | Battery millivolts before keying and at the first successful FM check around 250 ms. Example only. A dash pair means no loaded reading. This sample does not change drive. |
 | `bursts up / late` | DMR bursts, shortest and longest time to full power in us, bursts that ended late (0 is right) |
 | `lead write us` | DMR lead in tenths of a ms, one RF chip write in us, and whether the DMR levels are the radio's own. The longest `up` has to stay under the lead plus 850 us. The next transmission's lead grows if it didn't |
 
