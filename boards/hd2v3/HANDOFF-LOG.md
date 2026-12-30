@@ -960,3 +960,12 @@ By owner's instruction dual watch is in the `HD2_APRS_TX=on` image. The receive-
 
 Built without a translation, the default and receive trial images are byte for byte those of b6f1bb99. With Spanish only the
 numbers of text keys differ, since three texts are new. The idle task has the least stack room, 120 bytes past the margin.
+
+## December 29, 2026, night · private installer for the APRS trial · not run on the radio
+
+Spec side reviewed the diff from b6f1bb99, repeated full-test and image-check for the trial and the receive-only profile (all pass) and built
+both images from 753598d1, clean tree. Trial 692,140 bytes, SHA-256 19715c9f8c62…, receive-only 506,496 bytes, 104037c52903….
+The owner's private install page ("HD2 MM ComTech APRS Trial v1", not in Git) holds both and restores the original. On a simulated radio
+install, upgrade, switch, restore, cut-off, bad and flaky writes and wrong files behaved, and nothing outside the application area could be
+written. It doesn't know 3e2d5df by name and asks before replacing it.
+Bluetooth pin facts are in spec 7.22. Next: the owner's session on a dummy load, starting with the first packet.
