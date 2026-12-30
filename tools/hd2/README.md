@@ -88,11 +88,15 @@ measurements](../../docs/spec/hardware-dm1701.md#55-mode-tables-data) and
 
 | Stage | Evidence on the HD2 V2 GPS |
 | --- | --- |
-| RF tune and bandwidth | The RF chip identifies as `0x1846` and the PLL locked. The initial DMR control word `0x6026` used a 25 kHz analog filter with a 12.5 kHz DSP filter. The HD2 profile now sets both to 12.5 kHz (`0x4026`) and bypasses the voice low-pass, voice high-pass, and de-emphasis stages (`0x58` = `0x9CFD`). Verify the RF control and filter readbacks. |
-| Modem clocks and resets | The radio read `SYS_SOFT_RSTN = 0x1FF` and `CLK_MGR_GATES = 0x00FF07FF`. The modem's PHY and protocol blocks are out of reset. The AF test build counted 14 receive-slot and 20 system interrupts in one observation, with no voice headers. Diagnostics reports work mode, Layer 2 mode and receive control. |
+| RF tune and bandwidth | The RF chip identifies as `0x1846` and the PLL locked. The initial DMR control word `0x6026` used a 25 kHz analog filter with a 12.5 kHz DSP filter. The updated build read back `0x4026` (both filters at 12.5 kHz) and `0x58 = 0x9CFD` (voice low-pass, high-pass, and de-emphasis bypassed). |
+| Modem clocks and resets | The radio read `SYS_SOFT_RSTN = 0x1FF` and `CLK_MGR_GATES = 0x00FF07FF`. Its PHY and protocol blocks are out of reset. Current modem readbacks are work mode `0x6E`, Layer 2 mode `0xC0`, receive control `0x40`, RF mode `0x03268860` and ADC control `0x41C3`. The earlier AF test build counted 14 receive-slot and 20 system interrupts in one observation, with no voice headers. |
 | Discriminator and AF gain | The AF test changed idle phase from `-1213/-1213` to `1216/-1213`. Confirm that the phase follows a known signal, then measure centering, polarity and decode quality at several signal levels. |
 | DMR framing | Check the received color code on clear simplex. Require a voice header, voice bursts and decoded frames. Check both numbered slots in dual-capacity direct mode or through a repeater. Use both direct-mode and repeater signals to test their sync patterns. |
 | Codec and speaker | The radio accepted the preserved stock AMBE+2 code and tables and reports `dmr.codec=1`. Confirm understandable speech on the HD2 speaker, then check that the speaker closes between calls and after switching back to FM. |
+
+Two Baofeng test calls after the bandwidth correction raised raw RSSI to 91.
+The HD2's receive interrupt, call, and voice counters stayed at zero and its
+phase extrema stayed at `1216/-1213` throughout the capture.
 
 Register references are the [AT1846S programming guide v1.4](https://www.opengd77.com/downloads/datasheets/AT1846S/AT1846S-ProgrammingGuide-1.4.pdf)
 and the [HR_C7000 user manual](https://www.connectsystems.com/products/top/radios/CS120D/HR_C7000%20Document%201.pdf).
