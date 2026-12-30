@@ -17,7 +17,7 @@ bootloader and the programming cable. Both chips are backed up.
 | Everyday build under bench test, power tile verified on VHF and UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
-**Power levels first.** Owner restored factory firmware for a side-by-side meter comparison.
+**Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
 Power tile 1 used fractional drive. The new whole-percent baseline (1c46e17) has no hardware results yet.
 The old private trial rows no longer match. Keep bench trims disabled pending measurements.
 Both bands keyed all four levels. The half-watt indications on both bands and UHF Low were below meter range.
@@ -227,9 +227,10 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **Power levels.** Compare stock FM forward readings at 146.550 and 446.050 MHz with the
-   original Power tile 1 readings. Treat sub-range indications as unquantified. Check the new
-   whole-percent baseline before revising any private profile. Do not extrapolate High.
+1. **Power levels.** Both firmware versions had low indications. VHF High uses the same drive
+   with either rounding rule, yet the runs differed by 1.05 W. Before tuning, check repeatability
+   at VHF High with stock still installed, noting battery state and consistent meter setup.
+   Check the whole-percent baseline before revising any private profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
    Target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.
    Each row holds four factory percentages and three nonnegative additions, all in hundredths of a

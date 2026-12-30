@@ -602,3 +602,18 @@ past detail matters. Add new entries at the end.
   passed all six codec cases each. Normal TX linked and passed image-check and stack-check,
   with no trial symbols. Old private profiles deliberately left unmatched. No hardware result,
   installer or push. Await stock meter comparison.
+
+### December 29 · Owner's FM comparison, Surecom SW-33PLUS and dummy load
+
+| MHz | Firmware | Half watt | Low | Mid | High |
+|---|---|---:|---:|---:|---:|
+| 146.550 | Stock | 0.0* | 0.25 | 3.99 | 7.89 |
+| 146.550 | Power tile 1 | 0.01* | 0.57 | 4.23 | 8.94 |
+| 446.050 | Stock | No detection | 0.0* | 2.20 | 6.69 |
+| 446.050 | Power tile 1 | 0* | 0.04* | 2.48 | 7.35 |
+
+Watts as displayed. Asterisks mark readings below the stated 0.1 W range. No detection is
+distinct from displayed zero. Neither establishes zero RF. Separate sessions, battery and
+temperature not controlled. Power tile 1 read higher in all five in-range pairs. VHF High
+uses an integer drive already, so truncation cannot explain that difference. The newer
+whole-percent build has not been measured. No tuning, installation or push.
