@@ -146,7 +146,7 @@ static void __attribute__((noinline)) take_codeplug(const settings_t *st, const 
 		return;
 	}
 	settings_t *s = settings_begin();
-	if (s->aprs_stored != 1) {
+	if (s->aprs_stored != SETTINGS_APRS_STORED) {
 		aprs_cfg_store_defaults(s);	// so they can be stored
 	}
 	if (new_path) {

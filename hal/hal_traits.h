@@ -43,6 +43,12 @@
 #define RFOUNDRY_HELD_STAR_QUICK	1
 #endif
 
+// The board keys its transmitter for an APRS packet through a hook of its own (hal_afsk_t.tx_key): its tx() in FM is for
+// voice alone
+#ifndef RFOUNDRY_AFSK_KEY
+#define RFOUNDRY_AFSK_KEY	1
+#endif
+
 // The radio only receives: no transmitter written, or none allowed. The modem glue refuses every transmission, and what
 // only a transmission runs (the modem's slot and physical layer transmit, the voice encoders) isn't built. Off when not given
 #ifndef RFOUNDRY_RX_ONLY

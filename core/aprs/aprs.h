@@ -30,6 +30,10 @@
 #define APRS_SSID_DEFAULT	7		// handheld
 #define APRS_DMR_DST_DEFAULT	310999u		// BrandMeister's APRS gateway, <master MCC>999 (310999 for US masters); 5057 retired 2019-03-01
 #define APRS_LEVEL_DEFAULT	50
+// The Power setting to start with: 0 as the channel, n the board's level n - 1. A board.mk may set it
+#ifndef APRS_POWER_DEFAULT
+#define APRS_POWER_DEFAULT	0
+#endif
 #define APRS_TXDELAY_DEFAULT	30		// 300 ms of flags
 #define APRS_INTERVAL_DEFAULT	600		// s, when automatic beacons are turned on without SmartBeaconing
 #define APRS_STATUS_MAX		40

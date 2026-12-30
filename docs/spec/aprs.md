@@ -155,6 +155,9 @@ the radios apart: each board's `board.toml` sets it (`aprs_tocall`, [board-regis
 `tools/boards.py check` keeps it unique. A character stays with its radio for good, so the list can later name the
 model per character. `0` is no radio: the host tests build without a board. The debug link shows the tocall in use as `aprs.tocall`.
 
+A board outside the registry has no `board.toml`. It can receive with the `0`; to transmit it names a character no other
+board has in `BOARD_APRS_TOCALL`, and the build stops without one.
+
 ### 4.3 Received (RX builds)
 
 Positions (plain, compressed, with and without timestamps), Mic-E (the destination field's latitude and message bits,
@@ -176,7 +179,10 @@ on RF for the iGate rules (section 9.1).
 `board.afsk` is NULL on boards without a tone path. A board that can only receive sets the `rx_*` members and leaves
 `tx_start` NULL. Without a transmit path the reason is "no AFSK" and only DMR positions go out. The optional
 `tx_ready` returns false while the board can't send AFSK, for example when a unit carries an RF part without the tone
-path. The core checks `tx_ready` before keying up, so a refusal never leaves a bare carrier on air.
+path. The core checks `tx_ready` before keying up, so a refusal never leaves a bare carrier on air. A board whose FM `tx()` is
+for voice alone (it takes a press of PTT and opens the microphone) sets the optional `tx_key` and `BOARD_AFSK_KEY := y`
+([build-config.md](../build-config.md)): the APRS job then keys through it in place of `tx()`, after the same inhibit, battery
+and test limit checks, with the packet's length in symbols so the board can bound the carrier.
 
 ### 5.2 Transmit
 
@@ -482,7 +488,8 @@ debug link (`rfoundry_debug.py aprs set`) and later by qdmr through the native c
 
 ## 11. Settings
 
-`settings_t` (`core/settings/settings.h`), taken only when `aprs_stored` is 1, else the defaults: `aprs_flags`
+`settings_t` (`core/settings/settings.h`), taken only when `aprs_stored` is `SETTINGS_APRS_STORED` (1 unless a board's trial
+build names another, so it doesn't take over what an earlier build saved), else the defaults: `aprs_flags`
 (TX, SmartBeaconing, compressed, after PTT, boot, KISS, narrow, RX), `aprs_flags2` (iGate, iGate TX, messaging, UDT,
 to APRS-IS, mute; the DMR and YSF position bits are the position service's), `aprs_region`, `aprs_ssid`, `aprs_freq_hz`, `aprs_dmr_dst`, `aprs_interval_s`, `aprs_distance_m`,
 `aprs_symbol`, `aprs_path`, `aprs_level`, `aprs_power` (0 = the radio's current level, n = the board's level n - 1),

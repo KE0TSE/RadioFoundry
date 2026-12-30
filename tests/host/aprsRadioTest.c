@@ -600,6 +600,67 @@ static void test_afsk_not_ready(void)
 	wait_idle();
 }
 
+// A board that keys packets by a hook of its own (hal_afsk_t.tx_key): never by the voice's tx(), after the same checks, and
+// PTT takes tx() as ever. A packet the board has cut isn't counted as sent
+static struct {
+	int calls;
+	bool wide;
+	uint16_t nbits;
+	uint8_t power;
+} pkey;
+static bool a_tx_key(uint32_t hz, bool wide, uint8_t power, uint16_t nbits)
+{
+	pkey.calls++;
+	pkey.wide = wide;
+	pkey.nbits = nbits;
+	pkey.power = power;
+	hw.keyed = hz == APRS_HZ;
+	return hw.keyed && !hw.tx_fail;
+}
+
+static void test_board_keys_packets(void)
+{
+	reset();
+	memset(&pkey, 0, sizeof(pkey));
+	fake_afsk.tx_key = a_tx_key;
+	aprs_set_test_call("Q1TST");
+	configure(60, false);
+	sm.set.tx_inhibit = true;
+	run(70u * 1000u);
+	CHECK(pkey.calls == 0 && hw.starts == 0);	// the TX inhibit holds it back
+	sm.set.tx_inhibit = false;
+#if CONFIG_DEBUGLINK
+	static const uint32_t other = CH_HZ;
+	CHECK(tx_limit_set(false, &other, 1));
+	run(12u * 1000u);
+	CHECK(pkey.calls == 0 && hw.starts == 0);	// so does the test TX limit
+	CHECK(tx_limit_set(false, NULL, 0));
+#endif
+	CHECK(wait_start(1, 40000));
+	wait_idle();
+	aprs_view_t v;
+	aprs_get_view(&v);
+	CHECK(pkey.calls == 1 && hw.tx_calls == 0 && hw.starts == 1 && nframes == 1 && v.rf_sent == 1);
+	CHECK(pkey.wide && pkey.nbits == hw.nbits && pkey.nbits != 0 && pkey.power == sm.view.power);
+	CHECK(sm.view.state == RS_IDLE && hw.rx_hz == CH_HZ && !hw.keyed);
+
+	// The board's guard ended it: it reports busy until the core lets go, on the request the board posts
+	hw.afsk_stuck = true;
+	uint32_t sent = v.rf_sent;
+	CHECK(wait_start(2, 80000));
+	req(RREQ_PTT, 0);
+	aprs_get_view(&v);
+	CHECK(v.rf_sent == sent && v.rf_failed != 0 && sm.view.state == RS_IDLE && hw.rx_hz == CH_HZ && !hw.keyed);
+	hw.afsk_stuck = false;
+
+	int packets = pkey.calls;
+	req(RREQ_PTT, 1);
+	CHECK(hw.tx_calls == 1 && hw.tx_hz == CH_HZ && pkey.calls == packets);
+	req(RREQ_PTT, 0);
+	run(100);
+	fake_afsk.tx_key = NULL;
+}
+
 static void test_min_interval(void)
 {
 	reset();
@@ -1784,7 +1845,7 @@ static void test_codeplug_path(void)
 	CHECK(c.path == APRS_PATH_WIDE2);
 	settings_t st;
 	settings_read(&st);
-	CHECK(st.aprs_stored == 1 && st.aprs_path == APRS_PATH_WIDE2 && settings_aprs_cp_path(&st) == APRS_PATH_WIDE2 + 1u);
+	CHECK(st.aprs_stored == SETTINGS_APRS_STORED && st.aprs_path == APRS_PATH_WIDE2 && settings_aprs_cp_path(&st) == APRS_PATH_WIDE2 + 1u);
 	// The menu changes it: the codeplug's unchanged path doesn't take it back
 	c.path = APRS_PATH_WIDE2_2;
 	aprs_set_cfg(&c, now);
@@ -1977,7 +2038,7 @@ static void test_codeplug_freq_first_take(void)
 	s->aprs_cp_freq = 0;
 	settings_end(now);
 	settings_read(&st);
-	CHECK(st.aprs_stored == 1 && st.aprs_region == APRS_REGION_EU && st.aprs_cp_freq == 0);
+	CHECK(st.aprs_stored == SETTINGS_APRS_STORED && st.aprs_region == APRS_REGION_EU && st.aprs_cp_freq == 0);
 	cp_hz = 145570000u;			// a record from before the marker holds a frequency
 	cp_serial++;
 	run(200);
@@ -2013,7 +2074,7 @@ static void test_codeplug_freq_first_take_default(void)
 	s->aprs_cp_freq = 0;
 	settings_end(now);
 	settings_read(&st);
-	CHECK(st.aprs_stored == 1 && st.aprs_region == APRS_REGION_NA && st.aprs_cp_freq == 0);
+	CHECK(st.aprs_stored == SETTINGS_APRS_STORED && st.aprs_region == APRS_REGION_NA && st.aprs_cp_freq == 0);
 	cp_hz = 145570000u;			// ... and a record that holds another frequency
 	cp_serial++;
 	run(200);
@@ -2582,6 +2643,7 @@ int main(void)
 	test_beacon_on_air();
 	test_tx_limit();
 	test_afsk_not_ready();
+	test_board_keys_packets();
 	test_min_interval();
 	test_busy_channel();
 	test_retry_wait_uptime();

@@ -36,6 +36,9 @@ void aprs_cfg_default(aprs_cfg_t *c)
 	c->interval_s = APRS_INTERVAL_DEFAULT;
 	c->smart = true;
 	c->level = APRS_LEVEL_DEFAULT;
+	if (APRS_POWER_DEFAULT != 0) {
+		c->power = APRS_POWER_DEFAULT;
+	}
 	c->txdelay = APRS_TXDELAY_DEFAULT;
 	c->via = APRS_VIA_RF;
 	c->dmr_dst = APRS_DMR_DST_DEFAULT;
@@ -45,7 +48,7 @@ void aprs_cfg_default(aprs_cfg_t *c)
 static void cfg_from_settings(const settings_t *s, aprs_cfg_t *c)
 {
 	aprs_cfg_default(c);
-	if (s->aprs_stored != 1) {
+	if (s->aprs_stored != SETTINGS_APRS_STORED) {
 		return;
 	}
 	uint8_t f = s->aprs_flags, f2 = s->aprs_flags2;
@@ -113,7 +116,7 @@ static void cfg_to_settings(const aprs_cfg_t *c, settings_t *s)
 	s->aprs_power = c->power;
 	s->aprs_txdelay = c->txdelay;
 	s->aprs_misc = (uint8_t)((s->aprs_misc & 0xF0u) | (c->via & 3u) | ((c->digi & 3u) << 2));
-	s->aprs_stored = 1;
+	s->aprs_stored = SETTINGS_APRS_STORED;
 }
 
 void aprs_cfg_store_defaults(settings_t *s)

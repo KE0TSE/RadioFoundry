@@ -104,7 +104,7 @@ MCU_DEFS += $(OPTION_DEFS)
 MCU_DEFS += -DRFOUNDRY_HWOPTS=$(if $(filter y,$(BOARD_HWOPTS)),1,0)
 # Hardware traits few boards share (hal/hal_traits.h): a board that has one says BOARD_<TRAIT> := y in its board.mk
 # (BOARD_NO_PCM in its config.mk). The others build none of the code for it
-BOARD_TRAITS := PACKET_MODEM NO_PCM SLOPE_TAP VOLUME_B TEMP HELD_STAR_QUICK RX_ONLY
+BOARD_TRAITS := PACKET_MODEM NO_PCM SLOPE_TAP VOLUME_B TEMP HELD_STAR_QUICK AFSK_KEY RX_ONLY
 MCU_DEFS += $(foreach t,$(BOARD_TRAITS),-DRFOUNDRY_$(t)=$(if $(filter y,$(BOARD_$(t))),1,0))
 # APRS receive from the shared PCM stream: a board whose audio tap gives FM receive audio (hal_audio_tap.h
 # AUDIO_TAP_FM_RX) says BOARD_APRS_TAP := y in its board.mk. The others receive through board.afsk and build no stream
@@ -115,10 +115,17 @@ MCU_DEFS += -DRFOUNDRY_APRS_TAP=$(if $(filter y,$(BOARD_APRS_TAP)),1,0)
 APRS_TOCALL_ID := $(shell sed -n "s/^aprs_tocall[ 	]*=[ 	]*[\"']\([^\"']*\)[\"'].*/\1/p" boards/$(BOARD)/board.toml 2>/dev/null)
 # A board outside the registry (BOARD_UNLISTED := y in its board.mk, tools/boards.py board_dirs) has no board.toml and no
 # tocall. Only explicitly receive-only ports can listen without an on-air identifier.
+# One that transmits names its character in BOARD_APRS_TOCALL, which no board in the registry may have
 ifeq ($(BOARD_UNLISTED),y)
 APRS_TOCALL_ID := 0
 ifneq ($(BOARD_APRS_LISTEN_ONLY):$(BOARD_RX_ONLY):$(CONFIG_APRS_RX),y:y:y)
-$(if $(filter y,$(CONFIG_APRS)),$(error BOARD=$(BOARD) has no board.toml, so no APRS tocall: CONFIG_APRS=n))
+ifeq ($(CONFIG_APRS),y)
+APRS_TOCALL_ID := $(filter 1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z,$(BOARD_APRS_TOCALL))
+$(if $(filter 1,$(words $(APRS_TOCALL_ID))),,$(error BOARD=$(BOARD) has no board.toml, so no APRS tocall: CONFIG_APRS=n, or \
+	one character 1-9 or A-Z in BOARD_APRS_TOCALL))
+$(if $(shell grep -ls '^aprs_tocall[ 	]*=[ 	]*.$(APRS_TOCALL_ID).' boards/*/board.toml),$(error BOARD_APRS_TOCALL=$(APRS_TOCALL_ID) \
+	is another board's))
+endif
 endif
 else ifeq ($(filter $(APRS_TOCALL_ID),1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z),)
 $(error boards/$(BOARD)/board.toml: aprs_tocall "$(APRS_TOCALL_ID)" is not one character 1-9 or A-Z (docs/dev/board-registry.md))

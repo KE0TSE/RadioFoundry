@@ -17,6 +17,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "hal_traits.h"
 
 // A board's receive rate, checked against the build's AFSK_RATE_MAX (Makefile; a board.mk may raise it), which sizes
 // the demodulator: a faster rate fails the build here, not the receiver's start on the radio
@@ -44,6 +45,12 @@ typedef struct {
 	// Optional: false when the radio can't send AFSK now (a part fitted without the tone path), checked before the
 	// core keys up, so a refusal never leaves a bare carrier. NULL: always ready
 	bool (*tx_ready)(void);
+#if RFOUNDRY_AFSK_KEY
+	// Optional: the key-up for one packet of nbits symbols, called in place of hal_radio_t.tx() and after the same checks
+	// of the core. For a board whose tx() in FM is for voice alone: it takes a press of PTT there and opens the
+	// microphone. hal_radio_t.tx_off() ends it, as it does a voice transmission. wide: a 25 kHz channel. False: not keyed
+	bool (*tx_key)(uint32_t hz, bool wide, uint8_t power, uint16_t nbits);
+#endif
 
 	// Optional receive path (NULL / 0 when there is none). Set the rate with HAL_AFSK_RX_RATE()
 	uint32_t rx_rate_hz;

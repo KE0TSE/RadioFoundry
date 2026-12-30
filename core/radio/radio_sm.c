@@ -1878,6 +1878,26 @@ static bool key_tx(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t pow
 	return board.radio->tx(hz, bw, power, tone);
 }
 
+#if CONFIG_APRS_AFSK && RFOUNDRY_AFSK_KEY
+// The key-up for the APRS job's packet: key_tx with its checks, but by the board's own hook for packets where it has one
+static bool key_packet(const radio_sm_t *sm, uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
+{
+	if (board.afsk->tx_key == NULL) {
+		return key_tx(sm, hz, bw, power, tone);
+	}
+	if (tx_held(sm)) {
+		return false;
+	}
+	if (!tx_limit_allows(hz)) {
+		tx_limit_refused(hz);
+		return false;
+	}
+	return board.afsk->tx_key(hz, bw == RADIO_BW_25K, power, sm->aprs_job.nbits);
+}
+#elif CONFIG_APRS_AFSK
+#define key_packet	key_tx
+#endif
+
 static uint8_t tx_check(const radio_sm_t *sm)
 {
 	const channel_t *ch = &sm->view.ch;
@@ -6878,7 +6898,7 @@ static void aprs_rf_service(radio_sm_t *sm, const radio_status_t *st, uint32_t n
 		changed(sm);
 		// APRS's own power level when it has one, else the radio's current one (a temporary change included), as for
 		// PTT. The settings' default (the board's default power) ignored a lowered level
-		if (!key_tx(sm, sm->aprs_job.hz, sm->aprs_job.narrow ? RADIO_BW_12K5 : RADIO_BW_25K,
+		if (!key_packet(sm, sm->aprs_job.hz, sm->aprs_job.narrow ? RADIO_BW_12K5 : RADIO_BW_25K,
 				     aprs_tx_power(sm->view.power), &none)) {
 			aprs_rf_end(sm, APRS_RF_NO_KEY, now_ms);
 		}

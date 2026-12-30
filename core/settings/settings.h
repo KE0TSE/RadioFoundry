@@ -155,7 +155,7 @@ typedef struct {
 	uint8_t volume;			// speaker volume on radios without a knob: 0 = the default, else 0x80 | (step + 1)
 					// (step 0..RADIO_VOLUME_MAX, 0 = mute); 1..11 = a step 0..10 of the first version
 					// (was reserved6, radio.h RADIO_VOLUME_*, radio_volume_step)
-	// APRS (core/aprs/aprs.h aprs_cfg_t, docs/spec/aprs.md 11); taken only when aprs_stored is 1, else the defaults
+	// APRS (core/aprs/aprs.h aprs_cfg_t, docs/spec/aprs.md 11); taken only when aprs_stored is SETTINGS_APRS_STORED
 	// (automatic transmit off)
 	uint8_t aprs_flags;		// SETTINGS_APRS_* bits
 	uint8_t aprs_flags2;		// SETTINGS_APRS2_* bits
@@ -175,7 +175,7 @@ typedef struct {
 	uint8_t aprs_txdelay;		// preamble in 10 ms units
 	uint8_t aprs_misc;		// bits 0-1 aprs_via_t, 2-3 digipeater mode, 4-6 position ambiguity, 7
 					// SETTINGS_APRS_MISC_POSITION
-	uint8_t aprs_stored;		// 1 = the aprs_ fields are set
+	uint8_t aprs_stored;		// SETTINGS_APRS_STORED = the aprs_ fields are set
 	uint16_t snmp_rf_gap_s;		// SNMP: at most one RF notification per this many seconds, 0 = 60 (was reserved7)
 	// The data service's confirmed IP rules (dmrDataSettings_t.ipConfirmedRule, docs/spec/dmr-data.md 12; appended
 	// for sap3), taken with the other ds_ fields: 0 unused, a radio ID, or 0x80000000 | a UDP port
@@ -494,6 +494,11 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 #define SETTINGS_EM_NO_TONE		0x04u
 
 // settings_t.aprs_flags / aprs_flags2
+// aprs_stored of a record this build takes. A board's trial build that may not take over what another build saved names a
+// value of its own in its MCU_DEFS
+#ifndef SETTINGS_APRS_STORED
+#define SETTINGS_APRS_STORED		1u
+#endif
 #define SETTINGS_APRS_TX		0x01u	// automatic beacons
 #define SETTINGS_APRS_SMART		0x02u	// SmartBeaconing
 #define SETTINGS_APRS_COMPRESSED	0x04u

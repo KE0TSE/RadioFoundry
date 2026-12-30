@@ -5,9 +5,9 @@
 // Transmit: the tones as 8 kHz PCM (afsk_mod, phase continuous) through the prompt FIFO, which feeds the FM modulator
 // while transmitting (modem-hrc7000.md 8.4); the board's tx_route mutes the microphone. The DTMF tone generator that
 // makes the 1750 Hz burst would need no PCM, but its deviation field tops out near 1.5 kHz, short of APRS's 3 kHz.
-// Timer 4 tops the FIFO up every 2 ms, in 32-sample chunks while it has room; after the last chunk it waits a few
-// ticks for the FIFO to play out before tx_busy goes false. Speaker PCM stays off the FIFO meanwhile
-// (hrc_audio_pcm_hold): its chunks would land between the tones.
+// Timer 4 (or the board's choice, HRC_AFSK_TIMER) tops the FIFO up every 2 ms, in 32-sample chunks while it has room;
+// after the last chunk it waits a few ticks for the FIFO to play out before tx_busy goes false. Speaker PCM stays off the
+// FIFO meanwhile (hrc_audio_pcm_hold): its chunks would land between the tones.
 //
 // Receive: the HR_C7000 copies its demodulated FM audio to the CPU (fm_rx_audio.c); the board's listen hook keeps the
 // receiver's audio on the HR_C7000's input. Needs the DMR glue's system interrupt (CONFIG_DMR).
@@ -19,6 +19,14 @@
 #include "prompt_fifo.h"
 #include "fm_rx_audio.h"
 #include "aprs/afsk.h"
+
+// The timer that tops up the FIFO: a board that has TIMER_AFSK for something else names a free one (-DHRC_AFSK_TIMER in
+// its MCU_DEFS). TIMER_PA is free on a board whose DMR bursts are keyed by the RF task (hrc_dmr_board_t.burst)
+#ifndef HRC_AFSK_TIMER
+#define HRC_AFSK_TIMER	TIMER_AFSK
+#endif
+#define AFSK_IRQ	(IRQ_TIMER1 + (HRC_AFSK_TIMER - TIMER_TICK))
+_Static_assert(HRC_AFSK_TIMER == TIMER_AFSK || HRC_AFSK_TIMER == TIMER_PA, "the other timers have owners");
 
 #define TICK_US		2000u	// FIFO top-up period: 16 samples' time, half a chunk
 #define DRAIN_TICKS	8u	// after the last chunk: 16 ms for what the FIFO still holds
@@ -66,13 +74,13 @@ static void fill(void)
 
 static void tick(void)
 {
-	hrc_timer_ack(TIMER_AFSK);
+	hrc_timer_ack(HRC_AFSK_TIMER);
 	if (!busy) {
 		return;
 	}
 	fill();
 	if (done && !pending && ++drain >= DRAIN_TICKS) {
-		hrc_timer_stop(TIMER_AFSK);
+		hrc_timer_stop(HRC_AFSK_TIMER);
 		busy = false;
 	}
 }
@@ -149,13 +157,13 @@ static bool tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark,
 	pending = false;
 	drain = 0;
 	if (!irq_set) {
-		hrc_irq_register(IRQ_TIMER4, tick);
-		hrc_irq_enable(IRQ_TIMER4, true);
+		hrc_irq_register(AFSK_IRQ, tick);
+		hrc_irq_enable(AFSK_IRQ, true);
 		irq_set = true;
 	}
 	fill();
 	busy = true;
-	hrc_timer_periodic(TIMER_AFSK, TICK_US);
+	hrc_timer_periodic(HRC_AFSK_TIMER, TICK_US);
 	return true;
 }
 
@@ -167,7 +175,7 @@ static bool tx_busy(void)
 static void tx_stop(void)
 {
 	uint32_t s = hrc_irq_save();
-	hrc_timer_stop(TIMER_AFSK);
+	hrc_timer_stop(HRC_AFSK_TIMER);
 	busy = false;
 	hrc_irq_restore(s);
 	if (routed) {
