@@ -720,3 +720,21 @@ at least 60 s cooling between tests. Record watts at 3 s and page 4 pre/FM mV
 from each same transmission. Stop on heating, reset, held level or mismatch.
 Hold further drive changes pending repeatability. DMR remains on factory drive
 during FM calibration. Validate burst power separately before adopting changes.
+
+### December 29 · Trial 2 accepted for everyday FM and DMR
+
+Owner accepted the current numbers and requested uniform adjustments throughout
+both supported transmit bands. This supersedes the proposed High repeat requirement.
+Each band has four +1 percentage point additions after factory interpolation.
+The same drive selection serves FM and DMR. No factory writes, new frequencies,
+battery bypass or change to the default TX lock. Incomplete calibration, low
+battery, per-level ceilings and adjacent-level conflicts suppress adjustments.
+FM bench builds keep the previous private two-frequency behavior.
+
+All six host scenarios passed for everyday TX, FM bench and TX off. Checked
+both bands across ten additional frequencies, all levels, FM DAC and DMR
+drive selection. Trial 2 arithmetic reproduced all eight photographed DAC
+values. Target image and stack checks passed (514380 bytes, 135176 bytes RAM).
+No hardware installation or band-wide RF validation yet. DMR burst power
+remains unmeasured. Next focus on FM/DMR stability. Optional later work is
+a user adjustment like the DM-32UV. No push or publication.

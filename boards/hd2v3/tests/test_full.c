@@ -1642,6 +1642,11 @@ static void test_carrier(void) { assert(!limit_isr && !limit_due); }
 #define LIMIT_MS 180000u
 #define CUT "cut by timer"
 static char trace[600];		// the transmitter's steps, a letter each
+#ifdef HD2_FM_BENCH
+enum { POWER_STEP = 0 }; // bench profiles replace the everyday adjustments
+#else
+enum { POWER_STEP = 100 };
+#endif
 static uint32_t expected, drive_seen, pins_at;	// the frequency a key-up may use, 0 none
 static unsigned delays, act_at;	// the count of delays, and the one where act() runs
 static void (*act)(void);
@@ -2136,6 +2141,8 @@ static void test_dmr_tx(void)
 		assert(st.noise == UINT8_MAX && !m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE));	// one at a time
 		hd2_tx_diag(&t);
 		assert(bursts_seen >= 31 && bursts_seen <= 34 && t.bursts == bursts_seen && t.late == 0 && t.control == 0x4046);
+		assert(t.percent100 == hd2_cal_power(good[i], t.level) + POWER_STEP);
+		assert(t.drive == t.percent100 * 4095u / 10000u);
 		assert(t.driver == 0x4381 && t.level == i + 1 && t.write_us >= 430 && t.write_us < 440);
 		assert(t.up_max <= t.lead * 100u + 850 && t.up_min > 2000 && t.lead <= 30);
 		pass(600);
@@ -2480,7 +2487,7 @@ static void test_carrier(void)
 		ptt(true);
 		assert(key(good[i].hz) && in_air() && !amp_heard());
 		hd2_tx_diag(&t);
-		assert(t.percent100 == good[i].percent100 && t.drive == t.percent100 * 4095 / 10000);
+		assert(t.percent100 == good[i].percent100 + POWER_STEP && t.drive == t.percent100 * 4095 / 10000);
 		assert(DAC_DATA_B == t.drive && t.drive <= 2129 && t.control == 0x7046 && !strcmp(t.result, "on air"));
 		// The chip, the pins, then 60 steps up and nothing down
 		assert(!strncmp(trace, "TPX=", 4) && strlen(trace) == 3 + 60 && !strchr(trace, 'd'));
@@ -2612,11 +2619,11 @@ static void test_carrier(void)
 	hd2_cal_load();
 	ready();
 	ptt(true);
-	assert(key(420000001) && DAC_DATA_B == 737);
+	assert(key(420000001) && DAC_DATA_B == (1800 + POWER_STEP) * 4095u / 10000u);
 	r->tx_off();
 	ready();
 	ptt(true);
-	assert(key(449999999) && DAC_DATA_B == 778);
+	assert(key(449999999) && DAC_DATA_B == (1900 + POWER_STEP) * 4095u / 10000u);
 	r->tx_off();
 	put_power("TPWR", 10);
 	hd2_cal_load();
@@ -2635,7 +2642,7 @@ static void test_carrier(void)
 	for (unsigned j = 0; j < sizeof bench / sizeof bench[0]; ++j) {
 		for (unsigned i = 0; i < HD2_LEVELS; ++i) {
 			uint32_t hz = bench[j].hz;
-			unsigned expected = bench[j].percent[i];
+			unsigned expected = bench[j].percent[i] + POWER_STEP;
 			assert(key_level == i && !strcmp(board_power_name(key_level, hz), labels[i]));
 			hd2_tx_diag_t t;
 			ready();
@@ -2650,6 +2657,44 @@ static void test_carrier(void)
 		}
 		assert(key_level == HD2_HALF_WATT);
 	}
+
+	// An adjacent level or an incomplete table keeps the original drive.
+	for (unsigned i = 0; i < 2; ++i) {
+		if (!i)
+			hd2_cal.power[1][HD2_LOW] = hd2_cal.power[2][HD2_LOW] = 11;
+		else
+			hd2_cal.levels_ok &= ~(1u << HD2_HIGH);
+		ready();
+		ptt(true);
+		assert(key(146520000) && DAC_DATA_B == 409);
+		r->tx_off();
+		expect_rest(fm);
+		hd2_cal_load();
+	}
+
+	// Cover the supported bands away from the trial channels, including TPWR knots.
+	static const uint32_t sweep[] = {144000001, 145500000, 147999999, 420000001, 425000000,
+					 430000000, 435000000, 440000000, 445000000, 449999999};
+	for (unsigned j = 0; j < sizeof sweep / sizeof sweep[0]; ++j) {
+		uint32_t hz = sweep[j];
+		for (unsigned n = 0; n < HD2_LEVELS; ++n) {
+			unsigned want = hd2_cal_power(hz, n) + POWER_STEP;
+			ready();
+			key_level = n;
+			ptt(true);
+			assert(key(hz) && DAC_DATA_B == want * 4095u / 10000u);
+			r->tx_off();
+			expect_rest(fm);
+			ready();
+			ptt(true);
+			assert(!hd2_tx_start_dmr(hz, n, 0, false));
+			hd2_tx_diag_t d;
+			hd2_tx_diag(&d);
+			assert(!strcmp(d.result, "no DMR ID") && d.percent100 == want);
+			assert(d.drive == want * 4095u / 10000u);
+		}
+	}
+	key_level = HD2_HALF_WATT;
 
 #ifdef HD2_FM_BENCH
 	// Synthetic profiles only. Exercise the PTT path on both frequencies.
@@ -2732,7 +2777,7 @@ static void test_carrier(void)
 		assert(key(146520000));
 		hd2_tx_diag(&t);
 		unsigned as = i > 5 ? 1 : i & 3;
-		assert(t.level == as && t.held == (i > 5) && t.percent100 == percent[as] && DAC_DATA_B == t.drive);
+		assert(t.level == as && t.held == (i > 5) && t.percent100 == percent[as] + (i < 4 ? POWER_STEP : 0) && DAC_DATA_B == t.drive);
 		r->tx_off();
 		expect_rest(fm);
 	}
@@ -2919,7 +2964,7 @@ static void test_carrier(void)
 		assert(board.diag_line(36 + i, line, sizeof line) && line[0]);
 	assert(board.diag_line(40, line, sizeof line) && board.diag_line(41, line, sizeof line));
 	diag_has("tx Hz 146520000 keyed");
-	diag_has("0.5W 10.00% dac409 ok15");
+	diag_has(POWER_STEP ? "0.5W 11.00% dac450 ok15" : "0.5W 10.00% dac409 ok15");
 	diag_has(" 30=7046 0A=4380");
 
 	test_voice_tx();

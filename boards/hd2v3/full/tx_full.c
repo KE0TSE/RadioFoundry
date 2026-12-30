@@ -199,6 +199,27 @@ static const char *refusal(uint32_t hz, const char *mode, bool by_user, bool fre
 	return hd2_rf_ok() ? NULL : "RF chip";
 }
 
+#ifndef HD2_FM_BENCH
+// Trial 2 additions in whole percentage points after factory interpolation.
+// Keep the factory curve, including the spacing between levels, on both modes.
+static uint32_t adjusted_power(uint32_t hz, uint8_t level, uint32_t factory)
+{
+	static const uint8_t add[][HD2_LEVELS] = {
+		{1, 1, 1, 1}, // VHF, half watt through High
+		{1, 1, 1, 1}  // UHF
+	};
+	static const uint8_t ceiling[HD2_LEVELS] = {20, 22, 40, HD2_POWER_TOP};
+	if (!factory || level >= HD2_LEVELS || hd2_cal.levels_ok != (1u << HD2_LEVELS) - 1)
+		return factory;
+	unsigned step = add[hz >= 420000000u][level];
+	uint32_t drive = factory + 100u * step;
+	if (step > 1 || drive > 100u * ceiling[level] ||
+	    (level < HD2_HIGH && drive >= hd2_cal_power(hz, level + 1)))
+		return factory;
+	return drive;
+}
+#endif
+
 // The checks and the start of the limit. False: refused, nothing touched
 static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, bool fm)
 {
@@ -215,6 +236,8 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, 
 		percent = hd2_cal_fm_bench(hz, last.level);
 #else
 	(void)fm;
+	if (battery >= BATTERY_LOW_MV)
+		percent = adjusted_power(hz, last.level, percent);
 #endif
 	last.percent100 = (uint16_t)percent;
 	last.drive = (uint16_t)(last.percent100 * 4095u / 10000u);

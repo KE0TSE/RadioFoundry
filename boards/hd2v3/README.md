@@ -97,6 +97,15 @@ updating. These lines are on the first page, under the keys and the signal level
 
 ### Transmit
 
+Everyday FM and DMR use the same power adjustment. After interpolation and whole-percent
+truncation, each of the four levels receives one extra percentage point of DAC drive across
+both supported transmit bands. The two rows in `full/tx_full.c` can be tuned independently.
+The radio's factory table stays read-only. The adjustment is skipped below 7.2 V, with an
+incomplete table, or if it would reach the next original level or exceed the respective
+20%, 22%, 40% or 52% ceiling. A level label does not guarantee a measured wattage.
+The separate `HD2_FM_BENCH=on` build replaces these adjustments with private FM trials
+at two exact frequencies and uses factory drive elsewhere, including DMR.
+
 `make BOARD=hd2v3 HD2_TX=on` builds the everyday firmware: everything above, with FM and DMR transmit
 ([spec 7.16](../../docs/spec/hardware-hd2v3.md#716-transmit-key-up-order-drive-and-power)). The default, `HD2_TX=off`, holds none of that code. `full-test` and
 `image-check` take the same choice. FM and DMR voice at 0.5 W passed on the radio with earlier bench builds. **This build, its higher levels,

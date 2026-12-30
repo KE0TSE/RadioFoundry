@@ -19,7 +19,7 @@ Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed. The owner subse
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
 Power tile 1 used fractional drive. All four levels measured on both bands with whole-percent drive. High wattages taken at 3 s, photos from separate transmissions.
-All six lower-level photos match whole-percent drive. Trial 2 installed successfully. All eight drive values matched. High readings fell on both bands. Normal builds remain untrimmed.
+All six lower-level photos match whole-percent drive. Trial 2 installed successfully. All eight drive values matched. High readings fell on both bands. Owner accepted Trial 2 as the working baseline. Everyday TX builds now apply its one-point adjustment across both supported bands in FM and DMR. The installed FM trial remains limited to two test frequencies.
 On a45fab6 VHF half watt was at the reported meter floor. UHF half watt and Low were below it.
 `HD2_TX=off` is still the default build.
 
@@ -227,17 +227,19 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **Power levels.** Owner confirmed separate High diagnostics. At 3 s stock and a45fab6 read
-   7.07 and 7.78 W on VHF, 6.40 and 7.04 W on UHF. Owner requested High in Trial 2. See December 29 log.
-   Next repeat Trial 2 High twice per band after charging. Pair 3 s watts with page 4 pre and FM mV for each key-up.
-   Use the same dummy load and meter, UHF then VHF twice, with at least 60 s cooling between tests.
-   Stop on a mismatch or held level. Compare with baseline before revising any profile. Do not extrapolate High.
+1. **Power levels accepted for now.** Owner deferred further calibration and requested uniform
+   adjustments across VHF and UHF. See December 29 log. Everyday builds use two rows in
+   full/tx_full.c, adding one percentage point after interpolation at all four levels on FM
+   and DMR. Factory data stays read-only. Low battery and incomplete tables retain factory
+   drive. The next original level and per-level ceilings still constrain the adjustment.
+   Only the two original FM points have bench measurements. Check DMR burst power and
+   other frequencies during stability testing. A DM-32UV-style adjustment is optional later.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
-   Target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.
+   Only FM bench target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.
    Each row holds four factory percentages and four nonnegative additions, all in hundredths of a
    percentage point. Keep it private and outside commits. A missing file stops the target build.
    Each valid adjustment is limited to one percentage point above factory. High is capped at 52%. Other levels stay below
-   the next original drive. DMR, other frequencies and low battery use the regular path.
+   the next original drive. In FM bench builds DMR, other frequencies and low battery use factory drive.
    Both a45fab6 images passed offline checks. Restore write limits passed synthetic checks only.
    Physical rollback with this page remains unverified.
    Ask before each push to KE0TSE only. No release or CI.
