@@ -121,6 +121,11 @@ offset is applied to the AT1846S synthesizer for UHF DMR receive. The channel
 frequency is what the display and DMR stack use. DebugLink's board view reports
 the synthesizer frequency as `board.rf_tune_hz`. The build default is 0 Hz.
 
+The corrected image recorded 84 voice bursts and 250 decoded frames across
+three calls, with a PCM peak of 2382 on the 16-bit scale. During the cable-free
+speaker check, the display showed the sender's radio ID and the built-in
+speaker stayed silent.
+
 Register references are the [AT1846S programming guide v1.4](https://www.opengd77.com/downloads/datasheets/AT1846S/AT1846S-ProgrammingGuide-1.4.pdf)
 and the [HR_C7000 user manual](https://www.connectsystems.com/products/top/radios/CS120D/HR_C7000%20Document%201.pdf).
 
