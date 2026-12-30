@@ -446,6 +446,8 @@ typedef struct {
 	uint32_t rxd_mux_clear;	// IO_DIPLEX0 bits cleared to give the RXD pad to the UART; 0 = the board's io init has
 } hrc_gps_cfg_t;
 void hrc_gps_init(const hrc_gps_cfg_t *cfg);
+uint32_t hrc_gps_first_ms(void); // first valid poll since power-on, UINT32_MAX until heard
+void hrc_gps_shutdown(void); // final power-down, including during the initial probe
 extern const hal_gps_t hrc_gps;	// board_t.gps: once heard, the module's power follows the setting
 
 #endif

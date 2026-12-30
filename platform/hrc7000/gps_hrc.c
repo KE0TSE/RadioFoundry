@@ -29,9 +29,16 @@
 
 static gps_rx_t rx;
 static const hrc_gps_cfg_t *cfg;
-static volatile bool present;
+static volatile bool present, stopped;
+static volatile uint32_t first_ms;
+
 static gps_power_t power;		// the probe, then the setting (gps_enable)
 static TaskHandle_t task;
+
+uint32_t hrc_gps_first_ms(void)
+{
+	return first_ms;
+}
 
 static void rx_char(uint8_t c, bool flagged)
 {
@@ -52,7 +59,9 @@ static void uart_isr(void)
 // a line control write while it is busy, so setting the baud rate again then would fail
 static void gps_on(bool on)
 {
-	if (on) {
+	// The power switch can interrupt a pending enable on this single core.
+	uint32_t saved = hrc_irq_save();
+	if (on && !stopped) {
 		hrc_pin_write(cfg->power_pin, cfg->power_on_level);
 		hrc_uart_rx_clear(cfg->uart_base);
 		hrc_uart_rx_irq(cfg->uart_base, true);
@@ -62,10 +71,20 @@ static void gps_on(bool on)
 		hrc_uart_rx_irq(cfg->uart_base, false);
 		hrc_pin_write(cfg->power_pin, !cfg->power_on_level);
 	}
+	hrc_irq_restore(saved);
+}
+
+void hrc_gps_shutdown(void)
+{
+	stopped = true;
+	if (cfg)
+		gps_on(false);
 }
 
 static void sentence(const char *s, uint8_t len, uint32_t now_ms)
 {
+	if (first_ms == UINT32_MAX)
+		first_ms = now_ms - rx.start_ms;
 #if CONFIG_GPS
 	position_nmea(s, len, true, now_ms);
 #else
@@ -80,6 +99,11 @@ static void gps_task(void *arg)
 	(void)arg;
 	for (;;) {
 		vTaskDelay(pdMS_TO_TICKS(GPS_POLL_MS));
+		if (stopped) {
+			task = NULL;
+			vTaskDelete(NULL);
+			return;
+		}
 		if (power.on) {
 			switch (gps_rx_poll(&rx, hal_millis(), sentence)) {
 			case GPS_RX_FOUND:
@@ -104,12 +128,14 @@ static void gps_task(void *arg)
 
 void hrc_gps_init(const hrc_gps_cfg_t *c)
 {
+	stopped = false;
 	cfg = c;
-	gps_rx_init(&rx, hal_millis(), LISTEN_MS);
 	present = false;
+	first_ms = UINT32_MAX;
 	IO_DIPLEX0 &= ~cfg->rxd_mux_clear;
 	hrc_uart_setup(cfg->uart_base, GPS_BAUD);	// before the module is powered: its line is idle, the UART not busy
 	hrc_irq_register(cfg->irq, uart_isr);
+	gps_rx_init(&rx, hal_millis(), LISTEN_MS);
 	gps_on(true);
 	gps_power_init(&power);
 	if (task == NULL) {
@@ -124,7 +150,7 @@ static void gps_enable(bool on)
 
 static bool gps_running(void)
 {
-	return power.on;
+	return power.on && !stopped;
 }
 
 static bool gps_present(void)
@@ -139,7 +165,7 @@ static void gps_counts(uint32_t *good, uint32_t *bad, uint32_t *bytes)
 
 static uint32_t gps_baud(void)
 {
-	return power.on ? GPS_BAUD : 0u;	// 0 while off or once given up, as on the STM32 boards
+	return gps_running() ? GPS_BAUD : 0u;	// 0 while off or once given up, as on the STM32 boards
 }
 
 const hal_gps_t hrc_gps = {

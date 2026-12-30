@@ -208,7 +208,7 @@ void hrc_gpio_ack(uint32_t bank, uint32_t bits) { (void)bank; (void)bits; }
 void hrc_gpio_watch_register(const hrc_gpio_watch_t *w) { knob_isr = w->isr; }
 void hrc_gpio_watch_scan(void) {}
 void hrc_gpio_watch_stats(hal_encoder_stats_t *st) { (void)st; }
-#ifdef HD2_GPS_TEST
+#if defined(HD2_GPS_TEST) || CONFIG_GPS
 static hrc_irq_fn gps_irq;
 static bool gps_enabled, gps_rx_irq;
 static const char *gps_input;
@@ -219,7 +219,7 @@ void hrc_uart_rx_irq(uint32_t base, bool on)
 }
 void hrc_uart_rx_clear(uint32_t base)
 {
-	assert(base == UART2_BASE && !level[HD2_GPS_POWER]);
+	assert(base == UART2_BASE && level[HD2_GPS_POWER] == !!CONFIG_GPS);
 }
 uint32_t hrc_uart_rx_isr(uint32_t base, void (*receive)(uint8_t, bool))
 {
@@ -237,7 +237,7 @@ uint32_t hrc_uart_rx_isr(uint32_t base, void (*receive)(uint8_t, bool))
 void hrc_irq_register(uint8_t source, hrc_irq_fn fn) 
 {
 	switch (source) {
-	#ifdef HD2_GPS_TEST
+	#if defined(HD2_GPS_TEST) || CONFIG_GPS
 	case IRQ_UART2: gps_irq = fn; break;
 #endif
 	case IRQ_PCM_WR: mic_isr = fn; break;
@@ -258,7 +258,7 @@ void hrc_irq_register(uint8_t source, hrc_irq_fn fn)
 static bool modem_on;
 void hrc_irq_enable(uint8_t source, bool on)
 {
-#ifdef HD2_GPS_TEST
+#if defined(HD2_GPS_TEST) || CONFIG_GPS
 	if (source == IRQ_UART2)
 		gps_enabled = on;
 #endif
@@ -316,10 +316,10 @@ static struct {
 	jmp_buf end;
 	bool ran, woken;
 	uint32_t bits;
-} tasks[3], *task_now;		// the DMR glue's, the audio task, the RF task
+} tasks[4], *task_now;		// the DMR glue's, the audio task, the RF task
 int test_task_new(void (*fn)(void *), const char *name, TaskHandle_t *task)
 {
-	unsigned i = !strcmp(name, "audio") ? 1 : !strcmp(name, "dmrrf") ? 2 : 0;
+	unsigned i = !strcmp(name, "gps") ? 3 : !strcmp(name, "audio") ? 1 : !strcmp(name, "dmrrf") ? 2 : 0;
 	assert(!tasks[i].fn && (i || !strcmp(name, "dmr")));
 	tasks[i].fn = fn;
 	*task = &tasks[i];
@@ -370,6 +370,8 @@ int test_notify_wait(uint32_t *bits, uint32_t ms)
 }
 void test_task_delay(uint32_t ms)
 {
+	if (task_now == &tasks[3])
+		test_task_wait();
 	rf_task_run();
 	now_us += ms * 1000;
 	on_delay_us(0);
@@ -653,7 +655,7 @@ static void start_up(void)
 	assert(output[HD2_POWER_HOLD] && level[HD2_POWER_HOLD]);
 	assert(output[HD2_PTC0] && level[HD2_PTC0] && level[HD2_FLASH_CS] && bus_is_gpio());
 	assert((IO_DIPLEX0 & 3u << 7) == 3u << 7 && !(IO_DIPLEX1 & 0x3fu << 3) && (IO_DIPLEX1 & 7u << 27) == 7u << 27);
-#ifdef HD2_GPS_TEST
+#if defined(HD2_GPS_TEST) || CONFIG_GPS
 	IO_DIPLEX0 |= 3u << 11;
 #endif
 	board_init();
@@ -1381,7 +1383,7 @@ static void test_sound_page(void)
 	for (unsigned i = 0; i < 11; ++i) {
 		assert(board.diag_line(24 + i, line, sizeof line) && line[0] && strlen(line) <= 36);
 	}
-#ifdef HD2_GPS_TEST
+#if defined(HD2_GPS_TEST) || CONFIG_GPS
 	assert(board.diag_line(35, line, sizeof line) && !line[0]);
 	assert(board.diag_line(36, line, sizeof line) && strstr(line, "GPS UART2"));
 #else
@@ -3073,11 +3075,66 @@ static void test_gps(void)
 }
 #endif
 
+#if CONFIG_GPS
+#include "position/position.h"
+static unsigned fixes;
+void position_nmea(const char *s, size_t n, bool gps, uint32_t now)
+{
+	assert(gps && n > 6 && !memcmp(s, "$GPRMC", 6) && now == hal_millis());
+	++fixes;
+}
+void hrc_uart_setup(uint32_t base, uint32_t baud)
+{
+	assert(base == UART2_BASE && baud == 9600 && !level[HD2_GPS_POWER]);
+}
+void vTaskDelete(TaskHandle_t task)
+{
+	assert(!task && task_now == &tasks[3]);
+	longjmp(task_now->end, 1);
+}
+static void gps_poll(void)
+{
+	task_once(3);
+	task_now = NULL;
+}
+static void test_shared_gps(bool absent)
+{
+	assert(board.gps && board.gps->running() && !board.gps->present());
+	assert(gps_irq && gps_enabled && gps_rx_irq && level[HD2_GPS_POWER]);
+	assert((IO_DIPLEX0 & (3u << 11)) == (1u << 12));
+	now_us += 4800000;
+	gps_poll();
+	assert(board.gps->running());
+	if (absent) {
+		now_us += 200000;
+		gps_poll();
+		assert(hrc_gps_first_ms() == UINT32_MAX);
+		assert(!board.gps->running() && !board.gps->present() && !level[HD2_GPS_POWER]);
+		return;
+	}
+	gps_input = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A\r\n";
+	while (*gps_input)
+		gps_irq();
+	gps_poll();
+	assert(hrc_gps_first_ms() == 4840);
+	assert(fixes == 1 && board.gps->present() && board.gps->baud() == 9600);
+	board.gps->enable(false);
+	gps_poll();
+	assert(!level[HD2_GPS_POWER] && !gps_enabled && !gps_rx_irq);
+	board.gps->enable(true);
+	gps_poll();
+	assert(level[HD2_GPS_POWER] && gps_enabled && gps_rx_irq);
+}
+#endif
+
 static void test_off(void)
 {
 	board.radio->audio(true);
 	assert(amp_heard());
 	board.power->latch(false);
+#if CONFIG_GPS
+	assert(!level[HD2_GPS_POWER] && !gps_enabled && !gps_rx_irq && !board.gps->running());
+#endif
 #ifdef HD2_GPS_TEST
 	hd2_gps_watch();
 	assert(!level[HD2_GPS_POWER] && !gps_enabled && !gps_rx_irq);
@@ -3175,6 +3232,8 @@ int main(int argc, char **argv)
 	start_up();
 #ifdef HD2_GPS_TEST
 	test_gps();
+#elif CONFIG_GPS
+	test_shared_gps(argc == 1);
 #endif
 	test_storage();
 	test_input();

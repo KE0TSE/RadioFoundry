@@ -800,6 +800,22 @@ points. Neither a timeout nor a saturated ADC value is a usable measurement.
 The numbers in the tests are synthetic. Do not use them as a shutdown threshold.
 The separate V3 conversion below needs comparison to a calibrated meter.
 
+## Radio-wide GPS trial
+
+Build with `make -C boards/hd2v3 image-check CONFIG_GPS=y HD2_TX=off`.
+The shared driver probes UART2 at 9600 baud for five seconds. After detection, Settings →
+Location → GPS controls PTB15 across channels. Only PTA11 is routed. Shutdown disables
+the UART interrupt and supply 50 ms before RF shutdown. This profile defaults to dual
+watch off pending verification of a second independent receiver. APRS stays off.
+
+One private install by Joseph can cover these outstanding checks. On three cold starts,
+record the first valid sentence time on diagnostic page four. This measures the first
+successful poll, with 20 ms polling and startup scheduling latency. Record any timeout
+separately from time to a position fix. Without sending coordinates, check the position
+screen, change channels, switch GPS off and confirm the fix clears. Enable it again and
+confirm fresh reception. Power down and confirm normal shutdown. The UART interrupt
+is masked while off, so this cannot settle the earlier off-state electrical observation.
+
 ## GPS receive-only bench test
 
 Use `make -C boards/hd2v3 image-check HD2_GPS_TEST=on HD2_TX=off` from the repository root.

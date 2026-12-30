@@ -94,7 +94,9 @@ require(at('__stack_top') <= RUN < RUN_END <= RAM_END, "memory reaches into the 
 CODEC_SIG = bytes.fromhex('d8142515cd76c774')  # how every build of this codec starts (tools/hrc7000_codec.py)
 # The host compares its codec's first two words with the signature: that one copy sits in its own code, and no more
 signed = [ENTRY + m.start() for m in re.finditer(re.escape(CODEC_SIG), image)]
-owners = [max((a[0], n) for n, a in symbols.items() if a[0] <= i and not n.startswith('$'))[1] for i in signed]
+# Local names can repeat, e.g. the GPS presence flag and the codec presence function.
+owners = [max((a, n) for n, addresses in symbols.items() for a in addresses
+              if a <= i and not n.startswith('$'))[1] for i in signed]
 require(owners in ([], ['present'], ['load']), f'codec bytes in the image: {owners}')
 # Nor a finished slot: its header's magic, then version 2
 require(bytes.fromhex('4444524302000000') not in image, 'a codec slot in the image')

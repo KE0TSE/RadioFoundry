@@ -803,3 +803,28 @@ Check for continuing bytes or valid NMEA while off. A startup transient is
 possible but unproven. Verify power cycling and stale fix clearing before
 normal GPS and APRS integration. No new RF approval or APRS test implied.
 Owner supplied §7.17 facts in chat. The section is absent in this checkout.
+
+## December 29, 2026 · recovery and shared GPS trial
+
+Recovered 26 commits and merged 9b54222e. Direct Git authentication failed. The GitHub
+app replayed each verified tree with new metadata. Remote 2bb53caa matches local merge
+8a276853 byte for byte in Git. Start from the remote history. Keep the original bundle
+for archival recovery only.
+
+Joseph chose radio-wide GPS and DM-32UV behavior for shared features. The RX-only
+CONFIG_GPS=y profile now uses the shared HR_C7000 driver. Diagnostics report first
+valid poll time and sentence counts without coordinates. The 422 ms observation was
+from the earlier diagnostic. No cold-start timing or hardware pass for this image yet.
+See README for one combined session. Do not send automatic packets.
+
+Simulations passed six codec cases each for default RX, GPS diagnostic and shared GPS.
+Shared GPS covers a 4840 ms poll, missing module, settings toggles and final shutdown.
+GPS power and RX unit tests passed. APRS radio host suite passed 770 checks. C-SKY
+image and stack checks passed at 471624 bytes, RAM 130240 bytes. Dependency check
+scoped to FreeRTOS-Kernel, the HRC7000 platform dependency. Image checker now
+considers all local symbol addresses for duplicate names. A second injected signature
+in a disposable test copy was rejected.
+
+Dual watch UI disabled for the shared GPS trial. Fixed Easy Read's reliance on
+dual-watch-only helpers. Do not claim simultaneous reception until the second RF
+path is identified and overlapping signals verified. See HANDOFF.md for Claude.

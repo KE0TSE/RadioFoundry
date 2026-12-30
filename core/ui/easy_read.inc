@@ -6,6 +6,7 @@
 // transmit tone; a digital one's name, time slot, color code and talk group. What the radio does is a word on a solid
 // band, never a color alone. Included by ui_screens.c after its text helpers
 
+#if CONFIG_DUAL_WATCH
 // A string in a font stretched by halves (2: as it is, 3: half as large again, 4: twice), its soft edges left out
 static void easy_big(const font_t *f, int x, int y, const char *s, int across, int down, color_t c)
 {
@@ -47,6 +48,7 @@ static bool easy_plain(const char *s)
 	return true;
 }
 
+#endif
 // Text; the large font of a small display has thin strokes, so there it is drawn twice, a pixel apart
 static void easy_put(const font_t *f, int x, int y, const char *s, color_t c)
 {
@@ -512,7 +514,11 @@ static bool __attribute__((noinline)) easy_list(const radio_view_t *v, const ui_
 		int ty = y + (f->h >= 24 ? 4 : 2);
 		if (two && val[0]) {
 			easy_text(f, x, ty, in, gfx_text_width(f, it.label) > in ? 2 * f->h : f->h, it.label, fg);
+#if CONFIG_DUAL_WATCH
 			pro_text(f, x, y + h - f->h - (f->h >= 24 ? 4 : 2), in, f->h, val, 1, vfg);
+#else
+			easy_text(f, x, y + h - f->h - (f->h >= 24 ? 4 : 2), in, f->h, val, vfg);
+#endif
 		} else if (two) {
 			easy_text(f, x, ty, in, 2 * f->h, it.label, fg);
 		} else {

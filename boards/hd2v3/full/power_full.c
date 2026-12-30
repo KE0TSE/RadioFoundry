@@ -44,6 +44,9 @@ static void latch(bool on)
 #ifdef HD2_GPS_TEST
 		hd2_gps_stop();
 		hal_delay_ms(50);
+#elif CONFIG_GPS
+		hrc_gps_shutdown();
+		hal_delay_ms(50);
 #endif
 #if HD2_TRANSMIT
 		hd2_tx_power_off();

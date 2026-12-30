@@ -294,6 +294,30 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 		return hd2_gps_line(i - 36, &b);
 	if (i == 35)
 		return true;
+#elif CONFIG_GPS
+	if (i == 35)
+		return true;
+	if (i == 36) {
+		sb_str(&b, hrc_gps.running() ? "GPS UART2 on" : "GPS UART2 off");
+		return true;
+	}
+	if (i == 37) {
+		uint32_t ms = hrc_gps_first_ms();
+		if (ms != UINT32_MAX)
+			hd2_number(&b, "first ms ", (int32_t)ms);
+		else
+			sb_str(&b, hrc_gps.running() ? "first pending" : "no sentence");
+		return true;
+	}
+	if (i == 38) {
+		uint32_t good, bad, bytes;
+		hrc_gps.counts(&good, &bad, &bytes);
+		hd2_number(&b, "ok ", (int32_t)good);
+		hd2_number(&b, " bad ", (int32_t)bad);
+		return true;
+	}
+	if (i > 38)
+		return false;
 #endif
 	if (i == 0) {
 		uint8_t signal, noise;

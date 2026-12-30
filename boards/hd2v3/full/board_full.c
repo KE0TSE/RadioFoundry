@@ -72,6 +72,9 @@ static bool hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len)
 
 const board_t board = {
 	.name = "HD2-V3",
+#if CONFIG_GPS
+	.gps = &hrc_gps,
+#endif
 	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_DMR ? CAP_DMR : 0) |
 		(HD2_TRANSMIT ? CAP_BEEP_NOT_IN_FM_TX | CAP_BEEP_NOT_ON_AIR : 0),
 	.bands = bands,
@@ -202,5 +205,13 @@ void board_init(void)
 	hrc_flash_spi0.init();
 #ifdef HD2_GPS_TEST
 	hd2_gps_init();
+#elif CONFIG_GPS
+	// Spec 7.17. Route only PTA11 RX. The module needs no commands.
+	static const hrc_gps_cfg_t gps = {
+		.uart_base = UART2_BASE, .irq = IRQ_UART2,
+		.power_pin = HD2_GPS_POWER, .power_on_level = true,
+		.rxd_mux_clear = 1u << 11,
+	};
+	hrc_gps_init(&gps);
 #endif
 }

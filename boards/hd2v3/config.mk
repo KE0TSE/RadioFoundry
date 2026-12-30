@@ -80,7 +80,15 @@ BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its
 BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
 BOARD_UNSUPPORTED += NAND_STORAGE	# the data flash is SPI NOR
 BOARD_UNSUPPORTED += SPEAKER_SELECT	# the accessory output is chosen by its detect pin
-BOARD_NOT_WRITTEN += GPS	# fitted; its power pin and UART are only probable (hardware-hd2v3.md 3, 7.8)
+# Normal GPS and the UART diagnostic are exclusive. Keep the trial receive-only.
+CONFIG_GPS ?= n
+ifeq ($(CONFIG_GPS),y)
+# No time-sliced dual watch in the GPS trial. The second RF path is unverified.
+CONFIG_DUAL_WATCH ?= n
+ifneq ($(HD2_TX):$(HD2_GPS_TEST),off:off)
+$(error Normal GPS requires HD2_TX=off and HD2_GPS_TEST=off)
+endif
+endif
 BOARD_NOT_WRITTEN += BCAST_FM	# the RDA5807 answers on the RF bus, its audio path isn't known
 BOARD_NOT_WRITTEN += AM_RX	# the RF driver receives FM only
 BOARD_NOT_WRITTEN += RX_EXT	# the synthesizer's edges aren't measured
