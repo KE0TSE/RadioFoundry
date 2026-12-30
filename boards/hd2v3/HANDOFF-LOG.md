@@ -891,3 +891,16 @@ suites passed 7,423 and 770 checks. The build rejects APRS with HD2_TX=on.
 Check the FM path, packet decoding and station plotting together using the
 [trial checklist](README.md#aprs-receive-and-map-trial). Keep the earlier GPS
 results. There is no hardware APRS result yet.
+
+## APRS RX 3e2d5df · owner hardware results
+
+The installer recognized 3188c1b and verified 146 blocks in 73 seconds with
+zero rewrites, retries or mismatches. Joseph sent a packet from another radio
+and saw his station on the HD2. Stations heard, APRS map, channel restoration,
+audio and shutdown passed. The HD2 remained receive-only.
+
+One snapshot showed 116,800 audio blocks, 0 lost, peak 18,573, 0 failed starts,
+3 valid frames and 45 FCS errors. The decoder sums errors across two paths and
+suppresses duplicate valid frames. These counters cannot establish packet loss.
+No second timed sample was recorded. The separate 504 ms reading is consistent
+with the GPS first-sentence field. APRS messaging and beaconing remain untested.

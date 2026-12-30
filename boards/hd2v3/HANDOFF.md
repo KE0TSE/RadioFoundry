@@ -16,11 +16,16 @@ Use DM-32UV behavior for shared settings. GPS is radio-wide. For dual watch foll
 §7.18. Leave board.rx2 unset. Alternate every 400 ms while idle, hold through calls,
 PTT and the configured reply delay, and skip other-side checks during that delay.
 The dwell is an estimate. Keep dual watch disabled in the GPS trial.
-**Now installed** — 3188c1b GPS interface RX replaced the 618eea6 diagnostic.
+**Now installed** — 3e2d5df APRS RX replaced 3188c1b GPS interface RX.
+Joseph received his other radio’s station and verified Stations heard, the APRS
+map, return to the previous channel, audio and shutdown. TX and dual watch
+remain off. Packet reception rate is unmeasured.
+
+**Earlier GPS checks** — 3188c1b replaced the 618eea6 diagnostic.
 Joseph confirmed GPS across channel changes, clearing and reacquiring the fix,
 Sky, Signal, Grid and shutdown. Status photos confirm 3D fixes with 6 of 10
 and 9 of 13 satellites used. Three starts returned valid sentences in 517–518 ms.
-TX, dual watch and APRS are off. An uninstalled APRS receive trial is ready for bench checks. The earlier diagnostic's
+The earlier diagnostic's
 off-state UART observation remains unresolved because this driver masks interrupts
 when off. See HANDOFF-LOG.md for the test conditions.
 
@@ -269,12 +274,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    Investigate SPREAD_US if late. For new RF faults, check rf_bus.half_us in weather.c against 5.
    Keep TX off by default pending completion of the full Everyday checks, including messaging.
 
-3. **GPS and full APRS.** GPS RX confirmed on hardware. First check whether the single
-   off byte and two errors recur or accumulate. Separate UART startup from steady off
-   counts. Keep the diagnostic RX-only. Bring verified GPS reception into normal builds
-   with on/off control and fix expiry tests. Then check
-   APRS receive, position display, messaging and beacon operation end to end. Confirm owner
-   approval for automatic transmissions before enabling them.
+3. **GPS and full APRS.** GPS, APRS reception and station plotting passed on
+   hardware. Keep those results. APRS messaging and beaconing remain unverified.
+   Confirm owner approval before enabling automatic transmissions.
 
 4. **DMR text messaging.** Test send and receive on a second radio, including replies after idle.
    Check delivery acknowledgments separately. Automatic replies remain gated in gate_queue and
