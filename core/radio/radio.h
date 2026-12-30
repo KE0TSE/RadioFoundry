@@ -552,6 +552,9 @@ typedef struct {
 				// looked at it during the wait after a call on the other (shown, not played)
 	uint8_t dual_sel;	// dual watch: the selected channel as last asked for (0 A, 1 B); the UI follows a change
 				// it didn't ask for (the debug link)
+#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+	bool dual_paused;	// dual watch waits for the APRS map's tracking (aprs_listen) and goes on after it
+#endif
 	uint8_t dual_stops;	// counts dual watch stops by radio_req_scan (stop, cancel, toggle): the UI keeps it off
 	// FM extras
 	bool tot_warning;	// TX: the time-out is near (tot_warn_s)

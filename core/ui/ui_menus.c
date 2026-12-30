@@ -1049,8 +1049,12 @@ static void msgs_context(uint16_t i)
 	}
 	ui_target_t t;
 	uint16_t id = ui_svc_msg_get(index, NULL);
-	if (id != 0 && msg_target_of(id, &t))
+	if (id != 0 && msg_target_of(id, &t)) {
+#if CONFIG_DUAL_WATCH
+		ui_dual_message_open(id);
+#endif
 		ui_open_actions(&t);
+	}
 }
 
 static const ui_scr_def_t messages_screen = {
@@ -1086,6 +1090,9 @@ static void msg_enter(void)
 		(void)ui_svc_aprs_msg(message_aprs_index(), &m, true);
 	} else {
 		(void)ui_svc_msg_find(message_id(), NULL, true);
+#if CONFIG_DUAL_WATCH
+		ui_dual_message_open(message_id());
+#endif
 	}
 	ui_list_t l;
 	memset(&l, 0, sizeof l);

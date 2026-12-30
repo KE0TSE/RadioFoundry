@@ -76,6 +76,16 @@ typedef struct {
 #endif
 } snap_t;
 static snap_t snap[2];
+// The last texts and the channel each came in on. A text to the sender goes on the selected channel, so opening one from the
+// other channel selects that one: a radio with one receiver would answer on a frequency the sender doesn't listen on.
+// Selected on opening, not on sending: the radio has to visit the channel to know whether it may send there
+enum { TEXTS = 4 };
+static struct {
+	uint16_t id;	// the inbox's, 0: none
+	ui_dual_ref_t from;
+} texts[TEXTS];
+static uint8_t tuned_now;	// the pane the receiver was on at the last tick
+static bool paused_seen;	// the view's dual_paused at the last tick of a running watch
 static bool refill[2];		// snap[i] changed what pane i shows
 // The screens' zone record (ui_nav.h) for every function here that reads one and is done with it before it calls
 // anything that reads another. The channel pick list keeps its own (pick_z), read across list passes
@@ -103,6 +113,9 @@ void ui_dual_reset(void)
 	serial_seen = codeplug_serial();
 #endif
 	seen_ok = false;
+	paused_seen = false;
+	tuned_now = UI_DUAL_NONE;
+	memset(texts, 0, sizeof texts);
 	off_ms = 0;
 	dual()->back_to = UI_DUAL_NONE;
 }
@@ -528,7 +541,7 @@ const radio_view_t *ui_dual_view(const radio_view_t *v)
 {
 	static radio_view_t mixed;	// static: too big for the UI task's stack
 	const ui_dual_t *d = dual();
-	if (!d->on)
+	if (!d->on || v->dual_paused)	// paused: the receiver is on the APRS frequency, neither pane's
 		return v;
 	uint8_t t = tuned_pane(v);
 	if (t != UI_DUAL_NONE)
@@ -661,6 +674,7 @@ static void stop(bool asked)
 		off_ms = ui_st.now_ms;
 	}
 	d->on = false;
+	paused_seen = false;
 	d->back_to = UI_DUAL_NONE;
 	ui_toast(d->sel ? TR(DUAL_TOAST_OFF_ON_B, "Dual watch off: on B") :
 		TR(DUAL_TOAST_OFF_ON_A, "Dual watch off: on A"));
@@ -736,6 +750,27 @@ void ui_dual_select(uint8_t pane)
 		ui_toast(pane ? TR(DUAL_TOAST_TALKING_ON_B, "Talking on B") :
 			TR(DUAL_TOAST_TALKING_ON_A, "Talking on A"));
 	}
+}
+
+void ui_dual_message(uint16_t id)
+{
+	uint8_t t = dual()->on && id != 0 ? tuned_now : UI_DUAL_NONE;	// not ui_view()'s: it shows the selected one
+	if (t == UI_DUAL_NONE)
+		return;
+	memmove(&texts[1], &texts[0], (TEXTS - 1) * sizeof texts[0]);
+	texts[0].id = id;
+	texts[0].from = ref[t];
+}
+
+void ui_dual_message_open(uint16_t id)
+{
+	for (uint8_t i = 0; i < TEXTS && id != 0; i++)
+		if (texts[i].id == id)
+			for (uint8_t p = 0; p < 2; p++)
+				if (ref_same(&ref[p], &texts[i].from)) {
+					ui_dual_select(p);
+					return;
+				}
 }
 
 // Talk back (the setting): a call ended on the other channel, so PTT talks there for TALK_BACK_MS, then goes back
@@ -1615,6 +1650,7 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 	if (!d->on)
 		return resume_poll(d, v) || adopt_poll(d, v) || single_tick(d, v, now);
 	single_reset = true;
+	tuned_now = v->dual_paused ? UI_DUAL_NONE : tuned_pane(v);
 	if (v->hotspot)
 		return false;	// the host has the radio; the watch comes back after
 	if (stop_asked && v->scan != 3 /* SCAN_DUAL */) {
@@ -1635,6 +1671,16 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 		was_tx = true;
 	if (codeplug_serial() != cp_serial && !find_again(d))
 		return true;
+	if (v->dual_paused != paused_seen && v->state != RS_TX) {
+		paused_seen = v->dual_paused;
+		if (paused_seen)
+			ui_toast(TR(DUAL_TOAST_PAUSED, "Dual watch paused: APRS"));
+		else if (v->scan == 3 /* SCAN_DUAL */)
+			ui_toast(TR(DUAL_TOAST_ON, "Dual watch on"));
+		dirty = true;
+	}
+	if (v->dual_paused)
+		started_ms = now;	// the radio goes on with it after the APRS map's tracking: nothing to ask
 	if (v->scan != 3 /* SCAN_DUAL */ && now - started_ms >= START_GRACE_MS && v->state != RS_TX) {
 		if (!watch_again(d, v))
 			return true;
@@ -1656,7 +1702,7 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 	bool own = d->both && ui_svc_dual_rx(v, 0, &r[0]) && ui_svc_dual_rx(v, 1, &r[1]);
 	if (!own) {
 		memset(r, 0, sizeof rx_now);
-		uint8_t t = v->state == RS_RX ? tuned_pane(v) : UI_DUAL_NONE;
+		uint8_t t = v->state == RS_RX && !v->dual_paused ? tuned_pane(v) : UI_DUAL_NONE;
 		if (t != UI_DUAL_NONE) {
 			ui_dual_rx_t *x = &r[t];
 			x->active = x->heard = true;

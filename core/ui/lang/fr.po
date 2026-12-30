@@ -1163,6 +1163,11 @@ msgid " (waiting)"
 msgstr " (attente)"
 
 #: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_BODY_DUAL_PAUSED"
+msgid " (A/B paused)"
+msgstr " (A/B en pause)"
+
+#: core/ui/ui_aprs_map.c
 msgctxt "APRS_MAP_BODY_ON_THIS_CHANNEL"
 msgid "On this channel"
 msgstr "Sur ce canal"
@@ -1401,6 +1406,11 @@ msgstr "B : VFO"
 msgctxt "DUAL_TOAST_A_VFO"
 msgid "A: VFO"
 msgstr "A : VFO"
+
+#: core/ui/ui_dual.c
+msgctxt "DUAL_TOAST_PAUSED"
+msgid "Dual watch paused: APRS"
+msgstr "Double écoute en pause : APRS"
 
 #: core/ui/ui_dual.c
 msgctxt "DUAL_ROW_TALK_ON_B"

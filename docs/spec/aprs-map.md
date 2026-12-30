@@ -61,6 +61,10 @@ or 12.5 kHz as the APRS configuration's `narrow` says, and `view.aprs_listen` is
 - 0 Hz puts the channel or VFO back. So does PTT (it talks on the channel), and any request that retunes (a channel,
   zone or VFO change, a scan, dual watch). The map asks again 1.5 s after the radio stopped listening while it is not
   transmitting, so tracking comes back after PTT.
+- Dual watch is paused (`view.dual_paused`), not ended: its two channels would share the receiver with the APRS
+  frequency, and a side's turn is shorter than a packet. It stops on the selected channel and goes on by itself, with
+  the same pair and selection, when the listening ends, PTT included. The UI says "Dual watch paused: APRS" and then
+  "Dual watch on"; the map's frequency line ends in "(A/B paused)". A zone or band scan ends for good.
 - `persist()` never saves it: the settings keep the channel or VFO underneath.
 - What it replaced is kept in plain RAM (`aprs_back` in `radio_sm.c`), not in `radio_sm_t`.
 

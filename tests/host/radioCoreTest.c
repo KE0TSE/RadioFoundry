@@ -1156,6 +1156,62 @@ static void test_aprs_listen(void)
 	CHECK(st.vfo == 1 && st.vfo_rx_hz == 147000000);
 	aprs_listen_req(0, 0);
 }
+
+#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+// The map's tracking pauses dual watch: one frequency only while it lasts, then the same pair and selection again
+static void test_aprs_listen_dual(void)
+{
+	setup_codeplug();
+	start();
+	board.dual_dwell_ms = 400;
+	board.dual_hold = true;
+	req(RREQ_VFO, 1);
+	req(RREQ_VFO_SET, 147000000);
+	req(RREQ_VFO, 0);
+	req(RREQ_ZONE_POS, 0);
+	const ui_dual_ref_t pair[2] = { { false, 0, 0 }, { true, 0, 0 } };
+	for (uint8_t sel = 0; sel < 2; sel++) {
+		uint32_t hz = sel ? 147000000 : 146520000;
+		CHECK(ui_svc_dual(pair, sel) && sm.view.scan == SCAN_DUAL);
+		// Asked for with the receiver on the side that isn't selected
+		for (int i = 0; i < 200 && sm.dual_at == sel; i++)
+			poll_for(RADIO_POLL_MS);
+		CHECK(sm.dual_at != sel);
+		uint8_t stops = sm.view.dual_stops;
+		aprs_listen_req(144390000, RADIO_BW_25K);
+		CHECK(sm.view.aprs_listen && sm.view.dual_paused && sm.view.scan == SCAN_OFF && sm.view.dual_stops == stops);
+		int tunes = hw.rx_calls;
+		poll_for(5000);
+		CHECK(hw.rx_calls == tunes && hw.rx_hz == 144390000);
+		aprs_listen_req(144390000, RADIO_BW_25K);	// the map's retry keeps the pair
+		aprs_listen_req(0, 0);
+		CHECK(!sm.view.aprs_listen && !sm.view.dual_paused && sm.view.scan == SCAN_DUAL && sm.dual_sel == sel);
+		CHECK(hw.rx_hz == hz && sm.dual_at == sel);
+		bool a = false, b = false;
+		for (int i = 0; i < 200 && !(a && b); i++) {
+			poll_for(RADIO_POLL_MS);
+			a |= hw.rx_hz == 146520000;
+			b |= hw.rx_hz == 147000000;
+		}
+		CHECK(a && b);
+		// PTT talks on the selected side and the watch goes on
+		aprs_listen_req(144390000, RADIO_BW_25K);
+		req(RREQ_PTT, 1);
+		CHECK(!sm.view.dual_paused && sm.view.state == RS_TX && sm.view.ch.tx_hz == hz && sm.view.scan == SCAN_DUAL);
+		req(RREQ_PTT, 0);
+		poll_for(300);
+		// The user ends the watch while it waits: it stays off after the tracking
+		aprs_listen_req(144390000, RADIO_BW_25K);
+		CHECK(sm.view.dual_paused && ui_svc_dual(NULL, 0));
+		CHECK(!sm.view.dual_paused && !sm.view.aprs_listen && sm.view.scan == SCAN_OFF && hw.rx_hz == hz);
+		aprs_listen_req(144390000, RADIO_BW_25K);
+		aprs_listen_req(0, 0);
+		CHECK(sm.view.scan == SCAN_OFF && hw.rx_hz == hz);
+	}
+	board.dual_dwell_ms = 0;
+	board.dual_hold = false;
+}
+#endif
 #endif
 
 #if CONFIG_SATELLITE_TLE
@@ -5398,6 +5454,181 @@ static void test_dual_data_from_other(void)
 	CHECK(ui_svc_dual(NULL, 0));
 	ui_svc_poll();
 	ui_svc_poll();
+	n_ev = 0;
+}
+#endif
+
+#if CONFIG_DUAL_WATCH && CONFIG_DMR_SMS
+// One receiver, a board that stays for the reply delay (board.dual_hold), the selected channel A and a DMR channel B that isn't:
+// a text and a private call come in on B, are answered there (frequency, color code, slot) and never cut by a retune
+static void dual_other_run(uint32_t ms, uint32_t want_hz, bool *keyed)
+{
+	for (uint32_t t = 0; t < ms; t += 5) {
+		int tunes = hw.rx_calls;
+		bool was = hw.keyed;
+		run(5);
+		if (hw.keyed) {
+			*keyed = true;
+			CHECK(hw.tx_hz == want_hz && (!was || hw.rx_calls == tunes));
+		}
+	}
+}
+
+static void dual_other_text(uint32_t dst, uint8_t ns)
+{
+	uint8_t l4[DMR_ETSI_TEXT_UDP_MAX], sap;
+	const uint8_t *pdu;
+	static dmrBurst_t b[DMR_DATA_MAX_BURSTS];
+	static char text[] = "made-up words 0";
+	text[sizeof(text) - 2]++;		// the same words again would be a repeat
+	int n = dmrDataIPTextUDP(text, l4);
+	n = dmrDataEncodeIP(false, dst, 9995555, dmrDataIdAddress(false, dst), dmrDataIdAddress(false, 9995555), 0, 17, l4, n, false, 1,
+			    &pdu, &sap);
+	n = dmrDataBuildConfirmed(sap, dst, 9995555, pdu, n, DMR_TYPE_RATE_1_2, ns, true, UINT64_MAX, 4, b, DMR_DATA_MAX_BURSTS);
+	CHECK(n > 4);
+	int tunes = hw.rx_calls;
+	for (int i = 0; i < n; i++) {
+		dmr_burst_t r;
+		memset(&r, 0, sizeof(r));
+		r.kind = (uint8_t)b[i].dataType;
+		r.sync = burst_ts != 0 ? DMR_SYNC_BS : DMR_SYNC_MS;
+		r.ts = burst_ts;
+		r.cc = 2;
+		r.crc_ok = r.in_step = true;
+		r.len = (uint8_t)b[i].length;
+		memcpy(r.payload, b[i].payload, b[i].length);
+		sim_rx(&r);
+		if (i < n - 1) {
+			run(60);
+		}
+		CHECK(sm.dual_at == 1 && hw.rx_calls == tunes);	// no retune within the packet
+	}
+}
+
+static bool dual_wait_at(uint8_t at, uint32_t ms)
+{
+	for (uint32_t t = 0; t < ms && sm.dual_at != at; t += 5) {
+		run(5);
+	}
+	run(100);	// the receiver has settled
+	return sm.dual_at == at;
+}
+
+static void test_dual_other_side(void)
+{
+	int had = sms_inbox_count();
+	for (int v = 0; v < 4; v++) {		// A on FM or DMR, B direct or through a repeater on slot 2
+		bool a_dmr = (v & 1) != 0, rpt = (v & 2) != 0;
+		setup_codeplug();
+		codec_present = true;
+		if (a_dmr) {
+			chans[1] = chans[4];
+			chans[1].rx_hz = chans[1].tx_hz = 439500000;
+			chans[1].color_code = 5;
+		}
+		if (rpt) {
+			chans[4].tx_hz = 433500000;
+			chans[4].timeslot = 2;
+		}
+		uint32_t a_hz = chans[1].tx_hz, b_hz = chans[4].tx_hz;
+		start();
+		board.dual_dwell_ms = 400;
+		board.dual_hold = true;
+		sim.repeater = sim.wake_repeater_on_csbk = rpt;
+		burst_ts = rpt ? 2 : 0;
+		req(RREQ_ZONE_POS, 0);
+		run(50);
+		const ui_dual_ref_t pair[2] = { { false, 0, 0 }, { false, 0, 3 } };
+		CHECK(ui_svc_dual(pair, 0) && sm.view.scan == SCAN_DUAL);
+
+		// Idle: about 400 ms a side
+		CHECK(dual_wait_at(0, 3000) && dual_wait_at(1, 600) && dual_wait_at(0, 600));
+
+		// The text, its acknowledgment on B
+		CHECK(dual_wait_at(1, 3000));
+		unsigned first = sim.air_count;
+		bool keyed = false;
+		int inbox = sms_inbox_count();
+		dual_other_text(9996543, (uint8_t)(v & 7));
+		dual_other_run(900, b_hz, &keyed);
+		CHECK(keyed && sms_inbox_count() == inbox + 1 && sm.dual_sel == 0);
+		int acks = 0;
+		for (unsigned i = first; i < sim.air_count; i++) {
+			const sim_air_t *a = &sim.air[i];
+			if (a->kind == DMR_BURST_DATA_HEADER) {
+				CHECK((a->payload[0] & 15) == DMR_DPF_RESPONSE);
+				CHECK((a->payload[2] << 16 | a->payload[3] << 8 | a->payload[4]) == 9995555);
+				CHECK(!rpt || a->ts == 2);
+				acks++;
+			}
+			CHECK(a->kind != DMR_BURST_VOICE);
+		}
+		CHECK(acks == 1 && sim.cfg.cc == 2 && sim.cfg.repeater == rpt);
+		// Not to us: no answer
+		run(4000);
+		CHECK(dual_wait_at(1, 3000));
+		first = sim.air_count;
+		dual_other_text(9990001, 1);
+		run(1500);
+		CHECK(sim.air_count == first);
+
+		// The user's reply: B selected (as the UI does when that text is opened), then sent there
+		CHECK(ui_svc_dual(pair, 1) && dual_wait_at(1, 3000));
+		run(100);
+		CHECK(sm.view.data_deny == TXDENY_NONE && sms_send(9995555, false, "a reply", true, DMR_SMS_FORMAT_DEFAULT));
+		keyed = false;
+		dual_other_run(6000, b_hz, &keyed);
+		CHECK(keyed && sm.dual_at == 1);
+		for (int i = 0; i < 4000 && sms_send_state() <= DMR_REQ_SENDING; i++) {
+			run(RADIO_POLL_MS);
+		}
+		ui_svc_poll();
+		ui_svc_poll();
+		CHECK(ui_svc_dual(pair, 0));
+		run(4000);
+
+		// A private call on B: heard to its end, then held for the answer. PTT goes to A until B is selected
+		CHECK(dual_wait_at(0, 3000) && dual_wait_at(1, 3000));
+		int tunes = hw.rx_calls;
+		hear_call(false, 9996543, 9995555, 2, 3, true);
+		CHECK(hw.rx_calls == tunes && sm.dual_at == 1 && sm.view.dmr.last.src == 9995555);
+		CHECK(ui_svc_dual(pair, 1) && sm.dual_at == 1 && hw.rx_calls == tunes);	// talk back (the UI's setting, or the user)
+		CHECK(sm.view.dmr.reply_active && sm.view.dmr.target_private && sm.view.dmr.target_id == 9995555);
+		first = sim.air_count;
+		keyed = false;
+		req(RREQ_PTT, 1);
+		dual_other_run(1200, b_hz, &keyed);
+		req(RREQ_PTT, 0);
+		dual_other_run(600, b_hz, &keyed);
+		dmr_lc_t l;
+		while (first < sim.air_count && sim.air[first].kind != DMR_BURST_VOICE_LC_HEADER) {
+			first++;	// a repeater's wake-up
+		}
+		CHECK(first < sim.air_count);
+		air_lc(first, &l);
+		CHECK(keyed && l.flco == DMR_FLCO_UNIT_VOICE && l.dst == 9995555 && l.src == 9996543 && (!rpt || sim.air[first].ts == 2));
+		// No answer: B's own talkgroup again, after the reply window, and the watch goes on
+		run(14000);
+		bool seen_a = dual_wait_at(0, 3000);
+		CHECK(seen_a && dual_wait_at(1, 3000) && !sm.view.dmr.target_private && sm.view.dmr.target_id == 201);
+
+		// PTT with the receiver on B and A selected: on A
+		CHECK(ui_svc_dual(pair, 0) && dual_wait_at(0, 3000) && dual_wait_at(1, 3000));
+		sim.repeater = false;		// A isn't a repeater
+		keyed = false;
+		req(RREQ_PTT, 1);
+		dual_other_run(1000, a_hz, &keyed);
+		CHECK(keyed && sm.dual_at == 0);
+		req(RREQ_PTT, 0);
+		run(600);
+		CHECK(!hw.keyed && sm.view.scan == SCAN_DUAL);
+		CHECK(ui_svc_dual(NULL, 0));
+		burst_ts = 0;
+		sim.repeater = sim.wake_repeater_on_csbk = false;
+	}
+	board.dual_dwell_ms = 0;
+	board.dual_hold = false;
+	while (sms_inbox_count() > had && sms_inbox_delete(0)) {}	// room for the next tests
 	n_ev = 0;
 }
 #endif
@@ -15290,6 +15521,7 @@ int main(void)
 #if CONFIG_DUAL_WATCH && CONFIG_DMR_SMS
 	test_dual_data_answer();
 	test_dual_data_from_other();
+	test_dual_other_side();
 #endif
 #endif
 	test_ui_settings();
@@ -15320,6 +15552,9 @@ int main(void)
 #endif
 #if CONFIG_APRS_MAP
 	test_aprs_listen();
+#if CONFIG_SCAN && CONFIG_DUAL_WATCH
+	test_aprs_listen_dual();
+#endif
 #endif
 	test_power_off_ars();
 #if CONFIG_VFO && CONFIG_DMR

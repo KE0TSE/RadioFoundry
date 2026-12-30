@@ -84,6 +84,8 @@ $(if $(filter $(HD2_APRS_AMP),$(shell seq 1 55)),,$(error HD2_APRS_AMP is 1 to 5
 # power nobody chose for a radio that transmits, aren't taken over: a mark of their own
 # The trial also answers by itself what is sent to our own DMR ID, as the DM-32UV does (spec 7.21)
 MCU_DEFS += -DHD2_AUTO_REPLY=1
+# Alternating dual watch on the one receiver (spec 7.18), ahead of the GPS and APRS defaults below that leave it out
+CONFIG_DUAL_WATCH ?= y
 MCU_DEFS += -DHD2_APRS_TX=1 -DHD2_APRS_AMP=$(HD2_APRS_AMP) -DHRC_AFSK_TIMER=3 -DAPRS_POWER_DEFAULT=1 -DSETTINGS_APRS_STORED=2
 endif
 ifeq ($(CONFIG_APRS),y)
@@ -117,7 +119,7 @@ BOARD_UNSUPPORTED += SPEAKER_SELECT	# the accessory output is chosen by its dete
 # Normal GPS and the UART diagnostic are exclusive. Keep the trial receive-only.
 CONFIG_GPS ?= n
 ifeq ($(CONFIG_GPS),y)
-# Keep alternating dual watch out of the shared GPS trial.
+# Keep alternating dual watch out of the receive-only GPS trial.
 CONFIG_DUAL_WATCH ?= n
 ifneq ($(HD2_APRS_TX),on)
 ifneq ($(HD2_TX):$(HD2_GPS_TEST),off:off)

@@ -7,7 +7,10 @@
 // messages with retries and acks, the station list, the digipeater and the iGate rules.
 #include <stdio.h>
 #include <string.h>
+#define board board_as_declared
 #include "board.h"
+#undef board
+extern board_t board;	// the dual watch fields change between tests
 #include "radio/radio_sm.h"
 #include "settings/settings.h"
 #include "aprs/aprs.h"
@@ -41,6 +44,7 @@ static struct {
 	int tx_off_calls;
 	bool keyed;
 	uint16_t tone_hz;	// the TX tone in force (0 = the microphone)
+	uint8_t noise_on_ch2;	// ... on the second channel, 0: none
 	uint8_t noise_on_aprs;	// noise reading on 144.390 (low = a carrier)
 	// AFSK
 	uint8_t tones[600];
@@ -101,7 +105,8 @@ static void r_tx_off(void)
 }
 static void r_status(radio_status_t *st)
 {
-	st->noise = hw.rx_hz == APRS_HZ ? hw.noise_on_aprs : 120;
+	st->noise = hw.rx_hz == APRS_HZ ? hw.noise_on_aprs :
+		    hw.rx_hz == CH2_HZ && hw.noise_on_ch2 != 0 ? hw.noise_on_ch2 : 120;
 	st->rssi_dbm = st->noise < 64 ? -80 : -120;	// a signal reads above the floor (a voice peak's noise doesn't drop it)
 	st->carrier = false;
 	st->tone_ok = true;
@@ -253,7 +258,7 @@ static const char *const power_names[] = { "L", "H" };
 // A module that is always there and always on (hal_gps_t with no hooks)
 static const hal_gps_t fake_gps = { 0 };
 
-const board_t board = {
+board_t board = {
 	.name = "fake",
 	.caps = CAP_GPS | CAP_BCAST_FM,
 	.gps = &fake_gps,
@@ -801,6 +806,55 @@ static void test_dual_watch_beacon(void)
 	req(RREQ_SCAN, RSCAN_STOP);
 	CHECK(wait_start(2, 5000) && hw.tx_hz == APRS_HZ);
 	wait_idle();
+}
+
+// A board that stays through a call and its reply delay (board.dual_hold): a packet waits for both, then goes, and the
+// receiver isn't tuned elsewhere from the packet's channel check to its end
+static void test_dual_watch_beacon_hold(void)
+{
+	reset();
+	zone.count = 2;
+	zone.channels[1] = 2;
+	board.dual_dwell_ms = 400;
+	board.dual_hold = true;
+	radio_sm_init(&sm, now);
+	aprs_set_test_call("Q1TST");
+	configure(0, false);
+	radio_req_t watch = { RREQ_SCAN, RSCAN_DUAL, 1 };
+	radio_sm_request(&sm, &watch, now);
+	for (int i = 0; i < 100 && sm.dual_at != 1; i++) {
+		run(RADIO_POLL_MS);
+	}
+	hw.noise_on_ch2 = 30;	// a call on side B
+	run(500);
+	CHECK(sm.scan.phase == SCAN_PH_HOLD && hw.rx_hz == CH2_HZ && aprs_send_now());
+	run(3000);
+	CHECK(hw.rx_hz == CH2_HZ && hw.starts == 0);
+	hw.noise_on_ch2 = 0;
+	bool waited = false;
+	for (int i = 0; i < 200 && sm.scan.phase != SCAN_PH_LISTEN; i++) {
+		waited |= sm.scan.phase == SCAN_PH_RESUME;
+		CHECK(hw.rx_hz == CH2_HZ && !hw.keyed);
+		run(RADIO_POLL_MS);
+	}
+	CHECK(waited);
+	for (int i = 0; i < 200 && hw.rx_hz != APRS_HZ; i++) {
+		run(RADIO_POLL_MS);
+	}
+	CHECK(hw.rx_hz == APRS_HZ);
+	uint32_t steps = sm.scan.steps;
+	uint8_t at = sm.dual_at;
+	bool sent = false;
+	for (int i = 0; i < 800 && hw.rx_hz == APRS_HZ; i++) {
+		CHECK(sm.scan.steps == steps && sm.dual_at == at);
+		sent |= hw.keyed;
+		run(RADIO_POLL_MS);
+	}
+	CHECK(sent && hw.starts == 1 && !hw.keyed && hw.rx_hz == (at ? CH2_HZ : CH_HZ));
+	run(1000);
+	CHECK(sm.scan.kind == SCAN_DUAL && sm.scan.steps > steps);
+	board.dual_dwell_ms = 0;
+	board.dual_hold = false;
 }
 
 static void test_dual_receiver_beacon(void)
@@ -2417,10 +2471,13 @@ static struct {
 	const int16_t *s;
 	size_t n, pos;
 	int starts, stops, refuse;
+	bool live;		// the audio passes whether it is read or not, as on the air: sample 0 at from_ms
+	uint32_t from_ms, read_ms;
 } brx;
 static bool b_rx_start(void)
 {
 	brx.starts++;
+	brx.read_ms = now;
 	if (brx.refuse > 0) {
 		brx.refuse--;
 		return false;
@@ -2431,11 +2488,93 @@ static void b_rx_stop(void) { brx.stops++; }
 static uint16_t b_rx_read(int16_t *buf, uint16_t max)
 {
 	uint16_t k = 0;
+	if (brx.live) {
+		for (; k < max && brx.read_ms + k / 8u < now; k++) {
+			int32_t at = (int32_t)(brx.read_ms - brx.from_ms) * 8 + k;
+			buf[k] = at >= 0 && (size_t)at < brx.n ? brx.s[at] : 0;
+		}
+		brx.read_ms += k / 8u;
+		return k;
+	}
 	while (k < max && k < 200u && brx.pos < brx.n) {	// 25 ms at 8 kHz per poll
 		buf[k++] = brx.s[brx.pos++];
 	}
 	return k;
 }
+
+#if CONFIG_DUAL_WATCH
+// Alternating dual watch with the APRS frequency on side B, on a board like the HD2: a packet that starts while the
+// receiver is there is heard to its end, since its carrier stops the alternation. One that starts on side A's turn can
+// be lost, which is why the map's tracking pauses the watch (radioCoreTest)
+static void test_dual_watch_packet(void)
+{
+	hal_afsk_t saved = fake_afsk;
+	fake_afsk = (hal_afsk_t){ .rx_rate_hz = 8000, .rx_start = b_rx_start, .rx_read = b_rx_read, .rx_stop = b_rx_stop };
+	memset(&brx, 0, sizeof(brx));
+	reset();
+	board.dual_dwell_ms = 400;
+	board.dual_hold = true;
+	zone.count = 2;
+	zone.channels[1] = 2;
+	chan2.rx_hz = chan2.tx_hz = APRS_HZ;
+	settings_init();
+	radio_sm_init(&sm, now);
+	strcpy(cp_name, "Q1TST");
+	configure(0, false);
+	static uint8_t tones[256];
+	static int16_t audio[24000];
+	const char *line = "Q1ABC-9>APRS,WIDE2-1:!4903.50N/07201.75W-A long comment, for a packet of a second";
+	ax25_frame_t f;
+	uint8_t frame[AX25_FRAME_MAX];
+	CHECK(ax25_from_tnc2(line, strlen(line), &f));
+	size_t n = ax25_encode(&f, frame, sizeof(frame));
+	hdlc_enc_t e;
+	hdlc_enc_init(&e, tones, sizeof(tones));
+	CHECK(hdlc_enc_flags(&e, 45) && hdlc_enc_frame(&e, frame, n) && hdlc_enc_flags(&e, 3));
+	afsk_mod_t m;
+	afsk_mod_init(&m, 8000);
+	size_t k = afsk_mod(&m, tones, e.nbits, 8000, audio, sizeof(audio) / sizeof(audio[0]));
+	uint32_t len_ms = (uint32_t)k / 8u;
+	CHECK(len_ms > 2 * 400);	// longer than both sides' turns
+	brx.s = audio;
+	brx.n = k;
+	brx.live = true;
+	radio_req_t watch = { RREQ_SCAN, RSCAN_DUAL, 1 };
+	radio_sm_request(&sm, &watch, now);
+	int heard = 0;
+	// Key-ups all over side B's turn, except its last 75 ms, where the squelch has no time to open
+	for (uint32_t into = 0; into <= 325; into += 25) {
+		for (int i = 0; i < 200 && sm.dual_at != 0; i++) {
+			run(RADIO_POLL_MS);
+		}
+		for (int i = 0; i < 200 && sm.dual_at != 1; i++) {
+			run(RADIO_POLL_MS);
+		}
+		run(into);
+		CHECK(sm.dual_at == 1 && hw.rx_hz == APRS_HZ && (into == 0 || aprs_rx_listening()));
+		aprs_rx_stats_t before, after;
+		aprs_rx_stats(&before);
+		uint32_t steps = sm.scan.steps;
+		brx.from_ms = now;
+		hw.noise_on_aprs = 30;
+		run(len_ms);
+		CHECK(sm.dual_at == 1 && sm.scan.steps == steps);
+		hw.noise_on_aprs = 120;
+		run(100);
+		aprs_rx_stats(&after);
+		heard += (int)(after.frames - before.frames);
+		run(3000);
+		CHECK(sm.scan.steps > steps);	// the watch goes on
+	}
+	CHECK(heard == 14);
+	// Off the APRS side the receive path is off, and it never holds the receiver while it is tuned away
+	CHECK(retune_while_aprs == 0);
+	brx.live = false;
+	board.dual_dwell_ms = 0;
+	board.dual_hold = false;
+	fake_afsk = saved;
+}
+#endif
 
 static void test_rx_board_only(void)
 {
@@ -2651,6 +2790,7 @@ int main(void)
 	test_ptt_cuts();
 #if CONFIG_DUAL_WATCH
 	test_dual_watch_beacon();
+	test_dual_watch_beacon_hold();
 	test_dual_receiver_beacon();
 	test_dual_watch_beacon_abort();
 #endif
@@ -2694,6 +2834,9 @@ int main(void)
 	test_mute();
 	test_aprs_squelch_hold();
 	test_rx_board_only();
+#if CONFIG_DUAL_WATCH
+	test_dual_watch_packet();
+#endif
 	test_station_lookup();
 	test_station_range();
 #endif

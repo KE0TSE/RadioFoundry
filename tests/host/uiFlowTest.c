@@ -703,6 +703,14 @@ static const flow_t flows[] = {
 	  "dual=1 sel=A apos=4 bpos=3", 2, false },
 	{ "11 dual watch: again on the last B's channel", "quick 7 back back up", "quick 7", "dual=1 sel=A apos=4 bpos=3", 2,
 	  false },
+	// A text that came in on the other channel is answered there; one from the selected channel changes nothing
+	{ "11 dual watch: a text from B is answered on B", "quick 7 ctx 3 5 ok tune:b msg:9991234,Lunch? tune:a", "ctx wait:500",
+	  "dual=1 sel=B screen=message toast=Talking_on_B", 1, false },
+	{ "11 dual watch: a text from A is answered on A", "quick 7 ctx 3 5 ok tune:a msg:9991234,Lunch? tune:b", "ctx wait:500",
+	  "dual=1 sel=A screen=message", 1, false },
+	{ "11 dual watch: a text from B, B another channel since",
+	  "quick 7 ctx 3 5 ok tune:b msg:9991234,Lunch? wait:9000 tune:a ctx 1 down ctx 1", "ok 2 ok wait:500",
+	  "dual=1 sel=A screen=message", 3, false },
 	{ "11 dual watch key on and off", "quick 7 ctx 3 5 ok back back", "dualkey", "dual=1", 1, false },
 	// Changes and requests act on the selected channel wherever the receiver is, and stay with it over hops
 	{ "11 dual watch: power goes to the selected", "quick 7 ctx 3 5 ok tune:b", "quick 2 back", "dual=1 sel=A pos=3 temporary=1",
@@ -1382,6 +1390,12 @@ static const flow_t flows[] = {
 #define MAP	"ok 6 8 up up ok "
 	{ "A APRS map row asks how", "ok 6 8", "up up ok", "screen=aprs-map shows=APRS_tracking shows=My_position", 3, false },
 	{ "A APRS map tracking listens", MAP, "1", "aprslisten=1 freq=144390000 shows=APRS_receive_is_off", 1, false },
+#if CONFIG_DUAL_WATCH
+	{ "A APRS map tracking pauses dual watch and says so", "aprs:rxon quick 7 ctx 3 5 ok " MAP "1", "wait:3000",
+	  "aprslisten=1 dual=0 shows=(A/B_paused)", 0, false },
+	{ "A APRS map tracking: dual watch goes on after it", "aprs:rxon quick 7 ctx 3 5 ok " MAP "1 wait:3000",
+	  "long:back wait:500", "aprslisten=0 dual=1 sel=A apos=3 bpos=5", 1, false },
+#endif
 	{ "A APRS map my position stays", MAP, "2", "aprslisten=0 shows=On_this_channel", 1, false },
 	{ "A APRS map tracking on the APRS frequency", "aprs:rxon " MAP "1", "wait:100", "shows=144.390_MHz", 1, false },
 	{ "A APRS map fits the farthest station", MAP "2", "wait:5000", "shows=Ring_20_km_/_12_mi shows=1/2", 1, false },

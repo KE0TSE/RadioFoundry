@@ -735,6 +735,9 @@ static void handle_event(const ui_event_t *ev)
 			uint16_t id = ui_svc_msg_get(ev->index, &m);
 			banner(UI_BANNER_MESSAGE, false, ev->id, title, id ? m.text : ev->text);
 			ui_st.banner.msg = id;
+#if CONFIG_DUAL_WATCH
+			ui_dual_message(id);
+#endif
 		}
 		if (ui_st.message_tone)
 			ui_svc_beep(UI_BEEP_MESSAGE);

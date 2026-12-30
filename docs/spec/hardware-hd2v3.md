@@ -674,6 +674,19 @@ Stock alternates A and B while idle. About 20 passes of up to 20 ms give an esti
 one side. Traffic on the other side can be missed for that entire interval. The
 duration of the hang interval is unspecified.
 
+**What the port does** (host model only, not run on the radio): `board.dual_dwell_ms` = 400 and `board.dual_hold`, in the APRS
+transmit trial (7.20). The receiver holds for a call or data in progress, the reply delay, PTT and the answer to our own data.
+APRS uses the same receiver, and a 1200 baud packet (up to 3.4 s) lasts longer than one side's 400 ms:
+
+| Case | Dual watch |
+|---|---|
+| The APRS map's tracking | Paused, and shown as paused. It continues with the same pair and selection when the tracking ends or PTT is pressed |
+| A packet of ours | Stands still from the channel check before key-up until the channel is tuned again. A call, its reply delay and an answer to our data come first |
+| The APRS frequency as side A or B | Not paused. A packet that starts while the receiver is there is heard to its end, one that starts on the other side's turn is lost |
+| GPS | Not affected: the module has its own UART |
+
+Our own packets need about 0.15 s or more of listening before each key-up, on the APRS frequency. Both sides are deaf then.
+
 ### 7.19 APRS receive trial
 
 The port uses the AF input and DAC C bias from §7.14 in FM. While listening,

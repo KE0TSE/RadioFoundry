@@ -1654,11 +1654,16 @@ void radio_req_aprs_listen(uint32_t hz, uint8_t bw)
 			view.aprs_listen = false;
 			view.ch = aprs_back;
 			view.vfo = aprs_back_vfo;
+			if (view.dual_paused)
+				view.scan = 3;
+			view.dual_paused = false;
 			changed();
 		}
 		return;
 	}
 	if (!view.aprs_listen) {
+		view.dual_paused = view.scan == 3;	// dual watch waits for it
+		view.scan = 0;
 		aprs_back = view.ch;
 		aprs_back_vfo = view.vfo;
 		memset(&view.ch, 0, sizeof view.ch);

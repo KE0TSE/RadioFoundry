@@ -211,6 +211,10 @@ the radio is: "Dual watch off: on COUNTY DMR".
 | **VFO** | The selected channel to the VFO, and back |
 | **Back**, twice | Stops, staying on the selected channel |
 
+A text message that came in on the other channel is answered there: opening the message selects that channel ("Talking on
+B"). While the APRS map tracks stations, dual watch pauses ("Dual watch paused: APRS"), and it continues when you leave
+the map or press **PTT**.
+
 Starting dual watch stops a zone scan. With **Large text** on (Settings > Display) Home shows one line per channel, the selected one
 marked with an arrow.
 
