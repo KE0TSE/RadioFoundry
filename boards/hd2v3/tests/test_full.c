@@ -2472,15 +2472,15 @@ static void test_carrier(void)
 	const struct {
 		uint32_t hz;
 		uint16_t percent100;
-	} good[] = {{146520000, 1050}, {144000001, 1133}, {147999999, 1000}, {446000000, 1120}, {420000001, 1000},
-		    {435000000, 1100}, {449999999, 1199}};
+	} good[] = {{146520000, 1000}, {144000001, 1100}, {145000000, 1100}, {145000001, 1000}, {147999999, 1000}, {446000000, 1100}, {420000001, 1000},
+		    {435000000, 1100}, {449999999, 1100}};
 	for (unsigned i = 0; i < sizeof good / sizeof good[0]; ++i) {
 		hd2_tx_diag_t t;
 		ready();
 		ptt(true);
 		assert(key(good[i].hz) && in_air() && !amp_heard());
 		hd2_tx_diag(&t);
-		assert(abs(t.percent100 - good[i].percent100) <= 1 && t.drive == t.percent100 * 4095 / 10000);
+		assert(t.percent100 == good[i].percent100 && t.drive == t.percent100 * 4095 / 10000);
 		assert(DAC_DATA_B == t.drive && t.drive <= 2129 && t.control == 0x7046 && !strcmp(t.result, "on air"));
 		// The chip, the pins, then 60 steps up and nothing down
 		assert(!strncmp(trace, "TPX=", 4) && strlen(trace) == 3 + 60 && !strchr(trace, 'd'));
@@ -2609,7 +2609,7 @@ static void test_carrier(void)
 	r->tx_off();
 	ready();
 	ptt(true);
-	assert(key(449999999) && DAC_DATA_B == 818);
+	assert(key(449999999) && DAC_DATA_B == 778);
 	r->tx_off();
 	put_power("TPWR", 10);
 	hd2_cal_load();
@@ -2621,8 +2621,8 @@ static void test_carrier(void)
 		uint32_t hz;
 		uint16_t percent[HD2_LEVELS];
 	} bench[] = {
-		{146550000, {1049, 2100, 3049, 4549}},
-		{446050000, {1121, 2100, 3121, 4621}}
+		{146550000, {1000, 2100, 3000, 4500}},
+		{446050000, {1100, 2100, 3100, 4600}}
 	};
 	key_level = HD2_HALF_WATT;
 	for (unsigned j = 0; j < sizeof bench / sizeof bench[0]; ++j) {
@@ -2698,7 +2698,7 @@ static void test_carrier(void)
 #endif
 	// Four levels, and the two higher ones held down to Low on a low battery
 	for (unsigned i = 0; i < 8; ++i) {
-		static const uint16_t percent[] = {1050, 2100, 3050, 4550};
+		static const uint16_t percent[] = {1000, 2100, 3000, 4500};
 		hd2_tx_diag_t t;
 		ready();
 		key_level = i & 3;
@@ -2707,7 +2707,7 @@ static void test_carrier(void)
 		assert(key(146520000));
 		hd2_tx_diag(&t);
 		unsigned as = i > 5 ? 1 : i & 3;
-		assert(t.level == as && t.held == (i > 5) && abs(t.percent100 - percent[as]) <= 5 && DAC_DATA_B == t.drive);
+		assert(t.level == as && t.held == (i > 5) && t.percent100 == percent[as] && DAC_DATA_B == t.drive);
 		r->tx_off();
 		expect_rest(fm);
 	}
@@ -2894,7 +2894,7 @@ static void test_carrier(void)
 		assert(board.diag_line(36 + i, line, sizeof line) && line[0]);
 	assert(board.diag_line(40, line, sizeof line) && board.diag_line(41, line, sizeof line));
 	diag_has("tx Hz 146520000 keyed");
-	diag_has("0.5W 10.50% dac429 ok15");
+	diag_has("0.5W 10.00% dac409 ok15");
 	diag_has(" 30=7046 0A=4380");
 
 	test_voice_tx();

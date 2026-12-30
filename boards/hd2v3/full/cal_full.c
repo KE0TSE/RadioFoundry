@@ -70,11 +70,19 @@ static const uint32_t points[HD2_POWER_POINTS] = {	// Hz
 };
 
 // Hundredths, on a straight line between the two points around hz. 0: outside a band's points
-static uint32_t between(const uint8_t *table, unsigned stride, uint32_t hz)
+static uint32_t between(const uint8_t *table, unsigned stride, uint32_t hz, bool power)
 {
 	for (unsigned i = 0; i + 1 < HD2_POWER_POINTS; ++i) {
 		if (i == 6 || i == 11 || hz < points[i] || hz > points[i + 1])
 			continue;	// no line across a gap between bands
+		if (power) {
+			// V3.2.1 truncates the completed interpolation, including on falling slopes.
+			// Use positive weights so a negative step cannot round toward zero.
+			uint32_t span = points[i + 1] - points[i], offset = hz - points[i];
+			uint64_t sum = (uint64_t)table[i * stride] * (span - offset) +
+				       (uint64_t)table[(i + 1) * stride] * offset;
+			return (uint32_t)(sum / span) * 100u;
+		}
 		int32_t from = table[i * stride], rise = (table[(i + 1) * stride] - from) * 100;
 		int32_t part = (int32_t)((int64_t)rise * (hz - points[i]) / (points[i + 1] - points[i]));
 		return (uint32_t)(from * 100 + part);
@@ -84,7 +92,7 @@ static uint32_t between(const uint8_t *table, unsigned stride, uint32_t hz)
 
 uint32_t hd2_cal_power(uint32_t hz, uint8_t level)
 {
-	return level < HD2_LEVELS && hd2_cal.levels_ok >> level & 1 ? between(&hd2_cal.power[0][level], HD2_LEVELS, hz) : 0;
+	return level < HD2_LEVELS && hd2_cal.levels_ok >> level & 1 ? between(&hd2_cal.power[0][level], HD2_LEVELS, hz, true) : 0;
 }
 
 #ifdef HD2_FM_BENCH
@@ -122,7 +130,7 @@ void hd2_cal_dmr(uint32_t hz, uint8_t *gain, uint8_t *first, uint8_t *second)
 {
 	uint8_t *out[] = {gain, first, second};
 	for (unsigned i = 0; i < 3; ++i)
-		*out[i] = (uint8_t)((between(&hd2_cal.dmr[0][i], 3, hz) + 50) / 100);
+		*out[i] = (uint8_t)((between(&hd2_cal.dmr[0][i], 3, hz, false) + 50) / 100);
 }
 
 // DTDE: 24 records of codec microphone gain and the two modulation levels
