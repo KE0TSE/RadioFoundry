@@ -10,8 +10,7 @@ This directory provides Linux host checks, CK803S objects and an offline test li
 The owner confirmed a standard US-marked Retevis HD2 GPS with upgraded firmware.
 The Version screen shows **V3.2.1** and the date **2026-12-24**. The version
 identifies the installed software, not the PCB revision. The board markings are recorded below.
-Owner readback confirmed the extended 32-channel application. GPS wiring and operation under this
-port have not been tested.
+Owner readback confirmed the extended 32-channel application. The receive-only GPS diagnostic acquired an outdoor fix on this unit. Normal builds still leave GPS off.
 
 The [CPS V3.2.1 compatibility notes](https://github.com/KE0TSE/ailunce-hd2-cps/blob/86a852472006a85659ede3c2b7dec76b769e29d4/MASSIOS.md)
 report a working 32-channel modification on one unit. A stock-based patch retains
@@ -822,6 +821,8 @@ Outdoors with a clear sky, open Diagnostics and press `*` three times. On page 4
   RMC/GGA counters require a parsed sentence of at least twelve fields.
   `fix yes` requires a valid RMC A in the last three seconds. This short freshness
   window is for diagnosis. Satellites come from the last parsed GGA.
+
+On December 29 the owner observed a seven-satellite fix and a first valid sentence at 422 ms. The off window recorded one byte and two errors. See HANDOFF-LOG.md for the follow-up.
 
 Save a photo after first reception and another after an outdoor fix. If no data
 arrives, record the page after a minute. A nonzero off count, UART setup error,

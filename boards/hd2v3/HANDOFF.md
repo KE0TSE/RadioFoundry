@@ -11,6 +11,8 @@ Updated December 29, 2026
 Port of MM ComTech (RadioFoundry) to the owner's Ailunce / Retevis HD2 GPS. The owner restored stock for comparison. Both chips are backed up.
 Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed. The owner subsequently installed d08c1c0 FM Trial 2.
 
+**Now installed** — 618eea6 GPS RX diagnostic. TX disabled. Outdoor fix with seven satellites. Investigate the off interval before APRS. See the latest HANDOFF-LOG.md entry.
+
 | State | What |
 |---|---|
 | Works on the radio | FM and DMR receive with voice, keys, screen, beeps, the owner's channels. FM and DMR voice transmit at the 0.5 W setting on 2 m and 70 cm into a dummy load, with bench builds since folded into the next line |
@@ -253,9 +255,10 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    Investigate SPREAD_US if late. For new RF faults, check rf_bus.half_us in weather.c against 5.
    Keep TX off by default pending completion of the full Everyday checks, including messaging.
 
-3. **GPS and full APRS.** Private HD2-GPS-RX.zip ready. Run the receive-only GPS test (README, Diagnostics
-   page 4). Confirm off-state silence, on-state bytes, time to first valid line, talkers,
-   sentence types, outdoor RMC fix and GGA satellites. See December 29 GPS log. Then check
+3. **GPS and full APRS.** GPS RX confirmed on hardware. First check whether the single
+   off byte and two errors recur or accumulate. Separate UART startup from steady off
+   counts. Keep the diagnostic RX-only. Bring verified GPS reception into normal builds
+   with on/off control and fix expiry tests. Then check
    APRS receive, position display, messaging and beacon operation end to end. Confirm owner
    approval for automatic transmissions before enabling them.
 

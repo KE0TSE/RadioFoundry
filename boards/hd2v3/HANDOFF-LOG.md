@@ -785,3 +785,21 @@ Node checks passed for missing file handling, invalid backup rejection and
 sector write boundaries with synthetic data. Chromium executable missing.
 Browser, physical installation, rollback and GPS reception remain unverified.
 Next collect Diagnostics page 4 outdoors. No push or release.
+
+### December 29, 2026 — GPS RX confirmed on the owner's HD2
+
+Owner's install report confirms d08c1c0 FM Trial 2 to 618eea6 GPS RX,
+146 blocks in 73 s, no rewrites, repeats or verification mismatches.
+GPS RX is now installed with TX disabled. Rollback remains untested.
+
+Outdoor Diagnostics page 4 showed GPS UART2 ON, fix yes, seven satellites.
+First valid sentence processed at 422 ms after module power-on. Time to fix
+is unknown. Powered reception showed zero UART errors, bad lines or losses.
+Observed GPTXT, GPRMC, GPVTG, GPGGA, GPGSA, GPGLL and GPGSV.
+
+PTB15 low for 3000 ms gave one byte and two errors. Silence unconfirmed.
+Repeat on cold starts, record early and late off counts separately if needed.
+Check for continuing bytes or valid NMEA while off. A startup transient is
+possible but unproven. Verify power cycling and stale fix clearing before
+normal GPS and APRS integration. No new RF approval or APRS test implied.
+Owner supplied §7.17 facts in chat. The section is absent in this checkout.
