@@ -6,9 +6,13 @@
 #include "hal_radio.h"
 #include "rf/at1846s/at1846s.h"
 
+#ifndef HD2_DMR_UHF_RX_OFFSET_HZ
+#define HD2_DMR_UHF_RX_OFFSET_HZ 0
+#endif
+
 typedef struct {
 	at1846s_t chip;
-	uint32_t hz, errors, requested;
+	uint32_t hz, tune_hz, errors, requested;
 	uint16_t high, low, control, pll, gain, filter;
 	uint8_t step, volume_step;
 	bool digital, attenuated, gain_valid, control_valid;

@@ -627,35 +627,36 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 18: dl_fmt(buf, len, "rf_bus=0x%08x", (unsigned)bus_failure); break;
 	case 19: dl_fmt(buf, len, "rf_pll=0x%04x", (unsigned)receiver.pll); break;
 	case 20: dl_fmt(buf, len, "rf_echo=%u", (unsigned)(receiver.tuned &&
-			(((uint32_t)receiver.high << 16) | receiver.low) == at1846s_freq_word(receiver.hz))); break;
+			(((uint32_t)receiver.high << 16) | receiver.low) == at1846s_freq_word(receiver.tune_hz))); break;
 	case 21: dl_fmt(buf, len, "power_latch=%u", (unsigned)knob.permitted); break;
 	case 22: dl_fmt(buf, len, "power_off=%u", (unsigned)hrc_pin_read(HD2_PIN_SWITCH)); break;
 	case 23: dl_fmt(buf, len, "fm_policy=%u", (unsigned)strategy); break;
 	case 24: dl_fmt(buf, len, "fm_gain=0x%04x", (unsigned)receiver.gain); break;
 	case 25: dl_fmt(buf, len, "fm_step=%u", (unsigned)receiver.volume_step); break;
+	case 26: dl_fmt(buf, len, "rf_tune_hz=%u", (unsigned)receiver.tune_hz); break;
 #if HD2_TX_BENCH
-	case 26: dl_fmt(buf, len, "tx_armed=%u", (unsigned)transmitter.armed); break;
-	case 27: dl_fmt(buf, len, "tx_fault=%u", (unsigned)transmitter.fault); break;
-	case 28: dl_fmt(buf, len, "tx_cancelled=%u", (unsigned)transmitter.cancellations); break;
-	case 29: dl_fmt(buf, len, "tx_left_ms=%u", (unsigned)transmitter.left_ms); break;
-	case 30: dl_fmt(buf, len, "tx_window_ms=%u", (unsigned)transmitter.pending_ms); break;
+	case 27: dl_fmt(buf, len, "tx_armed=%u", (unsigned)transmitter.armed); break;
+	case 28: dl_fmt(buf, len, "tx_fault=%u", (unsigned)transmitter.fault); break;
+	case 29: dl_fmt(buf, len, "tx_cancelled=%u", (unsigned)transmitter.cancellations); break;
+	case 30: dl_fmt(buf, len, "tx_left_ms=%u", (unsigned)transmitter.left_ms); break;
+	case 31: dl_fmt(buf, len, "tx_window_ms=%u", (unsigned)transmitter.pending_ms); break;
 #if HD2_LOCAL_PTT
 #if HD2_RESTORE_RX
 #if HD2_TEST19
-	case 31: dl_fmt(buf, len, "tx_build=19"); break;
+	case 32: dl_fmt(buf, len, "tx_build=19"); break;
 #else
-	case 31: dl_fmt(buf, len, "tx_build=18"); break;
+	case 32: dl_fmt(buf, len, "tx_build=18"); break;
 #endif
-	case 33: dl_fmt(buf, len, "tx_rx_restores=%u", (unsigned)resumed_calls); break;
+	case 34: dl_fmt(buf, len, "tx_rx_restores=%u", (unsigned)resumed_calls); break;
 #else
-	case 31: dl_fmt(buf, len, "tx_build=17"); break;
+	case 32: dl_fmt(buf, len, "tx_build=17"); break;
 #endif
-	case 32: dl_fmt(buf, len, "tx_released_ms=%u", (unsigned)transmitter.released_ms); break;
+	case 33: dl_fmt(buf, len, "tx_released_ms=%u", (unsigned)transmitter.released_ms); break;
 #elif HD2_TEST16
-	case 31: dl_fmt(buf, len, "tx_build=16"); break;
-	case 32: dl_fmt(buf, len, "tx_pending_apc=%u", transmitter.pending_ms ? (unsigned)transmitter.pending_apc : 0u); break;
+	case 32: dl_fmt(buf, len, "tx_build=16"); break;
+	case 33: dl_fmt(buf, len, "tx_pending_apc=%u", transmitter.pending_ms ? (unsigned)transmitter.pending_apc : 0u); break;
 #elif HD2_TEST15
-	case 31: dl_fmt(buf, len, "tx_build=15"); break;
+	case 32: dl_fmt(buf, len, "tx_build=15"); break;
 #endif
 #endif
 	default: return false;

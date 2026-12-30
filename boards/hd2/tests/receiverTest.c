@@ -127,6 +127,10 @@ static void test_receiver(void)
 			assert(hd2_receiver_tune(&rx, m ? RADIO_MODE_DMR : RADIO_MODE_FM, channels[i],
 						RADIO_BW_25K, NULL));
 			assert(rx.hz == channels[i]);
+			uint32_t tuned_hz = channels[i];
+			if (m && channels[i] >= 400000000u)
+				tuned_hz = (uint32_t)((int32_t)tuned_hz + HD2_DMR_UHF_RX_OFFSET_HZ);
+			assert(rx.tune_hz == tuned_hz);
 			assert(regs[0][0x44] == (m ? 0x07ef : 0x06a7));
 			if (m) {
 				unsigned start = writes;
@@ -140,7 +144,7 @@ static void test_receiver(void)
 			}
 			assert(rx.filter == (m ? 0x9cfd : 0xbc05));
 			assert(regs[0][0x30] == (m ? 0x4026 : 0x7026));
-			assert((((uint32_t)regs[0][0x29] << 16) | regs[0][0x2A]) == at1846s_freq_word(channels[i]));
+			assert((((uint32_t)regs[0][0x29] << 16) | regs[0][0x2A]) == at1846s_freq_word(tuned_hz));
 		}
 	}
 	regs[0][0x1B] = 0x2D0F;

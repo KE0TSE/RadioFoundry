@@ -118,15 +118,21 @@ static at1846s_tone_t tone_type(const subtone_t *t)
 bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 		       radio_bw_t bw, const subtone_t *tone)
 {
+	_Static_assert(HD2_DMR_UHF_RX_OFFSET_HZ >= -6250 && HD2_DMR_UHF_RX_OFFSET_HZ <= 6250,
+		       "HD2 UHF DMR receive offset must be within 6250 Hz");
 	bool digital = mode == RADIO_MODE_DMR;
+	bool uhf = hz >= 400000000u && hz <= 480000000u;
 	rx->digital = digital;
 	rx->gain_valid = rx->control_valid = false;
 	rx->requested = hz;
 	rx->tuned = false;
 	rx->hz = 0;
+	rx->tune_hz = 0;
 	if (!rx->ready || (!digital && mode != RADIO_MODE_FM) ||
-	    !((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u)))
+	    !((hz >= 136000000u && hz <= 174000000u) || uhf))
 		return false;
+	// Keep the channel frequency for display, call framing and spur selection.
+	uint32_t tune_hz = digital && uhf ? (uint32_t)((int32_t)hz + HD2_DMR_UHF_RX_OFFSET_HZ) : hz;
 	at1846s_t *chip = &rx->chip;
 	at1846s_bw_t width = !digital && bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5;
 	rx->tone = digital ? AT1846S_TONE_NONE : tone_type(tone);
@@ -153,7 +159,7 @@ bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 			return fail(rx);
 	}
 	rx->step = 8;
-	if (!at1846s_set_freq(chip, hz, hz))
+	if (!at1846s_set_freq(chip, tune_hz, hz))
 		return fail(rx);
 	rx->step = 9;
 	if (!at1846s_set_rx_tone(chip, rx->tone, rx->tone == AT1846S_TONE_NONE ? 0 : tone->value))
@@ -181,7 +187,7 @@ bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 	// On HD2 the frequency registers do not reliably echo the programmed word.
 	// Retain them as diagnostics. Check the ACKed write cache, actual RX control
 	// and synthesizer lock (AT1846S programming guide v1.4 section 18) independently.
-	uint32_t word = at1846s_freq_word(hz);
+	uint32_t word = at1846s_freq_word(tune_hz);
 	if (chip->cache[0][0x29] != (word >> 16) || chip->cache[0][0x2A] != (uint16_t)word ||
 	    rx->control != expected)
 		return fail(rx);
@@ -204,6 +210,7 @@ bool hd2_receiver_tune(hd2_receiver_t *rx, radio_mode_t mode, uint32_t hz,
 	rx->control_valid = true;
 	rx->tuned = true;
 	rx->hz = hz;
+	rx->tune_hz = tune_hz;
 	return true;
 }
 

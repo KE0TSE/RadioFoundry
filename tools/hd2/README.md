@@ -110,6 +110,17 @@ RF_MODE can change AF gain (`0x0C` through `0x60` in bits 23–16) and receive
 polarity (bit 15). Read back each setting and compare receive-slot interrupts
 and decoded bursts during a known call. Restore the saved RF_MODE after the test.
 
+The tested HD2 and Baofeng pair acquired native DMR at a receive tuning offset
+of `-3000` Hz on the 462.6375 MHz bench channel. The longer call delivered 132
+voice bursts and 393 decoded audio frames. The bench check establishes a working
+offset for this pair. An RF reference is needed to measure the HD2's own frequency
+error.
+
+For this HD2, add `HD2_DMR_UHF_RX_OFFSET_HZ=-3000` to the firmware build. The
+offset is applied to the AT1846S synthesizer for UHF DMR receive. The channel
+frequency is what the display and DMR stack use. DebugLink's board view reports
+the synthesizer frequency as `board.rf_tune_hz`. The build default is 0 Hz.
+
 Register references are the [AT1846S programming guide v1.4](https://www.opengd77.com/downloads/datasheets/AT1846S/AT1846S-ProgrammingGuide-1.4.pdf)
 and the [HR_C7000 user manual](https://www.connectsystems.com/products/top/radios/CS120D/HR_C7000%20Document%201.pdf).
 

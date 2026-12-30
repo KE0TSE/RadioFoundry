@@ -14,6 +14,8 @@ BOARD_DIRS += drivers/bus/i2c_gpio drivers/rf/at1846s drivers/rf/subaudio driver
 BOARD_INC := boards/hd2
 # Reinitialize the clock after the stock handoff.
 MCU_DEFS := -DHRC_LOADER_CPU_HZ=72000000u -DHRC_ENCODER_TICK=1
+HD2_DMR_UHF_RX_OFFSET_HZ ?= 0
+MCU_DEFS += -DHD2_DMR_UHF_RX_OFFSET_HZ=$(HD2_DMR_UHF_RX_OFFSET_HZ)
 ifneq ($(word 2,$(filter y,$(HD2_TEST15) $(HD2_TEST16) $(HD2_TEST17) $(HD2_TEST18) $(HD2_TEST19))),)
 $(error Select one HD2 bench build)
 endif
