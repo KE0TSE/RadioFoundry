@@ -738,3 +738,14 @@ values. Target image and stack checks passed (514380 bytes, 135176 bytes RAM).
 No hardware installation or band-wide RF validation yet. DMR burst power
 remains unmeasured. Next focus on FM/DMR stability. Optional later work is
 a user adjustment like the DM-32UV. No push or publication.
+
+### December 29 · Owner confirms FM and DMR voice operation
+
+Two-way DMR simplex, two-way FM simplex, DMR repeater and FM repeater all
+worked as expected. Build and bands unspecified. These checks do not establish
+RF output for the new band-wide tables in 976b79a. No repeat requested.
+
+Next is GPS acquisition before APRS. The spec lists PTB15 active high as
+probable power control and UART2 at 9600 baud as a possible GPS port.
+Confirm routing and NMEA reception before enabling position features.
+Automatic beaconing remains off. Documentation only, no push.

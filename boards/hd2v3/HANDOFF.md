@@ -15,7 +15,8 @@ Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed. The owner subse
 |---|---|
 | Works on the radio | FM and DMR receive with voice, keys, screen, beeps, the owner's channels. FM and DMR voice transmit at the 0.5 W setting on 2 m and 70 cm into a dummy load, with bench builds since folded into the next line |
 | Everyday build under bench test, power tile verified on VHF and UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
-| Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
+| Owner confirmed on the radio | Two-way FM simplex, two-way DMR simplex, FM repeater and DMR repeater operation. Exact build and bands unspecified |
+| Unverified separately | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
 Power tile 1 used fractional drive. All four levels measured on both bands with whole-percent drive. High wattages taken at 3 s, photos from separate transmissions.
@@ -244,8 +245,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    Physical rollback with this page remains unverified.
    Ask before each push to KE0TSE only. No release or CI.
 
-2. **Stabilize DMR and FM.** Basic voice works. Check receive after repeated PTT and idle, both
-   bands on simplex with a second radio, CTCSS/DCS, mic gain, and repeater or hotspot wake.
+2. **DMR and FM voice passed owner checks.** Both simplex directions and repeater operation
+   work in both modes. Proceed to GPS. Keep extended idle/PTT recovery, tone modes, mic gain
+   and burst timing as follow-up checks. No need to repeat basic voice tests.
    Use the dummy load for initial bench checks. Get owner approval before each new kind of TX.
    Check page 4 for zero late bursts and longest up time below lead × 100 + 850 us.
    Investigate SPREAD_US if late. For new RF faults, check rf_bus.half_us in weather.c against 5.
