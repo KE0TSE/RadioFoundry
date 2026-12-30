@@ -51,12 +51,19 @@ static void latch(bool on)
 #if HD2_TRANSMIT
 		hd2_tx_power_off();
 #endif
+#if CONFIG_BT_AUDIO
+		hd2_bt_allow(false);
+#endif
 		uint32_t s = hrc_irq_save();
 		board_rf_safe();
 		hrc_irq_restore(s);
 		hal_delay_ms(50);
 	}
 	hrc_pin_out(HD2_POWER_HOLD, on);
+#if CONFIG_BT_AUDIO
+	if (on)
+		hd2_bt_allow(true);	// the auto power-off didn't take: the knob is on
+#endif
 }
 
 static uint32_t read_mv(void)

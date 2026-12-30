@@ -204,6 +204,9 @@ starts = {int(m[1], 16) for m in re.finditer(r'^\s*([0-9a-f]+):\t(?!\.long)', to
 require(not any(image[i + 2:i + 4] == b'\x0f\x14' and image[i + 1] == 0 and ENTRY + i + 2 not in starts
                 for i in range(0, len(image) - 3, 4)), "a DAC register's address in a table")
 
+# The Bluetooth module's supply, key and sound (spec 7.22): only in the APRS trial
+require(packets or not any(n.startswith('hd2_bt') for n in symbols), 'the Bluetooth module')
+
 ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '

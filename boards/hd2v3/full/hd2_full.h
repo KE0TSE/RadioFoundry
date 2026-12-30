@@ -181,6 +181,15 @@ void hd2_number(sbuf_t *b, const char *label, int32_t v);
 bool hd2_sound_line(uint8_t i, char *buf, uint8_t len);	// its third page (diag_full.c)
 void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *faults);	// the last reading, RF bus faults so far
 
+#if CONFIG_BT_AUDIO
+// The Bluetooth audio module (bt_full.c)
+extern const hal_bt_audio_t hd2_bt;
+void hd2_bt_init(void);		// off, from board_early_init
+uint8_t hd2_bt_poll(void);	// radio task. Never waits. Milliseconds to the next call
+void hd2_bt_allow(bool yes);	// false: off at once and for good, for the power-off. Any task
+void hd2_bt_line(sbuf_t *b);	// for Diagnostics
+#endif
+
 // The speaker: FM sound, or beeps and DMR voice from the codec (audio_full.c; tone_full.c without DMR). Radio task only.
 void hd2_audio_init(void);
 void hd2_audio(bool on);	// FM sound wanted

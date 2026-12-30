@@ -989,3 +989,34 @@ call alert and a radio check, and the APRS map pausing dual watch. Don't ask for
 The report has no figures. Still not measured: packet deviation (`HD2_APRS_AMP=28` stays an estimate), power per level on packets, the
 packet counters on Diagnostics. The top key wasn't a test step of its own. Not covered: P25, NXDN and YSF on a real signal, a long time idle,
 APRS messages with their acknowledgment, automatic beacons.
+
+## December 30, 2026 · Bluetooth headset, first stage · not run on the radio
+
+From spec §7.22 alone. `CONFIG_BT_AUDIO` is on in the APRS trial and refused in every other HD2 image. The user's setting starts off.
+Shared: `hal_bt_audio_t`, two rows in Settings > Connections, the top line's icon, the debug link key `input.bt_audio`. The existing
+`CONFIG_BT_PTT` reads a module on a UART and wasn't usable here: its setting is on by default and never switches a supply.
+Board: `full/bt_full.c`, stepped by the radio task without waiting, and one more output in `hd2_sound` (weather.c). Transmit limits, gates and the
+microphone's path are as before. 0x3A stays low and 0x30 stays an input: the open questions are in HANDOFF.md.
+
+Tests: `tests/test_bt.h` on the pin model. Off at start-up whatever the status pin does, the pulse (500 ms) and the 400 ms wait, dropouts of 58 ms
+ignored, connect and disconnect in FM, a beep and a DMR call, search in a call, key-up in FM as fast in a pulse as without one, no DMR burst
+late or missed over a whole pulse, a packet, an RF fault, off in a call, power-off in use and in a pulse, and a power-off that doesn't take. Six
+deliberate faults in the code were each caught. uiFlowTestSatellite has 8 flows of the rows and the icon, radioCoreTestAprs the stored setting.
+
+| Suite | Result |
+|---|---|
+| Board tests, six codec cases each | default, receive trial, HD2_TX=on, the APRS trial, and the trial with `CONFIG_BT_AUDIO=n` passed |
+| radioCoreTest, radioCoreTestAprs, radioFeaturesTest | 11,687, 11,689 and 1,717 checks passed |
+| uiFlowTest, no color, satellite | 4,212, 3,273 and 3,601 flows passed |
+
+| Image | Bytes | Before | RAM of 218,804 |
+|---|---:|---:|---:|
+| receive trial | 506,644 | 506,628 | 135,888 |
+| HD2_TX=on | 515,260 | 515,236 | 135,272 |
+| APRS trial | 694,584 | 692,256 | 154,248 |
+
+Built without a translation, the default, receive trial and HD2_TX=on images are byte for byte those of 5debc5ba. With the translations
+the few bytes are the numbers of the new text keys.
+
+To check on the radio, in this order: the setting on, Diagnostics while a headset pairs (`pin` goes to 1), FM receive in the headset and its level
+against the knob, a headset switched off in a call, then a short FM and DMR transmission on a dummy load with the headset connected.

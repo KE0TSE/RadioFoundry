@@ -89,7 +89,12 @@ $(if $(filter $(HD2_APRS_AMP),$(shell seq 1 55)),,$(error HD2_APRS_AMP is 1 to 5
 MCU_DEFS += -DHD2_AUTO_REPLY=1
 # Alternating dual watch on the one receiver (spec 7.18), ahead of the GPS and APRS defaults below that leave it out
 CONFIG_DUAL_WATCH ?= y
+# The Bluetooth module's headset sound (spec 7.22), off for the user until set
+CONFIG_BT_AUDIO ?= y
 MCU_DEFS += -DHD2_APRS_TX=1 -DHD2_APRS_AMP=$(HD2_APRS_AMP) -DHRC_AFSK_TIMER=3 -DAPRS_POWER_DEFAULT=1 -DSETTINGS_APRS_STORED=2
+endif
+ifeq ($(CONFIG_BT_AUDIO):$(filter on,$(HD2_APRS_TX)),y:)
+$(error CONFIG_BT_AUDIO=y is for HD2_APRS_TX=on only)
 endif
 ifeq ($(CONFIG_APRS),y)
 ifneq ($(HD2_APRS_TX),on)

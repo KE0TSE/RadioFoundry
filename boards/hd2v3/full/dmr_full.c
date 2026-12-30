@@ -501,6 +501,11 @@ bool hd2_diag_line(uint8_t i, char *buf, uint8_t len)
 		case 3: case 4: case 5:
 			packet_line(i - APRS_LINE - 3, &b);
 			return true;
+#if CONFIG_BT_AUDIO
+		case 6:
+			hd2_bt_line(&b);
+			return true;
+#endif
 #endif
 		default:
 			return false;

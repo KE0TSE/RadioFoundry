@@ -119,6 +119,9 @@ const board_t board = {
 	.dmr = &hrc_dmr,
 #endif
 	.audio = &hd2_pcm,
+#if CONFIG_BT_AUDIO
+	.bt_audio = &hd2_bt,
+#endif
 	.vocoder = &hd2_vocoder,
 #if CONFIG_AIR
 	// P25, NXDN and YSF receive on the shared soft modem. Untested: hrc_dmr_board_t.air_verified isn't set
@@ -163,7 +166,11 @@ void board_early_init(void)
 	IO_DIPLEX1 &= ~(0x3fu << 3);		// SPI0 to the data flash, as on every board with this SoC
 	IO_DIPLEX1 |= 7u << 27;			// PTB2..4 GPIO: output select, PA enable (held low), receive enable
 	IO_DIPLEX2 &= ~(7u << 19);		// ADC0..2 analog (7.5)
+#if CONFIG_BT_AUDIO
+	hd2_bt_init();				// off until the setting is read
+#else
 	hrc_pin_out(HD2_BT_POWER, false);	// not used by this build
+#endif
 	hrc_pin_out(HD2_GPS_POWER, false);
 
 	hrc_pin_in(HD2_ENCODER_A);

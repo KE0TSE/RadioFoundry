@@ -116,6 +116,11 @@ enum {
 	MUTED = 0x80
 };
 static bool built_in;		// the output last opened
+#if CONFIG_BT_AUDIO
+static bool headset;		// it was the Bluetooth module's (7.22), and built_in doesn't count
+#else
+#define headset false
+#endif
 
 #if !HD2_FULL_BUILD
 enum {
@@ -137,11 +142,20 @@ static void amplifiers_off(void)
 {
 	hrc_pin_out(HD2_SPEAKER_AMP, true);
 	hrc_pin_out(HD2_ACCESSORY_AMP, true);
+#if CONFIG_BT_AUDIO
+	hrc_pin_out(HD2_BT_SPEAKER, false);
+#endif
 }
 
 // Both amplifiers are off here, so the select can't click.
 static void open_output(void)
 {
+#if CONFIG_BT_AUDIO
+	if (headset) {	// as stock: the module gets the sound, the select and both amplifiers stay as they are
+		hd2_bt_open();
+		return;
+	}
+#endif
 	hrc_pin_out(HD2_OUTPUT_SELECT, built_in);
 	hrc_pin_out(built_in ? HD2_SPEAKER_AMP : HD2_ACCESSORY_AMP, false);
 }
@@ -655,12 +669,16 @@ bool hd2_sound(hd2_sound_t source)
 	bool none = hrc_pin_read(HD2_ACCESSORY_DETECT);
 	if (source == HD2_SOUND_FM && (!tuned || fault))
 		source = HD2_SOUND_OFF;
-	if (source == playing && (source == HD2_SOUND_OFF || none == built_in))
+	bool to_headset = hd2_bt_headset();
+	if (source == playing && (source == HD2_SOUND_OFF || (to_headset == headset && (headset || none == built_in))))
 		return source != HD2_SOUND_OFF;
 	silence();
 	if (source == HD2_SOUND_OFF || (source == HD2_SOUND_FM && fault))
 		return false;
 	built_in = none;
+#if CONFIG_BT_AUDIO
+	headset = to_headset;
+#endif
 	if (source == HD2_SOUND_FM) {
 		hrc_pin_out(HD2_FM_AUDIO, true);
 		if (!mute(false))

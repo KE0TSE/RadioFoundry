@@ -222,7 +222,13 @@ static void status(radio_status_t *st)
 
 static uint8_t watch(void)
 {
+#if CONFIG_BT_AUDIO
+	uint8_t bt = hd2_bt_poll();	// first, so the sound follows the headset in the same pass
+#endif
 	uint8_t next = hd2_audio_poll();
+#if CONFIG_BT_AUDIO
+	next = bt < next ? bt : next;
+#endif
 #ifdef HD2_GPS_TEST
 	hd2_gps_watch();
 	if (next > 20)

@@ -163,7 +163,7 @@ static void settle(void)
 
 static bool amp_heard(void)
 {
-	return !level[HD2_SPEAKER_AMP] || !level[HD2_ACCESSORY_AMP];
+	return !level[HD2_SPEAKER_AMP] || !level[HD2_ACCESSORY_AMP] || level[HD2_BT_SPEAKER];	// any output, the module's too
 }
 
 // board_rf_safe writes the bank registers itself. Take its levels over into the model.
@@ -190,6 +190,15 @@ void hrc_pin_write(uint8_t pin, bool high)
 		assert((pin == HD2_SPEAKER_AMP) == level[HD2_ACCESSORY_DETECT]);
 		assert(level[HD2_OUTPUT_SELECT] == level[HD2_ACCESSORY_DETECT]);
 	}
+#if CONFIG_BT_AUDIO
+	assert(pin != HD2_BT_STATUS && !(pin == HD2_BT_MIC && high));
+	if (pin == HD2_BT_SPEAKER && high)
+		assert(!amp_heard() && level[HD2_BT_POWER] && !level[HD2_BT_KEY] && !level[HD2_PA_EN] && !level[HD2_TX_ON]);
+	if (pin == HD2_BT_KEY && high)
+		assert(level[HD2_BT_POWER] && !level[HD2_BT_SPEAKER]);
+#else
+	assert(!(pin >= HD2_BT_SPEAKER && pin <= HD2_BT_KEY) && !(pin == HD2_BT_POWER && high));
+#endif
 	level[pin] = high;
 	settle();
 }
@@ -1814,7 +1823,7 @@ static void test_air(void)
 static void on_delay_us(uint32_t us) { (void)us; }
 static void tx_pin(uint8_t pin, bool high) { (void)pin; (void)high; assert(!"a transmitter pin"); }
 static bool tx_word(uint16_t value) { (void)value; return false; }
-static void test_carrier(void) { assert(!limit_isr && !limit_due); }
+static void test_carrier(bool codec) { (void)codec; assert(!limit_isr && !limit_due); }
 #else
 #define LIMIT_MS 180000u
 #define CUT "cut by timer"
@@ -3151,8 +3160,11 @@ static void test_packet(void)
 #if HD2_AUTO_REPLY
 #include "test_calls.h"
 #endif
+#if CONFIG_BT_AUDIO
+#include "test_bt.h"
+#endif
 
-static void test_carrier(void)
+static void test_carrier(bool codec)
 {
 	const hal_radio_t *r = board.radio;
 	const subtone_t none = {TONE_NONE, 0};
@@ -3665,6 +3677,11 @@ static void test_carrier(void)
 #if HD2_AUTO_REPLY
 	test_calls();
 #endif
+#if CONFIG_BT_AUDIO
+	test_bt(codec);
+#else
+	(void)codec;
+#endif
 	// Switched off in the middle of the ramp: never again
 	ready();
 	ptt(true);
@@ -3896,11 +3913,17 @@ int main(int argc, char **argv)
 	test_power();
 	test_cal();
 	test_radio();
+#if CONFIG_BT_AUDIO
+	test_bt_boot();
+#endif
 	test_codec_start();
 	test_dmr(codec);
 	test_air();
-	test_carrier();
+	test_carrier(codec);
 	test_off();
+#if CONFIG_BT_AUDIO
+	test_bt_off();
+#endif
 	printf("Full image board files, codec slot %s: ", argc > 1 ? argv[1] : "empty");
 	printf("storage limits, keys, screen, power, receive, beeps, DMR, P25, NXDN and YSF receive, %s\n",
 	       HD2_APRS_TX ? "FM, DMR and APRS transmit with all their limits" : HD2_TRANSMIT ? "FM and DMR transmit with all their limits" : "transmit refused");

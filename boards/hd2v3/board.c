@@ -18,6 +18,9 @@ HRC_RAMFUNC void board_rf_safe(void)
 	hrc_pin_force(HD2_PA_EN, false);
 	hrc_pin_force(HD2_SPEAKER_AMP, true);
 	hrc_pin_force(HD2_ACCESSORY_AMP, true);
+#if CONFIG_BT_AUDIO
+	hrc_pin_force(HD2_BT_SPEAKER, false);	// its supply stays: a headset outlives a transmission's end and an RF fault
+#endif
 	hrc_pin_force(HD2_FM_AUDIO, false);
 	hrc_pin_force(HD2_RX_EN, false);
 	DAC_PD_CTRL |= DAC_B_OFF;

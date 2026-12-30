@@ -44,7 +44,7 @@ decision for the owner ([HANDOFF.md](HANDOFF.md)).
 | Transmit | In the default build refused in `full/radio_full.c` in every mode. `BOARD_RX_ONLY` builds the shared modem glue receive only, so neither its transmit code nor a voice encoder is in the image. `locked_write` in `weather.c` also refuses the RF chip's transmit bit |
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash. The driver refuses a write or erase anywhere else |
 | Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
-| Left out | GPS, broadcast FM, Bluetooth, the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
+| Left out | GPS, broadcast FM, Bluetooth (in the APRS transmit trial, "Bluetooth headset"), the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
 
 | Memory | Used | Limit |
 |---|---|---|
@@ -839,6 +839,26 @@ it, as on the other radios. In that image it shares the receiver with APRS:
 
 A text or a private call on the side that isn't selected is acknowledged and heard there. PTT talks on the selected side. Opening
 the text selects its side. "Dual watch talk back" in Settings > Talk & listen does the same for 10 s after a call. It is off by default.
+
+## Bluetooth headset
+
+In the APRS transmit trial only (`CONFIG_BT_AUDIO`, spec [§7.22](../../docs/spec/hardware-hd2v3.md#722-bluetooth-audio-module)). **Never run on
+the radio.** First stage: the radio's sound to a headset. Off until the user turns it on.
+
+| Where | What |
+|---|---|
+| Settings > Connections > Bluetooth headset | On gives the module power and has it look for a headset. Stored |
+| Settings > Connections > Pair headset | OK presses the module's key for 500 ms again. The row says Off, Waiting or Connected |
+| Home's top line | The Bluetooth symbol while on, a dot either side once connected |
+| Diagnostics, the GPS and APRS page | `bt conn pin1 out1 key1 up1`: the state, the status pin as it reads now, sound going to the module, key pulses and connections since start-up |
+
+- With a headset connected, FM, DMR, beeps and alerts play there and the radio's speaker is off. **That includes emergency and low battery
+  tones**: one sound path carries them all. Their screens show as before. A headset that drops gives the sound back to the speaker
+  within about 0.15 s, in the middle of a call too.
+- Talking uses the radio's PTT and microphone as before. The headset is silent meanwhile.
+- **Not there:** the headset's microphone and a bench switch for it (0x3A stays low: whether the radio's own microphone stays open with it isn't
+  known, see HANDOFF.md), and PTT from the headset (no pin for it is known).
+- Accessory detect (0x30) isn't driven as stock does.
 
 ## Radio-wide GPS trial
 

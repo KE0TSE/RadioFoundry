@@ -73,4 +73,10 @@ bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags);
 // Send a source to the output the accessory pin asks for, amplifiers off around every change. Call it again with the
 // same source to follow the pin. FM needs a receiver tuned to FM. False: that source stays silent
 bool hd2_sound(hd2_sound_t source);
+#if CONFIG_BT_AUDIO
+bool hd2_bt_headset(void);	// a headset is connected: sound opens to it, and neither amplifier does (bt_full.c)
+void hd2_bt_open(void);		// 0x38, but not after a power-off began
+#else
+static inline bool hd2_bt_headset(void) { return false; }
+#endif
 #endif

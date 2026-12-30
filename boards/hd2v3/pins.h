@@ -33,6 +33,10 @@ enum {
 	HD2_FM_RADIO = 0x34, // broadcast FM receiver, low for FM sound
 	HD2_AUDIO_IDLE = 0x35, // function unknown, low as stock
 	HD2_TX_ON = 0x36,
+	HD2_BT_SPEAKER = 0x38, // sound to the Bluetooth module, 1 = on
+	HD2_BT_STATUS = 0x39, // input, 1 = a headset is connected
+	HD2_BT_MIC = 0x3A, // the module's microphone side, kept low
+	HD2_BT_KEY = 0x3B, // the module's key, 1 = pressed
 	HD2_PTC0 = 0x40,
 	HD2_LCD_RESET = 0x42,
 	HD2_KEY_COL_FIRST = 0x47,
