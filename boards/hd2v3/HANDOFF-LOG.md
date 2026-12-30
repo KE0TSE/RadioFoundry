@@ -852,3 +852,20 @@ screen check board_has_gps(), which also needs that flag. Advertise the capabili
 only with CONFIG_GPS. Check detection and power via the board helpers, including
 no module, startup, a valid sentence, disabling and re-enabling. Keep the diagnostic
 and trial separate. Hardware confirmation of the shared GPS interface is pending.
+
+## GPS interface 3188c1b · owner hardware results
+
+Joseph installed the RX trial over 618eea6. Verification passed on all 138 blocks
+in 70 seconds with zero rewrites, retries or mismatches. Tested indoors by a window.
+
+| Photo | Power off | First valid sentence | UART2 | Bad count |
+|---|---:|---:|---|---:|
+| 1 | 2 s | 518 ms | On | 0 |
+| 2 | 5 s | 517 ms | On | 0 |
+| 3 | 20 s | 517 ms | On | 0 |
+
+Every start passed the five-second detection window. These short interruptions
+do not establish a cold GNSS start or time to first position fix. The diagnostics
+photos do not show fix type or satellite count. Joseph reports correct Sky,
+Signal and Grid data, GPS retained on channel change, fix cleared on disable,
+reacquisition on enable and normal shutdown. APRS remains untested on hardware.
