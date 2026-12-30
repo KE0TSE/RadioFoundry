@@ -587,3 +587,11 @@ past detail matters. Add new entries at the end.
   factory matching, bad levels, battery hold, DMR selection, adjacent frequencies, High and DAC writes.
   C-SKY GCC cross-compiled cal_full and tx_full as objects using the local private profile.
   No linked trial image, hardware test or push. Keep the original firmware analysis on the spec side.
+
+- December 29 · Owner set priorities for HD2 V3. Power levels first, then DMR and FM stability,
+  GPS and full APRS, DMR text messaging, private calls, and other modes starting with P25.
+  The tracked branch's spec and handoff files matched the fork at review. No new FM compensation
+  facts. Built local images from 30582d1 using C-SKY GCC with the available FreeRTOS submodule.
+  Both image-check and stack-check passed for private FM bench TX (514228 bytes) and receive-only
+  (502116 bytes). Least predicted stack margin 148 bytes in Idle on both. Bench symbols present
+  only in TX. No hardware measurements, installer, release or push. Owner still runs Power tile 1.

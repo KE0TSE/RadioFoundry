@@ -4,7 +4,7 @@
 
 # MM ComTech · Ailunce HD2 V3 progress log
 
-Updated December 28, 2026
+Updated December 29, 2026
 
 ## Resume here
 
@@ -17,7 +17,7 @@ bootloader and the programming cable. Both chips are backed up.
 | Everyday build under bench test, power tile verified on VHF and UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
-**Morning resume** — private FM bench adjustment code tested offline. The owner still has Power tile 1.
+**Power levels first** — private FM bench adjustment code tested offline. The owner still has Power tile 1.
 Resolve the FM compensation question before hardware trials. No new installer, flash or push.
 Only the half-watt setting has a documented stock comparison.
 Both bands keyed all four levels. The half-watt indications on both bands and UHF Low were below meter range.
@@ -222,7 +222,7 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **Verify FM compensation against section 7.16.** Stock Low, Mid and High output unknown on both bands.
+1. **Power levels.** Verify FM compensation against section 7.16. Stock Low, Mid and High output unknown on both bands.
    The earlier half-watt comparison was below meter range on each band with both firmwares.
    No repeat needed for photo timing. No reflash requested. Avoid extrapolating either High setting.
    Keep calibration private. Confirm the compensation question before changing drive. Preserve all limits.
@@ -232,22 +232,30 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
    percentage point. Keep it private and outside commits. A missing file stops the target build.
    Each valid adjustment is limited to one percentage point above factory and strictly below
    the next original drive. High, DMR, other frequencies and low battery use the regular path.
-   Before a private installer, review the spec answer, run both image checks, and verify rollback.
+   Both image checks passed for 30582d1. Review the spec answer and verify rollback before an installer.
    Ask before each push to KE0TSE only. No release or CI.
-   **Everyday checklist (`HD2_TX=on`)**, dummy load connected, the owner's word first. In this order, a photo of the fourth Diagnostics page after each:
-   1. Receive as before: FM, a DMR call with voice, key beeps. The channels are there and show Low. `ok15` on the page: all four levels usable.
-   2. FM on 146.550 and 446.050 at 0.5W, Low, Mid, High, 5 s each, meter noted. Let the radio cool between the High ones. Stop if a level reads lower than the one
-      below it, or the radio restarts.
-   3. DMR simplex at Low on both bands with a second radio: `late` 0, the longest `up` under lead x 100 + 850 us. Then receive again.
-   4. CTCSS and DCS on transmit, then Mic gain at 0, 5 and 10.
-   5. A text, a call alert and a radio check to the second radio. An answer from it shows that the way back works.
-   6. An antenna, and a repeater or hotspot: awake first, then asleep, so that it must be woken.
-   When all of it passes, make `on` the default in config.mk.
-2. If `up` is still too long: `SPREAD_US` in `full/tx_full.c`. If a radio gives RF chip faults since this build: the bus speed, `rf_bus.half_us` in
-   `weather.c`, back to 5.
-3. The core's own DMR transmissions, still refused by `gate_queue` and `hd2_dmr_by_user` in `full/dmr_full.c`: acknowledgments of texts first, then the emergency
-   alarm. Each needs the owner's decision.
-4. P25, NXDN and YSF receive on a known signal: on the VFO, `*` then 4 steps the mode. Then GPS, broadcast FM and the accessory output.
+
+2. **Stabilize DMR and FM.** Basic voice works. Check receive after repeated PTT and idle, both
+   bands on simplex with a second radio, CTCSS/DCS, mic gain, and repeater or hotspot wake.
+   Use the dummy load for initial bench checks. Get owner approval before each new kind of TX.
+   Check page 4 for zero late bursts and longest up time below lead × 100 + 850 us.
+   Investigate SPREAD_US if late. For new RF faults, check rf_bus.half_us in weather.c against 5.
+   Keep TX off by default pending completion of the full Everyday checks, including messaging.
+
+3. **GPS and full APRS.** Verify GPS power, serial pins, fix acquisition and recovery. Check
+   APRS receive, position display, messaging and beacon operation end to end. Confirm owner
+   approval for automatic transmissions before enabling them.
+
+4. **DMR text messaging.** Test send and receive on a second radio, including replies after idle.
+   Check delivery acknowledgments separately. Automatic replies remain gated in gate_queue and
+   hd2_dmr_by_user in full/dmr_full.c pending the owner's decision.
+
+5. **Private calls.** Verify two-way individual DMR voice calls and return to group operation.
+   Check call alerts and radio checks with a second radio.
+
+6. **Other modes, starting with P25.** Verify P25 receive on a known signal before NXDN and YSF.
+   On the VFO, use `*` then 4 to step modes. Keep broadcast FM and accessory audio for later.
+   Emergency alarm transmission still requires a separate owner decision.
 
 Standing rules: storage writes only in 2 to 8 MiB, bootloader and stock's data never written, no codec or stock bytes and no radio's own calibration values in the
 repository, no release, flasher or workflow entry until the owner asks. Keep the backups private.
