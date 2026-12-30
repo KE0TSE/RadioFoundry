@@ -19,10 +19,11 @@ const save = (data, name, type) => {
 	a.download = name;
 	a.click();
 };
+const keep = (data) => save(data, "HD2-program-memory-PRIVATE.bin", "application/octet-stream");
 let info = null, busy = false, lines = [], reply = null, result = "";
 
 const ask = async (text) => {
-	show(text, "bad");
+	show(text, "go");
 	$("choice").hidden = false;
 	const v = await new Promise((r) => { reply = r; });
 	$("choice").hidden = true;
@@ -37,7 +38,7 @@ const hold = (v) => {
 
 async function run(what) {
 	const pick = $("file").files[0];
-	if (what !== "backup" && !pick) return show("First choose your backup file.", "bad");
+	if (what === "back" && !pick) return show("First choose your backup file.", "bad");
 	lines = [];
 	hold(true);
 	$("bar").value = 0;
@@ -48,7 +49,7 @@ async function run(what) {
 		port = await navigator.serial.requestPort();	// first: it needs the click
 		const stub = await get("../../data/c7000-stub.json", "json");
 		const image = what === "backup" ? null : new Uint8Array(await get("../firmware/" + info.file, "arrayBuffer"));
-		const file = what === "backup" ? null : new Uint8Array(await pick.arrayBuffer());
+		const file = what === "backup" || !pick ? null : new Uint8Array(await pick.arrayBuffer());
 		await port.open({ baudRate: 115200, bufferSize: 65536 });
 		s = new SerialStream(port);
 		s.baud = 115200;
@@ -56,11 +57,11 @@ async function run(what) {
 		if (what === "backup") {
 			const o = await backup(s, stub, { log, status: show, progress });
 			result = "Backup: complete, " + (o.what || "firmware not known");
-			save(o.data, "HD2-program-memory-PRIVATE.bin", "application/octet-stream");
-			show("Backup complete, checked and saved to your downloads.\n" + (o.what ? "It holds " + o.what + ". You can install MM ComTech with it."
-				: "It doesn't hold the original V3.2.1 firmware, so MM ComTech can't be installed with it.") + "\nKeep the file safe and private. Turn the radio off and on.", o.what ? "ok" : "bad");
+			keep(o.data);
+			show("Backup complete, checked and saved to your downloads.\n" + (o.what ? "It holds " + o.what + "."
+				: "It doesn't hold the original V3.2.1 firmware, so you can't go back to that with it.") + "\nKeep the file safe and private. Turn the radio off and on.", o.what ? "ok" : "bad");
 		} else {
-			const o = await flash(s, stub, { file, image, info, back: what === "back", log, status: show, progress, ask });
+			const o = await flash(s, stub, { file, image, info, back: what === "back", log, status: show, progress, ask, keep });
 			result = `${what}: ${o.ok ? "PASSED" : "NOT PASSED"}\r\nThe radio held: ${o.had}\r\nBlocks written: ${o.written}, again: ${o.again}, wrong after: ${o.wrong.length}\r\nTime: ${o.seconds} s, repeats: ${o.retried}`;
 			if (!o.ok) show(`Written, but ${o.wrong.length} blocks don't match.\nLeave the radio on and run it again.`, "bad");
 			else show((what === "back" ? "Your original firmware is back and checked." : `MM ComTech ${info.version} is installed and checked.`) + "\nUnplug the cable, then turn the radio off and on.", "ok");
@@ -69,7 +70,7 @@ async function run(what) {
 		const text = e?.name === "NotFoundError" ? "No port was picked." : e?.message || String(e);
 		log("stopped: " + text);
 		result = what + ": not complete";
-		show(e?.partial ? "The write was cut off, so the radio won't start normally yet. That can be fixed.\n" + text + "\nCheck the cable, turn the radio off, then click Install or Put original back again."
+		show(e?.partial ? "The write was cut off, so the radio won't start normally yet. That can be fixed.\n" + text + "\nCheck the cable, turn the radio off, then click the same button again."
 			: "Stopped.\n" + text + "\nTurn the radio off before you try again.", "bad");
 	}
 	try {

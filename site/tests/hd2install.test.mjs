@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { APP, APP_END, SIZE, SLOT, STOCK_LEN, allowed, backup, flash, target } from "../static/hd2/install.js";
+import { APP, APP_END, SIZE, SLOT, STOCK_LEN, allowed, backup, flash, slotFrom, target } from "../static/hd2/install.js";
 import { FakeC7000 } from "../static/js/flasher/fakec7000.js";
 import { randomBytes, rng } from "../static/js/flasher/fake.js";
 import { FakeCpsRadio } from "../static/js/codeplug/fakecps.js";
@@ -45,35 +45,42 @@ async function run(progmem, o = {}, chips = CHIPS, before = () => {}) {
 	setTimeout(() => r.powerOn(), 50);
 	try {
 		return o.backup ? await backup(r.stream, STUB, { wait: 5000, stock: known })
-			: await flash(r.stream, STUB, { file: stock, wait: 5000, stock: known, ...V1, ...o });
+			: await flash(r.stream, STUB, { wait: 5000, stock: known, ...V1, ...o });
 	} finally {
 		r.powerOff();
 		assert.equal(sha(r.q128), data, "the storage chip is never written");
 	}
 }
 const outside = (p) => sha(p.subarray(0, APP)) + sha(p.subarray(APP_END));
-const holds = async (p, v) => { const fw = await target(v.image, v.info, stock); return fw.blocks.every((i) => sha(p.subarray(APP + i * SEC, APP + (i + 1) * SEC)) === sha(fw.subarray(i * SEC, (i + 1) * SEC))); };
+const holds = async (p, v) => { const fw = await target(v.image, v.info, await slotFrom(stock, codec)); return fw.blocks.every((i) => sha(p.subarray(APP + i * SEC, APP + (i + 1) * SEC)) === sha(fw.subarray(i * SEC, (i + 1) * SEC))); };
 
 test("HD2: backup, install, update and the original firmware back", async () => {
 	const p = stock.slice();
 	const b = await run(p, { backup: true });
 	assert.equal(b.what, "the original firmware");
 	assert.equal(sha(b.data), sha(stock));
-	let o = await run(p);
+	// no file: the radio is read whole and that backup handed over before anything is written
+	let kept = null;
+	await assert.rejects(run(p, { keep: (d) => { kept = d; } }), /chose to stop/);
+	assert.equal(sha(kept), sha(stock));
+	assert.equal(sha(p), sha(stock));
+	let o = await run(p, { ask: async () => true });
 	assert.ok(o.ok && await holds(p, V1));
-	assert.equal(o.had, "the firmware in your backup");
+	assert.equal(o.had, "the original firmware");
 	assert.equal(outside(p), outside(stock));
 	o = await run(p, V2);	// an update asks nothing (ask answers no)
 	assert.ok(o.ok && await holds(p, V2));
-	assert.equal(o.had, "another MM ComTech version");
+	assert.equal(o.had, "MM ComTech");
 	assert.equal((await run(p, { backup: true })).what, null);
-	o = await run(p, { back: true });
+	assert.equal(o.written, Math.ceil(V2.image.length / SEC), "the codec slot stays");
+	await assert.rejects(run(p, { back: true }), /backup file first/);
+	o = await run(p, { back: true, file: stock });
 	assert.ok(o.ok);
 	assert.equal(sha(p), sha(stock));
 });
 
 test("HD2: the codec's table address moves to this firmware's tables", async () => {
-	const fw = await target(V1.image, V1.info, stock), v = new DataView(fw.buffer, SLOT - APP);
+	const fw = await target(V1.image, V1.info, await slotFrom(stock, codec)), v = new DataView(fw.buffer, SLOT - APP);
 	assert.equal(v.getUint32(0, true), 0x43524444);
 	assert.equal(v.getUint32(128 + 0x100, true), 0x180010B4 + 8);
 });
@@ -84,12 +91,16 @@ test("HD2: a cut install leaves no start address, and is finished or undone", as
 	p.set(V1.image.subarray(0, 20 * SEC), APP);
 	p.fill(255, APP, APP + SEC);
 	const cut = (r) => { const w = r.stream.write; let n = 0; r.stream.write = (d) => { if (d[1] === 0x0E && ++n > 20) { r.powerOff(); return Promise.resolve(); } return w.call(r.stream, d); }; };
-	await assert.rejects(run(p), /chose to stop/);
-	assert.ok((await run(p, { ask: async () => true })).ok && await holds(p, V1));
+	await assert.rejects(run(p), /choose your backup file/);
+	await assert.rejects(run(p, { file: stock }), /chose to stop/);
+	assert.ok((await run(p, { file: stock, ask: async () => true })).ok && await holds(p, V1));
 	await assert.rejects(run(p, V2, CHIPS, cut), (e) => e.partial === true);
 	assert.ok(p.subarray(APP, APP + SEC).every((x) => x === 255));
 	assert.equal((await run(p, V2)).had, "an unfinished MM ComTech install");	// an update cut off goes on without asking
-	assert.ok((await run(p, { back: true })).ok);
+	const hurt = p.slice();	// a damaged codec slot isn't kept
+	hurt[SLOT + 0x200] ^= 1;
+	await assert.rejects(run(hurt), /neither|isn't the original/);
+	assert.ok((await run(p, { back: true, file: stock })).ok);
 	assert.equal(sha(p), sha(stock));
 });
 
@@ -97,7 +108,7 @@ test("HD2: refuses another radio's backup, other firmware, other chips and a dam
 	const other = stock.slice();
 	other[0x100] ^= 1;
 	const was = sha(other);
-	await assert.rejects(run(other), /isn't from this radio/);
+	await assert.rejects(run(other, { file: stock }), /isn't from this radio/);
 	assert.equal(sha(other), was);
 	const p = stock.slice(), wrong = stock.slice();
 	wrong[APP + 5] ^= 1;
@@ -110,7 +121,7 @@ test("HD2: refuses another radio's backup, other firmware, other chips and a dam
 });
 
 test("HD2: the gate lets only our bytes into the application area", async () => {
-	const fw = await target(V1.image, V1.info, stock);
+	const fw = await target(V1.image, V1.info, await slotFrom(stock, codec));
 	const b32 = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 	const frame = (op, x) => Uint8Array.from([2, op, x.length >> 8, x.length & 255, 0, 3, ...x]);
 	const write = (a, d, bus = [4, 0, 0, 0, 1, 0]) => frame(0x0E, [...bus, ...b32(a), ...d]);
