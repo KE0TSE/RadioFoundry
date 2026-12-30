@@ -559,3 +559,10 @@ past detail matters. Add new entries at the end.
   its 0.1 W range on the first two settings, 2.48 W on Mid and 7.35 W on High. The earlier stock
   comparison also showed an unreadable UHF half-watt setting. No drive, limits or defaults changed.
   Compare VHF and verify the stock compensation question before deciding on a correction.
+
+- December 28 · Power tile 1 follow-up (same build). Photos confirm 146.550 MHz FM.
+  Owner reports 0.01, 0.57, 4.23 and 8.94 W in ascending selector order. First indication below
+  meter range. All four showed sent, blocked0, ok15, no battery hold and expected FM driver 0x4380.
+  Recomputed each displayed DAC command using integer truncation. All matched. VHF photo key times
+  ranged from about 0.43 to 1.41 seconds. Check whether meter readings came from separate longer
+  transmissions. No firmware or tuning changes.

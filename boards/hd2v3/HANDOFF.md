@@ -17,8 +17,9 @@ bootloader and the programming cable. Both chips are backed up.
 | Everyday build under bench test, power tile verified on UHF FM | `HD2_TX=on`, the everyday build: four power levels, DMR data that the user sends, repeaters, Mic gain (README "Transmit") |
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
-**Next step** is the VHF FM comparison in item 1. All four levels keyed on UHF FM, including Mid.
-The lower two readings fell below the meter range. Actual output remains under investigation. `HD2_TX=off` is still the default build.
+**Next step** is to confirm whether the meter readings came from sustained FM transmissions.
+Both bands keyed all four levels. The half-watt indications on both bands and UHF Low were below meter range.
+`HD2_TX=off` is still the default build.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
 - Keep work on `KE0TSE/RadioFoundry` branch `mmcomtech-hd2v3`. Check
@@ -219,10 +220,10 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **Compare bands before changing drive.** Power tile 1 installed and verified. UHF FM check complete.
-   Record forward watts and page 4 for all four settings on 146.550 MHz FM simplex with a full battery
-   and the same meter and dummy load. Keep calibration private. Compare with any existing stock readings.
-   Do not infer a correction from watts alone or raise the ceiling. No reinstall needed for this comparison.
+1. **Check measurement duration before adjusting power.** Both sets of page 4 photos verified.
+   The photographed transmissions were short. Determine whether the owner took separate settled
+   forward readings. If needed, start with VHF half-watt and Low per the checklist. No reflash.
+   Keep calibration private. Confirm the compensation question before changing drive. Preserve all limits.
    **Everyday checklist (`HD2_TX=on`)**, dummy load connected, the owner's word first. In this order, a photo of the fourth Diagnostics page after each:
    1. Receive as before: FM, a DMR call with voice, key beeps. The channels are there and show Low. `ok15` on the page: all four levels usable.
    2. FM on 146.550 and 446.050 at 0.5W, Low, Mid, High, 5 s each, meter noted. Let the radio cool between the High ones. Stop if a level reads lower than the one
