@@ -18,9 +18,9 @@ Private HD2-FM-Voltage.html prepared from a45fab6. Retry passed and voltage buil
 | Never tried on the radio | P25, NXDN and YSF receive, CTCSS and DCS on transmit, the accessory output |
 
 **Power levels first.** Owner completed the factory FM comparison. See the December 29 table in HANDOFF-LOG.md.
-Power tile 1 used fractional drive. Whole-percent High has initial readings on both bands. Confirm timing before comparison.
-The old private trial rows no longer match. Keep bench trims disabled pending measurements.
-Both bands keyed all four levels. The half-watt indications on both bands and UHF Low were below meter range.
+Power tile 1 used fractional drive. All four levels measured on both bands with whole-percent drive. High wattages taken at 3 s, photos from separate transmissions.
+Keep bench trims disabled pending page 4 drive values for the lower three levels on both bands.
+On a45fab6 VHF half watt was at the reported meter floor. UHF half watt and Low were below it.
 `HD2_TX=off` is still the default build.
 
 - [Branch](https://github.com/KE0TSE/RadioFoundry/tree/mmcomtech-hd2v3) · [Detailed board record](README.md) · [Hardware spec](../../docs/spec/hardware-hd2v3.md)
@@ -227,11 +227,9 @@ a row goes low (7.6), so 10 is ample. All five from 153cbe4 are answered in spec
 
 ## Next work in priority order
 
-1. **Power levels.** Both firmware versions had low indications. VHF High uses the same drive
-   with either rounding rule, yet the runs differed by 1.05 W. Owner reports 100% charge on stock.
-   The installed build adds pre-key and loaded FM millivolts on page 4. Stock High at 3 s was
-   7.07 W at 146.550 MHz and 6.40 W at 446.050 MHz. Owner reports 7.78 W and 7.04 W on a45fab6. Confirm which transmissions match the photos before comparing
-   at the same 3 s mark with the same meter and dummy load, allowing 60 s between tests.
+1. **Power levels.** Owner confirmed separate High diagnostics. At 3 s stock and a45fab6 read
+   7.07 and 7.78 W on VHF, 6.40 and 7.04 W on UHF. Leave High unchanged. See December 29 log.
+   Next compare the displayed drive and DAC for half watt, Low and Mid on each frequency.
    Check the whole-percent baseline before revising any private profile. Do not extrapolate High.
    The bench switch HD2_FM_BENCH=on requires HD2_TX=on. Host tests use synthetic profiles.
    Target builds require an ignored build/hd2-fm-private.inc with two initializer rows, VHF then UHF.

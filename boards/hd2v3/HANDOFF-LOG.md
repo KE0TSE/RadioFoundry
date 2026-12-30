@@ -657,3 +657,17 @@ whole-percent build has not been measured. No tuning, installation or push.
 
   UHF note says 7120 mV. Preserve both sources. Loaded sample is early. Confirm whether
   meter readings used separate 3 s transmissions. No causal conclusion or drive changes.
+
+### December 29 · a45fab6 FM meter readings
+
+Owner confirmed the High photographs came from separate key-ups after the three-second
+meter tests. Do not attribute those voltages or durations to the meter runs.
+
+| MHz | 0.5 W | Low | Mid | High |
+|---|---:|---:|---:|---:|
+| 146.550 | 0.10 | 0.41 | 3.71 | 7.78 |
+| 446.050 | 0.00 | 0.04 | 2.66 | 7.04 |
+
+Watts as reported. Both lowest UHF readings fall below the recorded 0.1 W meter range.
+Verify actual commanded percentages and DACs from page 4 before tuning. The pre-key
+battery check only reduces Mid and High to Low. No change to firmware, trims or High.
