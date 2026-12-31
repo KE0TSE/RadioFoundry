@@ -5,12 +5,43 @@
 # cable. No transmitter by default (HD2_TX below) and no voice codec in this build: DMR
 # calls show on the screen and stay silent until the owner's own codec is merged into its slot (memory.ld)
 CONFIG_DMR ?= y
-# DMR features that need a transmitter
-CONFIG_HOTSPOT ?= n
-CONFIG_SFR ?= n
-CONFIG_DMR_ARS ?= n
-CONFIG_DMR_LRRP ?= n
-CONFIG_DMR_TRUNK_TX ?= n
+HD2_APRS_TX ?= off
+# Hotspot over the programming cable and single-frequency repeater: in the published profile. Each starts only when the user runs
+# the host program or picks a channel with a repeater role (README "Hotspot and repeater")
+CONFIG_HOTSPOT ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
+CONFIG_SFR ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
+CONFIG_HOTSPOT_SPLIT ?= n
+# Build options, off: features that transmit by themselves or let a computer do it. Alone or together, with HD2_APRS_TX=on.
+# The board's gate (full/dmr_full.c) passes each one's bursts by name, only where it is built. Without its option it is refused
+HD2_OPT_ARS ?= off	# ARS registration, LRRP position answers, positions in calls
+HD2_OPT_EMERGENCY ?= off	# the emergency alarm, and the hot mic
+HD2_OPT_TRUNK ?= off	# Tier III registration, calls and services
+HD2_OPT_NET ?= off	# PPP on the cable, the IP gateway, its network services, the APRS iGate
+HD2_OPTS := ARS EMERGENCY TRUNK NET
+$(foreach o,$(HD2_OPTS),$(if $(filter off on,$(HD2_OPT_$(o))),,$(error HD2_OPT_$(o) is off or on, not $(HD2_OPT_$(o)))))
+HD2_OPTS_ON := $(strip $(foreach o,$(HD2_OPTS),$(if $(filter on,$(HD2_OPT_$(o))),$(o))))
+$(if $(HD2_OPTS_ON),$(if $(filter on,$(HD2_APRS_TX)),,$(error HD2_OPT_$(firstword $(HD2_OPTS_ON))=on requires HD2_APRS_TX=on)))
+MCU_DEFS += $(foreach o,$(HD2_OPTS_ON),-DHD2_OPT_$(o)=1)
+CONFIG_DMR_ARS ?= $(if $(filter on,$(HD2_OPT_ARS)),y,n)
+CONFIG_DMR_LRRP ?= $(if $(filter on,$(HD2_OPT_ARS)),y,n)
+# A position answer has a list name of its own for the gate, and is off until the user turns it on
+MCU_DEFS += -DDMR_DATA_LRRP_NAMED=1 -DDMR_LRRP_REPLY_DEFAULT=0
+CONFIG_DMR_TRUNK_TX ?= $(if $(filter on,$(HD2_OPT_TRUNK)),y,n)
+ifeq ($(HD2_OPT_NET),on)
+CONFIG_NET_PPP ?= y
+CONFIG_APRS_IGATE ?= y
+# More than the cable's 115200 baud carries
+CONFIG_NET_USRP ?= n
+# These don't fit beside the rest: 38 KB for the web page and its live control, 9 KB for TFTP, 6 KB for SNMP
+CONFIG_NET_HTTP ?= n
+CONFIG_SNMP ?= n
+CONFIG_TFTP ?= n
+# With trunking neither do these two, so that every combination of the options builds
+ifeq ($(HD2_OPT_TRUNK),on)
+CONFIG_MDNS ?= n
+CONFIG_NET_RIGCTL ?= n
+endif
+endif
 # The trial shares zones: only what the user sends, as confirmed data like a text (PARITY.md)
 CONFIG_ZONE_SHARE ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 # The IP gateway, and the network services over it
@@ -71,7 +102,6 @@ MCU_DEFS += -DHD2_DMR_STOCK_WORDS=$(if $(filter stock,$(HD2_DMR_WORDS)),1,0)
 CONFIG_APRS ?= n
 # The APRS transmit trial (docs/spec/hardware-hd2v3.md 7.20), unproven on the air: GPS, APRS both ways, FM and DMR in one image.
 # Named in full or not built: make HD2_TX=on CONFIG_GPS=y CONFIG_APRS=y HD2_APRS_TX=on
-HD2_APRS_TX ?= off
 # One combined trial in the existing full web build. HD2_AIR_TX=off restores the previous profile.
 HD2_AIR_TX ?= $(HD2_APRS_TX)
 ifeq ($(HD2_AIR_TX),on)

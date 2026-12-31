@@ -23,6 +23,12 @@
 #include "ysf/ysf.h"
 #endif
 #include "dmr/dmrDataService.h"
+#if HD2_OPT_EMERGENCY
+#include "dmr/dmr_emergency.h"
+#endif
+#if HD2_OPT_TRUNK
+#include "radio/radio.h"
+#endif
 #include "pins.h"
 #include "vocoder.h"
 #endif
@@ -63,10 +69,12 @@ static volatile uint32_t frames;	// voice frames decoded, 50 a second. Audio tas
 
 #if HD2_TRANSMIT
 // The one gate for everything DMR that could transmit. A transmission begins only while tx_full.c has one on, and with PTT held
-// or for what the user asked the data service for. Then only its own bursts pass, and the wake-up of a repeater before them.
+// or for what the user asked the data service for. A hotspot or repeater role (HD2_ROLES) arms its own, for as long as the core runs
+// it. A build option (HD2_OPT_*, config.mk) adds what it names below, and nothing else. Then only its own bursts pass, and the wake-up of a repeater before them.
 // With HD2_AUTO_REPLY also the data service's answers to what came to our own ID (spec 7.21): the acknowledgment of a text or
 // of other confirmed data, of a call alert, and the answer to a radio check. With MM Mesh the dedicated simplex
-// channel can also forward one hop or send a receipt. Registration, positions, alarms and probes stay blocked.
+// channel can also forward one hop or send a receipt. Without its option a registration, position or alarm stays blocked, and
+// probes always.
 hal_dmr_modem_t hd2_dmr;
 static uint32_t own_id;
 
@@ -97,7 +105,27 @@ bool hd2_dmr_by_user(void)
 	if (!dmrDataServiceIsBusy() || dmrDataServicePendingIsOwn())
 		return false;
 	const char *what = dmrDataServiceTxStartingName();
-	return !strcmp(what, "sms") || !strcmp(what, "ip") || !strcmp(what, "signal");
+	return !strcmp(what, "sms") || !strcmp(what, "ip") || !strcmp(what, "signal") ||	// "ip" with HD2_OPT_NET: the gateway's too
+	       (HD2_OPT_ARS && (!strcmp(what, "ars") || !strcmp(what, "lrrp"))) ||
+	       (HD2_OPT_EMERGENCY && !strcmp(what, "emergency"));
+}
+
+bool hd2_dmr_trunk(void)
+{
+#if HD2_OPT_TRUNK
+	return radio_trunk_sending();
+#else
+	return false;
+#endif
+}
+
+bool hd2_dmr_hot_mic(void)
+{
+#if HD2_OPT_EMERGENCY
+	return dmr_emergency_hot_mic();
+#else
+	return false;
+#endif
 }
 
 bool hd2_dmr_answer(void)
@@ -119,25 +147,53 @@ static bool answer_csbk(const uint8_t *p)
 	uint8_t opcode = p[0] & 0x3F;
 	return opcode == DMR_CSBKO_PREAMBLE || opcode == DMR_CSBKO_CALL_ALERT_ACK || opcode == DMR_CSBKO_RADIO_CHECK;
 }
-_Static_assert(!CONFIG_DMR_IP_GATEWAY && !CONFIG_NET_PPP && DMR_DATA_TMS_ACK_IS_REPLY, "every ip list is the user's text or zone");
+_Static_assert(DMR_DATA_TMS_ACK_IS_REPLY && (HD2_OPT_NET || (!CONFIG_DMR_IP_GATEWAY && !CONFIG_NET_PPP)), "every ip list is the user's text or zone");
+_Static_assert(!CONFIG_HOTSPOT_SPLIT && (HD2_ROLES || (!CONFIG_HOTSPOT && !CONFIG_SFR)) && CONFIG_DMR_ARS == HD2_OPT_ARS &&
+	       CONFIG_DMR_LRRP == HD2_OPT_ARS && CONFIG_DMR_TRUNK_TX == HD2_OPT_TRUNK, "what sends by itself comes with its option");
 
 static bool voice_ok, data_ok, answer;	// what the transmission begun last may hold. answer: data_ok for that
 
 static bool gate_begin(dmr_timing_t timing, int8_t ts, dmr_access_t access)
 {
-	voice_ok = !hrc_pin_read(HD2_PTT);
+#if HD2_ROLES
+	if (hd2_tx_armed()) {	// the call stack doesn't run then
+		voice_ok = data_ok = answer = false;
+		return hd2_tx_role_begin() && hrc_dmr.tx_begin(timing, ts, access);
+	}
+#endif
+	bool mic = hd2_dmr_hot_mic();
+	voice_ok = !hrc_pin_read(HD2_PTT) || mic;
 	answer = hd2_dmr_answer();
-	data_ok = answer || hd2_dmr_by_user();
+	data_ok = answer || hd2_dmr_by_user() || hd2_dmr_trunk();
 #if CONFIG_BT_AUDIO
 	if (data_ok || !voice_ok)
 		hd2_bt_mic_off();	// data within a transmission that PTT began
 #endif
-	return hd2_tx_may_begin(data_ok) && hrc_dmr.tx_begin(timing, ts, access);
+	return hd2_tx_may_begin(data_ok || mic) && hrc_dmr.tx_begin(timing, ts, access);
 }
+
+#if HD2_ROLES
+// What a repeater repeats and a host sends, with the idle and empty slots between
+static bool role_burst(uint8_t kind)
+{
+	switch (kind) {
+	case DMR_BURST_VOICE: case DMR_BURST_VOICE_LC_HEADER: case DMR_BURST_PI_HEADER: case DMR_BURST_TERMINATOR_LC: case DMR_BURST_CSBK:
+	case DMR_BURST_MBC_HEADER: case DMR_BURST_MBC_CONT: case DMR_BURST_DATA_HEADER: case DMR_BURST_RATE_12_DATA:
+	case DMR_BURST_RATE_34_DATA: case DMR_BURST_RATE_1_DATA: case DMR_BURST_USBD: case DMR_BURST_IDLE: case DMR_BURST_EMPTY:
+		return true;
+	default:
+		return false;
+	}
+}
+#endif
 
 static bool gate_queue(const dmr_tx_burst_t *b)
 {
 	bool ok = false;
+#if HD2_ROLES
+	if (hd2_tx_role_live())
+		return role_burst(b->kind) && hrc_dmr.tx_queue(b);
+#endif
 	switch (b->kind) {
 	case DMR_BURST_VOICE: case DMR_BURST_VOICE_LC_HEADER: case DMR_BURST_PI_HEADER:
 		ok = voice_ok;
@@ -160,12 +216,20 @@ static bool gate_queue(const dmr_tx_burst_t *b)
 
 static void gate_embedded(const uint8_t lc[9])
 {
-	if ((lc[0] & 0x3F) != 8)	// GPS Info: the call's own LC stays
+	if (HD2_OPT_ARS || (lc[0] & 0x3F) != 8)	// GPS Info without the option: the call's own LC stays
 		hrc_dmr.set_embedded_lc(lc);
 }
 
 static bool gate_listen_split(void) { return false; }
-static int8_t gate_fill(const dmr_tx_burst_t *b) { (void)b; return -1; }	// an SFR's
+static int8_t gate_fill(const dmr_tx_burst_t *b)	// an SFR's
+{
+#if HD2_ROLES
+	if (hd2_tx_role_live() && role_burst(b->kind))
+		return hrc_dmr.tx_fill(b);
+#endif
+	(void)b;
+	return -1;
+}
 
 #if HD2_AIR_TX
 hal_air_t hd2_air;

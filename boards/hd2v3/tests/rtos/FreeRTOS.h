@@ -40,7 +40,8 @@ void test_task_notify(TaskHandle_t task);
 #define portYIELD_FROM_ISR(woken) ((void)(woken))
 #define pvPortMalloc malloc
 #define vPortFree free
-#define xTaskGetCurrentTaskHandle() ((TaskHandle_t)1)
+extern int test_task_id;	// 1 the radio task
+#define xTaskGetCurrentTaskHandle() ((TaskHandle_t)(long)test_task_id)
 #define pcTaskGetName(task) ((void)(task), "test")
 SemaphoreHandle_t test_lock_new(void);
 void test_lock(SemaphoreHandle_t lock, int by);

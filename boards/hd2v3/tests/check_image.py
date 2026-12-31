@@ -2,8 +2,8 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # Copyright (c) 2026 MM ComTech
 """Check the finished full image (make -C boards/hd2v3 image-check): where it lies, what it may not contain, who may
-write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|on|aprs|air], the
-image's HD2_TX: off has no transmitter, on the code of tx_full.c, the shared DMR transmitter behind the board's gate and the codec's
+write the RF chip, and its sizes against the radio's limits. Usage: check_image.py CSKY_PREFIX ELF BIN [off|on|aprs|air] [FEATURE...], the
+image's HD2_TX, then what else it has (hotspot sfr ars emergency trunk net): each of those must be there if named and absent if not. off has no transmitter, on the code of tx_full.c, the shared DMR transmitter behind the board's gate and the codec's
 encoder. aprs is on with HD2_APRS_TX=on: the packet's key-up and the modem's FM transmitter too. air adds continuous digital voice."""
 import re
 import subprocess
@@ -26,6 +26,8 @@ profile = sys.argv[4] if len(sys.argv) > 4 else 'off'
 require(profile in ('off', 'on', 'aprs', 'air'), f'profile {profile}')
 transmit = profile != 'off'
 air = profile == 'air'
+features = set(sys.argv[5:])
+require(features <= {'hotspot', 'sfr', 'ars', 'emergency', 'trunk', 'net'}, f'features {features}')
 packets = air or profile == 'aprs'
 
 
@@ -109,7 +111,17 @@ if air:
     at('imbe_enc_frame')
 else:
     require('hd2_air' not in symbols, 'continuous voice in another profile')
-found = sorted(n for n in symbols if banned.match(n) and
+# What transmits by itself, by the code that only it brings
+FEATURES = {'hotspot': ('hotspot_poll', 'hotspot_init', 'radio_hs_ops'), 'sfr': ('radio_sfr_start', 'sfrRunnerPoll'),
+            'ars': ('lrrpDecodeRequest',), 'trunk': ('radio_trunk_sending',), 'net': ('hostlink_ppp_begin', 'kiss_tcp_start', 'aprsis_start', 'aprs_igate_is_to_rf')}
+# emergency has none: the alert that is heard and the user's settings are in every image. test_full.c covers its gate
+for feature, names in FEATURES.items():
+    for name in names:
+        require((name in symbols) == (feature in features), f"{name}: {'missing' if feature in features else 'in an image without ' + feature}")
+roles = features & {'hotspot', 'sfr'}
+for name in ('hd2_tx_arm', 'hd2_tx_role_begin', 'hd2_tx_role_start'):
+    require((name in symbols) == bool(roles), f'{name} does not fit {features}')
+found = sorted(n for n in symbols if banned.match(n) and not ('hotspot' in features and re.match(r'hotspot_(init|poll)$', n)) and
                not (air and n.startswith(('hrc7000_air_tx', 'imbe_enc', 'mbe_est'))) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))) and
                not (packets and (n in PACKET | PACKET_MORE | TONES or n.startswith('debuglink_') or n == 'dl_mem_allowed')))	# READ_MEM's windows
 require(not found, 'must not be in the image: ' + ', '.join(found))
@@ -226,4 +238,4 @@ ram = at('__rtos_heap_end') - RAM
 print(f'Full image: {len(image)} bytes at {ENTRY:#010x} ({len(image) * 100 // STOCK_BYTES} % of the stock '
       f'application), {ram} of {RUN - RAM} bytes of RAM. '
       f'{SLOT - ENTRY - len(image)} free before the codec slot. DMR, P25, NXDN and YSF receive, codec host, one RF write path, {"FM AND DMR TRANSMITTER, up to 52 % drive, codec encoder" if transmit else "no transmitter, no encoder"}, '
-      f'{"P25, YSF and NXDN voice TX, " if air else ""}{"APRS PACKETS ON FM, debug link without register writes, no codec bytes or stub" if packets else "no codec bytes, stub or debug link"}')
+      f'{"P25, YSF and NXDN voice TX, " if air else ""}{"APRS PACKETS ON FM, debug link without register writes, no codec bytes or stub" if packets else "no codec bytes, stub or debug link"}, features: {" ".join(sorted(features)) or "none"}')

@@ -15,6 +15,10 @@
 #include "hal_dtmf.h"
 #endif
 #include "radio/radio.h"
+#if HD2_ROLES
+#include "radio/radio_hotspot.h"
+#include "radio/radio_sfr.h"
+#endif
 #include "rf_link.h"
 
 enum { RETRY_MS = 5000 };
@@ -71,12 +75,20 @@ static void init(void)
 #endif
 }
 
+static void disarm(void)
+{
+#if HD2_ROLES
+	hd2_tx_disarm();
+#endif
+}
+
 static void set_mode(radio_mode_t mode)
 {
 	// P25, NXDN and YSF aren't built: the core asks for FM or DMR
 	bool want_dmr = CONFIG_DMR && mode == RADIO_MODE_DMR;
 	if (want_dmr == dmr)
 		return;
+	disarm();
 #if HD2_TRANSMIT
 	hd2_tx_stop();
 #endif
@@ -111,6 +123,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 	want.tone = tone_type(tone);
 	want.value = tone != NULL ? tone->value : 0;
 	want.set = true;
+	disarm();
 #if HD2_TRANSMIT
 	hd2_tx_stop();
 #endif
@@ -146,12 +159,42 @@ static void scope_home(void)
 #endif
 }
 
+#if HD2_ROLES
+// The core runs a hotspot (a host program on the cable asked for it) or the channel's repeater role (the user picked it)
+static bool role_runs(void)
+{
+#if CONFIG_HOTSPOT
+	if (radio_hs_ops.active())
+		return true;
+#endif
+#if CONFIG_SFR
+	if (radio_sfr_running())
+		return true;
+#endif
+	return false;
+}
+
+bool hd2_role_start(void)
+{
+	scope_home();
+	bool ok = hd2_tx_role_start();
+	if (!ok)
+		end_tx();
+	return ok;
+}
+#endif
+
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
 	bool ok;
 	scope_home();
+	disarm();
+#if HD2_ROLES
+	if (dmr && role_runs())
+		return hd2_tx_arm(hz, power);	// keys nothing yet
+#endif
 	if (dmr) {
-		ok = hd2_tx_start_dmr(hz, power, hd2_dmr_own_id(), hd2_dmr_by_user() || hd2_dmr_answer());
+		ok = hd2_tx_start_dmr(hz, power, hd2_dmr_own_id(), hd2_dmr_by_user() || hd2_dmr_answer() || hd2_dmr_trunk() || hd2_dmr_hot_mic());
 	} else {
 		hd2_voice_t voice = { .bw = bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5, .tone = tone_type(tone),
 				      .value = tone != NULL ? tone->value : 0, .mic = hd2_cal.mic };
@@ -165,6 +208,7 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 
 static void tx_off(void)
 {
+	disarm();
 	end_tx();
 }
 
@@ -328,6 +372,14 @@ static uint8_t watch(void)
 		radio_req_ptt(false);	// over for the core and the screen too, if PTT is still down after a cut
 	}
 	next = hd2_tx_live() && next > 10 ? 10 : next;
+#if HD2_ROLES
+	if (hd2_tx_role_wanted())
+		hd2_role_start();
+	else if (hd2_tx_role_over())
+		hd2_dmr_tx_end();
+	if (hd2_tx_armed() && next > 4)
+		next = 4;	// the cable's task waits for it
+#endif
 #endif
 	return next;
 }

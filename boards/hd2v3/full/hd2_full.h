@@ -30,6 +30,20 @@ bool hd2_tx_air_ready(void);
 #ifndef HD2_APRS_TX
 #define HD2_APRS_TX 0	// config.mk
 #endif
+#define HD2_ROLES (HD2_APRS_TX && (CONFIG_HOTSPOT || CONFIG_SFR))
+// config.mk
+#ifndef HD2_OPT_ARS
+#define HD2_OPT_ARS 0
+#endif
+#ifndef HD2_OPT_EMERGENCY
+#define HD2_OPT_EMERGENCY 0
+#endif
+#ifndef HD2_OPT_TRUNK
+#define HD2_OPT_TRUNK 0
+#endif
+#ifndef HD2_OPT_NET
+#define HD2_OPT_NET 0
+#endif
 #ifndef HD2_AUTO_REPLY
 #define HD2_AUTO_REPLY 0	// config.mk
 #endif
@@ -126,6 +140,21 @@ void hd2_tx_power_trim(int8_t vhf_pct, int8_t uhf_pct);	// hal_radio_t.power_tri
 // DMR: a transmission of bursts, each keyed by the shared RF task (dmr_rfburst.h). by_user: hd2_dmr_by_user()
 extern const hrc_rfburst_board_t hd2_burst;
 bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user);
+#if HD2_ROLES
+// A hotspot's or repeater's bursts. The core arms them once and the radio may then stay on for days, so arming keys nothing: the
+// receiver runs, and each transmission passes every check and gets its own 3 minutes as it begins
+bool hd2_tx_arm(uint32_t hz, uint8_t level);
+void hd2_tx_disarm(void);
+bool hd2_tx_armed(void);
+bool hd2_tx_role_begin(void);	// any task. True: the transmission is up, and the modem may begin
+bool hd2_tx_role_live(void);	// one is on
+bool hd2_tx_role_start(void);	// radio task, with the next two
+bool hd2_tx_role_wanted(void);	// another task waits for one
+bool hd2_tx_role_over(void);	// the modem has long sent its last burst
+bool hd2_role_start(void);	// hd2_tx_role_start, and after a failure the receiver (radio_full.c)
+#endif
+bool hd2_dmr_trunk(void);	// the trunking engine's own list (HD2_OPT_TRUNK)
+bool hd2_dmr_hot_mic(void);	// the emergency's open microphone (HD2_OPT_EMERGENCY)
 bool hd2_tx_may_begin(bool by_user);	// a DMR transmission is on, and PTT is held or by_user: the modem's gate (dmr_full.c)
 bool hd2_dmr_answer(void);	// it answers what came to our own ID (HD2_AUTO_REPLY)
 void hd2_dmr_tx_end(void);	// the glue's end of a transmission (radio_full.c)

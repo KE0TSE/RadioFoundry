@@ -39,6 +39,15 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 #include "radio/ref_trim.h"
 #include "vocoder.h"
 #include "hal_dtmf.h"
+#if CONFIG_HOTSPOT
+#include "radio/radio_hotspot.h"
+#endif
+#if CONFIG_SFR
+#include "radio/radio_sfr.h"
+#endif
+#if CONFIG_DMR_EMERGENCY
+#include "dmr/dmr_emergency.h"
+#endif
 #include "radio/sigtone.h"
 #include "ysf/ysf.h"
 #include "full/hd2_full.h"
@@ -112,6 +121,21 @@ void radio_req_ptt(bool down)
 	core_released++;
 }
 const hal_system_t hrc_system;
+int test_task_id = 1;
+// What the core says that it runs
+#if HD2_APRS_TX
+static bool hotspot_runs, repeater_runs, trunk_sends;
+#endif
+#if CONFIG_HOTSPOT
+static bool hs_on(void) { return hotspot_runs; }
+const hotspot_radio_ops_t radio_hs_ops = {.active = hs_on};
+#endif
+#if CONFIG_SFR
+bool radio_sfr_running(void) { return repeater_runs; }
+#endif
+#if CONFIG_DMR_TRUNK_TX
+bool radio_trunk_sending(void) { return trunk_sends; }
+#endif
 static radio_settings_t user_set;	// all 0, as a new radio has it
 void radio_get_settings(radio_settings_t *s) { *s = user_set; }
 #if CONFIG_DEBUGLINK
@@ -2902,7 +2926,9 @@ static void test_dmr_tx(void)
 	hd2_tx_diag(&t);
 	blocked = t.blocked;
 	data_busy = true;
-	static const char *const own[] = {"other", "ars", HD2_AUTO_REPLY ? "lrrp" : "reply", "emergency", "udp", "mesh", "sms", "sms"};
+	// An option's names are refused without it, and sent as the user's own with it
+	static const char *const own[] = {"other", HD2_OPT_ARS ? "other" : "ars", HD2_OPT_ARS ? "other" : HD2_AUTO_REPLY ? "lrrp" : "reply",
+					  HD2_OPT_EMERGENCY ? "other" : "emergency", "udp", "mesh", "sms", "sms"};
 	for (unsigned i = 0; i < 8; ++i) {
 		dmr_ready();
 		data_name = own[i];
@@ -2913,9 +2939,16 @@ static void test_dmr_tx(void)
 		hd2_tx_diag(&t);
 		assert(t.blocked == ++blocked);
 	}
-	static const char *const users[] = {"sms", "ip", "signal"};
+	static const char *const users[] = {"sms", "ip", "signal",
+#if HD2_OPT_ARS
+		"ars", "lrrp",
+#endif
+#if HD2_OPT_EMERGENCY
+		"emergency",
+#endif
+	};
 	data_busy = true;
-	for (unsigned i = 0; i < 3; ++i) {
+	for (unsigned i = 0; i < sizeof users / sizeof users[0]; ++i) {
 		static const uint8_t kinds[] = {DMR_BURST_CSBK, DMR_BURST_DATA_HEADER, DMR_BURST_RATE_12_DATA, DMR_BURST_RATE_34_DATA,
 						DMR_BURST_TERMINATOR_LC};
 		dmr_ready();
@@ -3965,6 +3998,223 @@ static void test_tones(void)
 }
 #endif
 
+#if HD2_APRS_TX
+#if HD2_ROLES
+static void poll_radio(uint32_t ms)	// the radio task runs while another one waits
+{
+	(void)ms;
+	int was = test_task_id;
+	test_task_id = 1;
+	board.radio->rx_watch();
+	test_task_id = was;
+	sync_pins();
+}
+
+static void b_unknown(const hal_dmr_modem_t *m)
+{
+	const dmr_tx_burst_t odd = {.kind = 0x1e, .len = 12};
+	assert(!m->tx_queue(&odd));
+}
+
+static bool role_up(void) { return hd2_tx_live() && limit_due; }
+#endif
+
+// The hotspot, the repeater, the trunking engine and the emergency's microphone. PTT is up in all of it
+static void test_by_itself(void)
+{
+	const hal_radio_t *r = board.radio;
+	const hal_dmr_modem_t *m = board.dmr;
+	const subtone_t none = {TONE_NONE, 0};
+	dmr_config_t cfg = {.own_id = 0, .cc = 1};
+	const dmr_tx_burst_t header = {.kind = DMR_BURST_VOICE_LC_HEADER, .len = 12}, speech = {.kind = DMR_BURST_VOICE, .len = 27},
+			     csbk = {.kind = DMR_BURST_CSBK, .len = 12, .payload = {0x99}};
+	radio_status_t st;
+	(void)st;
+	static uint16_t fm[2][128];
+	write_takes = 430;
+	call_level = HD2_HALF_WATT;
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	memcpy(fm, rf, sizeof fm);
+	r->set_mode(RADIO_MODE_DMR);
+	call_rx = 446000000;
+	assert(r->rx(call_rx, RADIO_BW_12K5, &none));
+	memcpy(dmr_regs, rf, sizeof rf);
+	assert(m->start(&cfg, on_call_event, &tx_done));
+	dmr_ready();
+	// The core runs none of them: refused, with or without an ID
+	assert(!call_key(446000000) && !m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && !m->tx_queue(&header) && !in_air());
+#if HD2_ROLES
+	for (unsigned who = 0; who < 2; ++who) {
+		hotspot_runs = CONFIG_HOTSPOT && who == 0;
+		repeater_runs = CONFIG_SFR && who == 1;
+		if (!hotspot_runs && !repeater_runs)
+			continue;
+		dmr_ready();
+		// Armed: nothing moves, the receiver goes on, for as long as it takes
+		unsigned writes = rf_writes;
+		assert(call_key(446000000) && rf_writes == writes && !hd2_tx_live() && !in_air() && !limit_due);
+		pass(200000);
+		r->status(&st);
+		assert(!hd2_tx_live() && !in_air() && !limit_due && st.noise == noise_now && !memcmp(dmr_regs, rf, sizeof rf));
+		assert(!m->tx_queue(&header) && !m->tx_queue(&speech));
+		for (unsigned turn = 0; turn < 3; ++turn) {	// one right after the other
+			bursts_seen = 0;
+			tx_done = 0;
+			if (turn == 1) {		// asked for by the cable's task
+				test_task_id = 2;
+				on_delay = poll_radio;
+			}
+			next_slot = now_us + 30000;
+			assert(m->tx_begin(who ? DMR_TIMING_ALIGNED : DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && role_up());
+			test_task_id = 1;
+			on_delay = NULL;
+			m->tx_listen();
+			assert(m->tx_queue(&header));
+			unsigned back = 0;
+			for (unsigned n = 0; n < 30; ++n) {
+				static const uint8_t kinds[] = {DMR_BURST_VOICE, DMR_BURST_IDLE, DMR_BURST_DATA_HEADER, DMR_BURST_CSBK};
+				dmr_tx_burst_t b = {.kind = kinds[n % 4], .len = n % 4 ? 12 : 27};
+				while (!m->tx_queue_space()) {
+					pass(5);
+					back += !in_air() && level[HD2_RX_EN] && (rf[0][0x30] & 0x60) == 0x20 && word_now() == word_of(446000000);
+				}
+				assert(m->tx_queue(&b));
+			}
+			assert(back > 30);	// the other slot is received
+			b_unknown(m);
+			m->tx_end();
+			pass(1500);
+			assert(tx_done == 1 && bursts_seen >= 30 && !hd2_tx_live() && !in_air() && !limit_due && !strcmp(result(), "sent"));
+			assert(!memcmp(dmr_regs, rf, sizeof rf) && level[HD2_RX_EN]);	// and still armed
+			assert(!m->tx_queue(&header));
+		}
+		// The radio task doesn't come: given up soon, and nothing starts
+		test_task_id = 2;
+		uint32_t from = now_us;
+		assert(!m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && now_us - from <= 60000 && !hd2_tx_live());
+		test_task_id = 1;
+		// Never longer than 3 minutes, then 3 s of rest
+		feed = true;
+		assert(m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && m->tx_queue(&header));
+		pass(179000);
+		assert(role_up());
+		pass(1100);
+		feed = false;
+		assert(!hd2_tx_live() && !in_air() && !strcmp(result(), CUT));
+		assert(!m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && !strcmp(result(), "wait"));
+		pass(3000);
+		// A battery that is low, and an RF chip that fails
+		adc_raw = 700;
+		assert(!m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && !strcmp(result(), "battery") && !in_air());
+		adc_raw = 825;
+		assert(m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && m->tx_queue(&header));
+		feed = true;
+		pass(200);
+		rf_nack = rf_writes + 1;
+		pass(100);
+		rf_nack = 0;
+		feed = false;
+		assert(!hd2_tx_live() && !in_air() && DAC_DATA_B == 0);
+		now_us += 5000000;
+		r->status(&st);
+		assert(st.noise == noise_now);
+		memcpy(dmr_regs, rf, sizeof rf);
+		pass(3100);
+		// The core lets go, in the middle of one: TX inhibit, a new channel, the end of the hotspot
+		assert(m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && m->tx_queue(&header));
+		feed = true;
+		pass(300);
+		feed = false;
+		assert(role_up());
+		r->tx_off();
+		sync_pins();
+		assert(!hd2_tx_live() && !in_air() && !limit_due && level[HD2_RX_EN]);
+		pass(3100);
+		assert(!m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE) && !hd2_tx_live());
+		assert(call_key(446000000));
+		assert(r->rx(446000000, RADIO_BW_12K5, &none));		// so does a tune
+		assert(!m->tx_begin(DMR_TIMING_OWN, 2, DMR_ACCESS_IMPOLITE));
+		// Out of the bands: not even armed
+		assert(!call_key(148000000) && !call_key(450000000) && !call_key(440000000 + 20000000));
+		hotspot_runs = repeater_runs = false;
+	}
+#else
+	hotspot_runs = repeater_runs = true;
+	assert(!call_key(446000000));
+	hotspot_runs = repeater_runs = false;
+#endif
+	m->stop();
+	cfg.own_id = 1234567;
+	assert(m->start(&cfg, on_call_event, &tx_done));
+
+	// The trunking engine's own list: control and data, never voice
+	dmr_ready();
+	trunk_sends = true;
+	assert(call_key(446000000) == HD2_OPT_TRUNK);
+	if (HD2_OPT_TRUNK) {
+		tx_done = 0;
+		assert(m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE) && m->tx_queue(&csbk) && !m->tx_queue(&speech) && !m->tx_queue(&header));
+		trunk_sends = false;
+		m->tx_end();
+		pass(400);
+		assert(tx_done == 1 && bursts_seen == 1);
+		call_end();
+		trunk_sends = true;	// the next one may be due at once
+		assert(call_key(446000000) && m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE) && m->tx_queue(&csbk));
+		trunk_sends = false;
+		pass(200);
+		call_end();
+		assert(!m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE) && !call_key(446000000));
+	}
+	trunk_sends = false;
+	on_call = false;
+
+#if CONFIG_DMR_EMERGENCY
+	// The emergency's open microphone. The user started it, for 60 s
+	const dmr_emergency_channel_t ch = {.can_transmit = true, .talk_id = 91};
+	dmr_emergency_settings_t es;
+	dmr_emergency_settings_default(&es);
+	es.mode = DMR_EMERGENCY_MODE_CALL;
+	es.hot_mic_s = 60;
+	dmr_emergency_init(&es);
+	dmr_ready();
+	assert(!call_key(446000000));
+	assert(dmr_emergency_start());
+	dmr_emergency_tick(hal_millis(), &ch);
+	assert(dmr_emergency_hot_mic());
+	assert(call_key(446000000) == HD2_OPT_EMERGENCY);
+	if (HD2_OPT_EMERGENCY) {
+		tx_done = 0;
+		assert(m->tx_begin(DMR_TIMING_OWN, 1, DMR_ACCESS_IMPOLITE) && m->tx_queue(&header) && !m->tx_queue(&csbk));
+		feed = true;
+		for (unsigned i = 0; i < 590; ++i) {
+			pass(100);
+			dmr_emergency_tick(hal_millis(), &ch);
+		}
+		assert(hd2_tx_live() && dmr_emergency_hot_mic());	// past the 30 s of data
+		for (unsigned i = 0; i < 20; ++i) {
+			pass(100);
+			dmr_emergency_tick(hal_millis(), &ch);
+		}
+		assert(!dmr_emergency_hot_mic());
+		pass(1100);		// the core didn't end it: as after PTT
+		assert(!hd2_tx_live() && !in_air() && !strcmp(result(), "PTT up"));
+		call_end();
+		dmr_ready();
+		assert(!call_key(446000000));	// the emergency goes on, its microphone is closed
+	}
+	dmr_emergency_cancel();
+	dmr_emergency_tick(hal_millis(), &ch);
+#endif
+	on_call = feed = false;
+	m->stop();
+	write_takes = 0;
+	r->set_mode(RADIO_MODE_FM);
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	expect_rest(fm);
+}
+#endif
+
 static void test_carrier(bool codec)
 {
 	const hal_radio_t *r = board.radio;
@@ -4477,6 +4727,7 @@ static void test_carrier(bool codec)
 	test_voice_tx();
 	test_dmr_tx();
 #if HD2_APRS_TX
+	test_by_itself();
 	test_packet();
 #if HD2_FM_TONES
 	test_tones();

@@ -23,6 +23,10 @@
 
 #if HD2_TRANSMIT	// the whole file
 #include "dmr_glue.h"
+#if HD2_ROLES
+#include "FreeRTOS.h"
+#include "task.h"
+#endif
 #if !CONFIG_DMR
 #error "HD2_TX=on needs CONFIG_DMR=y"
 #endif
@@ -561,6 +565,9 @@ void hd2_tx_packet_diag(hd2_packet_diag_t *d)
 #endif
 
 static bool sending;			// the modem owns the transmitter
+static bool role;			// for a hotspot or repeater
+static bool brief;			// for the trunking engine: its next list may be due at once
+static bool hot;			// for the emergency's open microphone, whose end counts as PTT's
 static volatile bool burst;		// its PA is up, or going up
 static uint32_t bursts_before, late_before;
 static bool by_user_now;		// the bursts are the user's data, so PTT doesn't end them
@@ -644,6 +651,8 @@ bool hd2_tx_air_ready(void)
 }
 #endif
 
+static bool bursts_up(uint32_t hz, bool by_user);
+
 bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 {
 #if HD2_AIR_TX
@@ -659,9 +668,17 @@ bool hd2_tx_start_dmr(uint32_t hz, uint8_t level, uint32_t own_id, bool by_user)
 			++last.blocked;
 			return false;
 		}
-		if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, BURSTS, by_user ? LIMIT_DATA_MS : LIMIT_MS))
+		bool mic = hd2_dmr_hot_mic();
+		if (!attempt(hz, level, own_id ? NULL : "no DMR ID", by_user, BURSTS, by_user && !mic ? LIMIT_DATA_MS : LIMIT_MS))
 			return false;
+		hot = mic;
+		brief = hd2_dmr_trunk();
 	}
+	return bursts_up(hz, by_user);
+}
+
+static bool bursts_up(uint32_t hz, bool by_user)
+{
 	hd2_audio_poll();	// the speaker off, now that a transmission is on
 #if CONFIG_BT_AUDIO
 	if (!by_user)
@@ -709,15 +726,107 @@ static bool stop_dmr(void)
 	finish(cut_short ? cut_by : sent);
 	burst = false;
 	if (!cut_short)
-		rest_ms = REST_SENT_MS;
+		rest_ms = role || brief ? 0 : REST_SENT_MS;
 	hd2_dmr_levels(0, 0);
-	sending = false;
+	sending = role = brief = hot = false;
 	hrc_rfburst_stats_t st;
 	hrc_rfburst_stats(&st);
 	if (st.up_max_us + 100 > slowest)
 		slowest = st.up_max_us + 100;	// the next transmission's lead covers it
 	return !cut_short;
 }
+
+#if HD2_ROLES
+enum { ROLE_WAIT_MS = 2, ROLE_TRIES = 25, ROLE_QUIET_MS = 100 };
+static volatile bool armed, wanted, closing;
+static uint32_t role_hz;
+static uint8_t role_level;
+static TaskHandle_t radio_task;
+static volatile uint32_t claimed_at;	// or last seen sending
+
+bool hd2_tx_arm(uint32_t hz, uint8_t level)
+{
+	if (stopped || !hd2_rf_ok() || !hd2_cal_power(hz, level) ||
+	    (!(hz > 144000000u && hz < 148000000u) && !(hz > 420000000u && hz < 450000000u)))
+		return false;
+	radio_task = xTaskGetCurrentTaskHandle();
+	role_hz = hz;
+	role_level = level;
+	wanted = closing = false;
+	armed = true;
+	return true;
+}
+
+void hd2_tx_disarm(void)
+{
+	armed = wanted = false;
+}
+
+bool hd2_tx_armed(void)
+{
+	return armed;
+}
+
+bool hd2_tx_role_wanted(void)
+{
+	return wanted && armed && !live;
+}
+
+// Only while armed: who arms is the core's repeater role or hotspot (radio_full.c). By itself, so with no PTT to wait for or
+// to end it: the modem's end does, or the 3 minutes
+bool hd2_tx_role_start(void)
+{
+	wanted = false;
+	if (!armed || !attempt(role_hz, role_level, NULL, true, BURSTS, LIMIT_MS))
+		return false;
+	role = true;
+	claimed_at = hal_millis();
+	if (bursts_up(role_hz, true))
+		return true;
+	role = false;
+	return false;
+}
+
+bool hd2_tx_role_live(void)
+{
+	return live && sending && role;
+}
+
+// The hotspot runs in the cable's task, and only the radio task may touch the RF chip: ask it, and wait for it a few ms
+bool hd2_tx_role_begin(void)
+{
+	for (unsigned i = 0; i < ROLE_TRIES && armed; ++i) {
+		uint32_t s = hrc_irq_save();
+		bool ok = hd2_tx_role_live() && !closing;
+		if (ok)
+			claimed_at = hal_millis();
+		else
+			wanted = !live;
+		hrc_irq_restore(s);
+		if (ok)
+			return true;
+		if (xTaskGetCurrentTaskHandle() == radio_task) {
+			if (live || !hd2_role_start())
+				break;
+		} else {
+			hal_delay_ms(ROLE_WAIT_MS);
+		}
+	}
+	wanted = false;
+	return false;
+}
+
+bool hd2_tx_role_over(void)
+{
+	uint32_t s = hrc_irq_save();
+	if (burst || hrc_dmr_tx_active())
+		claimed_at = hal_millis();
+	bool over = hd2_tx_role_live() && hal_millis() - claimed_at >= ROLE_QUIET_MS;
+	closing = over;
+	hrc_irq_restore(s);
+	return over;
+}
+#endif
 
 bool hd2_tx_stop_dmr(void)
 {
@@ -765,8 +874,12 @@ bool hd2_tx_poll(void)
 		pressed_anew = true;
 	}
 	if (live && sending) {	// the modem's stack ends the call after PTT
-		if (kind == BURSTS)
+		if (kind == BURSTS && !role)
 			look_for_quiet();
+		if (hot && by_user_now && !hd2_dmr_hot_mic()) {	// closed: the call may end in order, as after PTT
+			by_user_now = false;
+			up_since = now;
+		}
 		if (live && released && !by_user_now && now - up_since >= PTT_TAIL_MS)
 			cut("PTT up");
 		if (live)
