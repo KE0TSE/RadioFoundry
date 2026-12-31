@@ -121,7 +121,6 @@ static bool dmr_tx_disarm(void)
 	dmr_tx_fault |= !ok;
 	hrc_pin_write(MIC_GATE, false);
 	hrc_pin_in(UHF_SELECT);
-	hrc7000_audio_bits(&modem, 0, 1u);
 	hrc7000_wr(&modem, C7_SIG_CENTER, hrc7000_sig_center(128));
 	hrc7000_wr(&modem, C7_RF_MOD_BIAS, hrc7000_mod_bias(128, HRC7000_MODCAL_DEFAULT));
 	return true;
@@ -180,7 +179,6 @@ static bool dmr_tx_begin(uint32_t hz, radio_bw_t width, uint8_t level)
 	DAC_PD_MODE_EN &= ~DAC_B_OFF;
 	hrc7000_wr(&modem, C7_SIG_CENTER, hrc7000_sig_center_dc(DMR_TX_CENTER));
 	hrc7000_wr(&modem, C7_RF_MOD_BIAS, hrc7000_mod_bias_dc(DMR_TX_CENTER, DMR_TX_BALANCE));
-	hrc7000_audio_bits(&modem, 1u, 0);
 	hrc_rfburst_arm();
 	return true;
 }

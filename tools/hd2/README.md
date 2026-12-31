@@ -137,8 +137,7 @@ With the correction and direct PTT, the HD2 logged two calls on TS1, CC1, TG9
 from ID 11235 at XLow, with 109 encoded voice frames and zero transmit
 underruns. The corrected carrier matched the Baofeng reference within the
 resolution of the bench comparison. The Baofeng played garbled audio during
-the first test and subsequent XLow and Low tests. Transmit speech remains
-unverified.
+the first test and subsequent XLow and Low tests on that build.
 
 In a same-clock SDR capture, the Baofeng and corrected HD2 carriers were
 within roughly 150 Hz of each other. The HD2's voice headers and terminator
@@ -147,6 +146,11 @@ identical AMBE codewords during microphone and generated-tone tests, even
 though the encoder was fed a changing signal at a peak of 8192 PCM counts.
 The repeated codewords had uncorrectable voice errors. The Baofeng reference
 produced varying voice codewords that passed the same checks.
+
+Keeping the modem's standard Layer 2 voice source restored the AMBE frames
+written by the shared driver. On the revised build, the Baofeng played the
+generated tone, and 15 sampled voice frames from that call passed their error
+checks. The Baofeng then played clear speech from the HD2 microphone at Low.
 
 ### DMR simplex with normal channel settings
 
