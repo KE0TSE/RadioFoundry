@@ -36,7 +36,7 @@ bool hd2_receive(const hd2_receiver_t *rx, uint32_t hz, at1846s_mode_t mode, at1
 
 	rx->band(uhf);
 	if (!at1846s_set_bandwidth(d, bw) || !at1846s_set_mode(d, mode) ||
-	    !at1846s_set_freq(d, hz, hz) ||
+	    !at1846s_set_freq(d, rx->synth ? rx->synth(hz) : hz, hz) ||
 	    !at1846s_set_rx_tone(d, AT1846S_TONE_NONE, 0) ||
 	    !at1846s_set_state(d, AT1846S_STATE_RX)) {
 		// A partial table must be replayed on the next tune. The external path stays off

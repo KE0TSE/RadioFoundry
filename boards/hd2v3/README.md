@@ -157,6 +157,23 @@ brief calls, allowing cooling between them. Check power, decoded audio and retur
 to receive. Stop if output behaves unexpectedly or the radio heats abnormally.
 The timeout is a cutoff, not a recommended transmit duration.
 
+### Tones in FM voice
+
+In the APRS trial image: the 1750 Hz burst, the roger beep and end tones, and DTMF from the keypad while PTT is held. They take the
+APRS packets' route (spec 7.20): the modem sends samples on its two modulation outputs at the packets' standard deviation. A
+DTMF pair shares it. For a tone the RF chip's voice deviation goes to 0 and the microphone's switch opens. Both go back when it
+ends. Carrier, drive, CTCSS and DCS stay as they are. **Not run on the radio.** Unproven: the modem's outputs modulating while the RF
+chip holds its FM voice registers. Packets use its DMR set.
+
+| Rule | |
+|---|---|
+| Keying | Never by a tone. Hold PTT, then the tone key or a digit. The satellite arm tone, which keys without PTT, stays refused |
+| PTT up | Ends tone and transmission. With the roger beep on: microphone off at once, 150 ms for the beep to start, 1.2 s in all |
+| Other ends | 3 minutes, RF fault, power off, a change of channel or mode: as for voice |
+
+**Freq trim** changes what the synthesizer is set to, at the next tune or key-up. Band and transmit checks use the channel's own
+frequency. **Spectrum scope** moves the receiver alone, muted, and puts the channel back.
+
 ### D-STAR DV and MM Mesh
 
 The full GPS/APRS image includes both options. The default receive-only and

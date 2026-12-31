@@ -151,8 +151,15 @@ bool hd2_tx_packet_live(void);	// keyed for a packet
 bool hd2_tx_packet_lost(void);	// the last one was cut
 void hd2_tx_packet_done(void);	// its tones have all gone out
 // The modem's side (dmr_full.c): its levels and audio input for the tones, and as they were
-void hd2_packet_modem_on(uint32_t hz);
+void hd2_packet_modem_on(uint32_t hz);	// before the PA drive's DAC is powered: it writes the DACs' power word
 void hd2_packet_modem_off(void);
+#if HD2_FM_TONES
+// Within an FM voice transmission that PTT keyed: hz (and hz2, 0 none) instead of the microphone, 0 the microphone again.
+// False: no such transmission. Never keys anything. Radio task
+bool hd2_tx_tone(uint16_t hz, uint16_t hz2);
+bool hd2_tx_tone_key(bool down);	// the tone set above silent, and back
+bool hd2_tx_tone_ready(bool *wide);	// the microphone is off for one: the modem may send (dmr_full.c)
+#endif
 typedef struct {
 	const char *result;	// of the last one, or why it was refused
 	uint32_t sent, refused, cut;	// since start-up or the counters' reset
@@ -209,6 +216,7 @@ void hd2_bt_mic_off(void);	// the radio's own. Any task
 // The speaker: FM sound, or beeps and DMR voice from the codec (audio_full.c; tone_full.c without DMR). Radio task only.
 void hd2_audio_init(void);
 void hd2_audio(bool on);	// FM sound wanted
+void hd2_audio_mute(bool on);	// FM sound held off, whatever hd2_audio says. Beeps and digital voice play. audio_full.c only
 uint8_t hd2_audio_poll(void);	// open and close what is due, follow the accessory pin. Milliseconds to the next call
 void hd2_audio_mode(bool dmr);
 bool hd2_audio_idle(void);	// nothing received or beeping plays. audio_full.c only

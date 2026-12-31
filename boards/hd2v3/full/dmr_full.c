@@ -364,7 +364,11 @@ static bool wide;
 static bool tones_route(bool on)
 {
 	if (on) {
+#if HD2_FM_TONES
+		if (!hd2_tx_packet_live() && !hd2_tx_tone_ready(&wide))
+#else
 		if (!hd2_tx_packet_live())
+#endif
 			return false;
 		hrc7000_codec_dac_to_tx(&hd2_modem, true);	// before the transmitter: nothing of the microphone, not even at first
 		hrc_afsk_modem_tx(true, wide);

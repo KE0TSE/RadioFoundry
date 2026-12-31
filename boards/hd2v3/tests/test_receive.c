@@ -53,7 +53,7 @@ static void band(bool high)
 
 static at1846s_t chip;
 static const at1846s_bus_t bus = {.write = put, .read = get};
-static const hd2_receiver_t rx = {&chip, enable, band};
+static const hd2_receiver_t rx = {&chip, enable, band, NULL};
 
 static void reset(unsigned fail)
 {

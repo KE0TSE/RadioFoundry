@@ -7,7 +7,11 @@
 #define HD2_RF_LINK_H
 #include <stdbool.h>
 #include <stdint.h>
+#include "config.h"
 #include "rf/at1846s/at1846s.h"
+
+// Tones within an FM voice transmission, on the packets' route (tx_full.c)
+#define HD2_FM_TONES (HD2_APRS_TX && (CONFIG_FM_TX_TONES || CONFIG_DTMF))
 
 // The RF chip's DMR registers: 0 the shared driver's table, 1 stock's words (HD2_DMR_WORDS in config.mk)
 #ifndef HD2_DMR_STOCK_WORDS
@@ -28,6 +32,14 @@ bool hd2_rf_listen(bool on);
 // Check the chip's ID and set it up, about 400 ms. Also the way back after a bus fault. False: no receiver
 bool hd2_rf_start(void);
 bool hd2_rf_ok(void);
+#if CONFIG_REF_TRIM
+void hd2_rf_trim(int16_t ppb);	// moves every frequency below from the next tune or key-up on. Any task
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+// The receiver alone on hz, muted, until scope_end or a tune. hd2_rf_read still reads it. False: not tuned there
+bool hd2_rf_scope_tune(uint32_t hz);
+bool hd2_rf_scope_end(void);	// back as the last tune left it. False: the bus failed. Nothing to do: true
+#endif
 // Tune and receive, muted, FM sound off; codec sound plays on. False: out of the bands, or the bus failed
 bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value);
 // Tune and receive a DMR channel, the audio to the modem and nothing to the speaker
@@ -59,6 +71,9 @@ enum {
 hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint32_t *write_us);
 #if HD2_APRS_TX
 hd2_carrier_t hd2_rf_packet(uint32_t hz, uint8_t gain, uint16_t *driver);	// as hd2_rf_carrier, for the modem's tones
+#endif
+#if HD2_FM_TONES
+bool hd2_rf_voice_deviation(bool on);	// off: the chip's own voice deviation at 0, its sub-audio stays. On: as it was keyed
 #endif
 bool hd2_rf_burst_on(void);	// the RF task's two. The radio task keeps off the chip meanwhile (hd2_tx_live)
 bool hd2_rf_burst_off(void);

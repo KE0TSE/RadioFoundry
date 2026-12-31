@@ -90,12 +90,19 @@ else:
 # The packet's own: only in its profile, and there each once
 PACKET = {'hd2_tx_start_packet', 'hd2_key_packet', 'hd2_rf_packet', 'hd2_packet_modem_on', 'hd2_packet_modem_off', 'tones_route', 'tones_key',
           'tones_start', 'hrc_afsk', 'hrc_afsk_attach', 'hrc_afsk_modem_tx', 'hrc7000_fm_tx', 'hrc7000_codec_dac_to_tx'}
+# Tones within an FM voice transmission, on the packet's route: the same profile only
+TONES = {'hrc_afsk_tone', 'hd2_tx_tone', 'hd2_tx_tone_ready', 'hd2_rf_voice_deviation'}
 PACKET_MORE = {'hrc_afsk_modem_fm', 'hrc7000_fm_tx_dev_coef'}	# may be there
 if packets:
-    for name in PACKET:
+    for name in PACKET | TONES:
         at(name)
+    # A tone never keys: no call from its code to a key-up, the drive or the chip's transmit state
+    for name in ('hd2_tx_tone', 'hrc_afsk_tone', 'hd2_rf_voice_deviation'):
+        calls = set(re.findall(r'<([\w.]+)>\s*$', tool('objdump', '-d', '--no-show-raw-insn', f'--disassemble={name}'), re.M))
+        require(not calls & {'attempt', 'key_up', 'ramp', 'pa_drive', 'pa_power', 'hd2_tx_start', 'hd2_key_packet', 'hd2_tx_start_packet',
+                             'hd2_rf_carrier', 'hd2_rf_packet', 'hd2_rf_burst_on', 'at1846s_set_state'}, f'{name} can key: {calls}')
 else:
-    require(not (PACKET | {'hrc_audio_pcm_ring_tones'}) & set(symbols), 'the packet transmitter in the image')
+    require(not (PACKET | TONES | {'hrc_audio_pcm_ring_tones'}) & set(symbols), 'the packet transmitter in the image')
 if air:
     for name in ('hd2_air', 'voice_begin', 'hd2_tx_air_ready', 'hrc7000_air_tx_begin', 'hrc7000_air_tx_queue'):
         at(name)
@@ -104,7 +111,7 @@ else:
     require('hd2_air' not in symbols, 'continuous voice in another profile')
 found = sorted(n for n in symbols if banned.match(n) and
                not (air and n.startswith(('hrc7000_air_tx', 'imbe_enc', 'mbe_est'))) and not (transmit and (n == 'at1846s_set_tx_tone' or DMR_TX.match(n))) and
-               not (packets and (n in PACKET | PACKET_MORE or n.startswith('debuglink_') or n == 'dl_mem_allowed')))	# READ_MEM's windows
+               not (packets and (n in PACKET | PACKET_MORE | TONES or n.startswith('debuglink_') or n == 'dl_mem_allowed')))	# READ_MEM's windows
 require(not found, 'must not be in the image: ' + ', '.join(found))
 # The trial's debug link reads the chip's registers and pins and never writes them: no memory or pin commands, and the
 # register hook stores once, the value read

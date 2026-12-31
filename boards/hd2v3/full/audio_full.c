@@ -31,7 +31,7 @@ static volatile bool routed;	// the stream plays to the speaker: a beep, or a ca
 static volatile bool loud;	// and something other than silence has come since
 static volatile uint8_t route;	// counts the times it was routed
 static uint8_t cut_route;	// the one that must stay silent, if cut. Radio task, with the two below
-static bool cut, fm_wanted, in_dmr;
+static bool cut, fm_wanted, fm_muted, in_dmr;
 static bool warm, warm_cut;	// the core's hang (hal_audio_t.speaker_warm); a fault ended it until the next sound
 
 // For Diagnostics
@@ -118,7 +118,7 @@ uint8_t hd2_audio_poll(void)
 	// A digital call without the voice codec stays closed until something sounds, and it may never
 	bool ready = !in_dmr || hd2_vocoder.present();
 	bool codec = on && (heard || ready);
-	hd2_sound_t want = codec ? HD2_SOUND_CODEC : fm_wanted && !in_dmr ? HD2_SOUND_FM :
+	hd2_sound_t want = codec ? HD2_SOUND_CODEC : fm_wanted && !fm_muted && !in_dmr ? HD2_SOUND_FM :
 			   warm && !warm_cut && ready ? HD2_SOUND_CODEC : HD2_SOUND_OFF;
 	if (hd2_tx_live())
 		want = HD2_SOUND_OFF;
@@ -135,9 +135,16 @@ void hd2_audio(bool on)
 	hd2_audio_poll();
 }
 
+// The amplifiers alone: while a decoder listens, silence() leaves the RF chip's audio on (hd2_rf_listen)
+void hd2_audio_mute(bool on)
+{
+	fm_muted = on;
+	hd2_audio_poll();
+}
+
 bool hd2_audio_idle(void)
 {
-	return !fm_wanted && !routed;
+	return !(fm_wanted && !fm_muted) && !routed;
 }
 
 void hd2_audio_mode(bool dmr)

@@ -14,6 +14,9 @@
 #include "platform.h"
 #include "hal_time.h"
 #include "bus/i2c_gpio/i2c_gpio.h"
+#if HD2_FULL_BUILD && CONFIG_REF_TRIM
+#include "radio/ref_trim.h"
+#endif
 
 extern const i2c_gpio_t hd2_rf_bus;
 #if HD2_TRANSMIT
@@ -108,7 +111,15 @@ static const at1846s_bus_t bus = {
 	.write = locked_write, .read = read_reg, .delay_ms = delay_ms
 };
 static at1846s_t chip = {.bus = &bus};
-static const hd2_receiver_t rx = {.chip = &chip, .enable = enable, .band = band};
+#if HD2_FULL_BUILD && CONFIG_REF_TRIM
+// The user's trim. The channel's own frequency goes through every check. Only the words for the synthesizer move
+static volatile int16_t trim_ppb;
+void hd2_rf_trim(int16_t ppb) { trim_ppb = ppb; }
+static uint32_t synth(uint32_t hz) { return ref_trim_tune_hz(hz, trim_ppb); }
+#else
+static uint32_t synth(uint32_t hz) { return hz; }
+#endif
+static const hd2_receiver_t rx = {.chip = &chip, .enable = enable, .band = band, .synth = synth};
 
 #define LINEOUT_CTRL REG32(SYS_BASE + 0x088u) // Codec line out, spec 7.12
 enum {
@@ -313,6 +324,12 @@ static bool receiving;		// tuned, in FM or DMR
 static bool tuned;		// receiving FM, so it can be heard
 static uint16_t reset_r39;	// 0x39 as the chip's reset leaves it: the shared driver never writes it
 static hd2_sound_t playing;
+#if CONFIG_SPECTRUM_SCOPE
+static bool swept;		// the scope has moved the receiver: muted until it is back
+static uint32_t tuned_hz;	// the channel
+#else
+#define swept false
+#endif
 #if CONFIG_APRS_RX
 // Keep the demodulator fed even when the speaker is gated or playing a beep.
 static bool listening;
@@ -320,7 +337,7 @@ static bool listening;
 bool hd2_rf_listen(bool on)
 {
 	listening = false;
-	if (!tuned || fault || !mute(!on && playing != HD2_SOUND_FM))
+	if (!tuned || fault || !mute((!on && playing != HD2_SOUND_FM) || swept))
 		return false;
 	listening = on;
 	return true;
@@ -367,10 +384,18 @@ bool hd2_rf_ok(void)
 static uint8_t kept_n;		// registers a transmission changed
 #endif
 
+static void forget_sweep(void)	// a full tune or a start follows
+{
+#if CONFIG_SPECTRUM_SCOPE
+	swept = false;
+#endif
+}
+
 bool hd2_rf_start(void)
 {
 	silence();
 	receiving = tuned = false;
+	forget_sweep();
 #if HD2_TRANSMIT
 	kept_n = 0;	// the chip's reset takes it all back
 #endif
@@ -393,7 +418,7 @@ bool hd2_rf_start(void)
 }
 
 #if HD2_TRANSMIT
-static uint32_t dmr_rx_hz;	// where a burst goes back to
+static uint32_t dmr_rx_hz, dmr_rx_word;	// where a burst goes back to
 #endif
 #if HD2_TRANSMIT
 static void voice_back(void);
@@ -436,6 +461,7 @@ bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t val
 	// throughout, and the chip is muted again until the squelch opens.
 	chip_off_speaker();
 	receiving = tuned = false;
+	forget_sweep();
 	voice_back();
 	leave_dmr();
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_FM, bw) || !mute(!listening) || !audio_values() ||
@@ -444,6 +470,9 @@ bool hd2_rf_tune(uint32_t hz, at1846s_bw_t bw, at1846s_tone_t tone, uint16_t val
 		return false;
 	}
 	receiving = tuned = true;
+#if CONFIG_SPECTRUM_SCOPE
+	tuned_hz = hz;
+#endif
 	return true;
 }
 
@@ -452,17 +481,57 @@ bool hd2_rf_tune_dmr(uint32_t hz)
 	// Not muted: the modem listens to the output that the mute bit stops. The speaker's source stays the codec
 	chip_off_speaker();
 	receiving = tuned = false;
+	forget_sweep();
 	voice_back();
 #if HD2_TRANSMIT
 	dmr_rx_hz = hz;
+	dmr_rx_word = at1846s_freq_word(synth(hz));
 #endif
 	if (fault || !hd2_receive(&rx, hz, AT1846S_MODE_DMR, AT1846S_BW_12K5) || !dmr_values() || fault) {
 		enable(false);
 		return false;
 	}
 	receiving = true;
+#if CONFIG_SPECTRUM_SCOPE
+	tuned_hz = hz;
+#endif
 	return true;
 }
+
+#if CONFIG_SPECTRUM_SCOPE
+// The frequency alone, as a burst's end sets it: 0x05 is the same word everywhere here, and 0x49 stays the channel's
+static bool sweep_to(uint32_t hz, bool quiet)
+{
+	uint32_t word = at1846s_freq_word(synth(hz));
+	bool uhf = hz >= 400000000u;
+	bool ok = at1846s_write_force(&chip, 0, CTRL, at1846s_state_value(chip.bw, AT1846S_STATE_IDLE));
+	if (uhf != hrc_pin_read(HD2_UHF)) {
+		enable(false);
+		band(uhf);
+		enable(true);
+	}
+	return ok && at1846s_write_force(&chip, 0, 0x29, (uint16_t)(word >> 16 & 0x3FFF)) &&
+	       at1846s_write_force(&chip, 0, 0x2A, (uint16_t)word) && mute(quiet) && !fault;
+}
+
+bool hd2_rf_scope_tune(uint32_t hz)
+{
+	bool vhf = hz >= 136000000u && hz <= 174000000u, uhf = hz >= 400000000u && hz <= 480000000u;	// hd2_receive's
+	if (!receiving || fault || (!vhf && !uhf))
+		return false;
+	chip_off_speaker();
+	swept = true;	// also muted for the modem: a call or a packet passed on the way isn't this channel's
+	return sweep_to(hz, true);
+}
+
+bool hd2_rf_scope_end(void)
+{
+	if (!swept)
+		return true;
+	swept = false;
+	return receiving && sweep_to(tuned_hz, tuned && !listening);
+}
+#endif
 
 #if HD2_TRANSMIT
 bool hd2_rf_receiving(void)
@@ -489,6 +558,7 @@ static bool keep(const uint8_t *regs, unsigned n)
 	return true;
 }
 
+static uint16_t voice_59;	// register 0x59 of the voice on air: deviation, then sub-audio
 // 7.16 "FM voice". 0x3A bits 14:12 = 4 select the microphone: stock's FM receive value has them, the shared table doesn't
 static bool voice_values(at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value, const hd2_mic_t *mic)
 {
@@ -496,10 +566,11 @@ static bool voice_values(at1846s_bw_t bw, at1846s_tone_t tone, uint16_t value, c
 	if (!keep(regs, sizeof regs))
 		return false;
 	uint16_t sub = tone == AT1846S_TONE_NONE || tone == AT1846S_TONE_CTCSS ? mic->ctcss : mic->dcs;
+	voice_59 = (uint16_t)(mic->deviation << 6 | sub);
 	return at1846s_set_bandwidth(&chip, bw) && at1846s_set_mode(&chip, AT1846S_MODE_FM) && audio_values() &&
 	       at1846s_set_tx_tone(&chip, tone, value) &&
 	       at1846s_modify(&chip, 0, 0x3A, 0x8FFF, 0x4000) &&
-	       at1846s_write(&chip, 0, 0x59, (uint16_t)(mic->deviation << 6 | sub)) &&
+	       at1846s_write(&chip, 0, 0x59, voice_59) &&
 	       at1846s_write(&chip, 0, 0x58, tone == AT1846S_TONE_NONE ? 0x840D : 0x8085) &&
 	       at1846s_write(&chip, 0, 0x41, (uint16_t)(0x4300 | mic->gain));
 }
@@ -532,7 +603,7 @@ static bool open_microphone(void)
 
 // 7.16 "DMR transmit". Radio task: the values of a whole transmission, the receiver still on. The deviation of the chip's own
 // audio is 0, since the modem modulates its oscillators. write_us: how long one register write takes here
-static uint32_t burst_hz;
+static uint32_t burst_word;
 static uint16_t on_air[8];	// kept[]'s registers during the transmission's bursts
 
 hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint32_t *write_us)
@@ -541,7 +612,7 @@ hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint
 	if (!receiving || fault || chip.mode != AT1846S_MODE_DMR || !keep(regs, sizeof regs))
 		return HD2_CARRIER_FAILED;
 	receiving = false;	// the next tune is a full one
-	burst_hz = hz;
+	burst_word = at1846s_freq_word(synth(hz));
 	const uint16_t values[][2] = {
 		{0x0A, HD2_TX_DRIVER_DMR}, {0x44, 0x0AD1}, {0x33, 0x45F5}, {0x39, 0x0F24}, {0x58, 0xBCFD},
 		{0x59, chip.cache[0][0x59] & 0x3F}, {0x41, (uint16_t)(0x4700 | gain)}
@@ -586,7 +657,7 @@ bool hd2_rf_dmr_resume(uint32_t hz)
 // The RF task, each burst: HD2_BURST_WRITES register writes, then the pins (tx_full.c)
 bool hd2_rf_burst_on(void)
 {
-	uint32_t word = at1846s_freq_word(burst_hz);
+	uint32_t word = burst_word;
 	enable(false);
 	bool ok = at1846s_write_force(&chip, 0, 0x40, 0x0030) && at1846s_write_force(&chip, 0, CTRL, 0x4006) &&
 		  at1846s_write(&chip, 0, 0x05, AT1846S_R05_NORMAL) &&
@@ -602,7 +673,7 @@ bool hd2_rf_burst_on(void)
 
 bool hd2_rf_burst_off(void)
 {
-	uint32_t word = at1846s_freq_word(dmr_rx_hz);
+	uint32_t word = dmr_rx_word;
 	bool ok = !fault && at1846s_write_force(&chip, 0, CTRL, 0x6006) &&
 		  at1846s_write_force(&chip, 0, 0x29, (uint16_t)(word >> 16 & 0x3FFF)) &&
 		  at1846s_write_force(&chip, 0, 0x2A, (uint16_t)word) && at1846s_write_force(&chip, 0, CTRL, 0x6026) &&
@@ -626,7 +697,7 @@ hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *dr
 	if (fault || chip.mode != AT1846S_MODE_FM || chip.bw < 0 || !at1846s_set_state(&chip, AT1846S_STATE_IDLE))
 		return HD2_CARRIER_FAILED;
 	bool ready = voice_values(voice->bw, voice->tone, voice->value, &voice->mic);
-	if (!ready || !at1846s_set_freq(&chip, hz, hz) || !at1846s_read(&chip, 0, 0x0A, driver) || fault)
+	if (!ready || !at1846s_set_freq(&chip, synth(hz), hz) || !at1846s_read(&chip, 0, 0x0A, driver) || fault)
 		return HD2_CARRIER_FAILED;
 	if (*driver != HD2_TX_DRIVER)
 		return HD2_CARRIER_DRIVER;
@@ -637,6 +708,14 @@ hd2_carrier_t hd2_rf_carrier(uint32_t hz, const hd2_voice_t *voice, uint16_t *dr
 	armed = 0;
 	return ok && !fault ? HD2_CARRIER_ON : HD2_CARRIER_FAILED;
 }
+
+#if HD2_FM_TONES
+// While a tone goes out within voice. The voice deviation alone, one write: 0x30, the frequency and the sub-audio stay
+bool hd2_rf_voice_deviation(bool on)
+{
+	return !fault && at1846s_write_force(&chip, 0, 0x59, on ? voice_59 : voice_59 & 0x3F) && !fault;
+}
+#endif
 
 #if HD2_APRS_TX
 // 7.20. A packet is modulated as a DMR burst is, by the modem on the chip's oscillators, so the chip holds exactly what a
@@ -671,7 +750,7 @@ bool hd2_sound(hd2_sound_t source)
 #else
 	bool none = hrc_pin_read(HD2_ACCESSORY_DETECT);
 #endif
-	if (source == HD2_SOUND_FM && (!tuned || fault))
+	if (source == HD2_SOUND_FM && (!tuned || fault || swept))
 		source = HD2_SOUND_OFF;
 	bool to_headset = hd2_bt_headset();
 	if (source == playing && (source == HD2_SOUND_OFF || (to_headset == headset && (headset || none == built_in))))

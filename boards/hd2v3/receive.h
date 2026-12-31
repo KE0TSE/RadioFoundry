@@ -11,6 +11,7 @@ typedef struct {
 	at1846s_t *chip;
 	void (*enable)(bool on);
 	void (*band)(bool uhf);
+	uint32_t (*synth)(uint32_t hz);	// what the synthesizer is set to for hz, NULL: hz itself
 } hd2_receiver_t;
 
 bool hd2_receive(const hd2_receiver_t *rx, uint32_t hz, at1846s_mode_t mode, at1846s_bw_t bw);

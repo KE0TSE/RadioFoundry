@@ -8,6 +8,10 @@ Updated December 30, 2026
 
 ## Resume here
 
+**December 30 · Five DM-32UV features added, none run on the radio.** Speaker mute, Freq trim, Spectrum scope, FM transmit tones and
+DTMF. README "Tones in FM voice". First bench check, on a dummy load at 0.5 W: 1750 Hz during PTT heard as a clean tone on a second
+radio, then voice again.
+
 **December 30, 16:50 · Two things wait for a radio check.** Power trim VHF and UHF (09086b14: dummy load and wattmeter), and
 the street map under the APRS map (the newest commit: `docs/spec/aprs-map.md` 6). The map is made and written in the
 Codeplug Editor's Map tab, which is on `main`. The display pass a3200a46 is in between and is kept as it was. Joe's

@@ -1256,3 +1256,11 @@ codeplug image (`docs/spec/aprs-map.md` 6, N2UGS's MIT code) and draws its roads
 builds and writes it. The HD2's image ends in the upper data flash window, so the ID database keeps about 19 MB. No
 board code changed. Host tests and the published profile pass. **Not yet run on the radio:** check drawing speed when
 zoomed in, and that audio stays clean while the map redraws.
+
+## December 30, 2026 · Speaker mute, Freq trim, Spectrum scope, FM tones and DTMF
+
+`speaker_mute`, `scope_*`, `ref_trim`, `tx_tone`, `tx_tone_key` and `tx_dtmf` in `boards/hd2v3/full`. The tone player is
+`hrc_afsk_tone` beside the packets' code. FM voice now readies the modem and powers DAC C at key-up, before the PA drive's DAC,
+because that code writes the DACs' power word. On air a tone changes one RF chip register (0x59, voice deviation) and pin 0x31.
+`check_image.py` checks that no tone code calls a key-up. `test`, `full-test` in nine profiles and `image-check` in three pass.
+**Not run on the radio.** Open: whether the modem's outputs modulate with the RF chip in its FM register set.

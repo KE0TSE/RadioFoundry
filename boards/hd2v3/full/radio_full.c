@@ -11,6 +11,9 @@
 #if HD2_TRANSMIT
 #include "dmr_glue.h"
 #endif
+#if HD2_FM_TONES
+#include "hal_dtmf.h"
+#endif
 #include "radio/radio.h"
 #include "rf_link.h"
 
@@ -135,9 +138,18 @@ uint8_t hd2_mic_gain(int gain, int offset, int top)
 	return (uint8_t)(g < 0 ? 0 : g > top ? top : g);
 }
 
+// Before a transmission: the scope's receiver goes home, so what follows starts and ends on the channel
+static void scope_home(void)
+{
+#if CONFIG_SPECTRUM_SCOPE
+	hd2_rf_scope_end();	// a failure shows as "RF chip" in the refusal
+#endif
+}
+
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
 	bool ok;
+	scope_home();
 	if (dmr) {
 		ok = hd2_tx_start_dmr(hz, power, hd2_dmr_own_id(), hd2_dmr_by_user() || hd2_dmr_answer());
 	} else {
@@ -167,6 +179,7 @@ void hd2_dmr_tx_end(void)
 #if HD2_APRS_TX
 bool hd2_key_packet(uint32_t hz, uint8_t power, uint16_t nbits)
 {
+	scope_home();
 	bool ok = hd2_tx_start_packet(hz, power, nbits, dmr ? "not in FM" : NULL);
 	if (!ok)
 		end_tx();
@@ -189,19 +202,91 @@ static void tx_off(void)
 }
 #endif
 
-static void status(radio_status_t *st)
+// One failed bus transfer stops the chip for good (weather.c): set it up again, but not on every poll.
+static void recover(void)
 {
-	// One failed bus transfer stops the chip for good (weather.c): set it up again, but not on every poll.
-	if (hd2_tx_live()) {	// the receiver is off
-		*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX };
-		return;
-	}
 	if (want.set && !receiving && hal_millis() - failed_at >= RETRY_MS) {
 		if (!hd2_rf_ok() && !hd2_rf_start())
 			failed_at = hal_millis();
 		else
 			tune();
 	}
+}
+
+// The other AT1846S radios' scale. Not calibrated on this one.
+static int16_t dbm(uint32_t hz, uint8_t signal)
+{
+	return hz >= 400000000u ? (int16_t)(signal - 151) : (int16_t)(-164 + signal * 32 / 27);
+}
+
+#if CONFIG_SPECTRUM_SCOPE
+// Tools > Spectrum scope (docs/spec/radio-features.md 2.3)
+static uint32_t scope_hz;
+
+static bool scope_tune(uint32_t hz)
+{
+	if (hd2_tx_live())
+		return false;
+	recover();	// the core asks for no status while it sweeps
+	if (!receiving)
+		return false;
+	scope_hz = hz;
+	if (hd2_rf_scope_tune(hz))
+		return true;
+	if (!hd2_rf_ok())
+		lost();
+	return false;
+}
+
+static int16_t scope_level(void)
+{
+	uint8_t signal, noise;
+	uint16_t flags;
+	if (!receiving || hd2_tx_live())
+		return INT16_MIN;
+	if (!hd2_rf_read(&signal, &noise, &flags)) {
+		lost();
+		return INT16_MIN;
+	}
+	return dbm(scope_hz, signal);
+}
+
+static void scope_end(void)
+{
+	if (!hd2_tx_live() && !hd2_rf_scope_end() && receiving)
+		lost();
+}
+#endif
+
+#if CONFIG_REF_TRIM
+// No control of the oscillator is known, so every synthesizer frequency moves instead (weather.c). Any task
+static bool ref_trim(int16_t ppb)
+{
+	hd2_rf_trim(ppb);
+	return true;	// at the next tune
+}
+#endif
+
+#if HD2_FM_TONES
+static bool tx_tone(uint16_t hz)
+{
+	return hd2_tx_tone(hz, 0);
+}
+
+static bool tx_dtmf(char digit)
+{
+	uint16_t low = 0, high = 0;
+	return (!digit || dtmf_pair(digit, &low, &high)) && hd2_tx_tone(low, high);
+}
+#endif
+
+static void status(radio_status_t *st)
+{
+	if (hd2_tx_live()) {	// the receiver is off
+		*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX };
+		return;
+	}
+	recover();
 	uint8_t signal, noise;
 	uint16_t flags;
 	*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX, .tone_ok = dmr || want.tone == AT1846S_TONE_NONE };
@@ -213,8 +298,7 @@ static void status(radio_status_t *st)
 	}
 	last_signal = signal;
 	last_noise = noise;
-	// The other AT1846S radios' scale. Not calibrated on this one.
-	st->rssi_dbm = want.hz >= 400000000u ? (int16_t)(signal - 151) : (int16_t)(-164 + signal * 32 / 27);
+	st->rssi_dbm = dbm(want.hz, signal);
 	st->noise = noise;
 	st->carrier = (flags & AT1846S_FLAG_SQ) != 0;
 	st->tone_ok = dmr || at1846s_tone_match(flags, want.tone);
@@ -262,6 +346,23 @@ const hal_radio_t hd2_radio = {
 	.mic_gain = mic_gain, .dmr_tx_end = hrc_dmr_tx_end,
 #if CONFIG_POWER_TRIM && !defined(HD2_FM_BENCH)
 	.power_trim = hd2_tx_power_trim,
+#endif
+#endif
+#if CONFIG_APRS_RX
+	.speaker_mute = hd2_audio_mute,
+#endif
+#if CONFIG_SPECTRUM_SCOPE
+	.scope_tune = scope_tune, .scope_level = scope_level, .scope_end = scope_end,
+#endif
+#if CONFIG_REF_TRIM
+	.ref_trim = ref_trim,
+#endif
+#if HD2_FM_TONES
+#if CONFIG_FM_TX_TONES
+	.tx_tone = tx_tone, .tx_tone_key = hd2_tx_tone_key,
+#endif
+#if CONFIG_DTMF
+	.tx_dtmf = tx_dtmf,
 #endif
 #endif
 #if RFOUNDRY_NO_PCM

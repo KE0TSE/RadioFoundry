@@ -24,7 +24,7 @@ is shown dimmed, or left out in Tools, and the tools keep their numbers.
 | Default that differs | DM-32UV | HD2 | Why |
 |---|---|---|---|
 | Power levels | 0.5, 1, 2.5, 5 and 8 (VHF 9) W, start at 1 W | 0.5W, Low, Mid, High, start at Low | The factory table has four levels |
-| Power trim, Settings > Advanced | VHF and UHF, -30 to +40 % of the drive | The same rows and codeplug key, held to the 52 % drive ceiling | Same feature. Not yet run on the radio |
+| Power trim, Settings > Advanced | VHF and UHF, -30 to +40 % of the drive | The same rows and codeplug key, held to the 52 % drive ceiling | Same feature. Not yet tried on the radio |
 | APRS power | The radio's current level | 0.5W | The transmit trial, first on a dummy load |
 | Dual watch | 150 ms a side, looks at the other side during the delay | 400 ms, stays through the delay | Spec 7.18 |
 | Keys | SK1 Monitor, SK2 A/B, P1 and P2 | SK1 Monitor, SK2 A/B. Top: press Power level, hold Monitor toggle | The HD2 has a Top key and no P1 or P2. The owner chose its default |
@@ -42,6 +42,12 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | Debug link | On the programming cable, for the same computer tools. The chip's register, memory and pin **writes** are not in the image, and an injected PTT keys nothing: voice needs the real key. What a tool sends as the user (a text, an APRS packet) passes the board's checks |
 | Bluetooth headset | Not on the DM-32UV build. Receive sound, beeps and alerts to a headset, and its microphone with Headset mic, both off by default (README "Bluetooth headset"). Not tried on the radio |
 | ID database room | 21.4 MB, spec 6.1. More than the DM-32UV's 16 MB chip holds |
+| FM transmit tones and DTMF | 1750 Hz burst (key or channel), roger beep and end tones, digits while PTT is held. Only within a voice transmission that PTT keyed. Roger beep starts off. README "Tones in FM voice". Not tried on the radio |
+| Freq trim | Settings > Advanced. Moves every synthesizer frequency, receive and transmit, FM, DMR and packets. Not tried on the radio |
+| Spectrum scope | Tools. Receive only, silent, in every HD2 image. The DM-32UV build leaves it off. Not tried on the radio |
+| Speaker mute | Weather standby and Mute APRS audio close the amplifiers alone: the decoders go on, beeps and digital voice play. Not tried on the radio |
+| Speaker EQ, Mic EQ, Receive sensitivity | For the digital voice modes. Not tried on the radio |
+| NOAA weather alerts | Alarm tone and SAME headers on the weather channels. Not tried on the radio |
 | Satellite | The orbit data comes over the debug link. 12 KB in blank data flash at 0x21A000 |
 | Fast codeplug transfer, task table | Come with the debug link |
 
@@ -54,14 +60,12 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | FM broadcast radio | on | off | Spec fact: the RDA5807's audio path and pins |
 | AM air band receive | on | off | Spec fact: whether and how this RF chip receives AM |
 | Receive past the bands | on | off | Bench: where the synthesizer and receiver still work |
-| FM transmit tones (1750 Hz, roger beep) and DTMF | on | off | Spec fact: the RF chip's tone generator, all its registers and levels. Or bench: the APRS route, once its modulation is proven, then code |
 | CTCSS and DCS turn-off tail | on | off | Spec fact and code: the tail phase bits and timing |
-| Frequency trim | on | off | Code: the FreqErr value is used, but no user trim. Bench to check its direction |
 | Receiver sleep in Battery saver | on | row dimmed | Spec fact: the RF chip's sleep and wake sequence |
-| Conventional P25, NXDN and YSF voice transmit | on | on | Live half-watt trial passed. Four voice levels and standard timeout enabled. Higher levels await measurement |
+| Conventional P25, NXDN and YSF voice transmit | on | on | Owner confirmed. Four voice levels, standard timeout. Higher levels await measurement |
 | YSF Rooms | on | outside voice scope | No separate key-up permission |
-| D-STAR DV | off | trial | Direct voice RX and TX pending on hardware. Four voice levels and standard timeout enabled by the owner's request |
-| MM Mesh | off | on | Dedicated simplex group texts, client and one-hop relay roles, legacy Hub/Spoke |
+| D-STAR DV | off | on | Owner confirmed, receive and transmit. Four voice levels, standard timeout |
+| MM Mesh | off | on | Owner confirmed. Dedicated simplex group texts, client and one-hop relay roles, legacy Hub/Spoke |
 | Hotspot, split hotspot, single frequency repeater | on | off | Owner's decision (transmits by itself), code (the gate) and bench |
 | ARS registration, LRRP position answers, positions in calls | on | off | Owner's decision: transmit by themselves |
 | Emergency alarm sending, remote monitor | on | refused at the gate | Owner's decision |
@@ -71,4 +75,4 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | Debug link register writes | on | not in the image | Left out on purpose: they could reach the transmitter's pins |
 | Update from the running firmware (RAM stub) | on | off | Left out on purpose until recovery with this board's loader is proven: it writes the program flash |
 | PTT from a Bluetooth headset | off | off | Hardware can't, as far as known: no pin for it was found |
-| Spectrum scope, voice activated transmit | off | off | Same as the DM-32UV build |
+| Voice activated transmit | off | off | Same as the DM-32UV build |

@@ -15,6 +15,11 @@
 #include "platform.h"
 #include "radio/power_trim.h"
 #include "rf_link.h"
+#if HD2_FM_TONES
+#include "hrc_afsk.h"
+#include "radio/radio.h"
+#include "radio/sigtone.h"
+#endif
 
 #if HD2_TRANSMIT	// the whole file
 #include "dmr_glue.h"
@@ -50,6 +55,9 @@ enum {
 	GUARD_US = 1000,
 	// A packet's longest: 512 bytes of tones (aprs_int.h) at 1200 baud are 3,414 ms, flags before and after included.
 	// Beside its own tones it gets time for the RF chip's set-up, the ramp, the core's 25 ms polls and the FIFO's end
+	// FM voice after PTT, only for the roger beep or an end tone on air: so long for the core to start it (its key scan sees
+	// the release later than the pin does), and so long for all of it. The core's longest is SIG_MAX_MS
+	END_WAIT_MS = 150, END_TAIL_MS = 1200,
 	PACKET_BITS = 4096, PACKET_BAUD = 1200, PACKET_SPARE_MS = 700,
 };
 #if HD2_APRS_TX
@@ -162,12 +170,37 @@ static bool packet_done;	// all its tones went out
 static hd2_packet_diag_t packets = { .result = "none" };
 #endif
 
+#if HD2_FM_TONES
+static bool toning;		// the modem sends a tone within voice
+static bool mic_off;		// for it: the RF chip's deviation at 0, the microphone's switch shut
+static bool voice_wide;
+static uint16_t tone_hz[2];
+static bool tail;		// PTT is up, and an end tone may still go out
+static uint32_t tail_from;
+// The packets' amplitude at their standard level, 50 of 100. A pair shares it
+enum { TONE_PEAK = 50 * HD2_APRS_AMP };
+
+static void tone_stop(void)
+{
+	if (toning)
+		hrc_afsk.tx_stop();
+	toning = false;
+}
+#endif
+
 static void finish(const char *result)
 {
 	kill();
 	hrc_timer_stop(GUARD_TIMER);
 	burst_left = 0;
 	pa_power(false);
+#if HD2_FM_TONES
+	if (kind == VOICE) {
+		tone_stop();
+		hd2_packet_modem_off();
+		mic_off = tail = false;	// the next tune writes the chip's own value back
+	}
+#endif
 #if HD2_APRS_TX
 	if (kind == PACKET) {
 		hd2_packet_modem_off();
@@ -339,6 +372,13 @@ static bool key_up(uint32_t hz, const hd2_voice_t *voice)
 #if CONFIG_BT_AUDIO
 		hd2_bt_talk();
 #endif
+#if HD2_FM_TONES
+		// The modem stands ready for a tone from the start, silent: the DACs' power can't be changed under the drive. The
+		// microphone goes to the RF chip directly and doesn't pass it
+		hd2_audio_poll();
+		hd2_packet_modem_on(hz);
+		voice_wide = voice->bw == AT1846S_BW_25K;
+#endif
 		rf = hd2_rf_carrier(hz, voice, &last.driver);
 	}
 	if (rf != HD2_CARRIER_ON) {
@@ -369,6 +409,107 @@ bool hd2_tx_start(uint32_t hz, uint8_t level, const hd2_voice_t *voice)
 {
 	return attempt(hz, level, NULL, false, VOICE, LIMIT_MS) && key_up(hz, voice);
 }
+
+#if HD2_FM_TONES
+static bool voice_live(void)
+{
+	return live && kind == VOICE && last.keyed;
+}
+
+// The microphone out of a voice transmission, or back exactly as it was keyed. One register write and one switch: the carrier,
+// the drive, the pins and the sub-audio stay
+static void voice_mic(bool on)
+{
+	if (on != mic_off)
+		return;
+	bool ok;
+	if (on) {
+		ok = hrc_pin_read(HD2_SPEAKER_AMP) && hrc_pin_read(HD2_ACCESSORY_AMP) && raise(HD2_FM_AUDIO, true) &&
+		     hd2_rf_voice_deviation(true);
+	} else {
+		ok = hd2_rf_voice_deviation(false);
+		hrc_pin_out(HD2_FM_AUDIO, false);
+	}
+	mic_off = !on;
+	if (!ok)
+		cut("RF chip failed");
+}
+
+// Settings > FM roger beep, or an end tone set to go on air. Both are off until the user sets them
+static bool end_tone_set(void)
+{
+	radio_settings_t s;
+	radio_get_settings(&s);
+#if CONFIG_SIG_TONES
+	if (s.sig_fm[SIG_EV_END] != SIG_OUT_DEFAULT)
+		return sig_out_air(s.sig_fm[SIG_EV_END], SIG_EV_END);
+#endif
+	return CONFIG_FM_TX_TONES && s.roger_beep;
+}
+
+// PTT is up. True: the carrier may stay for the end tone, with the microphone and any tone of before off
+static bool tail_begin(void)
+{
+	if (tail)
+		return true;
+	if (!end_tone_set())
+		return false;
+	tone_stop();
+	voice_mic(false);
+	tail = true;
+	tail_from = hal_millis();
+	return live;
+}
+
+// The poll's look at PTT in FM voice. True: the transmission ends now
+static bool voice_over(bool released)
+{
+	if (!released) {
+		if (tail) {	// pressed again before the end: it goes on
+			tail = false;
+			if (!toning)
+				voice_mic(true);
+		}
+		return false;
+	}
+	if (!tail)
+		return !tail_begin();
+	return hal_millis() - tail_from >= (toning ? END_TAIL_MS : END_WAIT_MS);
+}
+
+bool hd2_tx_tone_ready(bool *wide)
+{
+	*wide = voice_wide;
+	return voice_live() && mic_off;
+}
+
+bool hd2_tx_tone(uint16_t hz, uint16_t hz2)
+{
+	if (!voice_live())
+		return false;	// after a cut the end of the transmission stops the tone
+	bool released = hrc_pin_read(HD2_PTT);
+	if (!hz) {
+		tone_stop();
+		if (!released && !tail)
+			voice_mic(true);
+		return live;
+	}
+	if (released && !tail_begin())
+		return false;
+	voice_mic(false);
+	tone_hz[0] = hz;
+	tone_hz[1] = hz2;
+	toning = live && hrc_afsk_tone(hz, hz2, TONE_PEAK);
+	if (!toning && !tail)
+		voice_mic(true);
+	return toning;
+}
+
+bool hd2_tx_tone_key(bool down)
+{
+	return voice_live() && toning && hrc_afsk_tone(tone_hz[0], tone_hz[1], down ? TONE_PEAK : 0);
+}
+#endif
 
 #if HD2_APRS_TX
 // 7.20. The one way to key without a press of PTT in FM: a packet of a known length, from the core's APRS job alone
@@ -631,7 +772,12 @@ bool hd2_tx_poll(void)
 		if (live)
 			return false;
 	}
-	if (was_cut || (live && released && kind == VOICE)) {	// a packet ends with its tones
+#if HD2_FM_TONES
+	bool over = live && kind == VOICE && voice_over(released);
+#else
+	bool over = live && kind == VOICE && released;
+#endif
+	if (was_cut || over) {	// a packet ends with its tones
 		hd2_tx_stop();
 		return true;
 	}

@@ -135,9 +135,13 @@ MCU_DEFS += -DHRC_REG_READ_ONLY=1
 CONFIG_DEBUGLINK ?= y
 endif
 CONFIG_DEBUGLINK ?= n
-CONFIG_FM_TX_TONES ?= n
-CONFIG_DTMF ?= n
-CONFIG_REF_TRIM ?= n
+# The 1750 Hz burst, the roger beep and DTMF go out on the packets' route, within a voice transmission (full/tx_full.c), so only
+# with it. Paging stays off
+CONFIG_FM_TX_TONES ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
+CONFIG_DTMF ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
+CONFIG_PAGER ?= n
+# Settings > Advanced > Freq trim: every synthesizer frequency, receive and transmit
+CONFIG_REF_TRIM ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 # Beeps and DMR voice share the platform's PCM stream (audio_full.c). An FM only build has none: the tone hook (tone_full.c)
 ifneq ($(CONFIG_DMR),y)
 BOARD_NO_PCM := y
@@ -171,4 +175,5 @@ CONFIG_NOAA_ALERT ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 CONFIG_FIELD_THEMES ?= y
 MCU_DEFS += -DUI_PRO2_SHARP=1
 CONFIG_RSSI_GRAPH ?= y
-BOARD_NOT_WRITTEN += SPECTRUM_SCOPE	# needs hal_radio_t.scope_tune, scope_level and scope_end
+# Tools > Spectrum scope: the RF chip's receiver swept, silent
+CONFIG_SPECTRUM_SCOPE ?= y
