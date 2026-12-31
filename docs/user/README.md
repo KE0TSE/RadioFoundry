@@ -21,6 +21,7 @@ The chapters below name the command line tools as alternatives.
 
 1. [Introduction](01-introduction.md): what RadioFoundry is, project status, conventions
 2. [Installing](02-installing.md): the web installer first, then the advanced rfoundry command line; updating, backups, going back
+   - [Ailunce HD2 V3: First-Time Install](02b-hd2-v3-first-install.md): backing up the stock firmware, the install, DFU mode
 3. [First boot](03-first-boot.md): built-in channels, the first checks
 4. [Programming the radio](04-programming.md): the Codeplug Editor (P25 and NXDN channels, trunked systems), qdmr, RadioID contacts
 

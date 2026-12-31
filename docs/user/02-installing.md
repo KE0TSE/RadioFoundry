@@ -14,6 +14,8 @@ What differs from radio to radio (the stock firmware file, the keys that start t
 your radio's "Installing" section of the [Radio reference](23-radios.md). A radio that runs a manufacturer's stock
 firmware and has a migration chapter is covered in [Moving from the stock firmware](README.md#moving-from-the-stock-firmware).
 
+Installing on an **Ailunce HD2 V3** for the first time? Follow [its own steps](02b-hd2-v3-first-install.md).
+
 ## What you need
 
 | Item | Where it comes from |
