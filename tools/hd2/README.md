@@ -152,6 +152,14 @@ written by the shared driver. On the revised build, the Baofeng played the
 generated tone, and 15 sampled voice frames from that call passed their error
 checks. The Baofeng then played clear speech from the HD2 microphone at Low.
 
+During the subsequent receive check, the HD2 displayed the caller ID and
+played 176 additional decoded frames into the local audio path without a new
+underrun. The operator heard silence. FM Monitor also produced only faint
+hiss, and locally generated tones were barely audible with the programming
+cable connected or removed. Live diagnostics confirmed the FM gain changed
+from step 10 to step 16 and that PTB4 and PTB10 could be driven to both levels.
+The radio stayed powered throughout the pin tests.
+
 ### DMR simplex with normal channel settings
 
 Use `HD2_DMR_TX=y` with `HD2_TEST19=y` to select the general DMR simplex
