@@ -72,7 +72,7 @@ DOC_ORDER = ("hardware", "install", "codec", "bringup")
 # is static/js/flasher/hd2ui.js, its image tools/bundle_hd2.py's. codeplug: its flash map (boards/hd2v3/full/board_full.c
 # there) as boards.py gives a board's. end: with the ID database in the upper half of its chip; the radio itself reports
 # less when it has less (codeplug/transport.js)
-OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "model": "HD2 V3", "also": [], "status": "testing",
+OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "model": "HD2 V3", "also": [], "status": "supported",
 		 "image": "static/img/radios/hd2v3.svg", "frame_image": "static/img/radios/hd2v3.svg", "gallery": "160x128",
 		 "frame_geometry": {"aspect": 0.328, "screen_pct": {"left": 23.2, "top": 61, "width": 51.8, "height": 14.5}},
 		 "flash": {"backend": "hd2-rom", "board": "hd2v3",
@@ -575,12 +575,12 @@ class Site:
 			"modes": modes,
 			"href": "radios/%s.html" % b["id"]}, lang) for img, name, also in cards)	# under {{home}}
 
-	def other_cards(self, lang):
-		"""The radios outside the board registry, as the boards' cards."""
+	def other_cards(self, lang, status):
+		"""The radios outside the board registry with this status, as the boards' cards."""
 		return "".join(self.tpl.partial("radio_card", {
 			"id": r["id"], "name": r["name"], "also": ", ".join(r["also"]), "badge": self.badge(lang, r["status"]),
 			"bands": o["bands"], "modes": o["modes"], "href": o["page"]}, lang)
-			for r, o in ((r, OTHER_LISTING[r["id"]]) for r in OTHER_RADIOS))
+			for r, o in ((r, OTHER_LISTING[r["id"]]) for r in OTHER_RADIOS if r["status"] == status))
 
 	def request_card(self, lang):
 		return self.tpl.partial("request_card", {"repo": html.escape(self.repo_url)}, lang)
@@ -661,7 +661,9 @@ class Site:
 			entries.append((BOARD_ORDER[st], 1 + n, p["radio"], self.tpl.partial("radio_row", {
 				"name": html.escape(p["radio"]), "also": "", "badge": self.badge(lang, st), "cpu": "—", "display": "—",
 				"support": note}, lang)))
-		ctx = {"cards": "".join(self.radio_card(lang, b) for b in self.boards) + self.other_cards(lang),
+		cards = "".join("".join(self.radio_card(lang, b) for b in self.boards if b["status"] == st) + self.other_cards(lang, st)
+				for st in sorted(BOARD_ORDER, key=BOARD_ORDER.get))
+		ctx = {"cards": cards,
 		       "rows": "".join(e[3] for e in sorted(entries, key=lambda e: e[:2])),
 		       "request_card": self.request_card(lang)}
 		self.page(lang, "radios/index.html", self.t(lang, "radios.title"),
