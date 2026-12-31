@@ -104,6 +104,34 @@ For read-only checks with the cable connected, run `python tools/hd2/hd2_status.
 on the COM4 bench. Look for DMR voice frames or P25 units and decoded frames during a call.
 An advancing `p25.rx_chunks` counter alone only confirms that the receiver is processing samples.
 
+### DMR simplex transmit bench
+
+Build with `HD2_TEST19=y HD2_DMR_AF_TEST=y HD2_DMR_TX_BENCH=y` and a nonzero
+`HD2_DMR_BENCH_ID`. The ID applies to the built-in codeplug. The separate
+receive-only DMR build remains available with the transmit option disabled.
+The conventional P25 path is receive-only in both builds.
+
+The transmit test uses the built-in UHF bench frequency, 12.5 kHz, XLow,
+and physical PTT. With PTT released, DebugLink `radio tx-drive 96` opens a
+30-second window for one attempt on that channel in DMR. A retune, mode
+change, or `tx-drive 0` cancels a pending window. The `board.dmr_tx_*`
+fields report the window, armed state, fault, and time remaining. The 96 DAC
+counts and RF driver code 8 are bench inputs. They do not specify RF power.
+
+The shared HR_C7000 driver supplies the DMR slots and the HD2 switches the
+RF chip and PA in the shared RF burst task. The receiver leaves its corrected
+receive frequency while armed and reacquires it after dekey. Power-off and an
+RF register or PLL fault cut the PA immediately. A three-second call timeout
+starts normal termination. The PA has a separate 4.5-second limit and the
+modem has up to 700 ms from physical PTT release to finish its terminator.
+
+The first linked test produced 50 RF bursts. The SDR recorded 60 ms burst
+spacing and recovered mobile-station voice and data sync. Its carrier was
+approximately 3 kHz below the Baofeng reference on that receiver. Set
+`HD2_DMR_UHF_TX_OFFSET_HZ=3000` for this unit. The existing -3 kHz correction
+remains in the receive path. The first test hit the earlier hard cutoff and
+then reported a modem stall. The bounded release interval is for the retry.
+
 On the first confirmed DMR simplex test, a separate receiver decoded the call.
 Test 19 saw raw RSSI rise from about 50 to 95 while its call and voice counters
 stayed at zero. In subsequent builds, **Tools → Diagnostics** on a DMR channel

@@ -135,6 +135,10 @@ static const hd2_fm_hw_t hw = {
 #endif
 };
 
+#if HD2_DMR_TX_BENCH
+#include "dmr_tx_board.inc"
+#endif
+
 void hd2_tx_tick(void)
 {
 #if HD2_LOCAL_PTT
@@ -146,10 +150,21 @@ void hd2_tx_tick(void)
 		transmitter.pending_ms = 0;
 #endif
 	hd2_fm_tick(&transmitter, &hw);
+#if HD2_DMR_TX_BENCH
+	dmr_tx_tick();
+#endif
 }
 
 static void tx_off(void)
 {
+#if HD2_DMR_TX_BENCH
+	if (dmr_tx_disarm()) {
+		if (!shutting_down && !hrc_pin_read(HD2_PIN_SWITCH) && selected == RADIO_MODE_DMR &&
+		    !rx(receiver.requested, last_rx_width, &last_rx_tone))
+			dmr_tx_fault = true;
+		return;
+	}
+#endif
 	if (transmitter.armed)
 		hd2_fm_end(&transmitter, &receiver, &hw);
 	else
@@ -158,6 +173,10 @@ static void tx_off(void)
 
 static bool tx(uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone)
 {
+#if HD2_DMR_TX_BENCH
+	if (selected == RADIO_MODE_DMR)
+		return dmr_tx_begin(hz, width, level);
+#endif
 	uint32_t irq = hrc_irq_save();
 #if HD2_MULTI_LEVEL
 #if HD2_LOCAL_PTT

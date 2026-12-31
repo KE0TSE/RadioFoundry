@@ -1630,6 +1630,12 @@ uint32_t codeplug_dmr_id(void)
 	if (source == CODEPLUG_OPENFW && flash_read(GEN_DMR_ID, b, sizeof(b))) {
 		id = bcd_id(b);
 	}
+#ifdef BUILTIN_DMR_ID
+	_Static_assert(BUILTIN_DMR_ID > 0 && BUILTIN_DMR_ID <= 0xFFFFFFu, "Set a valid built-in DMR ID");
+	if (source == CODEPLUG_BUILTIN) {
+		id = BUILTIN_DMR_ID;
+	}
+#endif
 	storage_unlock();
 	return id;
 }

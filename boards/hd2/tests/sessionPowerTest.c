@@ -15,6 +15,12 @@ int main(void)
 {
 	channel_t ch;
 	assert(codeplug_init() == CODEPLUG_BUILTIN && codeplug_channel_count() == 1);
+#ifdef BUILTIN_DMR_ID
+	assert(codeplug_dmr_id() == BUILTIN_DMR_ID);
+#else
+	assert(codeplug_dmr_id() == 0);
+#endif
+	assert(!codeplug_set_dmr_id(12345u));
 	assert(codeplug_channel(1, &ch) && ch.power == CODEPLUG_POWER_DEFAULT);
 	for (unsigned i = 0; i < 4; ++i) {
 		uint32_t before = codeplug_serial();
@@ -33,6 +39,6 @@ int main(void)
 	ch.power = CODEPLUG_POWER_DEFAULT;
 	assert(codeplug_set_channel(1, &ch));
 	assert(codeplug_channel(1, &ch) && ch.power == CODEPLUG_POWER_DEFAULT);
-	puts("HD2 session power passed all levels, default, mixed edit and bounds checks");
+	puts("HD2 session power and built-in ID passed");
 	return 0;
 }

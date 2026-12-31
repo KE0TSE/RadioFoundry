@@ -13,6 +13,12 @@
 static hd2_fm_tx_t transmitter;
 static void tx_off(void);
 #endif
+#if HD2_DMR_TX_BENCH
+static volatile bool dmr_tx_armed, dmr_tx_stopped, dmr_tx_fault;
+static volatile uint16_t dmr_tx_left_ms;
+static bool dmr_tx_live(void);
+static bool dmr_tx_disarm(void);
+#endif
 #include "power_hd2.h"
 #include "bus/i2c_gpio/i2c_gpio.h"
 #include "hal_time.h"
@@ -24,6 +30,9 @@ static void tx_off(void);
 #include "audio_pcm.h"
 #include "dmr_glue.h"
 #include "vocoder.h"
+#if HD2_DMR_TX_BENCH
+static const hrc_rfburst_board_t dmr_burst;
+#endif
 #endif
 
 extern const hal_display_t hd2_display;
@@ -201,6 +210,9 @@ static bool write_reg(void *ctx, uint8_t reg, uint16_t value)
 	if (reg == 0x30 && (value == 0x4046 || value == 0x40c6)) {
 		permitted = transmitter.armed && !transmitter.stopped && !shutting_down &&
 			    !hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH);
+#if HD2_DMR_TX_BENCH
+		permitted |= value == 0x4046 && dmr_tx_live();
+#endif
 		if (!permitted && transmitter.armed) {
 			transmitter.blocked = true; // PTT released before the bus transaction
 			return false;
@@ -380,14 +392,20 @@ static void pcm(bool on)
 	hrc_irq_restore(irq);
 }
 
+#if !HD2_DMR_TX_BENCH
 static void block_switch(bool tx)
 {
 	(void)tx;
 	board_rf_safe();
 }
+#endif
 
 static const hrc_dmr_board_t hooks = {
+#if HD2_DMR_TX_BENCH
+	.burst = &dmr_burst,
+#else
 	.rf_switch = block_switch, .pa_on = board_rf_safe, .pa_delay_us = 28000u,
+#endif
 };
 #endif
 
@@ -428,6 +446,10 @@ static void set_mode(radio_mode_t mode)
 #endif
 	if (selected == mode)
 		return;
+#if HD2_DMR_TX_BENCH
+	(void)dmr_tx_disarm();
+	transmitter.pending_ms = 0;
+#endif
 	signal_valid = false;
 	route();
 #if CONFIG_DMR
@@ -455,6 +477,10 @@ static bool rx(uint32_t frequency, radio_bw_t bandwidth, const subtone_t *tone)
 #if HD2_TX_BENCH
 	if (transmitter.armed)
 		tx_off();
+#endif
+#if HD2_DMR_TX_BENCH
+	(void)dmr_tx_disarm();
+	transmitter.pending_ms = 0;
 #endif
 	signal_valid = false;
 	route();
@@ -497,6 +523,18 @@ static bool tx(uint32_t frequency, radio_bw_t bandwidth, uint8_t level, const su
 static void status(radio_status_t *result)
 {
 	static uint32_t last_check;
+#if HD2_DMR_TX_BENCH
+	if (dmr_tx_armed) {
+		// The high-priority burst task owns the bit-banged bus while armed.
+		// No polling can interrupt a transaction or change its register page.
+		if (dmr_tx_stopped) {
+			hrc_dmr_tx_drop();
+			tx_off();
+		}
+		*result = (radio_status_t){ .rssi_dbm = -140, .noise = 255 };
+		return;
+	}
+#endif
 #if HD2_TX_BENCH
 	if (transmitter.armed)
 		hd2_fm_poll(&transmitter, &receiver, &hw);
@@ -704,6 +742,12 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 32: dl_fmt(buf, len, "tx_build=15"); break;
 #endif
 #endif
+#if HD2_DMR_TX_BENCH
+	case 35: dl_fmt(buf, len, "dmr_tx_window_ms=%u", (unsigned)transmitter.pending_ms); break;
+	case 36: dl_fmt(buf, len, "dmr_tx_armed=%u", (unsigned)dmr_tx_armed); break;
+	case 37: dl_fmt(buf, len, "dmr_tx_fault=%u", (unsigned)dmr_tx_fault); break;
+	case 38: dl_fmt(buf, len, "dmr_tx_left_ms=%u", (unsigned)dmr_tx_left_ms); break;
+#endif
 	default: return false;
 	}
 	return true;
@@ -717,7 +761,7 @@ static const hal_radio_t radio = {
 	.tx = tx,
 #if HD2_TX_BENCH
 	.tx_off = tx_off,
-#if !HD2_LOCAL_PTT
+#if !HD2_LOCAL_PTT || HD2_DMR_TX_BENCH
 	.tx_drive = select_drive,
 #endif
 	.tx_drive_level = drive_level,

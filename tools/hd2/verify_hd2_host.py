@@ -51,6 +51,9 @@ def verify(backup):
                 subprocess.run(flags+[f'{board}/tests/{name}.c',*extra,f'-DHD2_TEST{version}=1','-o',name],check=True)
                 subprocess.run(['./'+name],check=True)
             continue
+        if name == 'sessionPowerTest':
+            subprocess.run(flags+[f'{board}/tests/{name}.c', '-DBUILTIN_DMR_ID=11235', *extra, '-o', name], check=True)
+            subprocess.run(['./'+name], check=True)
         subprocess.run(flags+[f'{board}/tests/{name}.c',*extra,'-o',name],check=True)
         if name=='stockSlotTest':
             for filename in ['application-only.bin','storage-offline.bin']:
