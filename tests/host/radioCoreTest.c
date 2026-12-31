@@ -11415,6 +11415,43 @@ static void test_nxdn_tx(void)
 	CHECK(fair[0].keyed_violations == 0 && fair[0].underruns == 0);
 	radio_nxdn_stats(&st);
 	CHECK(st.air.tx_calls == 1 && st.air.tx_underruns == 0 && st.air.tx_syms > 0);
+#if CONFIG_SIG_TONES
+	// The digital start and end tones on the speaker, on a board silent while it transmits: the start tone plays first,
+	// then it keys; let go during it, nothing goes on air; the end tone follows the transmission
+	{
+		uint32_t caps = board.caps;
+		radio_settings_t ss, was;
+		board.caps |= CAP_BEEP_NOT_IN_FM_TX | CAP_BEEP_NOT_ON_AIR;
+		radio_get_settings(&was);
+		ss = was;
+		ss.sig_dmr[SIG_EV_BEGIN] = ss.sig_dmr[SIG_EV_END] = SIG_OUT_LOCAL;
+		ss.sig_hz[SIG_EV_BEGIN][0] = 1570;
+		ss.sig_ms[SIG_EV_BEGIN][0] = 17;
+		radio_set_settings(&ss);
+		run(20);
+		beep_stats_t b0, b1;
+		beep_get_stats(&b0);
+		int calls = hw.tx_calls;
+		req(RREQ_PTT, 1);
+		run(10);
+		beep_get_stats(&b1);
+		CHECK(sm.view.state != RS_TX && hw.tx_calls == calls && b1.played == b0.played + 1);
+		run(1300);
+		CHECK(sm.view.state == RS_TX && hw.tx_calls == calls + 1 && hw.keyed);
+		req(RREQ_PTT, 0);
+		run(600);
+		beep_get_stats(&b1);
+		CHECK(sm.view.state == RS_IDLE && !hw.keyed && b1.played == b0.played + 2);
+		req(RREQ_PTT, 1);
+		run(10);
+		req(RREQ_PTT, 0);
+		run(1500);
+		CHECK(sm.view.state != RS_TX && hw.tx_calls == calls + 1);
+		radio_set_settings(&was);
+		run(20);
+		board.caps = caps;
+	}
+#endif
 
 	// Settings sent while transmitting: in force for the next transmission
 	req(RREQ_PTT, 1);
