@@ -871,3 +871,32 @@ turns it on. `full/bt_full.c`, in the radio task's pass every 20 ms or less. No 
 While 0x30 is driven, and for 50 ms after, the accessory reading is the one from before. Apart from this 0x30 is left alone. If a
 headset connects and stays silent, that is the first thing to look at. A restart of the RF chip after a fault holds the radio task for about
 0.4 s, so a pulse then can last up to about 0.9 s, still short of the 2 s one.
+
+### 7.23 Broadcast FM, receiver sleep and the turn-off tail
+
+From the V3.2.1 image. **None of it tried on a radio.**
+
+**Broadcast receiver.** An RDA5807 at 0x11 on bus B, the RF chip's bus (0x07 clock, 0x08 data): one owner at a time.
+
+| Item | Value |
+|---|---|
+| Reference | A 32.768 kHz crystal: stock starts it with register 0x02 = 0xC001, clock mode 0 |
+| Range | 76 to 108 MHz (band 2), 100 kHz spacing: register 0x03 = channel << 6 with 0x18 |
+| Starting it | Pin **0x34 = 0**, then register 0x02 bit 0 set. Off: bit 0 clear, 0x34 = 1. Stock also leaves 0x34 at 0 from start-up |
+| Its sound | Analog, to the same speaker amplifier. Source pin **0x31 = 0** with the codec's line out off (LINEOUT_CTRL 0x11000088 = 0). Stock has one source type with exactly this pair besides voice (0x31 = 1) and codec sound (line out 1). That it is the broadcast one is **probable** |
+| Speaker | Opened as for FM sound (section 5) |
+| Volume | The knob works on the amplifier (7.12). The chip's own is 0x05 bits 3:0, 15 in stock |
+
+**Receiver sleep.** Register 0x30 bit 2 is the RF chip's power: clear it and wait 10 ms to sleep, set it and wait 20 ms to wake. The
+rest of 0x30 stays as it was. Stock has both routines, but no use of them was found.
+
+**Turn-off tail**, at the end of an FM transmission with sub-audio, carrier still up:
+
+| Sub-audio | Before | Then |
+|---|---|---|
+| DCS | 0x4A = 0x4D = 0x3480 (134.4 Hz) | 0x30 bit 11 set, 200 ms, bit 11 clear, carrier off |
+| CTCSS, no phase chosen | 0x4A = 0x4D = 0x1568 (54.8 Hz) | The same |
+| CTCSS, a phase shift | Nothing: the shift is 0x4E bits 15:14, one of three values (7.16) | The same |
+
+**Not in stock:** AM. No AM receive code or text was found (the only "AM" is the clock's), and the RF chip's data sheet has FM modes
+only. **Frequency counter:** none found on the RF chip, so a frequency search has to sweep.
