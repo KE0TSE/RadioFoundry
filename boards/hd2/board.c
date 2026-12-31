@@ -269,6 +269,14 @@ static void route(void)
 	bool continuous = strategy == GAIN_SQL || strategy == CHIP_SQL;
 	bool retain = fm && signal_valid && !fm_muted && gate &&
 		      (continuous || (by_source && !pcm_active && audio_path != 2));
+#if CONFIG_DEBUGLINK && CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+	// On the GPS bench unit, pulsing B10 disconnected can leave the speaker
+	// quiet after reconnecting. Keep the already-open switch connected while
+	// CHIP_SQL hands off between receive paths. B4 still follows the audio.
+	bool keep_connected = gate_open && strategy == CHIP_SQL && !shutting_down && !transmitter.armed;
+	gate |= keep_connected;
+	retain |= keep_connected;
+#endif
 	if (b4_low && (!low || change)) {
 		hrc_pin_write(AUDIO_B4, true);
 		b4_low = false;

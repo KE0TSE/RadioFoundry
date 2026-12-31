@@ -58,6 +58,28 @@ analog route open with the same receive gain. Policies 4 and 6 held PTB4 high
 while the other policies drove it low. The operator reported silence
 throughout the comparison.
 
+The fault also occurs in FM on its own. Copying the stored channel to the VFO,
+turning the encoder while the one-channel zone wraps, and reselecting the same
+stored channel over DebugLink each produced faint or inaudible audio. The
+frequency, RX tone (`none`), gain (`0x06A7`), filter (`0xBC05`), and open Monitor
+state were the same before and after. A cold restart with the programming plug
+removed restored normal FM audio. Reconnecting the cable after startup kept it.
+
+Three Monitor cycles on policy 9 kept the audio working. They toggled the RF
+chip mute and PTB4 while PTB10 stayed low. Three cycles on policy 3 reproduced
+the fault with the RF mute off and FM gain fixed. Those cycles drove PTB10 and
+PTB4 high together, then low. A second with PTB10 high followed by a second
+with PTB10 low and PTB4 still high did not restore audio. Matching the LCD
+backlight PWM state in the audible and silent captures left the audible state
+working.
+
+The `HD2_DMR_AF_TEST=y` diagnostic now keeps PTB10 connected once policy 9 opens
+it. PTB4 continues to follow the selected audio path, and the RF chip still
+provides the FM squelch mute. Test this from a cold FM start, first with the
+encoder on the one-channel zone and then through a full digital mode round trip.
+The Diagnostics policies that explicitly disconnect PTB10 are available for
+reproducing the original fault.
+
 ## Test 19 digital receive
 
 Use clear DMR simplex or conventional P25 Phase 1 within 136–174 or 400–480 MHz.
