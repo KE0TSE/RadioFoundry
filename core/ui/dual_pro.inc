@@ -518,6 +518,11 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	if (bars > y && bars + height <= h)
 		y = bars;
 	color_t accent = mono ? 1 : tx ? PRO_TX : d->live ? PRO_RX : PRO_BLUE;
+#if CONFIG_FIELD_THEMES && UI_BLACKOUT_LIME
+	// Use the charcoal camouflage shade for the card. Keep the TX indicator and meter colors.
+	if (tx && ui_field == &field_themes[UI_FIELD_BLACKOUT_LIME - 1])
+		accent = ui_field->camo2;
+#endif
 	color_t ink = mono ? 1 : PRO_TEXT, paper = mono ? 0 : PRO_BG;
 	if (full) {
 		gfx_fill(0, 0, w, h, accent);

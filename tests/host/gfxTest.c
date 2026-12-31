@@ -986,6 +986,10 @@ int main(void)
 					else
 						ui_draw_home(&radio, &call);
 					color_t edge = tx ? ui_field->tx : ui_field->rx;
+					if (tx && theme == UI_FIELD_BLACKOUT_LIME) {
+						edge = RGB565(58, 62, 68);
+						CHECK(gfx_get_pixel(2, 8) == edge);
+					}
 					CHECK(gfx_get_pixel(0, 0) == edge && gfx_get_pixel(159, 0) == edge);
 					CHECK(gfx_get_pixel(0, 127) == edge && gfx_get_pixel(159, 127) == edge);
 					CHECK(gfx_get_pixel(80, tx ? 63 : 100) == ui_field->line);
