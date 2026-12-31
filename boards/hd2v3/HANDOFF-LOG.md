@@ -1293,3 +1293,14 @@ first burst, and the board shut the speaker for the whole transmission. Now the 
 queued, and a burst that finds an output open is cut. The headset's microphone opens after the tone. The core waits for the tone's end, so
 the voice starts about 0.3 s after PTT, 0.16 s of it `HD2_BEEP_LEAD_MS`. Data plays none. `full-test` (`start_tones`) fails without it.
 **Not run on the radio.** To check: the tone's first moment isn't clipped, and nothing of it is in the transmission.
+
+### 2026-12-31 • MDC-1200, frequency search, broadcast FM, turn-off tail, receiver sleep
+
+- MDC-1200 from RadioWorks (`core/mdc`): keys 0x803C, 0x803D, 0x8047 and 0x805C. `hal_afsk_t.tx_gen_start` is new.
+- Frequency search from RadioFoundry's later core, with `core/radio/freq_sweep.c` in place of a counter. PTT ends a search first.
+- Broadcast FM: `full/bcast_full.c` over the shared chip driver. The platform's `bcast_hrc.c` isn't used: its bus recovery clocks the RF
+  chip's lines, and `check_image.py` bans it. That check now knows the tuner's two functions, with 0x11 as their only address.
+- DCS turn-off tail and receiver sleep as in spec 7.23. No CTCSS tail.
+- Checks: `full-test` (`test_burst`, `test_search`, `test_turn_off`, `test_sleep`, `test_bcast`, `start_tones`), `image-check` for the published
+  profile, each option and all four, `HD2_TX=off`, and the host tests. **Not run on the radio.**
+- Open: how fast the RF chip's level follows a tune (`HD2_SEARCH_SETTLE_MS`), whether 0x31 = 0 is the tuner's sound, the burst's deviation.

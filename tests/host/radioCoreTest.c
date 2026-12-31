@@ -1394,9 +1394,9 @@ static void test_mdc(void)
 	CHECK(!wx_running);
 	poll_for(5000);
 	CHECK(naps > 0);
-	fake_radio.rx_sleep = NULL;
 	sm.set.rx_save = 0;
 	poll_for(200);
+	fake_radio.rx_sleep = NULL;
 	board.afsk = was;
 }
 #endif

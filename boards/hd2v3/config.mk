@@ -36,8 +36,10 @@ CONFIG_NET_USRP ?= n
 CONFIG_NET_HTTP ?= n
 CONFIG_SNMP ?= n
 CONFIG_TFTP ?= n
-# With trunking neither do these two, so that every combination of the options builds
+# With trunking neither do these, so that every combination of the options builds
 ifeq ($(HD2_OPT_TRUNK),on)
+CONFIG_MDC ?= n
+CONFIG_RSSI_GRAPH ?= n
 CONFIG_MDNS ?= n
 CONFIG_NET_RIGCTL ?= n
 endif

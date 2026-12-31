@@ -47,6 +47,11 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | Spectrum scope | Tools. Receive only, silent, in every HD2 image. The DM-32UV build leaves it off. Not tried on the radio |
 | Speaker mute | Weather standby and Mute APRS audio close the amplifiers alone: the decoders go on, beeps and digital voice play. Not tried on the radio |
 | Speaker EQ, Mic EQ, Receive sensitivity | For the digital voice modes. Not tried on the radio |
+| MDC-1200 | Off on the DM-32UV build. Our ID within a PTT voice transmission, at the press, the release or both, others' IDs as a toast and on the caller line. Nothing is sent until the codeplug has an ID and a mode ([mdc1200.md](../../docs/spec/mdc1200.md)). Not tried on the radio |
+| Frequency search | Tools. Not on the DM-32UV build. By sweeping, CTCSS by trying each tone, no DCS ([radio-features.md](../../docs/spec/radio-features.md) 2.4). Not with `HD2_OPT_NET`. Not tried on the radio |
+| FM broadcast radio | 76 to 108 MHz: type the frequency in the VFO, or store a channel. Never transmits. Not with `HD2_OPT_NET`. Not tried on the radio |
+| DCS turn-off tail | 0.3 s of 134.4 Hz after PTT, 0.4 s at most. Not tried on the radio |
+| Receiver sleep in Battery saver | FM channels only, off until the user turns it on. Not while APRS, weather alerts or MDC-1200 listen. Not tried on the radio |
 | DMR start tone | Heard before the first burst, on the speaker or headset, as on radios with `CAP_BEEP_NOT_ON_AIR`. It was silent until December 31. Not tried on the radio |
 | NOAA weather alerts | Alarm tone and SAME headers on the weather channels. Not tried on the radio |
 | Satellite | The orbit data comes over the debug link. 12 KB in blank data flash at 0x21A000 |
@@ -60,7 +65,7 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | ARS, LRRP answers, positions in calls | `HD2_OPT_ARS=on` | ARS needs a server, LRRP replies start off here (the DM-32UV starts on), positions follow their setting |
 | Emergency alarm and hot mic | `HD2_OPT_EMERGENCY=on` | Only once the user starts an emergency |
 | Trunking registration, calls, services | `HD2_OPT_TRUNK=on` | On a trunked channel, unless the system is set to listen only |
-| PPP, IP gateway, KISS, rigctl, APRS-IS, mDNS, APRS iGate | `HD2_OPT_NET=on` | rigctl's PTT keys nothing. With trunking on too, no mDNS and no rigctl |
+| PPP, IP gateway, KISS, rigctl, APRS-IS, mDNS, APRS iGate | `HD2_OPT_NET=on` | rigctl's PTT keys nothing. No frequency search and no broadcast FM. With trunking on too, no mDNS, rigctl, MDC-1200 or RSSI graph |
 
 Every combination builds. Nothing here has run on the radio.
 
@@ -70,11 +75,10 @@ Every combination builds. Nothing here has run on the radio.
 |---|---|---|---|
 | Large, smoothed fonts | on | off | Hardware can't: the panel is too small |
 | Synthesizer lock watch | on | off | Hardware can't, as far as known: no lock reading found on the RF chip |
-| FM broadcast radio | on | off | Spec fact: the RDA5807's audio path and pins |
-| AM air band receive | on | off | Spec fact: whether and how this RF chip receives AM |
+| AM air band receive | on | off | Hardware can't, as far as known: the RF chip has FM modes only, and stock has no AM |
+| Voice prompts | not in this core | not in this core | Left out at the owner's wish |
 | Receive past the bands | on | off | Bench: where the synthesizer and receiver still work |
-| CTCSS and DCS turn-off tail | on | off | Spec fact and code: the tail phase bits and timing |
-| Receiver sleep in Battery saver | on | row dimmed | Spec fact: the RF chip's sleep and wake sequence |
+| CTCSS turn-off tail | on | off | The core has no setting for its phase, and which phase the far radio wants isn't known. DCS has its tail |
 | Conventional P25, NXDN and YSF voice transmit | on | on | Owner confirmed. Four voice levels, standard timeout. Higher levels await measurement |
 | YSF Rooms | on | outside voice scope | No separate key-up permission |
 | D-STAR DV | off | on | Owner confirmed, receive and transmit. Four voice levels, standard timeout |

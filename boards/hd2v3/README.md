@@ -183,12 +183,12 @@ names of what is built, and `full-test` checks both ways.
 
 | Image | Bytes | Free flash | RAM |
 |---|---|---|---|
-| Published (hotspot and SFR) | 778,224 | 45,072 | 166,696 |
-| + ARS | 782,912 | 40,384 | 166,960 |
-| + EMERGENCY | 778,256 | 45,040 | 166,696 |
-| + TRUNK | 792,256 | 31,040 | 167,200 |
-| + NET | 813,128 | 10,168 | 175,080 |
-| + all four | 819,624 | 3,672 | 174,528 |
+| Published (hotspot and SFR) | 794,028 | 29,268 | 168,128 |
+| + ARS | 798,720 | 24,576 | 168,392 |
+| + EMERGENCY | 794,060 | 29,236 | 168,128 |
+| + TRUNK | 808,076 | 15,220 | 168,632 |
+| + NET, without frequency search and broadcast FM | 820,660 | 2,636 | 176,080 |
+| + all four, and without MDC-1200 and the RSSI graph too | 821,688 | 1,608 | 174,160 |
 
 ### Tones in FM voice
 
@@ -206,6 +206,18 @@ chip holds its FM voice registers. Packets use its DMR set.
 
 **Freq trim** changes what the synthesizer is set to, at the next tune or key-up. Band and transmit checks use the channel's own
 frequency. **Spectrum scope** moves the receiver alone, muted, and puts the channel back.
+
+### MDC-1200, broadcast FM, frequency search
+
+In the APRS trial image, receive parts included. **Not run on the radio.**
+
+- **MDC-1200** ([spec](../../docs/spec/mdc1200.md)): the web editor sets the radio's ID and when it is sent. The burst takes the tones' route
+  within a PTT voice transmission, at the packets' standard level. After PTT the carrier stays for a release burst, 1.2 s in all at most.
+- **Broadcast FM**: tune the VFO or a channel to 76-108 MHz. The knob is the volume. PTT is refused there.
+- **Frequency search**: Tools. Key the other radio about a meter away and hold it, up to 24 s for the frequency and 35 s for a CTCSS tone.
+  DCS isn't found. Bench value: `MCU_DEFS += -DHD2_SEARCH_SETTLE_MS=N`, 5 now.
+- **DCS turn-off tail**: 0.3 s of carrier after PTT on a channel that sends DCS.
+- **Battery saver**, off until set: the FM receiver sleeps between looks.
 
 ### D-STAR DV and MM Mesh
 

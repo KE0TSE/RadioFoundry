@@ -900,3 +900,13 @@ rest of 0x30 stays as it was. Stock has both routines, but no use of them was fo
 
 **Not in stock:** AM. No AM receive code or text was found (the only "AM" is the clock's), and the RF chip's data sheet has FM modes
 only. **Frequency counter:** none found on the RF chip, so a frequency search has to sweep.
+
+**What the port does** (host model only, not run on the radio):
+
+- **Broadcast FM:** the two transfers to 0x11 are in `weather.c` beside the RF chip's, on the same bus code, in the radio task, and refused
+  while a transmission is on. 0x34 = 0, 5 ms, the chip's ID, then the start with the first frequency, about 65 ms. Channels are 50 kHz
+  apart where stock uses 100. The RF chip stays muted on its last channel. 0x34 = 1 when it is left.
+- **Sleep:** after the clear nothing waits, but a wake comes 10 ms later at the earliest, and then takes 20 ms. Whatever asks for the chip wakes it.
+- **Tail:** DCS alone, for the core's 300 ms instead of stock's 200, with the microphone off since PTT. 0x4A, 0x4D and bit 11 go back if
+  PTT is pressed again. The carrier is cut 400 ms after PTT at the latest, or 1,200 ms with a roger beep or an MDC-1200 burst before it. CTCSS ends at
+  once: 54.8 Hz is stock's choice where no phase is set, and the core has no such choice.

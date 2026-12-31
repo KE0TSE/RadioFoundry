@@ -8,11 +8,17 @@ Updated December 30, 2026
 
 ## Resume here
 
+**December 31 · DMR start tone fixed, and six features added, none run on the radio.** The start tone was silent in DMR: the speaker now opens
+before the first burst. New: MDC-1200, frequency search, broadcast FM, the DCS turn-off tail and the receiver's sleep. README "MDC-1200, broadcast
+FM, frequency search", sizes in "Build options". Check in this order: DMR start tone. 99.5 MHz or another local station in the VFO. The
+search with a second radio. On a dummy load at 0.5 W: MDC-1200 at press and release read by another radio, then a DCS channel's end.
+Battery saver last: does the first second of a call come through.
+
 **December 30, 20:40 · For Joe's next update, nothing below has run on the radio.** Also new: Speaker EQ, Mic EQ and Receive
 sensitivity on, NOAA weather alerts, and the start and end tones on the speaker in P25, NXDN, YSF and D-STAR (they were skipped
 there; those modes take the DMR output). `options.json` lists the extras for the web flasher (`main`), which needs the new
 `tools/fork_build/worker/worker.js` pasted into the build service once. Check FM voice first: its key-up changed.
-Still to do: MDC-1200, voice prompts, and the items PARITY.md marks as waiting for a hardware fact.
+Still to do: the items PARITY.md marks as waiting for a bench or a hardware fact.
 
 **December 30 · Hotspot and SFR on, four build options, none run on the radio.** `HD2_OPT_ARS`, `_EMERGENCY`, `_TRUNK` and `_NET`, off by
 default, for the web flasher to tick. README "Hotspot and repeater" and "Build options". Remote monitor isn't an option: the core has none.
