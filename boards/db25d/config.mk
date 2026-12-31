@@ -94,3 +94,5 @@ BOARD_REQUIRED := FM
 # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
 BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
 BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
+# Tactical palettes and Modern Pro 2.0 on the color panel.
+CONFIG_FIELD_THEMES ?= y

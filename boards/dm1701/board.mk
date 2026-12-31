@@ -16,6 +16,8 @@ BOARD_HAL_MODULES := hal_i2c
 MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=9600u -DGFX_MAX_ROWS=120u
 # The lens hides the panel's last 8 rows (boards/uv380_family/display_uvf.c)
 MCU_DEFS   += -DUVF_LCD_HIDDEN_ROWS=8
+# Allow the same startup depth as the UV380 family during channel selection.
+MCU_DEFS   += -DSTART_TASK_STACK=672
 # APRS receives FM audio from the audio tap's stream (Makefile BOARD_APRS_TAP)
 BOARD_APRS_TAP := y
 # Safe area: the lens hides about 5 px left and right (bench, 2026-10-09). Top and bottom are 0: the 5 px there were

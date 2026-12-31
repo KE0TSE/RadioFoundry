@@ -50,3 +50,6 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and 
 # board.toml's "chinese" ci extra builds exactly that. The web flasher offers Chinese to a browser that asks for it
 # (docs/user/02-installing.md); the build keeps Spanish, and leaves out satellite tracking, NXDN and SNMP to make room for
 # the glyph table beside YSF (docs/user/23-radios.md)
+
+# Optional English tactical build for this fork's 720 KiB application limit.
+# make BOARD=dm1701 CONFIG_FIELD_THEMES=y CONFIG_LANG_ES=n LTO_3P=1 OPT=-Oz

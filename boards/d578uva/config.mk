@@ -66,3 +66,5 @@ BOARD_REQUIRED := FM
 # this radio's MCU doesn't have (BOARD_NO_PCM)
 CONFIG_W2_AUDIO ?= y
 CONFIG_APRS_MAP ?= y
+# Tactical palettes and Modern Pro 2.0 on the color panel.
+CONFIG_FIELD_THEMES ?= y

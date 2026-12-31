@@ -72,3 +72,5 @@ BOARD_REQUIRED := FM
 # gate, radio/voice_audio.h). The APRS map needs APRS receive, which this build leaves out for RAM. D-STAR needs a PCM
 # path to the speaker, which this radio's MCU doesn't have (BOARD_NO_PCM)
 CONFIG_W2_AUDIO ?= y
+# Tactical palettes and Modern Pro 2.0 on the color panel.
+CONFIG_FIELD_THEMES ?= y

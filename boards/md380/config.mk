@@ -65,3 +65,5 @@ BOARD_NOT_WRITTEN += NXDN	# receive isn't written (hardware-md380.md 4.11)
 BOARD_NOT_WRITTEN += NXDN_SCRAMBLER	# needs NXDN
 BOARD_NOT_WRITTEN += YSF	# receive needs the flat discriminator copy, as NXDN's (hardware-md380.md 4.11)
 BOARD_NOT_WRITTEN += AIR_RX_ADAPT	# options of the soft modem's receive, which isn't written here (hardware-md380.md 4.11)
+# Tactical palettes and Modern Pro 2.0 on the color panel.
+CONFIG_FIELD_THEMES ?= y

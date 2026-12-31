@@ -815,7 +815,7 @@ HIL: `tests/hil/test_ui.py` (`tests/hil/README.md`) replays the main sequences o
 
 Settings > Display > Tactical theme (`UI_SET_FIELD_THEME`, `UI_FIELD_*`, stored in `settings_t.field_theme`): Off (the
 default), NVG green, Red light, Olive, Coyote, and four with camouflage, Woodland, Desert, Arctic and Blackout. Build
-switch `CONFIG_FIELD_THEMES` (on for the MD-UV380 family). Color displays of 150x119 or more inside the insets.
+switch `CONFIG_FIELD_THEMES` requires a color display with at least 150x119 visible pixels inside the insets.
 
 - **Over everything.** While one is on it gives every screen its colors, over the theme, the highlight color and the
   filled status bar, which come back when it is off.
@@ -824,6 +824,11 @@ switch `CONFIG_FIELD_THEMES` (on for the MD-UV380 family). Color displays of 150
   happening or the last call in a second panel. The rows are the standard Home's own, drawn inside the panels
   (`gfx_view`), so every state reads as it does there. Large text and a wide language keep their Home, in the colors.
 - **A DMR call** has its lines in one panel. **Dual watch** (Modern Pro) draws its panes and cards as the theme's panels.
+Modern Pro 2.0 uses solid text backgrounds and one-pixel outlines for dual-watch panes and call cards.
+The selected letter has a filled badge. On compact panels a vertical rule separates the two frequencies.
+On tall panels the header stops before the signal dial. The call card replaces the panes while visible.
+The pattern remains in the margins. Easy read and other Home styles keep their layouts.
+
 - **16 colors.** A theme's colors get their palette entries at every clear (`gfx_keep`), before the text's soft edges can
   take them; Modern Pro draws without soft edges then. The camouflage is computed from a block's place: no image.
 - **Reading.** On the panels and their camouflage the main text has at least 7:1, the other text colors 4.5:1 (warnings

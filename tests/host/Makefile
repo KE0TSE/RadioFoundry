@@ -2397,3 +2397,7 @@ run: run-hrc-pcm
 run-hrc-pcm: hrc7000PcmTest
 	./hrc7000PcmTest
 .PHONY: run-hrc-pcm
+
+.PHONY: tactical-pro-test
+tactical-pro-test: uiSim
+	python3 tacticalProTest.py

@@ -160,6 +160,10 @@ The Codeplug Editor converts these when you open them ([Files](04-programming.md
 
 ## Baofeng DM-1701
 
+The optional tactical test build for this radio and the RT84 uses English to fit in the 720 KiB app area.
+It leaves the standard language settings in other builds unchanged.
+Use `make BOARD=dm1701 CONFIG_FIELD_THEMES=y CONFIG_LANG_ES=n LTO_3P=1 OPT=-Oz BUILD=build/dm1701-en`.
+
 Also sold as the Retevis RT84. A handheld for 136-174 and 400-480 MHz with a keypad, a channel knob, a volume knob
 with the power switch, three side keys and a color screen.
 

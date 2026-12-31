@@ -8,6 +8,13 @@ is OK.
 <img src="../ux/screens/160x120i5/home_dmr.png" width="200" alt="Home on a DMR channel">
 <img src="../ux/screens/160x120i5/home_fm.png" width="200" alt="Home on an FM channel">
 
+## Modern Pro 2.0 with a tactical theme
+
+On a compatible color screen, select a tactical theme in Settings > Display. Open the dual watch menu
+and cycle Home style to Modern Pro 2.0. The filled A or B badge shows which side you selected.
+The channel and frequency text has a solid background, including on camouflage themes.
+When a caller card opens it replaces the two panes until the card closes.
+
 ## Regions, top to bottom
 
 | Region | Shows |

@@ -7,6 +7,7 @@
 #define D578UVA_FREERTOS_BOARD_H
 
 #include "../d578uv/freertos_board.h"
+// Both heap sizes include the additional 32 bytes for the startup stack in board.mk.
 
 #if CONFIG_DMR && CONFIG_AIR
 // P25 and NXDN: the modem task runs the air tap (boards/d578uv/modem_d578uv.c), and zone sharing's 1 KB send fits
@@ -15,12 +16,12 @@
 // share send: 21 KB keeps about 3.1 KB, above the 2 KB tests/hil/test_task_stacks.py asks for, with 1 KB to spare
 // until a radio measures it
 #undef configTOTAL_HEAP_SIZE
-#define configTOTAL_HEAP_SIZE	(21 * 1024)
+#define configTOTAL_HEAP_SIZE	(21 * 1024 + 32)
 #elif CONFIG_DMR
 // 256 bytes less than the GD32's: this platform's GPS task stack is 320 bytes smaller (platform/at32f43x/gps_uart:
 // hardware floating point), so the heap still has about 60 bytes more spare than the GD32 sizing gives this build
 #undef configTOTAL_HEAP_SIZE
-#define configTOTAL_HEAP_SIZE	(20 * 1024 + 256)
+#define configTOTAL_HEAP_SIZE	(20 * 1024 + 288)
 #endif
 
 #endif
