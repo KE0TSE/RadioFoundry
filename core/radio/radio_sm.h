@@ -371,8 +371,11 @@ typedef struct {
 	uint8_t rssi_ring_pos;
 #endif
 	int8_t audio_out;		// last speaker / LED settings sent to the board, -1 = not yet
-#if CONFIG_APRS_RX
+#if CONFIG_APRS_RX || CONFIG_NOAA_ALERT
 	int8_t speaker_mute_out;	// last speaker_mute sent to the board, -1 = not yet
+#endif
+#if CONFIG_NOAA_ALERT
+	uint32_t wx_open_until;		// KE0TSE weather standby: the speaker plays the weather channel until then (0: closed)
 #endif
 #if CONFIG_BCAST_FM
 	bool bcast_on;			// the broadcast receiver is powered (radio_bcast.h)

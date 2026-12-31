@@ -30,6 +30,7 @@
 #if CONFIG_HOTSPOT || (CONFIG_USB_NETWORK && CONFIG_HOSTLINK)
 #include "hostlink/hostlink.h"
 #endif
+#include "noaa/noaa_same.h"	// KE0TSE: the SAME event names (noaa-alert.md 7)
 #if CONFIG_HOTSPOT
 #include "hotspot/hotspot.h"
 #endif
@@ -2170,6 +2171,13 @@ static void list_draw(const ui_scr_def_t *d)
 // --- the app ---
 
 #if CONFIG_DMR_ROAMING
+#if CONFIG_NOAA_ALERT
+#define WX_HEADER_COVERS_MS	60000u	// a tone this soon after a SAME header is that alert's own
+static uint16_t wx_seen;	// KE0TSE: radio_view_t.wx_alerts last tick (a change: the weather alert, noaa-alert.md 5)
+static uint16_t wx_hdr_seen;	// radio_view_t.wx_headers last tick (a change: a SAME header, noaa-alert.md 7)
+static bool wx_standby_seen;	// radio_view_t.wx_standby last tick (noaa-alert.md 8)
+static bool wx_known;
+#endif
 static uint32_t roams_seen;	// radio_view_t.roam.roams last tick (a change: "Moved to")
 static bool roams_known;
 #endif
@@ -2184,6 +2192,9 @@ void ui_app_init(void)
 #endif
 #if CONFIG_DMR_ROAMING
 	roams_known = false;
+#endif
+#if CONFIG_NOAA_ALERT
+	wx_known = false;
 #endif
 	view = &view_none;
 #if CONFIG_DUAL_WATCH
@@ -3049,6 +3060,65 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 		ui_st.scanning = scanning;
 		dirty = true;
 	}
+#if CONFIG_NOAA_ALERT
+	// KE0TSE (noaa-alert.md 5): a NOAA weather alert's 1050 Hz tone on a weather channel. A banner that waits for the
+	// user, the screen woken, the alert vibration; the station's own tone and announcement are in the speaker already
+	// A SAME header names the alert (noaa-alert.md 7): "Tornado Warning" / "Area 048141 +1, 45 min"
+	if (wx_known && v->wx_headers != wx_hdr_seen) {
+		static char wx_title[28];
+		static char wx_area[40];
+		sbuf_t b;
+		const char *name = noaa_same_event_name(v->wx_event);
+		sb_init(&b, wx_title, sizeof wx_title);
+		if (name != NULL) {
+			sb_str(&b, name);
+		} else {
+			sb_str(&b, "NOAA ");
+			sb_str(&b, v->wx_event);
+		}
+		sb_init(&b, wx_area, sizeof wx_area);
+		sb_str(&b, TR(WX_BANNER_AREA, "Area "));
+		if (v->wx_area == 0) {
+			sb_str(&b, TR(WX_BANNER_ALL, "all"));
+		} else {
+			sb_u32(&b, v->wx_area, 6);
+		}
+		if (v->wx_areas > 1) {
+			sb_str(&b, " +");
+			sb_u32(&b, (uint32_t)(v->wx_areas - 1u), 1);
+		}
+		if (v->wx_duration_min != 0) {
+			sb_str(&b, ", ");
+			sb_u32(&b, v->wx_duration_min, 1);
+			sb_str(&b, TR(WX_BANNER_MIN, " min"));
+		}
+		bool test = strcmp(v->wx_event, "RWT") == 0 || strcmp(v->wx_event, "RMT") == 0;
+		banner(UI_BANNER_INFO, !test, 0, wx_title, wx_area);
+		ui_st.banner.hold = !test;	// a test is news, not an alert: it goes by itself
+		if (!test) {
+			vibrate(UI_VIBE_EMERGENCY);
+		}
+	}
+	// The 1050 Hz tone; the header just before it has said what it is already
+	if (wx_known && v->wx_alerts != wx_seen &&
+	    !(v->wx_header_ms != 0 && v->wx_alert_ms - v->wx_header_ms < WX_HEADER_COVERS_MS)) {
+		static char wx_text[24 + CODEPLUG_NAME_LEN];
+		sbuf_t b;
+		sb_init(&b, wx_text, sizeof wx_text);
+		sb_str(&b, TR(WX_BANNER_TONE_ON, "Alert tone on "));
+		sb_str(&b, v->ch.name[0] ? v->ch.name : "WX");
+		banner(UI_BANNER_INFO, true, 0, TR(WX_BANNER_TITLE, "NOAA weather alert"), wx_text);
+		ui_st.banner.hold = true;	// an alert is not to be missed: it stays until a key
+		vibrate(UI_VIBE_EMERGENCY);
+	}
+	if (wx_known && v->wx_standby && !wx_standby_seen) {
+		ui_toast(TR(WX_TOAST_STANDBY, "Weather standby: silent until an alert"));
+	}
+	wx_seen = v->wx_alerts;
+	wx_hdr_seen = v->wx_headers;
+	wx_standby_seen = v->wx_standby;
+	wx_known = true;
+#endif
 #if CONFIG_DMR_ROAMING
 	// An automatic move to another site (dmr-roaming.md 6.2)
 	if (roams_known && v->roam.roams != roams_seen && v->roam.state != RROAM_STATE_SEARCH) {

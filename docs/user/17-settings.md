@@ -71,6 +71,7 @@ Some settings are on the menu before the feature behind them exists, or don't ap
 
 | Setting | Values | Default | What it does | Status |
 |---|---|---|---|---|
+| Weather alerts | Alert, Standby, Off | Alert | NOAA weather alerts on the weather channels ([FM](08-fm.md#noaa-weather-alerts)). Standby keeps a weather channel silent until an alert | Untested on air |
 | FM busy lockout | Off, Carrier, Wrong tone | Off | Blocks a busy FM channel or a mismatched receive tone | FM |
 | Reply window | 0 to 30 s | The codeplug's hang time, else 10 s | How long **PTT** answers the last call ([DMR](09-dmr.md#replying)). 0 turns it off | Works |
 | TX timeout | Off, 30 s, 1, 2, 3, 5, 10 min | 3 min | Longest transmission, for channels without their own timeout in the codeplug | Works |

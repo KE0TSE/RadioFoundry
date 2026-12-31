@@ -283,6 +283,9 @@
 #endif
 // RadioWorks (W2WFP) paging (docs/spec/paging.md): the decoder on the received audio, the alert and the page sent. A
 // page's steps are the beep engine's and a page sent is an FM transmit tone: off unless a board turns it on
+#ifndef CONFIG_NOAA_ALERT
+#define CONFIG_NOAA_ALERT		0	// KE0TSE: NOAA weather alerts (docs/spec/noaa-alert.md)
+#endif
 #ifndef CONFIG_PAGER
 #define CONFIG_PAGER			0
 #endif

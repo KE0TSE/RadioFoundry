@@ -166,6 +166,8 @@ BOARD_NOT_WRITTEN += VOX	# no transmitter
 # KE0TSE's build: the tactical themes and the RSSI graph in Tools, as on the MD-UV380 family
 # Speaker EQ, Mic EQ and Receive sensitivity (core/radio/voice_audio.h) for the digital voice modes
 CONFIG_W2_AUDIO ?= $(CONFIG_DMR)
+# NOAA weather alerts (docs/spec/noaa-alert.md): the FM receive audio is the APRS decoder's (hd2_afsk)
+CONFIG_NOAA_ALERT ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 CONFIG_FIELD_THEMES ?= y
 MCU_DEFS += -DUI_PRO2_SHARP=1
 CONFIG_RSSI_GRAPH ?= y
