@@ -13,9 +13,11 @@
 static hd2_fm_tx_t transmitter;
 static void tx_off(void);
 #endif
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 static volatile bool dmr_tx_armed, dmr_tx_stopped, dmr_tx_fault;
+#if HD2_DMR_TX_BENCH
 static volatile uint16_t dmr_tx_left_ms;
+#endif
 static bool dmr_tx_live(void);
 static bool dmr_tx_disarm(void);
 #endif
@@ -30,7 +32,7 @@ static bool dmr_tx_disarm(void);
 #include "audio_pcm.h"
 #include "dmr_glue.h"
 #include "vocoder.h"
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 static const hrc_rfburst_board_t dmr_burst;
 #endif
 #endif
@@ -210,7 +212,7 @@ static bool write_reg(void *ctx, uint8_t reg, uint16_t value)
 	if (reg == 0x30 && (value == 0x4046 || value == 0x40c6)) {
 		permitted = transmitter.armed && !transmitter.stopped && !shutting_down &&
 			    !hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH);
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 		permitted |= value == 0x4046 && dmr_tx_live();
 #endif
 		if (!permitted && transmitter.armed) {
@@ -392,7 +394,7 @@ static void pcm(bool on)
 	hrc_irq_restore(irq);
 }
 
-#if !HD2_DMR_TX_BENCH
+#if !HD2_DMR_TX
 static void block_switch(bool tx)
 {
 	(void)tx;
@@ -401,7 +403,7 @@ static void block_switch(bool tx)
 #endif
 
 static const hrc_dmr_board_t hooks = {
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	.burst = &dmr_burst,
 #else
 	.rf_switch = block_switch, .pa_on = board_rf_safe, .pa_delay_us = 28000u,
@@ -446,7 +448,7 @@ static void set_mode(radio_mode_t mode)
 #endif
 	if (selected == mode)
 		return;
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	(void)dmr_tx_disarm();
 #endif
 	signal_valid = false;
@@ -477,7 +479,7 @@ static bool rx(uint32_t frequency, radio_bw_t bandwidth, const subtone_t *tone)
 	if (transmitter.armed)
 		tx_off();
 #endif
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	(void)dmr_tx_disarm();
 #endif
 	signal_valid = false;
@@ -521,7 +523,7 @@ static bool tx(uint32_t frequency, radio_bw_t bandwidth, uint8_t level, const su
 static void status(radio_status_t *result)
 {
 	static uint32_t last_check;
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	if (dmr_tx_armed) {
 		// The high-priority burst task owns the bit-banged bus while armed.
 		// No polling can interrupt a transaction or change its register page.
@@ -740,11 +742,13 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 	case 32: dl_fmt(buf, len, "tx_build=15"); break;
 #endif
 #endif
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	case 35: dl_fmt(buf, len, "dmr_tx_enabled=%u", (unsigned)!dmr_tx_fault); break;
 	case 36: dl_fmt(buf, len, "dmr_tx_armed=%u", (unsigned)dmr_tx_armed); break;
 	case 37: dl_fmt(buf, len, "dmr_tx_fault=%u", (unsigned)dmr_tx_fault); break;
+#if HD2_DMR_TX_BENCH
 	case 38: dl_fmt(buf, len, "dmr_tx_left_ms=%u", (unsigned)dmr_tx_left_ms); break;
+#endif
 #endif
 	default: return false;
 	}
@@ -771,12 +775,18 @@ static const hal_radio_t radio = {
 	.volume = volume,
 };
 
-// No transmit range in the normal build.
+// RX hardware coverage. The normal DMR path uses the channel's RX and TX
+// permissions and the existing radio TX checks within the hardware bands.
 static const band_t bands[] = {
+#if HD2_DMR_TX && !HD2_DMR_TX_BENCH
+	{ 136000000u, 174000000u, true },
+	{ 400000000u, 480000000u, true },
+#else
 	{ 136000000u, 174000000u, false },
 	{ 400000000u, 480000000u, false },
 #if HD2_TX_BENCH
 	{ BUILTIN_FM_HZ, BUILTIN_FM_HZ, true },
+#endif
 #endif
 };
 

@@ -133,6 +133,27 @@ remains in the receive path. The first test hit the earlier hard cutoff and
 then reported a modem stall. The next attempt was refused before key-up when
 the host-arming window expired. The current build uses physical PTT directly.
 
+With the correction and direct PTT, the Baofeng received clear speech from
+ID 11235 on TS1, CC1, TG9 at XLow. The HD2 logged two calls, 109 encoded voice
+frames, and zero transmit underruns. The corrected carrier matched the
+Baofeng reference within the resolution of the bench comparison.
+
+### DMR simplex with normal channel settings
+
+Use `HD2_DMR_TX=y` with `HD2_TEST19=y` to select the general DMR simplex
+path. It accepts simplex channels and VFO frequencies within the HD2 driver's
+VHF and UHF bands. The channel configuration carries the frequencies for the
+operator's region and license. The driver does not select a country or apply
+the bench frequency as a default transmit limit. FM retains its existing
+bring-up path, and P25 remains receive-only.
+
+DMR uses the radio's selected power level and the normal RadioFoundry timeout
+setting, which defaults to 180 seconds. PTT release allows the final DMR
+terminator. Power-off and RF faults still dekey the PA. The level table lists
+DAC and RF driver codes. Power output at each level and frequency needs a
+measurement before those levels can be described in watts. Split-frequency
+DMR transmit is outside this simplex path.
+
 On the first confirmed DMR simplex test, a separate receiver decoded the call.
 Test 19 saw raw RSSI rise from about 50 to 95 while its call and voice counters
 stayed at zero. In subsequent builds, **Tools → Diagnostics** on a DMR channel

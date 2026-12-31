@@ -30,6 +30,10 @@ static uint16_t drive_level(uint32_t hz, uint8_t level)
 {
 #if HD2_LOCAL_PTT
 	const hd2_fm_cal_t *cal = hd2_level_for(level);
+#if HD2_DMR_TX && !HD2_DMR_TX_BENCH
+	if (selected == RADIO_MODE_DMR)
+		return cal != NULL && !dmr_tx_fault && board_in_band(hz, true) ? cal->apc : 0;
+#endif
 	return !transmitter.fault && hd2_fm_profile_complete(cal, hz) ? cal->apc : 0;
 #elif HD2_TEST16
 	const hd2_fm_cal_t *cal = hd2_level_for(level);
@@ -135,7 +139,7 @@ static const hd2_fm_hw_t hw = {
 #endif
 };
 
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 #include "dmr_tx_board.inc"
 #endif
 
@@ -150,14 +154,14 @@ void hd2_tx_tick(void)
 		transmitter.pending_ms = 0;
 #endif
 	hd2_fm_tick(&transmitter, &hw);
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	dmr_tx_tick();
 #endif
 }
 
 static void tx_off(void)
 {
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	if (dmr_tx_disarm()) {
 		if (!shutting_down && !hrc_pin_read(HD2_PIN_SWITCH) && selected == RADIO_MODE_DMR &&
 		    !rx(receiver.requested, last_rx_width, &last_rx_tone))
@@ -173,7 +177,7 @@ static void tx_off(void)
 
 static bool tx(uint32_t hz, radio_bw_t width, uint8_t level, const subtone_t *tone)
 {
-#if HD2_DMR_TX_BENCH
+#if HD2_DMR_TX
 	if (selected == RADIO_MODE_DMR)
 		return dmr_tx_begin(hz, width, level);
 #endif

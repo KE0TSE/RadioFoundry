@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Copyright (c) 2026 jonmead
-// Opt-in HD2 simplex bench transmission. The shared modem supplies timeslots
+// HD2 simplex transmission. The shared modem supplies timeslots
 // and bursts. This board switches the AT1846S and PA for each burst.
 
 enum { DMR_IDLE = 0x4006, DMR_RECEIVE = 0x4026, DMR_TRANSMIT = 0x4046 };
-enum { DMR_BENCH_MS = 4500, DMR_BENCH_TAIL_MS = 700, DMR_BENCH_APC = 96, DMR_BENCH_DRIVER = 8 };
+enum { DMR_PTT_RELEASE_MS = 700 };
+#if HD2_DMR_TX_BENCH
+enum { DMR_BENCH_MS = 4500 };
+#endif
 enum { DMR_TX_CENTER = 104, DMR_TX_BALANCE = 0x1919 };
 _Static_assert(HD2_DMR_UHF_TX_OFFSET_HZ >= -6250 && HD2_DMR_UHF_TX_OFFSET_HZ <= 6250,
 	       "HD2 UHF DMR transmit offset must be within 6250 Hz");
 static uint16_t dmr_rx_drive;
+static uint16_t dmr_tx_drive;
 static volatile uint16_t dmr_tx_tail_ms;
 
 static bool dmr_tx_held(void)
@@ -33,17 +37,23 @@ static void dmr_tx_tick(void)
 {
 	if (!dmr_tx_armed || dmr_tx_stopped)
 		return;
-	if (!dmr_tx_live() || !dmr_tx_left_ms || --dmr_tx_left_ms == 0) {
+	if (!dmr_tx_live()) {
 		dmr_tx_stop();
 		return;
 	}
+#if HD2_DMR_TX_BENCH
+	if (!dmr_tx_left_ms || --dmr_tx_left_ms == 0) {
+		dmr_tx_stop();
+		return;
+	}
+#endif
 	// The stack finishes the superframe and sends a terminator on PTT up.
 	// A second press cannot extend the radio's bounded release interval.
 	if (dmr_tx_tail_ms) {
 		if (--dmr_tx_tail_ms == 0)
 			dmr_tx_stop();
 	} else if (hrc_pin_read(HD2_PIN_PTT)) {
-		dmr_tx_tail_ms = DMR_BENCH_TAIL_MS;
+		dmr_tx_tail_ms = DMR_PTT_RELEASE_MS;
 	}
 }
 
@@ -76,7 +86,7 @@ static void dmr_burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
 	uint32_t irq = hrc_irq_save();
 	if (dmr_tx_live()) {
 		DAC_PD_CTRL &= ~DAC_B_OFF;
-		DAC_DATA_B = DMR_BENCH_APC;
+		DAC_DATA_B = dmr_tx_drive;
 		hrc_barrier();
 	}
 	hrc_irq_restore(irq);
@@ -101,7 +111,9 @@ static bool dmr_tx_disarm(void)
 	dmr_tx_stop();
 	hrc_rfburst_disarm();
 	dmr_tx_armed = false;
+#if HD2_DMR_TX_BENCH
 	dmr_tx_left_ms = 0;
+#endif
 	dmr_tx_tail_ms = 0;
 	bool ok = at1846s_write_force(&receiver.chip, 0, 0x30, DMR_IDLE);
 	ok &= at1846s_write_force(&receiver.chip, 0, 0x0a, dmr_rx_drive);
@@ -118,12 +130,16 @@ static bool dmr_tx_disarm(void)
 static bool dmr_tx_begin(uint32_t hz, radio_bw_t width, uint8_t level)
 {
 	uint32_t irq = hrc_irq_save();
-	bool pressed = hd2_fm_press(&transmitter, level, dmr_tx_held()) != NULL;
+	const hd2_fm_cal_t *cal = hd2_fm_press(&transmitter, level, dmr_tx_held());
 	hrc_irq_restore(irq);
-	if (!pressed || level != 0 || hz != BUILTIN_FM_HZ || width != RADIO_BW_12K5 ||
+	if (cal == NULL || !board_in_band(hz, true) || width != RADIO_BW_12K5 ||
 	    !signal_valid || !receiver.tuned || !receiver.digital || receiver.hz != hz || dmr_tx_fault ||
 	    dmr_tx_armed || hrc7000_rd(&modem, C7_WORK_MODE) != C7_WORK_MODE_DMR)
 		return false;
+#if HD2_DMR_TX_BENCH
+	if (level != 0 || hz != BUILTIN_FM_HZ)
+		return false;
+#endif
 	if (!at1846s_read(&receiver.chip, 0, 0x0a, &dmr_rx_drive)) {
 		dmr_tx_fault = true;
 		return false;
@@ -131,8 +147,9 @@ static bool dmr_tx_begin(uint32_t hz, radio_bw_t width, uint8_t level)
 	board_rf_safe();
 	signal_valid = false;
 	route();
-	uint16_t drive = (DMR_BENCH_DRIVER << 11) | 0x0420u;
-	uint32_t tune_hz = (uint32_t)((int32_t)hz + HD2_DMR_UHF_TX_OFFSET_HZ);
+	bool uhf = hz >= 400000000u;
+	uint16_t drive = ((uint16_t)cal->driver << 11) | 0x0420u;
+	uint32_t tune_hz = uhf ? (uint32_t)((int32_t)hz + HD2_DMR_UHF_TX_OFFSET_HZ) : hz;
 	uint32_t word = at1846s_freq_word(tune_hz);
 	bool ok = at1846s_set_freq(&receiver.chip, tune_hz, hz) &&
 		  receiver.chip.cache[0][0x29] == (word >> 16) && receiver.chip.cache[0][0x2a] == (uint16_t)word &&
@@ -144,8 +161,11 @@ static bool dmr_tx_begin(uint32_t hz, radio_bw_t width, uint8_t level)
 		ok = pll_locked();
 	}
 	irq = hrc_irq_save();
+#if HD2_DMR_TX_BENCH
 	dmr_tx_left_ms = DMR_BENCH_MS;
+#endif
 	dmr_tx_tail_ms = 0;
+	dmr_tx_drive = cal->apc;
 	dmr_tx_stopped = false;
 	dmr_tx_armed = true;
 	hrc_irq_restore(irq);
@@ -154,7 +174,7 @@ static bool dmr_tx_begin(uint32_t hz, radio_bw_t width, uint8_t level)
 		tx_off();
 		return false;
 	}
-	hrc_pin_out(UHF_SELECT, true);
+	hrc_pin_out(UHF_SELECT, uhf);
 	hrc_pin_out(MIC_GATE, true);
 	IO_DIPLEX2 &= ~IO_DIPLEX2_DAC_B;
 	DAC_PD_MODE_EN &= ~DAC_B_OFF;
