@@ -79,6 +79,12 @@ OTHER_RADIOS = [{"id": "hd2v3", "name": "Ailunce / Retevis HD2 V3", "model": "HD
 			   "notice": "For the HD2 V3 with firmware V3.2.1 only. It transmits on 144 to 148 and 420 to 450 MHz. "
 				     "Check each channel's power level before you transmit."},
 		 "codeplug": {"base": 0x200000, "end": 0x16FF000, "tftp": False, "names": ["HD2-V3", "hd2v3"]}}]
+# What the Radios page says of them. They have no page of their own there: page is where the card and the row lead
+OTHER_LISTING = {"hd2v3": {
+	"modes": "FM·DMR·P25·NXDN·YSF·D-STAR", "bands": "144-148 / 420-450 MHz, receives 136-174 / 400-480 MHz",
+	"cpu": "HR_C7000", "display": "color, 160 × 128", "page": "docs/user/02b-hd2-v3-first-install.html",
+	"note": "FM, DMR, P25, NXDN, YSF and D-STAR voice, APRS, text messages, dual watch and GPS. For radios with firmware V3.2.1; the "
+		"web flasher saves a backup of it before the first install."}}
 
 
 class Site:
@@ -569,6 +575,13 @@ class Site:
 			"modes": modes,
 			"href": "radios/%s.html" % b["id"]}, lang) for img, name, also in cards)	# under {{home}}
 
+	def other_cards(self, lang):
+		"""The radios outside the board registry, as the boards' cards."""
+		return "".join(self.tpl.partial("radio_card", {
+			"id": r["id"], "name": r["name"], "also": ", ".join(r["also"]), "badge": self.badge(lang, r["status"]),
+			"bands": o["bands"], "modes": o["modes"], "href": o["page"]}, lang)
+			for r, o in ((r, OTHER_LISTING[r["id"]]) for r in OTHER_RADIOS))
+
 	def request_card(self, lang):
 		return self.tpl.partial("request_card", {"repo": html.escape(self.repo_url)}, lang)
 
@@ -633,6 +646,12 @@ class Site:
 			"badge": self.badge(lang, b["status"]), "cpu": b["cpu"],
 			"display": b["display"] if device.has_display(b) else self.t(lang, "radio.display_none"),
 			"support": self.board_note(lang, b)}, lang)) for b in self.boards]
+		for r in OTHER_RADIOS:
+			o = OTHER_LISTING[r["id"]]
+			entries.append((BOARD_ORDER[r["status"]], 0, r["name"], self.tpl.partial("radio_row", {
+				"name": '<a href="../%s">%s</a>' % (o["page"], html.escape(r["name"])), "also": ", ".join(r["also"]),
+				"badge": self.badge(lang, r["status"]), "cpu": o["cpu"], "display": o["display"],
+				"support": html.escape(o["note"])}, lang)))
 		for n, p in enumerate(self.planned):
 			st = p["status"]
 			note = self.note(lang, "planned.note." + docsmod.slug(p["radio"]), p["note"])
@@ -642,7 +661,7 @@ class Site:
 			entries.append((BOARD_ORDER[st], 1 + n, p["radio"], self.tpl.partial("radio_row", {
 				"name": html.escape(p["radio"]), "also": "", "badge": self.badge(lang, st), "cpu": "—", "display": "—",
 				"support": note}, lang)))
-		ctx = {"cards": "".join(self.radio_card(lang, b) for b in self.boards),
+		ctx = {"cards": "".join(self.radio_card(lang, b) for b in self.boards) + self.other_cards(lang),
 		       "rows": "".join(e[3] for e in sorted(entries, key=lambda e: e[:2])),
 		       "request_card": self.request_card(lang)}
 		self.page(lang, "radios/index.html", self.t(lang, "radios.title"),

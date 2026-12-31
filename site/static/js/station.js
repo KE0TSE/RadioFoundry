@@ -141,7 +141,8 @@ export function initWeather(area) {
 }
 
 export function releaseRows(data, selected) {
-	const names = new Map(data.radios.map(r => [r.id, r.name]));
+	const others = data.others || [];	// radios outside the board registry: each brings its image's version
+	const names = new Map([...data.radios, ...others].map(r => [r.id, r.name]));
 	const rows = new Map();
 	for (const image of data.releases) {
 		if (image.version) rows.set(image.board, [String(image.version)]);
@@ -154,6 +155,7 @@ export function releaseRows(data, selected) {
 		bundled.set(image.board, versions);
 	}
 	for (const [board, versions] of bundled) rows.set(board, [...versions]);
+	for (const r of others) if (r.version) rows.set(r.id, [String(r.version)]);
 	const keys = selected ? [selected.id] : [...new Set([...bundled.keys(), ...rows.keys()])];
 	return keys.map(id => [selected?.name || names.get(id) || id, rows.get(id)?.join(" / ") || selected?.version || "No published version"]);
 }
@@ -185,5 +187,7 @@ export async function initStation(area) {
 	const root = document.body.dataset.root;
 	const [bundled, radios, releases] = await Promise.all(["static/firmware/bundled.json","data/radios.json","data/releases.json"]
 		.map(path => json(root + path).catch(() => null)));
-	showVersions(versions, { bundled: bundled?.images || [], radios: radios?.radios || [], releases: releases?.releases || [] });
+	const others = await Promise.all((radios?.others || []).map(async r => ({ ...r,
+		version: (await json(`${root}static/firmware/${r.id}.json`).catch(() => null))?.version })));
+	showVersions(versions, { bundled: bundled?.images || [], radios: radios?.radios || [], others, releases: releases?.releases || [] });
 }
