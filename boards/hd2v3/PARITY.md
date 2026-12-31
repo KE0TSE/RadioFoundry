@@ -51,6 +51,18 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | Satellite | The orbit data comes over the debug link. 12 KB in blank data flash at 0x21A000 |
 | Fast codeplug transfer, task table | Come with the debug link |
 
+## Hotspot, repeater and the build options
+
+| Item | Switch | Note |
+|---|---|---|
+| Hotspot, single-frequency repeater | On in the published profile. `CONFIG_HOTSPOT=n`, `CONFIG_SFR=n` | README "Hotspot and repeater" |
+| ARS, LRRP answers, positions in calls | `HD2_OPT_ARS=on` | ARS needs a server, LRRP replies start off here (the DM-32UV starts on), positions follow their setting |
+| Emergency alarm and hot mic | `HD2_OPT_EMERGENCY=on` | Only once the user starts an emergency |
+| Trunking registration, calls, services | `HD2_OPT_TRUNK=on` | On a trunked channel, unless the system is set to listen only |
+| PPP, IP gateway, KISS, rigctl, APRS-IS, mDNS, APRS iGate | `HD2_OPT_NET=on` | rigctl's PTT keys nothing. With trunking on too, no mDNS and no rigctl |
+
+Every combination builds. Nothing here has run on the radio.
+
 ## Missing
 
 | Item | DM-32UV | HD2 now | What is needed |
@@ -66,12 +78,10 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | YSF Rooms | on | outside voice scope | No separate key-up permission |
 | D-STAR DV | off | on | Owner confirmed, receive and transmit. Four voice levels, standard timeout |
 | MM Mesh | off | on | Owner confirmed. Dedicated simplex group texts, client and one-hop relay roles, legacy Hub/Spoke |
-| Hotspot, split hotspot, single frequency repeater | on | off | Owner's decision (transmits by itself), code (the gate) and bench |
-| ARS registration, LRRP position answers, positions in calls | on | off | Owner's decision: transmit by themselves |
-| Emergency alarm sending, remote monitor | on | refused at the gate | Owner's decision |
-| Trunking transmit and its services | on | off | Owner's decision: registers by itself. Receive is there |
-| APRS iGate | on | off | Needs the network link below |
-| IP gateway, PPP network link, web page, KISS and rigctl over TCP, APRS-IS, TFTP, mDNS, SNMP | on | off | Code: the gate can't tell a packet from the network from the user's own text. Then the owner's decision, since a computer could then transmit. RAM would hold it (about 64 KB free) |
+| Split hotspot | on | off | Code and bench: two radios, one with a continuous base-station outbound that this board's per-burst guard doesn't cover |
+| CW ID of the hotspot and repeater | on | refused | Code: it keys FM without PTT. Its setting starts off |
+| Remote monitor | not in this core | not in this core | The core has no answer to a remote monitor request, and no setting or screen for one |
+| Web page with live control, TFTP, SNMP | on | off, with HD2_OPT_NET too | Flash: 38, 9 and 6 KB |
 | Debug link register writes | on | not in the image | Left out on purpose: they could reach the transmitter's pins |
 | Update from the running firmware (RAM stub) | on | off | Left out on purpose until recovery with this board's loader is proven: it writes the program flash |
 | PTT from a Bluetooth headset | off | off | Hardware can't, as far as known: no pin for it was found |

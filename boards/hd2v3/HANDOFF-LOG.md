@@ -1264,3 +1264,12 @@ zoomed in, and that audio stays clean while the map redraws.
 because that code writes the DACs' power word. On air a tone changes one RF chip register (0x59, voice deviation) and pin 0x31.
 `check_image.py` checks that no tone code calls a key-up. `test`, `full-test` in nine profiles and `image-check` in three pass.
 **Not run on the radio.** Open: whether the modem's outputs modulate with the RF chip in its FM register set.
+
+## December 30, 2026 · Hotspot, SFR and the build options
+
+Joe's decision: hotspot and SFR on in the published profile, the rest as options that start off. A role is armed by the core
+(`hd2_tx_arm`) and keyed for each of its transmissions. The hotspot runs in the cable's task, so it waits up to 50 ms for the radio task
+to key: only that task may touch the RF chip. Named at the gate: `ars`, `lrrp` (its own name now), `emergency`, the trunking engine's
+sending state, the emergency's hot mic. The LRRP reply setting starts off, and an older record saved with the old default reads as
+off. `full-test` in the usual profiles and with each option, `image-check` with each and all, five core host tests: pass.
+**Not run on the radio.** Not built: split hotspot, CW ID, web page, TFTP, SNMP, remote monitor.

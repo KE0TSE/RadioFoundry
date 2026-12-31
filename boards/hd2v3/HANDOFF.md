@@ -8,6 +8,10 @@ Updated December 30, 2026
 
 ## Resume here
 
+**December 30 · Hotspot and SFR on, four build options, none run on the radio.** `HD2_OPT_ARS`, `_EMERGENCY`, `_TRUNK` and `_NET`, off by
+default, for the web flasher to tick. README "Hotspot and repeater" and "Build options". Remote monitor isn't an option: the core has none.
+First on a dummy load at 0.5 W: an SFR channel with a second radio talking, and how many of its bursts come back.
+
 **December 30 · Five DM-32UV features added, none run on the radio.** Speaker mute, Freq trim, Spectrum scope, FM transmit tones and
 DTMF. README "Tones in FM voice". First bench check, on a dummy load at 0.5 W: 1750 Hz during PTT heard as a clean tone on a second
 radio, then voice again.

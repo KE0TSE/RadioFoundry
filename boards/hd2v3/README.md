@@ -45,7 +45,7 @@ decision for the owner ([HANDOFF.md](HANDOFF.md)).
 | Storage | Only 0x200000 to 0x7FFFFF of the data flash, and 0x2000000 to 0x2FFFFFF once found blank. The driver refuses a write or erase anywhere else |
 | DMR ID database | 21.4 MB of room, 4.6 MB while the upper part of the data flash isn't in use |
 | Cable | Codeplug programming at 115200 baud. No debug link and no RAM stub |
-| Left out | GPS, broadcast FM, Bluetooth (in the APRS transmit trial, "Bluetooth headset"), the LEDs, and the DMR features that need a transmitter: hotspot, single-frequency repeater, ARS, LRRP, trunking registration, zone sharing |
+| Left out | GPS, broadcast FM, Bluetooth (in the APRS transmit trial, "Bluetooth headset"), the LEDs, and the DMR features that need a transmitter (in the APRS trial: "Hotspot and repeater", "Build options") |
 
 | Memory | Used | Limit |
 |---|---|---|
@@ -156,6 +156,39 @@ Check the selected level before pressing PTT. Step through Low, Mid and High wit
 brief calls, allowing cooling between them. Check power, decoded audio and return
 to receive. Stop if output behaves unexpectedly or the radio heats abnormally.
 The timeout is a cutoff, not a recommended transmit duration.
+
+### Hotspot and repeater
+
+In the APRS trial image. **Not run on the radio.**
+
+| | Starts | Ends |
+|---|---|---|
+| Hotspot | A host program (MMDVM, 115200 baud) talks to the radio on the programming cable | The program stops |
+| Repeater (SFR) | The user picks a DMR channel or VFO with a repeater role. If it is the channel the radio was left on, it starts at power-on | Another channel, or TX inhibit |
+
+The core arms the board once. That keys nothing: the receiver runs until the modem has something to send. Each transmission then
+passes the usual checks (band, power table, battery, RF chip) and gets its own 180 s, then 3 s of rest. The 52 % ceiling and the
+35 ms limit of a burst stay. PTT isn't needed and doesn't end it.
+
+**One slot while sending in the other:** possible with this board's per-burst scheme, since the RF chip goes back to receive after
+every burst. The margin is thin. The receiver goes off about 2.8 ms ahead of our burst and comes back about 2 to 3 ms after it
+(spec 7.16's measured write time, five writes), against 2.5 ms of guard at each side of a slot. Bursts of the caller can be
+lost at their edges. The bench has to show how many.
+
+### Build options
+
+Off by default, each on its own or together: `HD2_OPT_ARS=on`, `HD2_OPT_EMERGENCY=on`, `HD2_OPT_TRUNK=on`, `HD2_OPT_NET=on`, beside
+`HD2_TX=on HD2_APRS_TX=on CONFIG_GPS=y CONFIG_APRS=y`. What each adds is in [PARITY.md](PARITY.md). The gate in `full/dmr_full.c` passes only the
+names of what is built, and `full-test` checks both ways.
+
+| Image | Bytes | Free flash | RAM |
+|---|---|---|---|
+| Published (hotspot and SFR) | 778,224 | 45,072 | 166,696 |
+| + ARS | 782,912 | 40,384 | 166,960 |
+| + EMERGENCY | 778,256 | 45,040 | 166,696 |
+| + TRUNK | 792,256 | 31,040 | 167,200 |
+| + NET | 813,128 | 10,168 | 175,080 |
+| + all four | 819,624 | 3,672 | 174,528 |
 
 ### Tones in FM voice
 

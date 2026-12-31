@@ -802,7 +802,7 @@ DMR ID go out by themselves, as on the other DMR radios of this firmware. Every 
 They wait for a clear channel as all data does (direct mode 120 ms, through a repeater 180 ms and 3 s after a call), for at most 3 s, and
 pass the board's checks: own ID, PTT up, band, power table, battery, RF chip, 30 s limit. The core's TX inhibit stops them first. The
 board lets through only the control blocks of these answers. Alarms, registration, positions in reply to a request, relayed messages and
-the trunking engine's requests stay refused.
+the trunking engine's requests stay refused without their build option (boards/hd2v3/README.md).
 
 **End of a DMR transmission.** The last burst's end leaves the RF chip receiving. The port then writes back only the words that differ
 (1.1 ms in the model at 569 us a write) in place of a full tune (6.8 ms), since an acknowledgment may come 30 ms after our last burst.
