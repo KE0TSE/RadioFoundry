@@ -169,6 +169,11 @@ and after wake. The radio task restores the codec registers before returning.
 FM routing stays open through the test. The diagnostic controls the internal
 codec and leaves the external amplifier supply alone.
 
+On the quiet HD2, the codec read back `0x0C` before the cycle, `0x0F` in
+power-down, and `0x0C` after wake. Radio uptime advanced throughout the test,
+and both local sweeps generated 230 PCM blocks. The operator heard no volume
+improvement in the second sweep or in FM Monitor afterward.
+
 ### DMR simplex with normal channel settings
 
 Use `HD2_DMR_TX=y` with `HD2_TEST19=y` to select the general DMR simplex
