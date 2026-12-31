@@ -1063,6 +1063,20 @@ void ui_dual_key(void)
 	}
 }
 
+#if CONFIG_MDC
+// The MDC-1200 unit ID heard in this FM reception (docs/spec/mdc1200.md 6), or false
+static bool mdc_name(const radio_view_t *v, char *out, size_t len)
+{
+	if (v->mdc_src == 0 || shown_mode(&v->ch) != RADIO_MODE_FM)
+		return false;
+	sbuf_t b;
+	sb_init(&b, out, len);
+	sb_str(&b, "MDC ");
+	sb_hex(&b, v->mdc_src, 4);
+	return true;
+}
+#endif
+
 // What comes in on pane p without a caller to name: the pane's mode (AM in the air band)
 static const char *signal_word(const ui_dual_pane_t *p, bool dmr)
 {
@@ -1434,6 +1448,10 @@ static bool single_heard(const radio_view_t *v, ui_dual_rx_t *x, const char **na
 		return true;
 #endif
 	case RADIO_MODE_FM:
+#if CONFIG_MDC
+		mdc_name(v, x->src_name, sizeof x->src_name);
+		*name = x->src_name;
+#endif
 		return true;
 	default:
 		return false;
@@ -1761,6 +1779,10 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 #endif
 				caller_text(caller_buf, sizeof caller_buf, p, x->dmr, x->src,
 					    dual_identity(i, !p->rx, x), x->dst, x->group);
+#if CONFIG_MDC
+			if (x->heard && p->mode == RADIO_MODE_FM)
+				mdc_name(v, caller_buf, sizeof caller_buf);
+#endif
 			if (strcmp(caller_buf, p->caller) != 0) {
 				strcpy(p->caller, caller_buf);
 				dirty = true;

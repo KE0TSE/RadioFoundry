@@ -11,7 +11,7 @@
 #include "rf/at1846s/at1846s.h"
 
 // Tones within an FM voice transmission, on the packets' route (tx_full.c)
-#define HD2_FM_TONES (HD2_APRS_TX && (CONFIG_FM_TX_TONES || CONFIG_DTMF))
+#define HD2_FM_TONES (HD2_APRS_TX && (CONFIG_FM_TX_TONES || CONFIG_DTMF || CONFIG_MDC))
 
 // The RF chip's DMR registers: 0 the shared driver's table, 1 stock's words (HD2_DMR_WORDS in config.mk)
 #ifndef HD2_DMR_STOCK_WORDS

@@ -1031,6 +1031,10 @@ void radio_get_settings(radio_settings_t *s)
 	xSemaphoreGive(view_lock);
 }
 
+#if CONFIG_MDC
+bool radio_mdc_tail(void) { return radio_sm_mdc_tail(&sm); }
+#endif
+
 void radio_get_sfr_settings(uint8_t *rx, uint8_t *cwid)
 {
 	*rx = 0;		// the defaults (radio_settings_default), before the task runs

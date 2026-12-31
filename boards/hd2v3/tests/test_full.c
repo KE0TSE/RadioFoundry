@@ -138,6 +138,10 @@ bool radio_trunk_sending(void) { return trunk_sends; }
 #endif
 static radio_settings_t user_set;	// all 0, as a new radio has it
 void radio_get_settings(radio_settings_t *s) { *s = user_set; }
+#if CONFIG_MDC
+static bool mdc_tail;
+bool radio_mdc_tail(void) { return mdc_tail; }
+#endif
 #if CONFIG_DEBUGLINK
 void dlog(const char *fmt, ...) { (void)fmt; }
 #endif
@@ -3761,6 +3765,139 @@ static void over(const uint16_t fm[2][128])
 	assert(!level[HD2_FM_AUDIO]);
 }
 
+#if CONFIG_MDC
+// An MDC-1200 burst within FM voice (hal_afsk_t.tx_gen_start), as the core sends one
+static uint16_t burst_gen(int16_t *out, uint16_t n, void *ctx) { return mdc_gen_samples(ctx, out, n); }
+static mdc_gen_t burst_state;
+
+static bool burst_go(uint16_t id)
+{
+	mdc_msg_t m = { MDC_OP_PTT_ID, MDC_ANI_ARG, id };
+	mdc_gen_begin(&burst_state, &m, 8000, MDC_FM_AMP, 400);
+	return board.afsk->tx_gen_start(burst_gen, &burst_state);
+}
+
+static uint16_t burst_read(void)	// what went to the modulator, through the decoder
+{
+	static mdc_rx_t rx;
+	mdc_frame_t f = {0};
+	mdc_rx_init(&rx, 8000);
+	bool ok = false;
+	for (unsigned i = 0; i + 32 <= heard_n; i += 32) {
+		int16_t pcm[32];
+		for (unsigned k = 0; k < 32; ++k)
+			pcm[k] = (int16_t)heard[i + k];
+		ok |= mdc_rx_feed(&rx, pcm, 32, 0, &f);
+	}
+	return ok ? f.id : 0;
+}
+
+static void test_burst(void)
+{
+	const hal_radio_t *r = board.radio;
+	const hal_afsk_t *a = board.afsk;
+	const subtone_t none = {TONE_NONE, 0};
+	static uint16_t fm[2][128];
+	assert(a->tx_gen_start && MDC_FM_AMP <= 50 * HD2_APRS_AMP);
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	r->audio(false);
+	memcpy(fm, rf, sizeof fm);
+
+	// Keys nothing: not at rest, not in a packet
+	ready();
+	ptt(true);
+	assert(!burst_go(1) && !in_air() && !tones_due && !hd2_tx_live());
+	ptt(false);
+	ready();
+	packet_level = 0;
+	assert(packet_key(144390000));
+	run(25);
+	assert(!burst_go(1) && packet_send() && !burst_go(1));
+	packet_end(true, fm);
+
+	// At the press, and with PTT let go during it: the carrier waits for its end
+	for (unsigned i = 0; i < 2; ++i) {
+		mdc_tail = i;
+		talk_fm(446050000);
+		assert(burst_go(0x2216) && carrier_same(true) && a->tx_busy() && !r->tx_tone(1750) && !r->tx_dtmf('1'));
+		if (i) {
+			run(300);
+			ptt(false);
+		}
+		for (unsigned ms = 0; a->tx_busy() && ms < 900; ++ms)
+			run(1);
+		assert(!a->tx_busy() && in_air() && loudest(0) <= 50 * HD2_APRS_AMP && burst_read() == 0x2216);
+		mdc_tail = false;
+		a->tx_stop();
+		if (i)
+			assert(!level[HD2_FM_AUDIO] && !(rf[0][0x59] >> 6));	// no microphone after PTT
+		else
+			assert(carrier_same(false));
+		r->tx_off();
+		sync_pins();
+		over(fm);
+	}
+
+	// At the release: due, sent. Not due, or never started: over at once, or soon
+	for (unsigned i = 0; i < 3; ++i) {
+		talk_fm(446050000);
+		run(100);
+		mdc_tail = i != 2;
+		ptt(false);
+		run(30);
+		assert(in_air() == (i != 2) && !level[HD2_FM_AUDIO]);
+		if (i == 0) {
+			watch_tones();
+			assert(burst_go(0xABCD));
+			for (unsigned ms = 0; a->tx_busy() && ms < 900; ++ms)
+				run(1);
+			assert(in_air() && burst_read() == 0xABCD);
+			a->tx_stop();
+			r->tx_off();
+		} else {
+			run(135);
+			assert(!in_air() && !burst_go(1));
+		}
+		mdc_tail = false;
+		sync_pins();
+		over(fm);
+	}
+
+	// The cutoffs: the core's end, the 3 minutes, a chip that stops, the core that never ends it, and a lost packet before
+	for (unsigned i = 0; i < 4; ++i) {
+		talk_fm(146550000);
+		assert(burst_go(5));
+		run(50);
+		if (i == 0) {
+			r->tx_off();
+		} else if (i == 1) {
+			cut_now();
+			assert(!burst_go(5));
+			run(11);
+			assert(!strcmp(result(), CUT));
+		} else if (i == 2) {
+			rf[0][0x30] &= ~0x40;
+			run(262);
+			assert(!strcmp(result(), "RF chip lost"));
+		} else {
+			mdc_tail = true;
+			ptt(false);
+			uint32_t let_go = now_us;
+			while (now_us - let_go < 1185000)
+				run(1);
+			assert(in_air());
+			run(40);
+			assert(!in_air());
+			mdc_tail = false;
+		}
+		assert(!a->tx_busy());
+		a->tx_stop();
+		sync_pins();
+		over(fm);
+	}
+}
+#endif
+
 static void test_tones(void)
 {
 	const hal_radio_t *r = board.radio;
@@ -4731,6 +4868,9 @@ static void test_carrier(bool codec)
 	test_packet();
 #if HD2_FM_TONES
 	test_tones();
+#if CONFIG_MDC
+	test_burst();
+#endif
 #endif
 #endif
 #if HD2_AUTO_REPLY

@@ -56,6 +56,10 @@ static uint32_t tone_phase[2];
 static int32_t tone_amp;
 #define TONE_SLEW	50	// a sample: 4 ms to 1600
 
+// Or a generator's samples (hal_afsk.h tx_gen_start)
+static uint16_t (*gen_fn)(int16_t *out, uint16_t n, void *ctx);
+static void *gen_ctx;
+
 static void steady_chunk(void)
 {
 	uint32_t a = tone_step[0], b = tone_step[1];
@@ -83,7 +87,8 @@ static void fill(void)
 			if (steady) {
 				steady_chunk();
 			} else {
-				size_t n = afsk_mod(&mod, tones, nbits, amp, chunk, C7_PROMPT_CHUNK);
+				size_t n = gen_fn != NULL ? gen_fn(chunk, C7_PROMPT_CHUNK, gen_ctx) :
+							     afsk_mod(&mod, tones, nbits, amp, chunk, C7_PROMPT_CHUNK);
 				if (n == 0) {
 					done = true;
 					return;
@@ -198,6 +203,7 @@ static bool tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark,
 	int32_t a = (int32_t)level * hooks->amp_per_level;
 	amp = (int16_t)(a > 32000 ? 32000 : a);
 	afsk_mod_init(&mod, 8000u);
+	gen_fn = NULL;
 	steady = false;
 	run();
 	return true;
@@ -222,6 +228,18 @@ bool hrc_afsk_tone(uint16_t hz1, uint16_t hz2, int16_t peak)
 	return true;
 }
 
+static bool tx_gen_start(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx)
+{
+	if (modem == NULL || busy || gen == NULL || !route(true)) {
+		return false;
+	}
+	gen_fn = gen;
+	gen_ctx = ctx;
+	steady = false;
+	run();
+	return true;
+}
+
 static bool tx_busy(void)
 {
 	return busy;
@@ -242,6 +260,7 @@ const hal_afsk_t hrc_afsk = {
 	.tx_start = tx_start,
 	.tx_busy = tx_busy,
 	.tx_stop = tx_stop,
+	.tx_gen_start = tx_gen_start,
 	HRC_FM_RX_AFSK,
 };
 #endif

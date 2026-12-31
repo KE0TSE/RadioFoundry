@@ -627,6 +627,10 @@ typedef struct {
 #if CONFIG_RADIO_DETOUR
 	radio_detour_view_t detour;
 #endif
+#if CONFIG_MDC
+	uint16_t mdc_src;		// the unit ID heard in this reception, or the last one until the next begins. 0: none
+	uint8_t mdc_heard;		// counts the bursts heard
+#endif
 #if CONFIG_NOAA_ALERT
 	// KE0TSE (docs/spec/noaa-alert.md 3): NOAA weather alerts heard (the 1050 Hz tone on a weather channel), counted
 	// from start-up, and when the last one came (| 1: never 0). The UI raises one alert per new count
@@ -961,6 +965,11 @@ uint8_t radio_beep_pcm_level(uint8_t level, int db10_now, int db10_cap);
 void radio_settings_default(radio_settings_t *s);
 void radio_set_settings(const radio_settings_t *s);
 void radio_get_settings(radio_settings_t *s);
+#if CONFIG_MDC
+// For a board that holds the carrier after PTT only when told: an MDC-1200 burst plays now, or one is due at the release.
+// The radio task
+bool radio_mdc_tail(void);
+#endif
 // Two of its fields, without a copy of all of it on the caller's stack: the SFR rx mode and the CW ID interval
 void radio_get_sfr_settings(uint8_t *rx, uint8_t *cwid);
 // view.power_off without copying the view (the housekeeping task polls it)

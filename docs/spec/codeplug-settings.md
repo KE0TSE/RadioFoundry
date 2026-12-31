@@ -129,6 +129,10 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x8042 | Mic gain P25 | uint | P25's (as 0x803F) | none | `CONFIG_P25` |
 | 0x8039 | Auto timeslot | string | RadioWorks key: two bits per channel (channel n at bits 2(n-1)): 0 as programmed, 1 Auto, 2 Auto on TS1, 3 Auto on TS2; the radio writes 2 or 3 when a call shows the slot (RadioWorks Auto timeslot) | none: every channel as programmed | the RadioWorks key |
 | 0x805B | Text rate | enum | KE0TSE: the block rate of confirmed IP packets, texts among them: 0 rate 3/4 (MOTOTRBO), 1 rate 1/2 (through a network's hotspot) ([dmr-data.md](dmr-data.md) 12.10); absent = the radio's own | CPS Radio tab, the radio's Settings > Connections | rate 3/4 |
+| 0x803C | MDC-1200 ID | uint | the radio's unit ID, 0x0001 to 0xFFFF ([mdc1200.md](mdc1200.md)); 0 or absent = none | the web editor | `CONFIG_MDC` |
+| 0x803D | MDC-1200 of the channels | bytes | byte n - 1: channel n's own mode, 1 press, 2 release, 3 both, 0 = the radio's | the web editor | `CONFIG_MDC` |
+| 0x8047 | MDC-1200 sidetone | enum | 1: a short beep after a release burst; absent = 0 | the web editor | `CONFIG_MDC` |
+| 0x805C | MDC-1200 mode | enum | for FM channels without one of their own: 0 off, 1 press, 2 release, 3 both; absent = 0 | the web editor | `CONFIG_MDC` |
 | 0x8059 | Power trim | string | KE0TSE: two int8 values, VHF then UHF, per cent of every power level's PA drive (-30 to +40 in steps of 2; out of range is held to it), for a board with `hal_radio_t.power_trim`; absent = 0 | the radio's Settings > Advanced | `CONFIG_POWER_TRIM` |
 | 0x0B00 | Pagers | record list | 0x0B00 + i: pager i's two-tone / QCII kind, cap code, tones and lengths, contiguous ([paging.md](paging.md) 3.1) | CPS Paging tab | paging in the build (`CONFIG_PAGER`) |
 | 0x1000 | Targets | record list | 0x1000-0x17FF: call targets the contact record can't hold ([channel-modes.md](channel-modes.md) 5.2) | none | a kind that uses them built |

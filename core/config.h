@@ -286,6 +286,9 @@
 #ifndef CONFIG_NOAA_ALERT
 #define CONFIG_NOAA_ALERT		0	// KE0TSE: NOAA weather alerts (docs/spec/noaa-alert.md)
 #endif
+#ifndef CONFIG_MDC
+#define CONFIG_MDC			0	// MDC-1200 unit IDs in FM (docs/spec/mdc1200.md)
+#endif
 #ifndef CONFIG_PAGER
 #define CONFIG_PAGER			0
 #endif

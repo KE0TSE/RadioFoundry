@@ -188,6 +188,9 @@ void hd2_packet_modem_off(void);
 // False: no such transmission. Never keys anything. Radio task
 bool hd2_tx_tone(uint16_t hz, uint16_t hz2);
 bool hd2_tx_tone_key(bool down);	// the tone set above silent, and back
+// The same for a generator's samples (hal_afsk_t.tx_gen_start), to the generator's end or hd2_tx_burst_stop
+bool hd2_tx_burst(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx);
+bool hd2_tx_burst_stop(void);	// false: none was on
 bool hd2_tx_tone_ready(bool *wide);	// the microphone is off for one: the modem may send (dmr_full.c)
 #endif
 typedef struct {

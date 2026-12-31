@@ -203,6 +203,11 @@ CONFIG_W2_AUDIO ?= $(CONFIG_DMR)
 # NOAA weather alerts (docs/spec/noaa-alert.md): the FM receive audio is the APRS decoder's (hd2_afsk)
 CONFIG_NOAA_ALERT ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 CONFIG_FIELD_THEMES ?= y
+# MDC-1200 (docs/spec/mdc1200.md): its burst goes out within FM voice as the tones do, at the packets' peak, never over it
+CONFIG_MDC ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
+ifeq ($(HD2_APRS_TX),on)
+MCU_DEFS += -DMDC_FM_AMP=$(shell expr 50 '*' $(HD2_APRS_AMP))
+endif
 MCU_DEFS += -DUI_PRO2_SHARP=1 -DUI_BLACKOUT_LIME=1
 CONFIG_RSSI_GRAPH ?= y
 # Tools > Spectrum scope: the RF chip's receiver swept, silent

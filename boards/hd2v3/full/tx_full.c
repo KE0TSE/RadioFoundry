@@ -177,6 +177,7 @@ static hd2_packet_diag_t packets = { .result = "none" };
 
 #if HD2_FM_TONES
 static bool toning;		// the modem sends a tone within voice
+static bool bursting;		// or a generator's samples, an MDC-1200 burst
 static bool mic_off;		// for it: the RF chip's deviation at 0, the microphone's switch shut
 static bool voice_wide;
 static uint16_t tone_hz[2];
@@ -185,11 +186,15 @@ static uint32_t tail_from;
 // The packets' amplitude at their standard level, 50 of 100. A pair shares it
 enum { TONE_PEAK = 50 * HD2_APRS_AMP };
 
+#if CONFIG_MDC
+_Static_assert(MDC_FM_AMP <= TONE_PEAK, "an MDC-1200 burst is no louder than the packets");
+#endif
+
 static void tone_stop(void)
 {
-	if (toning)
+	if (toning || bursting)
 		hrc_afsk.tx_stop();
-	toning = false;
+	toning = bursting = false;
 }
 #endif
 
@@ -355,6 +360,10 @@ static bool attempt(uint32_t hz, uint8_t level, const char *mode, bool by_user, 
 	// The guard runs from here, before anything is up
 	was_cut = false;
 	kind = what;
+#if HD2_APRS_TX
+	if (what != PACKET)
+		packet_lost = false;	// or a burst within voice would look busy for ever
+#endif
 	burst_left = 0;
 	limit_left = limit_ms;
 	live = true;
@@ -461,9 +470,15 @@ static bool tail_begin(void)
 {
 	if (tail)
 		return true;
-	if (!end_tone_set())
+#if CONFIG_MDC
+	bool id = radio_mdc_tail();
+#else
+	bool id = false;
+#endif
+	if (!id && !end_tone_set())
 		return false;
-	tone_stop();
+	if (!bursting)
+		tone_stop();	// a burst that plays may finish
 	voice_mic(false);
 	tail = true;
 	tail_from = hal_millis();
@@ -476,14 +491,14 @@ static bool voice_over(bool released)
 	if (!released) {
 		if (tail) {	// pressed again before the end: it goes on
 			tail = false;
-			if (!toning)
+			if (!toning && !bursting)
 				voice_mic(true);
 		}
 		return false;
 	}
 	if (!tail)
 		return !tail_begin();
-	return hal_millis() - tail_from >= (toning ? END_TAIL_MS : END_WAIT_MS);
+	return hal_millis() - tail_from >= (toning || bursting ? END_TAIL_MS : END_WAIT_MS);
 }
 
 bool hd2_tx_tone_ready(bool *wide)
@@ -498,12 +513,14 @@ bool hd2_tx_tone(uint16_t hz, uint16_t hz2)
 		return false;	// after a cut the end of the transmission stops the tone
 	bool released = hrc_pin_read(HD2_PTT);
 	if (!hz) {
+		if (bursting)
+			return true;	// the core ends a burst with hd2_tx_burst_stop
 		tone_stop();
 		if (!released && !tail)
 			voice_mic(true);
 		return live;
 	}
-	if (released && !tail_begin())
+	if (bursting || (released && !tail_begin()))
 		return false;
 	voice_mic(false);
 	tone_hz[0] = hz;
@@ -512,6 +529,27 @@ bool hd2_tx_tone(uint16_t hz, uint16_t hz2)
 	if (!toning && !tail)
 		voice_mic(true);
 	return toning;
+}
+
+bool hd2_tx_burst(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx)
+{
+	if (!voice_live() || toning || bursting || (hrc_pin_read(HD2_PTT) && !tail_begin()))
+		return false;
+	voice_mic(false);
+	bursting = live && hrc_afsk.tx_gen_start(gen, ctx);
+	if (!bursting && !tail)
+		voice_mic(true);
+	return bursting;
+}
+
+bool hd2_tx_burst_stop(void)
+{
+	if (!bursting)
+		return false;
+	tone_stop();
+	if (live && !hrc_pin_read(HD2_PTT) && !tail)
+		voice_mic(true);
+	return true;
 }
 
 bool hd2_tx_tone_key(bool down)

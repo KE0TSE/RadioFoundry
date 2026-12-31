@@ -483,8 +483,19 @@ static bool tones_busy(void)
 	return hd2_tx_packet_lost() || hrc_afsk.tx_busy();
 }
 
+#if HD2_FM_TONES
+static bool tones_gen(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx)
+{
+	return hd2_tx_burst(gen, ctx);
+}
+#endif
+
 static void tones_stop(void)
 {
+#if HD2_FM_TONES
+	if (hd2_tx_burst_stop())
+		return;
+#endif
 	if (!hrc_afsk.tx_busy())
 		hd2_tx_packet_done();
 	hrc_afsk.tx_stop();
@@ -496,6 +507,9 @@ const hal_afsk_t hd2_afsk = {
 #if HD2_APRS_TX
 	.tx_ready = hd2_tx_packet_ready, .tx_key = tones_key,
 	.tx_start = tones_start, .tx_busy = tones_busy, .tx_stop = tones_stop,
+#if HD2_FM_TONES
+	.tx_gen_start = tones_gen,
+#endif
 #endif
 	.rx_rate_hz = HAL_AFSK_RX_RATE(HRC7000_FM_RX_RATE), .rx_ungated = true,
 	.rx_start = listen_start, .rx_stop = hd2_listen_stop,

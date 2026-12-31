@@ -15,6 +15,7 @@
 #include "radio/radio_cwid.h"
 #include "radio/beep.h"	// beep_seg_t
 #include "radio/sigtone.h"	// SIG_STEPS
+#include "mdc/mdc1200.h"
 #include "radio/pager.h"	// PAGER_STEPS_MAX, pager_gen_t
 #if CONFIG_APRS
 #include "aprs/aprs.h"
@@ -499,6 +500,19 @@ typedef struct {
 	uint8_t page_sidetone;		// play the page through the speaker once it has gone out (0x804A)
 	uint8_t page_side_n;		// the page went out: its page_seg steps, played as the sidetone once the carrier is down
 #endif
+#if CONFIG_MDC
+	// MDC-1200 (docs/spec/mdc1200.md 6)
+	uint16_t mdc_id;		// ours, 0 none
+	uint16_t mdc_ch;		// the channel that mdc_mode was read for
+	uint8_t mdc_serial;		// and the settings area's serial then
+	bool mdc_loaded;
+	uint8_t mdc_mode;		// bit 0: at the press, bit 1: at the release
+	bool mdc_sidetone;
+	volatile uint8_t mdc_tx;	// a burst plays: 1 the press's, 2 the release's (radio_fm_tail_due)
+	bool mdc_rel_done;		// the release burst of this transmission went out
+	bool mdc_beep;			// its sidetone waits for the sub-audio tail
+	mdc_gen_t mdc_gen;
+#endif
 	uint32_t burst_ms;		// start of the side-key burst
 	bool burst_keyed;		// the 1750 Hz burst keyed the transmitter (not PTT)
 	uint32_t burst_end_ms;		// the burst ends by itself at this time (RREQ_TONE_BURST arg2), 0 = no limit
@@ -735,6 +749,9 @@ extern radio_roam_detail_t radio_roamd;	// roaming's detail; view.roam is its br
 void radio_sm_init(radio_sm_t *sm, uint32_t now_ms);
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms);
 // Every RADIO_POLL_MS: status, squelch, audio, LEDs, TX time-out
+#if CONFIG_MDC
+bool radio_sm_mdc_tail(const radio_sm_t *sm);	// radio_mdc_tail (radio.h)
+#endif
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms);
 // RadioWorks paging: what the last page went out on (pcm 1 the board's FM transmit path, 0 the tone generator), its
 // steps and how many went out; the pair it was asked to send; the channel the pager was last loaded for and its index
