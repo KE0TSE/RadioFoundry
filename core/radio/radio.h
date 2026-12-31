@@ -901,6 +901,9 @@ void radio_req_page(uint16_t a_hz, uint16_t a_ms, uint16_t b_hz, uint16_t b_ms);
 void radio_req_dtmf(char digit, bool down);
 // The view's dtmf_ready as last published, cheap for the input task (false without CONFIG_DTMF)
 bool radio_dtmf_ready(void);
+#if CONFIG_DMR_TRUNK_TX
+bool radio_trunk_sending(void);	// the trunking engine's own list (a registration, a request, an answer) starts or is on air
+#endif
 // Speaker volume steps (radio-features.md 4.2): 0 (mute) .. RADIO_VOLUME_MAX, passed to hal_radio_t.volume() as a
 // percent, round(step * 100 / RADIO_VOLUME_MAX). The step count is this one constant: the stored form, the screens,
 // the debug link and the boards' tables follow it. A radio without a volume knob (radio_volume_soft(): the board has

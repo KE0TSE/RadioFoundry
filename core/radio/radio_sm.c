@@ -3679,7 +3679,7 @@ static void data_save_settings(uint32_t now_ms)
 	st->ds_ars_server = cur.arsServer;
 	st->ds_flags = (uint8_t)((cur.radioCheckReply ? SETTINGS_DS_RADIO_CHECK_REPLY : 0) |
 				 (cur.callAlertAck ? SETTINGS_DS_CALL_ALERT_ACK : 0) |
-				 (cur.lrrpReply ? SETTINGS_DS_LRRP_REPLY : 0) |
+				 (cur.lrrpReply == (DMR_LRRP_REPLY_DEFAULT != 0) ? SETTINGS_DS_LRRP_REPLY : 0) |
 				 (cur.smsFormat == DMR_SMS_FORMAT_ETSI || cur.smsFormat == DMR_SMS_FORMAT_DEFAULT ? SETTINGS_DS_SMS_ETSI : 0) |
 				 (cur.smsFormat == DMR_SMS_FORMAT_ETSI_IP || cur.smsFormat == DMR_SMS_FORMAT_DEFAULT ? SETTINGS_DS_SMS_ETSI_IP : 0) |
 				 (cur.radioCheckEtsi ? SETTINGS_DS_RADIO_CHECK_ETSI : 0) |
@@ -3819,7 +3819,7 @@ static void data_init(radio_sm_t *sm)
 	// acknowledged (that is what makes them work for the radio asking); LRRP answers "no fix" without a position
 	// source
 	// IP packets: compressed headers where the ports allow, confirmed only for the rules the user sets
-	dmrDataSettings_t set = { .arsServer = 0, .radioCheckReply = true, .callAlertAck = true, .lrrpReply = true,
+	dmrDataSettings_t set = { .arsServer = 0, .radioCheckReply = true, .callAlertAck = true, .lrrpReply = DMR_LRRP_REPLY_DEFAULT,
 				  .hasGps = false, .smsFormat = DMR_SMS_FORMAT_DEFAULT, .udpCompress = DMR_UDPC_AUTO,
 				  .ipConfirmed = DMR_IPC_RULES, .ipConfirmedTries = DMR_IPC_TRIES_DEFAULT };
 #if CONFIG_DMR_LRRP
@@ -3835,7 +3835,7 @@ static void data_init(radio_sm_t *sm)
 		set.radioCheckReply = !(st->ds_ip_cnf & SETTINGS_DS_CHECK_SET) ||
 				      (st->ds_flags & SETTINGS_DS_RADIO_CHECK_REPLY) != 0;
 		set.callAlertAck = (st->ds_flags & SETTINGS_DS_CALL_ALERT_ACK) != 0;
-		set.lrrpReply = (st->ds_flags & SETTINGS_DS_LRRP_REPLY) != 0;
+		set.lrrpReply = ((st->ds_flags & SETTINGS_DS_LRRP_REPLY) != 0) == (DMR_LRRP_REPLY_DEFAULT != 0);	// set: the default
 		// Both format bits indicate Automatic. Earlier records have at most one bit set; neither means TMS.
 		uint8_t fmt = st->ds_flags & (SETTINGS_DS_SMS_ETSI | SETTINGS_DS_SMS_ETSI_IP);
 		set.smsFormat = fmt == (SETTINGS_DS_SMS_ETSI | SETTINGS_DS_SMS_ETSI_IP) ? DMR_SMS_FORMAT_DEFAULT :
@@ -4056,9 +4056,13 @@ static void t3_count8(uint8_t *n)
 	}
 }
 
+static volatile bool t3_on_air;	// radio_trunk_sending
+bool radio_trunk_sending(void) { return t3_on_air; }
+
 static void t3_send_done(uint8_t err, void *ctx)
 {
 	radio_sm_t *sm = ctx;
+	t3_on_air = false;
 	sm->t3_sending = false;
 	if (err != DMR_TX_OK) {
 		radio_t3v.send_fail++;
@@ -4141,6 +4145,7 @@ static void t3_tune(radio_sm_t *sm, const t3_act_t *a, uint32_t now_ms)
 // A send refused: counted under its reason and told to the engine, which retries what needs it
 static void t3_send_refused(uint8_t *reason, uint32_t now_ms)
 {
+	t3_on_air = false;
 	radio_t3v.send_fail++;
 	t3_count8(reason);
 	t3_ms_sent(&t3m, now_ms, false);
@@ -4164,6 +4169,7 @@ static void t3_send(radio_sm_t *sm, const t3_act_t *a, uint32_t now_ms)
 	}
 	if (!sm->dmr_keyed) {
 		static const subtone_t none = { TONE_NONE, 0 };
+		t3_on_air = true;
 		if (!key_tx(sm, sm->view.ch.tx_hz, (radio_bw_t)sm->view.ch.bw, sm->view.power, &none)) {
 			t3_send_refused(tx_held(sm) ? &radio_t3v.send_inhibit
 				      : tx_limit_allows(sm->view.ch.tx_hz) ? &radio_t3v.send_key : &radio_t3v.send_limit, now_ms);
@@ -4171,6 +4177,7 @@ static void t3_send(radio_sm_t *sm, const t3_act_t *a, uint32_t now_ms)
 		}
 		sm->dmr_keyed = true;
 	}
+	t3_on_air = true;
 	uint8_t nb = a->udt && a->blocks != NULL ? (a->nblocks > T3_UDT_BLOCKS_MAX ? T3_UDT_BLOCKS_MAX : a->nblocks) : 0u;
 	memcpy(sm->t3_send_burst[0], a->burst, T3_CSBK_BYTES);
 	for (uint8_t i = 0; i < nb; i++) {
@@ -4624,7 +4631,7 @@ static void t3_begin(radio_sm_t *sm, uint32_t now_ms)
 	sm->t3_tx_end_ms = 0;
 	sm->t3_sent_report = 0;
 	sm->t3_on = true;
-	sm->t3_sending = false;
+	sm->t3_sending = t3_on_air = false;
 	sm->t3_tune_held = false;
 	sm->t3_ptt_wait = false;
 	sm->t3_als_keyed = false;

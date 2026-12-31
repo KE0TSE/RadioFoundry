@@ -79,7 +79,7 @@ _Static_assert(DMR_DATA_TX_PREAMBLES >= IP_PREAMBLES, "more preambles where they
 #define CNF_PEERS				4		// radios whose N(S) we keep (ours to them, theirs to us)
 
 static dmrDataEnv_t env;
-static dmrDataSettings_t settings = { .radioCheckReply = true, .callAlertAck = true, .lrrpReply = true,
+static dmrDataSettings_t settings = { .radioCheckReply = true, .callAlertAck = true, .lrrpReply = DMR_LRRP_REPLY_DEFAULT,
 										.smsFormat = DMR_SMS_FORMAT_DEFAULT, .udpCompress = DMR_UDPC_AUTO,
 										.ipConfirmed = DMR_IPC_RULES, .ipConfirmedTries = DMR_IPC_TRIES_DEFAULT };
 static bool passthrough;				// control station: IP based packets to us belong to the PC
@@ -112,12 +112,21 @@ enum { TXK_OTHER, TXK_SMS, TXK_SIGNAL, TXK_ARS, TXK_REPLY, TXK_EMERGENCY, TXK_IP
 #if CONFIG_MM_MESH
 	TXK_MESH,
 #endif
+#if DMR_DATA_LRRP_NAMED
+	TXK_LRRP,
+#endif
 	TXK_COUNT };
 static const char *const txKindNames[TXK_COUNT] = { "other", "sms", "signal", "ars", "reply", "emergency", "ip", "udp",
 #if CONFIG_MM_MESH
 	"mesh",
 #endif
+#if DMR_DATA_LRRP_NAMED
+	"lrrp",
+#endif
 };
+#if !DMR_DATA_LRRP_NAMED
+#define TXK_LRRP TXK_OTHER
+#endif
 
 DMR_DATA_BUFFER static dmrBurst_t txBursts[DMR_DATA_MAX_BURSTS];
 static int txBurstCount = 0;
@@ -1802,7 +1811,7 @@ static bool lrrpSend(uint32_t dst, const uint8_t *doc, int length, int preambles
 	}
 
 	if (!queueTx(dmrDataBuildUDP(false, dst, channel.ownId, DMR_UDP_PORT_LRRP, DMR_UDP_PORT_LRRP, doc, length,
-								 DMR_TYPE_RATE_1_2, preambles, txBursts, DMR_DATA_MAX_BURSTS), TXK_OTHER))
+								 DMR_TYPE_RATE_1_2, preambles, txBursts, DMR_DATA_MAX_BURSTS), TXK_LRRP))
 	{
 		return false;
 	}

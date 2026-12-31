@@ -386,6 +386,15 @@ const char *dmrDataServiceTxKindName(uint8_t kind);
 // What the list being started now is for, as dmrDataServiceTxKindName gives it (the host's txStart may log it)
 const char *dmrDataServiceTxStartingName(void);
 // 1: that name is "reply" for a TMS ACK sent as confirmed IP too, for a board that sends only what the user asked for
+// 1: LRRP answers and reports have a list name of their own, "lrrp", instead of "other", for a board that gates by name
+#ifndef DMR_DATA_LRRP_NAMED
+#define DMR_DATA_LRRP_NAMED			0
+#endif
+// LRRP answers before the user has set it. 0: off, and the store's bit then means off, so that a record saved with the old
+// default doesn't turn it on
+#ifndef DMR_LRRP_REPLY_DEFAULT
+#define DMR_LRRP_REPLY_DEFAULT		1
+#endif
 #ifndef DMR_DATA_TMS_ACK_IS_REPLY
 #define DMR_DATA_TMS_ACK_IS_REPLY	0
 #endif
