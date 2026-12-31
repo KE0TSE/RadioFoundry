@@ -80,6 +80,10 @@ Still not found? Check these in order:
 - The battery is fully charged.
 - Another USB port or another cable works.
 
+**"Stub block 0 not acknowledged":** the radio's chip is restarting before the flasher can load anything. Nothing was written to
+the radio. Turn the radio off, unplug the cable from the radio and wait 10 seconds. Use a fully charged battery. Plug the cable back in,
+start again, and turn the radio on right after you click **Radio Is Off**.
+
 To leave DFU mode, turn the radio off, then on without holding any buttons.
 
 ## After the install

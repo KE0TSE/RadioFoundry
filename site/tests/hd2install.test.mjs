@@ -96,6 +96,32 @@ test("HD2: backup, install, update and the original firmware back", async () => 
 	assert.equal(sha(p), sha(stock));
 });
 
+test("HD2: a chip that keeps restarting is told apart, and is met once the radio is on", async () => {
+	const p = stock.slice(), r = new FakeC7000({ progmem: p, speed: 5000, romWindow: 50, bootTime: 50, chips: CHIPS });
+	// the switch is off: the chip greets on the cable's power, loses it, and greets again without an answer
+	const s = r.stream, write = s.write.bind(s), HELLO = [2, 0x24, 0, 3], LEFT = [0, 0x10, 0, 3, 0];
+	let weak = true;
+	const send = (b) => { s.buf = Uint8Array.from([...s.buf, ...b]); };
+	s.write = async (b) => {
+		if (!weak) return write(b);
+		if (b.length > 8) setTimeout(() => send([...HELLO, ...LEFT]), 5);
+	};
+	setTimeout(() => send(HELLO), 30);
+	try {
+		const dev = new Hd2(s, STUB, { known });
+		const answer = await dev.wait(3000), from = Date.now();
+		await assert.rejects(dev.load(answer), (e) => e.code === "rom-restarted" && /restarted during the load/.test(e.message));
+		assert.ok(Date.now() - from < 1500, "no second and third try at a chip that is gone");
+		weak = false;
+		setTimeout(() => r.powerOn(), 50);
+		await dev.load(await dev.wait(5000));
+		await dev.survey(codec);
+		assert.equal(dev.has, "stock");
+	} finally {
+		r.powerOff();
+	}
+});
+
 test("HD2: MM ComTech restarts into update mode by itself, and into the firmware after", async () => {
 	const p = stock.slice(), mark = { image: V1.image.slice() };
 	mark.image.set(new TextEncoder().encode("RadioFoundry"), 0x1000);

@@ -93,6 +93,9 @@ export const romSignOffs = (b) => {
 };
 // The ROM said it stopped waiting. sent: the frame just written, which a cable that echoes sends back (the stub image
 // holds such addresses, so the ones in an echo don't count)
+// A new greeting with its sign-off right after it: the chip reset and nothing answered it. The frame just sent may hold
+// bytes that look like a sign-off, so this is looked for by itself
+const restartedIn = (b) => { const i = find(b, ROM_HELLO); return i >= 0 && b.length >= i + 8 && signOffAt(b, i + 4); };
 const gaveUp = (b, sent = null) => romSignOffs(b) > (sent ? romSignOffs(sent) : 0);
 // Before the greeting, switching the radio on puts stray bytes on the line: there a sign-off counts only as the last
 // thing received, with the line quiet after it for this long (ms)
@@ -348,6 +351,7 @@ export class Stub {
 				return { ok: true, got: null };
 			}
 			if (!echo && gaveUp(b, sent)) return { ok: false, late: true, got: this.s.take(Math.min(16, b.length)) };
+			if (!echo && restartedIn(b)) return { ok: false, restarted: true, got: this.s.take(Math.min(16, b.length)) };
 			if (!echo && ends(ROM_NAK)) return { ok: false, got: this.s.take(Math.min(16, b.length)) };
 			if (Date.now() >= until) return { ok: false, got: this.s.take(Math.min(16, b.length)) };
 			await sleep(1);
@@ -416,6 +420,9 @@ export class Stub {
 				ok = r.ok;
 				got = r.got;
 				if (!ok && r.late) throw this.romLate(got);
+				if (r.restarted) {
+					throw new StubError(`stub block ${i} was not acknowledged: the radio restarted during the load (received ${hexBytes(got)})`, "rom-restarted");
+				}
 				if (!ok) this.log(`stub block ${i} not acknowledged (${got?.length ? `received ${hexBytes(got)}` : "nothing received"}), sending it again`);
 			}
 			if (!ok) throw this.romError(`stub block ${i} was not acknowledged`, got);

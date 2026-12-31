@@ -20,6 +20,7 @@ const ROM_WAIT = 180000, RESTART_WAIT = 6000, BOOT_MS = 9000;
 let ctx = null;
 const S = () => ctx.S;
 const LED = { hasLed: false };
+const RESTARTED = "The radio answered, then restarted before this page could use it. Turn it on now if it is off: the cable alone can wake the radio's chip for a moment. If it is on already, turn it off, push the cable plug all the way in and turn it on again. If this keeps coming back, charge the battery fully.";
 
 export const isHd2 = (radio) => radio?.flash?.backend === "hd2-rom";
 export function init(context) { ctx = context; }
@@ -270,7 +271,13 @@ function connect(done) {
 			const d = await device();
 			await load(d, await d.wait(ROM_WAIT, { signal: ac.signal }));
 		} catch (e) {
-			if (!ac.signal.aborted) failed(e);
+			if (ac.signal.aborted) return;
+			// The chip lost its power again: the cable alone feeds it, or the battery is low. The radio can be met once it is on
+			if (["rom-restarted", "rom-late"].includes(e?.code)) {
+				c.log.add(e.message);
+				return listen(RESTARTED, false);
+			}
+			failed(e);
 		} finally {
 			clearInterval(tick);
 		}
