@@ -518,19 +518,20 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	if (bars > y && bars + height <= h)
 		y = bars;
 	color_t accent = mono ? 1 : tx ? PRO_TX : d->live ? PRO_RX : PRO_BLUE;
+	color_t frame = accent;
 #if CONFIG_FIELD_THEMES && UI_BLACKOUT_LIME
-	// Use the charcoal camouflage shade for the card. Keep the TX indicator and meter colors.
-	if (tx && ui_field == &field_themes[UI_FIELD_BLACKOUT_LIME - 1])
-		accent = ui_field->camo2;
+	// Use the charcoal camouflage shade for the card. Keep the indicator and meter colors.
+	if ((tx || d->live) && ui_field == &field_themes[UI_FIELD_BLACKOUT_LIME - 1])
+		frame = ui_field->camo2;
 #endif
 	color_t ink = mono ? 1 : PRO_TEXT, paper = mono ? 0 : PRO_BG;
 	if (full) {
-		gfx_fill(0, 0, w, h, accent);
+		gfx_fill(0, 0, w, h, frame);
 		gfx_fill(1, 18, w - 2, h - 19, PRO_PANEL);
 	} else if (pro_sharp(s))
-		pro_frame(pad, y, w - 2 * pad, height, accent);
+		pro_frame(pad, y, w - 2 * pad, height, frame);
 	else
-		pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, accent, mono ? 0 : PRO_PANEL);
+		pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, frame, mono ? 0 : PRO_PANEL);
 	int head = full ? 16 : big ? 25 : mono ? 9 : 13;
 	const font_t *f = big ? PRO_8X16 : &font_5x8;
 	const font_t *header = full ? PRO_8X16 : f;
@@ -540,7 +541,7 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	if ((!mono && !full) || bars <= y + 2) {
 		int hy = y + (full ? 1 : 2);
 		if (!full)
-			gfx_fill(pad + 2, hy, w - 2 * pad - 4, head, accent);
+			gfx_fill(pad + 2, hy, w - 2 * pad - 4, head, frame);
 		pro_text(big ? ui_layout.medium : header, x, hy, width - (big ? 55 : full ? 44 : 32), head,
 			 tx ? PRO_TX_WAITS(v) ? "WAITING" : "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
 		pro_text(header, w - x - 5 * header->w, hy, 5 * header->w, head, !d->on ? dual_mode_word(p) : pane ? "VFO B" : "VFO A", 1, paper);
