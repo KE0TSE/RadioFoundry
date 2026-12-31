@@ -1,0 +1,28 @@
+{
+ "options": [
+  {
+   "name": "HD2_OPT_ARS",
+   "title": "Automatic check-in and position replies (ARS and LRRP)",
+   "help": "On DMR, checks in with a server and answers position requests. Also sends your position within calls, when that is set.",
+   "warning": "Transmits without PTT when you turn these on in the radio's settings."
+  },
+  {
+   "name": "HD2_OPT_EMERGENCY",
+   "title": "Emergency alarm",
+   "help": "Sends a DMR emergency alarm, and the emergency call after it.",
+   "warning": "The alarm and its open microphone transmit without PTT once you start them."
+  },
+  {
+   "name": "HD2_OPT_TRUNK",
+   "title": "DMR trunking transmit",
+   "help": "Talks on DMR trunked systems. Without it, trunked channels only receive.",
+   "warning": "Registers by itself on a trunked channel. Only for systems you are allowed to use."
+  },
+  {
+   "name": "HD2_OPT_NET",
+   "title": "APRS iGate and network link",
+   "help": "Connects the radio to a computer's network over the programming cable: APRS iGate, IP gateway and rig control.",
+   "warning": "The connected computer can make the radio transmit."
+  }
+ ]
+}
