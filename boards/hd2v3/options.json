@@ -21,7 +21,7 @@
   {
    "name": "HD2_OPT_NET",
    "title": "APRS iGate and network link",
-   "help": "Connects the radio to a computer's network over the programming cable: APRS iGate, IP gateway and rig control.",
+   "help": "Connects the radio to a computer's network over the programming cable: APRS iGate, IP gateway and rig control (rig control is left out when trunking is ticked too).",
    "warning": "The connected computer can make the radio transmit."
   }
  ]
