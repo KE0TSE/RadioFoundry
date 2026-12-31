@@ -414,8 +414,8 @@ function openRecord(tab, r) {
 
 function radioTab() {
 	const g = S.model.general;
-	const field = (key, label, max, help, parse) => {
-		const input = h("input", { type: "text", value: g[key] ?? "", maxlength: max, id: "g-" + key, spellcheck: "false" });
+	const field = (key, label, max, help, parse, shown = g[key] ?? "") => {
+		const input = h("input", { type: "text", value: shown, maxlength: max, id: "g-" + key, spellcheck: "false" });
 		const err = h("span", { class: "small ed-err" });
 		input.addEventListener("change", () => {
 			const res = parse(input.value);
@@ -434,6 +434,12 @@ function radioTab() {
 		return Number.isInteger(n) && n >= lo && n <= hi ? { value: n } : { error: t("editor.err.range", { min: lo, max: hi }) };
 	};
 	// a number kept as a key of the settings area (kv.js AREA_KEYS): the row gives its range, empty is an absent key
+	// an MDC-1200 unit ID: four hexadecimal digits, as radios and consoles show it; empty is an absent key
+	const mdcId = (v) => {
+		const s = v.trim();
+		if (s === "") return { value: null };
+		return /^[0-9a-f]{1,4}$/i.test(s) ? { value: parseInt(s, 16) } : { error: t("editor.mdc.id_bad") };
+	};
 	const areaKey = (name) => (v) => parseAreaKey(AREA_KEYS.find((row) => row.name === name), v, t);
 	// a choice kept as a key of the settings area: Not set (an absent key, the radio keeps its own), then opts' [value,
 	// label] pairs. A value the list doesn't have (written by something else) shows as itself and stays until changed
@@ -596,6 +602,15 @@ function radioTab() {
 			field("pagerGap", t("editor.paging.gap"), 4, t("editor.paging.gap_help"), areaKey("pagerGap")),
 			areaSel("pagerSidetone", t("editor.paging.sidetone"), [[1, t("editor.general.on")], [0, t("editor.general.off")]],
 				t("editor.paging.sidetone_help"))),
+		h("h3", {}, t("editor.mdc.title")),
+		h("p", { class: "small muted" }, t("editor.mdc.help")),
+		h("div", { class: "form-grid ed-radio-form" },
+			field("mdcId", t("editor.mdc.id"), 4, t("editor.mdc.id_help"), mdcId,
+				g.mdcId == null ? "" : g.mdcId.toString(16).toUpperCase().padStart(4, "0")),
+			areaSel("mdcMode", t("editor.mdc.mode"), [[0, t("editor.general.off")], [1, t("editor.mdc.press")],
+				[2, t("editor.mdc.release")], [3, t("editor.mdc.both")]], t("editor.mdc.mode_help")),
+			areaSel("mdcSidetone", t("editor.mdc.sidetone"), [[1, t("editor.general.on")], [0, t("editor.general.off")]],
+				t("editor.mdc.sidetone_help"))),
 		h("h3", {}, t("editor.sig.title")),
 		h("p", { class: "small muted" }, t("editor.sig.help")),
 		h("div", { class: "sig-grid" }, ...RECORD_KEYS.map(sigBlock)),

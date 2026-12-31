@@ -231,6 +231,7 @@ test("general settings: the RadioWorks audio and paging keys", () => {
 		utcOffset: [0x802B, 1, 14, -12], styleExtras: [0x802C, 1, 63],	// the Home clock (radioworks w2wfp.md 42)
 		callsign: [0x8058, 10, 10, 1],	// Identity's callsign, text (radioworks w2wfp.md 50)
 		textRate: [0x805B, 1, 1],	// KE0TSE's Text data rate (dmr-data.md 12.10): 0 rate 3/4, 1 rate 1/2
+		mdcId: [0x803C, 2, 0xFFFF], mdcMode: [0x805C, 1, 3], mdcSidetone: [0x8047, 1, 1],	// MDC-1200
 	};
 	assert.deepEqual(W2_KEYS.map((r) => r.name).sort(), Object.keys(want).sort());
 	for (const r of W2_KEYS) {
@@ -266,6 +267,12 @@ test("general settings: the RadioWorks audio and paging keys", () => {
 		assert.deepEqual([...getValue(decodeArea(encode(mr).bytes).entries, 0x805B)], [v]);
 		assert.equal(decode(encode(mr)).general.textRate, v);
 	}
+	const mm = empty();
+	mm.general = { ...mm.general, mdcId: 0x2216, mdcMode: 3 };
+	const im = decodeArea(encode(mm).bytes);
+	assert.deepEqual([...getValue(im.entries, 0x803C)], [0x16, 0x22], "the MDC ID as a u16 LE");
+	assert.deepEqual([...getValue(im.entries, 0x805C)], [3]);
+	assert.equal(getValue(im.entries, 0x8047), null);
 	assert.equal(getValue(d.entries, 0x802E), null, "a Not set key is not written");
 	const back = decode(img).general;
 	assert.deepEqual([back.micSens, back.micGainP25, back.eqRx, back.pagerGap, back.pagerSidetone, back.micGain, back.arsServer],

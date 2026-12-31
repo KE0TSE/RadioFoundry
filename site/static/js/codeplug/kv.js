@@ -54,6 +54,11 @@ export const W2_KEYS = [
 	// KE0TSE's Text data rate (dmr-data.md 12.10, both forks): the block rate of confirmed IP packets, texts among them.
 	// 0 rate 3/4 (MOTOTRBO's), 1 rate 1/2 (through a network's hotspot). Absent: the radio's own (Settings > Connections)
 	{ name: "textRate", key: 0x805B, type: "enum", size: 1, min: 0, max: 1 },
+	// MDC-1200 (radioworks mdc1200.md; KE0TSE's fork): the radio's unit ID (0 none), when it goes out on FM channels
+	// without a mode of their own (0 off, 1 at the press of PTT, 2 at the release, 3 both), and the beep after it
+	{ name: "mdcId", key: 0x803C, type: "uint", size: 2, min: 0, max: 0xFFFF },
+	{ name: "mdcMode", key: 0x805C, type: "enum", size: 1, min: 0, max: 3 },
+	{ name: "mdcSidetone", key: 0x8047, type: "enum", size: 1, min: 0, max: 1 },
 ];
 // The voice EQ styles in eqRx and eqTx's order (the firmware's VOICE_EQ_STYLES)
 export const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
