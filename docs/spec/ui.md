@@ -849,6 +849,11 @@ On Modern Pro, the call card replaces the dual-watch panes and history while vis
 where it fits above the card. A toast, lock hint or banner must keep the panes in place even during a volume
 adjustment. On the 128×64 display, the temporary volume bar replaces the card header when they share space.
 
+On the 160×128 color panel with `UI_PRO2_SHARP`, receive and transmit cards fill the screen in both
+single and dual watch. A toast or banner takes priority. A DMR receive card shows the callsign and name
+above the numeric ID, with up to two lines for the rest of the directory record. The footer shows the
+target, channel details, signal and duration. When the ID is unknown, the number takes the top line.
+
 Settings > Display > Caller card (Live + 3s, the default; Live only; Off) is one setting for dual watch and for a single
 channel or the VFO. With dual watch off, Home gives way to the same card:
 

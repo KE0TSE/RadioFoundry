@@ -1273,3 +1273,14 @@ to key: only that task may touch the RF chip. Named at the gate: `ars`, `lrrp` (
 sending state, the emergency's hot mic. The LRRP reply setting starts off, and an older record saved with the old default reads as
 off. `full-test` in the usual profiles and with each option, `image-check` with each and all, five core host tests: pass.
 **Not run on the radio.** Not built: split hotspot, CW ID, web page, TFTP, SNMP, remote monitor.
+
+### 2026-12-31 • Full-screen caller cards
+
+The 160×128 indexed display uses the full panel for single and dual watch
+caller cards. DMR receive prioritizes callsign, name, numeric ID and the
+cached directory suffix. Extra text wraps over two lines when needed.
+No directory format, RF or timing changes. Graphics tests cover RX and TX
+in eight palettes. The local TX/GPS/APRS build and stack check passed.
+Pending on the radio: inspect a known DMR caller with location, a caller
+without a directory record, and the transmit card. Check that the usual
+Home screen returns after the card closes.
