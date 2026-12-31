@@ -101,6 +101,9 @@ const board_t board = {
 #if CONFIG_APRS_RX
 	.afsk = &hd2_afsk,
 #endif
+#if CONFIG_FREQ_SEARCH
+	.freq_search = &hd2_search,
+#endif
 	.power = &hd2_power,
 	.flash = &hrc_flash_spi0,
 #if CONFIG_HOSTLINK

@@ -62,6 +62,14 @@ manual = ["Key a second radio on low power 25 kHz above the channel: Tools > Spe
 switch = "SUBTONE"
 spec = "docs/spec/radio-features.md"
 
+[feature.freq_search]
+switch = "FREQ_SEARCH"
+hardware = "board.freq_search: an RF chip with a frequency counter, or the scope's hooks swept (core/radio/freq_sweep.c)"
+spec = "docs/spec/radio-features.md"
+source = ["core/radio/freq_search.c", "core/radio/freq_search.h", "core/radio/freq_sweep.c", "hal/hal_freq_search.h"]
+planned_tests = ["test_freq_search.py::test_freq_search_finds_carrier_and_tone"]
+manual = ["Key a second radio a meter away on low power with a CTCSS tone and hold it: Tools > Frequency search shows its frequency and the tone; Use in VFO keeps both"]
+
 [feature.fm_tx_tones]
 switch = "FM_TX_TONES"
 spec = "docs/spec/radio-features.md"

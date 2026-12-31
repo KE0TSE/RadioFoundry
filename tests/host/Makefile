@@ -401,7 +401,7 @@ T3RADIO := $(CORE)/radio/radio_trunk.c $(CORE)/radio/radio_trunk_cp.c $(CORE)/co
            $(CORE)/dmr/trunk/t3_ms.c $(CORE)/dmr/trunk/t3_pdu.c $(CORE)/dmr/trunk/t3_sys.c \
            $(CORE)/dmr/trunk/t3_plan.c sim/codeplug_copy_stub.c $(RXSEEN)
 # With the DMR call stack, the AMBE voice glue and the simulated modem behind board.dmr
-RFEAT   := $(CORE)/radio/scan.c $(CORE)/radio/scope.c $(CORE)/radio/beep.c $(CORE)/radio/spk_aux.c $(CORE)/radio/sigtone.c $(CORE)/radio/battery.c $(CORE)/radio/roam.c $(CORE)/radio/radio_am.c $(CORE)/radio/radio_bcast.c \
+RFEAT   := $(CORE)/radio/scan.c $(CORE)/radio/freq_search.c $(CORE)/radio/scope.c $(CORE)/radio/beep.c $(CORE)/radio/spk_aux.c $(CORE)/radio/sigtone.c $(CORE)/radio/battery.c $(CORE)/radio/roam.c $(CORE)/radio/radio_am.c $(CORE)/radio/radio_bcast.c \
            $(CORE)/radio/vibe.c $(CORE)/radio/mic_gain.c $(CORE)/radio/voice_audio.c $(CORE)/radio/ref_trim.c $(CORE)/radio/speaker_out.c $(CORE)/radio/pa_keyup.c $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/zone_shift.c \
            $(CORE)/codeplug/zone_settle.c \
            $(CORE)/radio/radio_sfr.c $(CORE)/radio/radio_cwid.c $(CORE)/radio/tx_limit.c $(T3RADIO)
@@ -422,7 +422,7 @@ RCORE   := radioCoreTest.c $(CORE)/radio/radio_sm.c $(CORE)/codeplug/codeplug_ke
 radioCoreTest: $(RCORE) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/dmr/dmrDataService.h \
                $(CORE)/ui/ui_svc.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_POWER_TRIM=1 -o $@ $(RCORE) -lm $(CRC16)
+		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_POWER_TRIM=1 -DCONFIG_FREQ_SEARCH=1 -o $@ $(RCORE) -lm $(CRC16)
 
 # The same with a modem that plays the voice itself (CAP_MODEM_VOICE): the speaker path during a call
 TESTS   += radioCoreTestModemVoice
@@ -850,12 +850,23 @@ wx4818nTest: wx4818nTest.c $(ROOT)/drivers/rf/wx4818n/wx4818n.c $(ROOT)/drivers/
 	$(CC) $(CFLAGS) -Wshadow -o $@ wx4818nTest.c $(ROOT)/drivers/rf/wx4818n/wx4818n.c $(ROOT)/drivers/rf/qa4818/qa4818.c \
 		$(RFBUS) $(SUBAUDIO)
 
+# The frequency search engine (docs/spec/radio-features.md 2.3): count, check, tone; DCS words against the driver's
+TESTS   += freqSearchTest
+freqSearchTest: freqSearchTest.c $(CORE)/radio/freq_search.c $(CORE)/radio/freq_search.h $(CORE)/radio/tones.c $(SUBAUDIO)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -DCONFIG_FREQ_SEARCH=1 -Wshadow -o $@ freqSearchTest.c $(CORE)/radio/freq_search.c $(CORE)/radio/tones.c $(SUBAUDIO)
+
+TESTS   += freqSweepTest
+freqSweepTest: freqSweepTest.c $(CORE)/radio/freq_sweep.c $(CORE)/radio/freq_sweep.h $(CORE)/radio/freq_search.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -DCONFIG_FREQ_SEARCH=1 -Wshadow -o $@ freqSweepTest.c $(CORE)/radio/freq_sweep.c -lm
+
 run: run-rf
-run-rf: at1846sTest subaudioTest qa4818Test wx4818nTest
+run-rf: at1846sTest subaudioTest qa4818Test wx4818nTest freqSearchTest freqSweepTest
+	./freqSweepTest
 	./at1846sTest
 	./subaudioTest
 	./qa4818Test
 	./wx4818nTest
+	./freqSearchTest
 .PHONY: run-rf
 
 # The SKY72310 synthesizer's divider words against the data sheet and a register model, the HR_C5000 variant of the
@@ -1040,6 +1051,7 @@ uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
 uiFlowTest uiSim: UIFLAGS += -DCONFIG_FIELD_THEMES=1 -DCONFIG_RSSI_GRAPH=1 -DCONFIG_SPECTRUM_SCOPE=1
+uiFlowTest uiSim uiFlowTestNoColor: UIFLAGS += -DCONFIG_FREQ_SEARCH=1
 
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
 uiSim: uiSim.c $(UIDEPS) $(CJK)

@@ -1663,6 +1663,19 @@ static __attribute__((noinline)) bool single_tick(ui_dual_t *d, const radio_view
 // Every UI tick: which panes hear a call (both at once on a radio with two receivers), the last calls and their
 // panes, the watch going on after a transmission. True: redraw
 // Not inlined: its frame would add to ui_task's, which is on the UI's deepest drawing path (stack-check.md)
+// The frequency search stopped the watch for its own receiver (radio-features.md 2.4): started again here, the watch
+// took the receiver back every other step, the search never settled, and the other channel's calls played (#1418). It
+// comes back once the search ends
+static bool searching(const radio_view_t *v)
+{
+#if CONFIG_FREQ_SEARCH
+	return v->fs_state != 0;	// FS_OFF
+#else
+	(void)v;
+	return false;
+#endif
+}
+
 __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 {
 	ui_dual_t *d = dual();
@@ -1715,7 +1728,7 @@ __attribute__((noinline)) bool ui_dual_tick(const radio_view_t *v, uint32_t now)
 	if (radio_dual_paused(v))
 		started_ms = now;	// the radio goes on with it after the APRS map's tracking: nothing to ask
 #endif
-	if (v->scan != 3 /* SCAN_DUAL */ && now - started_ms >= START_GRACE_MS && v->state != RS_TX) {
+	if (v->scan != 3 /* SCAN_DUAL */ && now - started_ms >= START_GRACE_MS && v->state != RS_TX && !searching(v)) {
 		if (!watch_again(d, v))
 			return true;
 		dirty = true;

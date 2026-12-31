@@ -3765,6 +3765,88 @@ static void over(const uint16_t fm[2][128])
 	assert(!level[HD2_FM_AUDIO]);
 }
 
+#if CONFIG_FREQ_SEARCH
+// The frequency search: the receiver swept, silent, a point every 5 ms or so, and home after it
+static void test_search(void)
+{
+	const hal_radio_t *r = board.radio;
+	const hal_freq_search_t *f = board.freq_search;
+	const subtone_t none = {TONE_NONE, 0};
+	static uint16_t was[2][128];
+	const uint32_t home = 162400000;
+	fs_tone_read_t tone;
+	uint32_t hz = 0;
+	int quiet = signal_now;
+	assert(r->rx(home, RADIO_BW_25K, &none));
+	r->audio(true);
+	memcpy(was, rf, sizeof was);
+	assert(f && f->available() && !f->tone(&tone) && f->count_poll(&hz) == -1);
+	static const uint32_t on[] = {146520000, 446006250};
+	for (unsigned i = 0; i < 3; ++i) {	// the last: nothing on air
+		assert(f->count_start());
+		int8_t got = 0;
+		uint32_t from = now_us;
+		while (!got && now_us - from < 30000000) {
+			uint32_t word = word_now();
+			signal_now = 20;
+			for (int32_t off = -15000; i < 2 && off <= 15000; off += 1250)
+				if (word == word_of(on[i] + off))
+					signal_now = 120 - (abs(off) > 7500 ? abs(off) - 7500 : 0) / 1250 * 4;
+			run(1);
+			radio_status_t st;
+			got = f->count_poll(&hz);
+			r->status(&st);
+			assert(got || (st.rssi_dbm == -140 && !amp_heard() && !in_air() && level[HD2_RX_EN]));
+		}
+		if (i == 2)
+			assert(got == -1 && now_us - from > 23000000 && now_us - from < 27000000);
+		else
+			assert(got == 1 && hz == on[i] && now_us - from < 11000000);
+		assert(word_now() == word_of(home) && f->count_poll(&hz) == -1);
+		run(41);
+		assert(fm_heard());
+	}
+	signal_now = quiet;
+	// A tune, a change of mode and an end by the core stop it where they put the receiver
+	for (unsigned i = 0; i < 3; ++i) {
+		assert(f->count_start());
+		run(30);
+		assert(word_now() != word_of(home) && !amp_heard());
+		if (i == 0)
+			f->count_stop();
+		else if (i == 1)
+			assert(r->rx(home, RADIO_BW_25K, &none));
+		else
+			r->set_mode(RADIO_MODE_DMR);
+		assert(f->count_poll(&hz) == -1);
+		if (i == 2) {
+			assert(!f->count_start());	// FM only
+			r->set_mode(RADIO_MODE_FM);
+			assert(r->rx(home, RADIO_BW_25K, &none));
+		}
+		run(41);
+		assert(word_now() == word_of(home) && fm_heard());
+	}
+	// A key-up in between goes out on its own frequency
+	assert(f->count_start());
+	run(30);
+	ready();
+	assert(f->count_start());
+	run(30);
+	ptt(true);
+	assert(key(146550000) && !f->count_start() && f->count_poll(&hz) == -1);
+	run(50);
+	sync_pins();
+	assert(in_air() && word_now() == word_of(146550000));
+	r->tx_off();
+	sync_pins();
+	ptt(false);
+	run(150);
+	assert(word_now() == word_of(home));
+	r->audio(false);
+}
+#endif
+
 #if CONFIG_MDC
 // An MDC-1200 burst within FM voice (hal_afsk_t.tx_gen_start), as the core sends one
 static uint16_t burst_gen(int16_t *out, uint16_t n, void *ctx) { return mdc_gen_samples(ctx, out, n); }
@@ -4868,6 +4950,9 @@ static void test_carrier(bool codec)
 	test_packet();
 #if HD2_FM_TONES
 	test_tones();
+#if CONFIG_FREQ_SEARCH
+	test_search();
+#endif
 #if CONFIG_MDC
 	test_burst();
 #endif

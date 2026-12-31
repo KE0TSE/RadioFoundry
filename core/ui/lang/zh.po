@@ -3840,6 +3840,56 @@ msgid "Type TG  OK save"
 msgstr "输入组号 OK保存"
 
 #: core/ui/ui_menus.c
+msgctxt "FSEARCH_LABEL_FREQUENCY"
+msgid "Frequency"
+msgstr "频率"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_LABEL_TONE"
+msgid "Tone"
+msgstr "亚音"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_LABEL_SIGNAL"
+msgid "Signal"
+msgstr "信号"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_ROW_USE_IN_VFO"
+msgid "Use in VFO"
+msgstr "用于 VFO"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_ROW_SEARCH_AGAIN"
+msgid "Search again"
+msgstr "重新搜索"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_STATE_SEARCHING"
+msgid "Searching"
+msgstr "搜索中"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_STATE_READING"
+msgid "Reading"
+msgstr "读取中"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_TOAST_VFO_SET"
+msgid "VFO set"
+msgstr "VFO 已设置"
+
+#: core/ui/ui_menus.c
+msgctxt "FSEARCH_BODY_KEY_NEARBY"
+msgid "Key the other radio close by and hold it"
+msgstr "用近处的电台保持发射"
+
+#: core/ui/ui_menus.c
+msgctxt "TITLE_FREQ_SEARCH"
+msgid "Frequency search"
+msgstr "频率搜索"
+
+#: core/ui/ui_menus.c
 msgctxt "TOOLS_ROW_USB_NETWORK"
 msgid "USB network"
 msgstr "USB 网络"
@@ -3888,6 +3938,11 @@ msgstr "网络"
 msgctxt "TOOLS_VALUE_USB_SERIAL"
 msgid "Serial"
 msgstr "串口"
+
+#: core/ui/ui_menus.c
+msgctxt "WHY_FSEARCH_NOT_HERE"
+msgid "Frequency search: not on this radio"
+msgstr "频率搜索：本机不支持"
 
 #: core/ui/ui_menus.c
 msgctxt "SCOPE_TOAST_NONE"

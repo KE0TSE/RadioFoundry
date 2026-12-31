@@ -72,6 +72,10 @@ extern const hal_display_t hd2_full_display;
 extern const hal_input_t hd2_input;
 extern const hal_power_t hd2_power;
 extern const hal_radio_t hd2_radio;
+#if CONFIG_FREQ_SEARCH
+#include "hal_freq_search.h"
+extern const hal_freq_search_t hd2_search;	// radio_full.c
+#endif
 
 // The LCD data lines are also the keypad's. Whoever holds the lock owns them, and leaves them to the LCD controller.
 void hd2_lcdbus_lock(void);

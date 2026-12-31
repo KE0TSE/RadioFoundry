@@ -15,6 +15,9 @@
 #include "hal_dtmf.h"
 #endif
 #include "radio/radio.h"
+#if CONFIG_FREQ_SEARCH
+#include "radio/freq_sweep.h"
+#endif
 #if HD2_ROLES
 #include "radio/radio_hotspot.h"
 #include "radio/radio_sfr.h"
@@ -89,6 +92,9 @@ static void set_mode(radio_mode_t mode)
 	if (want_dmr == dmr)
 		return;
 	disarm();
+#if CONFIG_FREQ_SEARCH
+	freq_sweep_stop();
+#endif
 #if HD2_TRANSMIT
 	hd2_tx_stop();
 #endif
@@ -123,6 +129,9 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 	want.tone = tone_type(tone);
 	want.value = tone != NULL ? tone->value : 0;
 	want.set = true;
+#if CONFIG_FREQ_SEARCH
+	freq_sweep_stop();
+#endif
 	disarm();
 #if HD2_TRANSMIT
 	hd2_tx_stop();
@@ -154,6 +163,9 @@ uint8_t hd2_mic_gain(int gain, int offset, int top)
 // Before a transmission: the scope's receiver goes home, so what follows starts and ends on the channel
 static void scope_home(void)
 {
+#if CONFIG_FREQ_SEARCH
+	freq_sweep_stop();
+#endif
 #if CONFIG_SPECTRUM_SCOPE
 	hd2_rf_scope_end();	// a failure shows as "RF chip" in the refusal
 #endif
@@ -302,6 +314,43 @@ static void scope_end(void)
 }
 #endif
 
+#if CONFIG_FREQ_SEARCH
+// Tools > Frequency search (docs/spec/radio-features.md 2.4). The RF chip has no frequency counter (7.23): the receiver is
+// swept, one point a call of rx_watch, silent as the scope is. The bands that handhelds use come first
+#ifndef HD2_SEARCH_SETTLE_MS
+#define HD2_SEARCH_SETTLE_MS 5	// not measured: how soon after a tune the chip's reading follows a strong signal
+#endif
+static const freq_sweep_range_t search_ranges[] = {
+	{144000000, 148000000}, {420000000, 470000000}, {136000000, 143975000}, {148025000, 174000000},
+	{400000000, 419975000}, {470025000, 480000000}
+};
+static const freq_sweep_board_t search_sweep = {
+	.tune = scope_tune, .level = scope_level, .end = scope_end, .ranges = search_ranges,
+	.count = sizeof search_ranges / sizeof search_ranges[0], .settle_ms = HD2_SEARCH_SETTLE_MS, .near_ms = 30
+};
+
+static bool search_available(void) { return true; }
+
+static bool search_start(void)
+{
+	if (hd2_tx_live() || dmr)
+		return false;
+	freq_sweep_start(&search_sweep, hal_millis());
+	freq_sweep_step(hal_millis());	// silent from here
+	return true;
+}
+
+// The chip's tone and code detectors answer for a tone that is set, not which one it hears: the core tries them
+static bool search_tone(fs_tone_read_t *out)
+{
+	(void)out;
+	return false;
+}
+
+const hal_freq_search_t hd2_search = { .available = search_available, .count_start = search_start,
+	.count_poll = freq_sweep_poll, .count_stop = freq_sweep_stop, .tone = search_tone };
+#endif
+
 #if CONFIG_REF_TRIM
 // No control of the oscillator is known, so every synthesizer frequency moves instead (weather.c). Any task
 static bool ref_trim(int16_t ppb)
@@ -326,6 +375,12 @@ static bool tx_dtmf(char digit)
 
 static void status(radio_status_t *st)
 {
+#if CONFIG_FREQ_SEARCH
+	if (freq_sweep_running()) {	// not on the channel
+		*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX };
+		return;
+	}
+#endif
 	if (hd2_tx_live()) {	// the receiver is off
 		*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX };
 		return;
@@ -372,6 +427,11 @@ static uint8_t watch(void)
 		radio_req_ptt(false);	// over for the core and the screen too, if PTT is still down after a cut
 	}
 	next = hd2_tx_live() && next > 10 ? 10 : next;
+#if CONFIG_FREQ_SEARCH
+	uint8_t point = freq_sweep_step(hal_millis());
+	if (point && point < next)
+		next = point;
+#endif
 #if HD2_ROLES
 	if (hd2_tx_role_wanted())
 		hd2_role_start();

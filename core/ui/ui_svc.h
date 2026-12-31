@@ -172,6 +172,13 @@ const scope_t *ui_svc_scope_data(void);
 
 // --- Scan (radio-features). Whether a scan runs is radio_view_t.scan ---
 bool ui_svc_scan(bool on);			// on: the zone (in the VFO: the band); off: stop where it is
+#if CONFIG_FREQ_SEARCH
+// The frequency search (radio-features.md 2.4; the radio view's fs_* show it): whether this radio has it, and
+// radio_fsearch_cmd_t START / STOP / KEEP
+bool ui_svc_freq_search_available(void);
+void ui_svc_freq_search(uint8_t cmd);
+#endif
+
 bool ui_svc_scan_skip(void);			// nuisance delete of the channel that stopped the scan
 // Dual watch (docs/ux/dual-watch.md): two channels, each a channel of any zone or the VFO. ref[sel] is the selected
 // one: PTT transmits on it (and the watch goes on after), keys and quick settings act on it. NULL refs stop the
