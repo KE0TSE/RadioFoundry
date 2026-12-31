@@ -75,10 +75,17 @@ working.
 
 The `HD2_DMR_AF_TEST=y` diagnostic now keeps PTB10 connected once policy 9 opens
 it. PTB4 continues to follow the selected audio path, and the RF chip still
-provides the FM squelch mute. Test this from a cold FM start, first with the
-encoder on the one-channel zone and then through a full digital mode round trip.
-The Diagnostics policies that explicitly disconnect PTB10 are available for
-reproducing the original fault.
+provides the FM squelch mute. The warm update reboot and an amplifier-first
+reconnect left the already silent speaker quiet. After a cold restart, the
+speaker stayed audible with the programming cable connected through five
+same-channel retunes, an FM → DMR → P25 → FM round trip, and a physical encoder
+detent. The operator also heard two local PCM sweeps in DMR, both with the
+original codec mux setting and with bit 18 of `IO_DIPLEX0` temporarily cleared.
+After restoring the original mux setting, the operator heard clear DMR speech
+with the cable connected. The HD2 reported 190 decoded voice frames and zero
+playback underruns. The operator then heard clear analog speech after the HD2
+returned to FM Monitor with the cable still connected. The Diagnostics policies
+that explicitly disconnect PTB10 can reproduce the original fault.
 
 ## Test 19 digital receive
 
