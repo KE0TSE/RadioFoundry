@@ -7346,13 +7346,21 @@ static const set_item_t s_sigtones[] = {
 // KE0TSE: the tactical themes (ui.md 8.1)
 static const int16_t v_field[] = { UI_FIELD_OFF, UI_FIELD_EASY_DARK, UI_FIELD_EASY_LIGHT, UI_FIELD_EASY_YELLOW,
 	UI_FIELD_NIGHT_VISION, UI_FIELD_RED_LIGHT, UI_FIELD_OLIVE, UI_FIELD_COYOTE,
-	UI_FIELD_WOODLAND, UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT };
+	UI_FIELD_WOODLAND, UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT,
+#if UI_BLACKOUT_LIME
+	UI_FIELD_BLACKOUT_LIME,
+#endif
+};
 static const tr_id_t n_field[] = { TRN(VALUE_OFF, "Off"), TRN(FIELD_VALUE_EASY_DARK, "Easy read dark"),
 	TRN(FIELD_VALUE_EASY_LIGHT, "Easy read light"), TRN(FIELD_VALUE_EASY_YELLOW, "Easy read yellow"),
 	TRN(FIELD_VALUE_NIGHT_VISION, "NVG green"),
 	TRN(FIELD_VALUE_RED_LIGHT, "Red light"), TRN(FIELD_VALUE_OLIVE, "Olive"), TRN(FIELD_VALUE_COYOTE, "Coyote"),
 	TRN(FIELD_VALUE_WOODLAND, "Woodland"), TRN(FIELD_VALUE_DESERT, "Desert"), TRN(FIELD_VALUE_ARCTIC, "Arctic"),
-	TRN(FIELD_VALUE_BLACKOUT, "Blackout") };
+	TRN(FIELD_VALUE_BLACKOUT, "Blackout"),
+#if UI_BLACKOUT_LIME
+	TRN(FIELD_VALUE_BLACKOUT_LIME, "Blackout Lime"),
+#endif
+};
 #endif
 
 static const set_item_t s_display[] = {

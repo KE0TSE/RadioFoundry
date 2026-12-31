@@ -97,6 +97,9 @@ void gfx_rect(int x, int y, int w, int h, color_t c);	// outline
 void gfx_round_fill(int x, int y, int w, int h, color_t c);	// corners cut by one pixel
 
 // Text with its top-left corner at x, y. Returns the x after the last glyph
+#if UI_BLACKOUT_LIME
+void gfx_set_text_ink(color_t ink);	// zero restores per-label colors
+#endif
 int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg);
 // The same with each glyph cell filled with bg first
 int gfx_text_bg(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg);

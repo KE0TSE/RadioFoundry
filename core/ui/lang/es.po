@@ -4327,6 +4327,10 @@ msgctxt "FIELD_VALUE_BLACKOUT"
 msgid "Blackout"
 msgstr "Negro"
 
+msgctxt "FIELD_VALUE_BLACKOUT_LIME"
+msgid "Blackout Lime"
+msgstr "Negro lima"
+
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_BRIGHTNESS"
 msgid "Brightness"

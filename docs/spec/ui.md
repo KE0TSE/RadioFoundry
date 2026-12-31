@@ -823,6 +823,9 @@ Settings > Display > Tactical theme (`UI_SET_FIELD_THEME`, `UI_FIELD_*`, stored 
 default), NVG green, Red light, Olive, Coyote, and four with camouflage, Woodland, Desert, Arctic and Blackout. Build
 switch `CONFIG_FIELD_THEMES` (on for the MD-UV380 family). Color displays of 150x119 or more inside the insets.
 
+- **Blackout Lime.** Builds with `UI_BLACKOUT_LIME` append value 12 without changing saved theme numbers.
+  Blackout camouflage stays in place. Text uses `#39FF14` rounded to RGB565, including on the darkened selection,
+  receive, transmit and warning bars. Changing themes restores the usual text colors.
 - **Over everything.** While one is on it gives every screen its colors, over the theme, the highlight color and the
   filled status bar, which come back when it is off.
 - **Home (one channel).** The zone on a band; the channel, the talk target and the chips in a cut-corner panel whose line

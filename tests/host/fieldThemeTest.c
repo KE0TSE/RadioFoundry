@@ -39,10 +39,18 @@ int main(void)
 		for (unsigned k = 0; k < sizeof on / sizeof on[0]; k++) {
 			reads(i, "ink", t->ink, on[k], 7.0);
 			reads(i, "soft", t->soft, on[k], k == 2 ? 3.5 : 4.5);
+			if (i == UI_FIELD_BLACKOUT_LIME)
+				continue;	// The following colors are fills only on this theme.
 			reads(i, "accent", t->accent, on[k], 4.5);
 			reads(i, "rx", t->rx, on[k], 4.5);
 			reads(i, "tx", t->tx, on[k], 4.5);
 			reads(i, "warn", t->warn, on[k], 3.5);
+		}
+		if (i == UI_FIELD_BLACKOUT_LIME) {
+			const color_t fill[] = { t->bg, t->accent, t->rx, t->tx, t->warn, t->camo1, t->camo2 };
+			for (unsigned k = 0; k < sizeof fill / sizeof fill[0]; k++)
+				reads(i, "lime lettering", t->ink, fill[k], 4.5);
+			continue;
 		}
 		reads(i, "text on accent", t->bg, t->accent, 4.5);
 		reads(i, "text on rx", t->bg, t->rx, 4.5);

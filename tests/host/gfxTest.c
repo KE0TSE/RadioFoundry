@@ -951,7 +951,9 @@ int main(void)
 		ui_state_t sharp = home;
 		sharp.dual.on = sharp.dual.pro2 = true;
 		sharp.volbar = sharp.volbar_b = -1;
-		for (int theme = UI_FIELD_NIGHT_VISION; theme <= UI_FIELD_BLACKOUT; theme++) {
+		for (int theme = UI_FIELD_NIGHT_VISION; theme < UI_FIELD_COUNT; theme++) {
+			if (theme > UI_FIELD_BLACKOUT && theme != UI_FIELD_BLACKOUT_LIME)
+				continue;
 			ui_field_set(theme);
 			ui_draw_home_dual(&view, &sharp);
 			CHECK(gfx_get_pixel(80, 13) == ui_field->accent);
@@ -999,7 +1001,23 @@ int main(void)
 				}
 			}
 		}
-		ui_field_set(UI_FIELD_OFF);
+		// Draw inverse labels and then switch back. No override may leak into another theme.
+		for (int i = 0; i < 3; i++) {
+			ui_field_set(i == 0 ? UI_FIELD_BLACKOUT_LIME : i == 1 ? UI_FIELD_BLACKOUT : UI_FIELD_OFF);
+			gfx_clear(ui_col.bg);
+			color_t lime = RGB565(57, 255, 20);
+			color_t expected = i == 0 ? lime : ui_col.fg;
+			gfx_text(&font_8x16, 0, 0, "Test", i == 0 ? ui_col.bg : ui_col.fg);
+			int dots = 0;
+			for (int y = 0; y < 16; y++)
+				for (int x = 0; x < 32; x++) {
+					color_t pixel = gfx_get_pixel(x, y);
+					if (i != 0)
+						CHECK(pixel != lime);
+					dots += pixel == expected;
+				}
+			CHECK(dots > 0);
+		}
 #endif
 		// MD-UV380/390 has a 160x128 panel with two columns and one row under the bezel.
 		hal_display_t uv = disp;

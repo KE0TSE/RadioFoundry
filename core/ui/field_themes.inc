@@ -34,6 +34,12 @@ static const ui_field_t field_themes[UI_FIELD_COUNT - 1] = {
 	[UI_FIELD_BLACKOUT - 1] = { F(12, 13, 15), F(20, 22, 25), F(44, 48, 53), F(98, 104, 112), F(120, 200, 255),
 		F(244, 247, 250), F(170, 178, 186), F(110, 240, 160), F(255, 128, 124), F(255, 196, 84),
 		F(36, 39, 43), F(58, 62, 68), F(25, 28, 31), F(31, 34, 38), true },
+#if UI_BLACKOUT_LIME
+	// Blackout camouflage with #39FF14 lettering. Use dark fills behind labels, including the TX and RX headers.
+	[UI_FIELD_BLACKOUT_LIME - 1] = { F(12, 13, 15), F(20, 22, 25), F(44, 48, 53), F(98, 104, 112), F(48, 86, 38),
+		F(57, 255, 20), F(57, 255, 20), F(0, 88, 56), F(144, 32, 32), F(112, 68, 0),
+		F(36, 39, 43), F(58, 62, 68), F(25, 28, 31), F(31, 34, 38), true },
+#endif
 	// Easy read: the strongest contrast there is, one highlight color, no pattern
 	[UI_FIELD_EASY_DARK - 1] = { F(0, 0, 0), F(0, 0, 0), F(48, 48, 48), F(170, 170, 170), F(255, 224, 0),
 		F(255, 255, 255), F(232, 232, 232), F(96, 255, 128), F(255, 140, 136), F(255, 176, 48),
@@ -54,6 +60,9 @@ void ui_field_set(uint8_t theme)
 	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || gfx_width() < 150 || gfx_height() < 119 || theme >= UI_FIELD_COUNT)
 		theme = UI_FIELD_OFF;
 	ui_field = theme == UI_FIELD_OFF ? NULL : &field_themes[theme - 1];
+#if UI_BLACKOUT_LIME
+	gfx_set_text_ink(theme == UI_FIELD_BLACKOUT_LIME ? ui_field->ink : 0);
+#endif
 	ui_theme_set(ui_theme_get());
 }
 

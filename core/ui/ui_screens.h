@@ -227,7 +227,11 @@ extern ui_colors_t ui_col;
 // reordered. Off: the theme as set
 enum { UI_FIELD_OFF, UI_FIELD_NIGHT_VISION, UI_FIELD_RED_LIGHT, UI_FIELD_OLIVE, UI_FIELD_COYOTE, UI_FIELD_WOODLAND,
        UI_FIELD_DESERT, UI_FIELD_ARCTIC, UI_FIELD_BLACKOUT,
-       UI_FIELD_EASY_DARK, UI_FIELD_EASY_LIGHT, UI_FIELD_EASY_YELLOW, UI_FIELD_COUNT };
+       UI_FIELD_EASY_DARK, UI_FIELD_EASY_LIGHT, UI_FIELD_EASY_YELLOW,
+#if UI_BLACKOUT_LIME
+       UI_FIELD_BLACKOUT_LIME,
+#endif
+       UI_FIELD_COUNT };
 #if CONFIG_FIELD_THEMES
 typedef struct {
 	color_t bg, panel, bar, line, accent, ink, soft, rx, tx, warn;

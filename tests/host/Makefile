@@ -962,7 +962,7 @@ UI      := $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(CORE)/ui/fmt.c $(CORE)/ui/i18n.
 TESTS   += gfxTest
 
 gfxTest gfxTestZh: $(CORE)/ui/dual_pro.inc
-gfxTest: CFLAGS += -DCONFIG_FIELD_THEMES=1 -DUI_PRO2_SHARP=1
+gfxTest: CFLAGS += -DCONFIG_FIELD_THEMES=1 -DUI_PRO2_SHARP=1 -DUI_BLACKOUT_LIME=1
 gfxTest: gfxTest.c $(CORE)/ui/field_themes.inc $(UI) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Iout/gen -Wshadow -DGFX_INDEXED=1 -DGFX_MAX_ROWS=240u -DCONFIG_NET_WEBCTL=1 -o $@ gfxTest.c $(UI)
 
@@ -1014,7 +1014,7 @@ TESTS   += uiFlowTestSatellite uiFlowTestMesh
 # KE0TSE: the tactical themes' contrast (docs/spec/ui.md 8.1). Only the color table runs: what the file draws with isn't linked
 TESTS   += fieldThemeTest
 fieldThemeTest: fieldThemeTest.c $(CORE)/ui/field_themes.inc $(CORE)/ui/easy_read.inc $(wildcard $(CORE)/ui/*.h)
-	$(CC) $(UIFLAGS) -DCONFIG_FIELD_THEMES=1 -ffunction-sections -fdata-sections -o $@ fieldThemeTest.c -lm -Wl,--gc-sections
+	$(CC) $(UIFLAGS) -DUI_BLACKOUT_LIME=1 -DCONFIG_FIELD_THEMES=1 -ffunction-sections -fdata-sections -o $@ fieldThemeTest.c -lm -Wl,--gc-sections
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 \
