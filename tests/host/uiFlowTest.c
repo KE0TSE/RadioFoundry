@@ -73,6 +73,23 @@ typedef struct {
 #define TALK_BACK	"ok 7 3 down down down down down down down down down down ok long:back quick 7 ctx 3 5 ok "	// on, and A 3 / B 5
 
 static const flow_t flows[] = {
+#if CONFIG_FREQ_SEARCH
+#if CONFIG_RSSI_GRAPH && CONFIG_SPECTRUM_SCOPE
+#define TO_FSEARCH	"ok 6 up up up ok"
+	// Tools > Frequency search (radio-features.md 2.4), before the scope
+	{ "Frequency search opens from Tools and searches", "", TO_FSEARCH, "screen=fsearch fsearch=1 shows=Searching", 6, false },
+	{ "Frequency search: Use in VFO is off while nothing is found", TO_FSEARCH, "down down down ok",
+	  "screen=fsearch fsearch=1 vfo=0", 4, false },
+	{ "Frequency search: Use in VFO keeps the frequency and tone", TO_FSEARCH, "fsfound:446099800,d023,-3 down down down ok",
+	  "screen=home vfo=1 freq=446099800 mode=fm rxtone=D023N fsearch=0 toast=VFO_set", 4, false },
+	{ "Frequency search: a CTCSS tone shows", TO_FSEARCH, "fsfound:146550000,c1000,-42",
+	  "screen=fsearch shows=146.550 shows=100.0 shows=-42_dBm", 0, false },
+	{ "Frequency search: Back stops it", TO_FSEARCH, "back", "screen=tools fsearch=0 vfo=0", 1, false },
+	{ "Frequency search: dual watch waits while it searches", "quick 7", TO_FSEARCH " wait:3000",
+	  "screen=fsearch fsearch=1 dual=0", 7, false },
+	{ "Frequency search: dual watch back after it", "quick 7 " TO_FSEARCH " wait:3000", "back back wait:1500", "fsearch=0 dual=1", 3, false },
+#endif
+#endif
 #if CONFIG_SATELLITE_TLE
 #if CONFIG_SPECTRUM_SCOPE
 	// KE0TSE Tools > Spectrum scope, before the RSSI graph: the sweep's peak, zoom, peak hold, listen

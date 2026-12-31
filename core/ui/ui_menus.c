@@ -24,6 +24,9 @@
 #include "config.h"
 #include "hal_time.h"
 #include "radio/tones.h"
+#if CONFIG_FREQ_SEARCH
+#include "radio/freq_search.h"
+#endif
 #include "radio/sigtone.h"
 #include "radio/mic_gain.h"
 #include "radio/ref_trim.h"
@@ -6783,6 +6786,99 @@ void ui_crash_tick(uint32_t now_ms)
 #include "command_center.inc"
 #endif
 
+// ======================= Frequency search (Tools, radio-features.md 2.4) =======================
+// Opening it starts the search; leaving it stops it and the radio goes back to where it was, unless Use in VFO kept
+// what it found
+#if CONFIG_FREQ_SEARCH
+enum { FS_ROW_FREQ, FS_ROW_TONE, FS_ROW_SIGNAL, FS_ROW_USE, FS_ROW_AGAIN, FS_ROW_COUNT };
+
+static bool fs_kept;	// Use in VFO: leaving doesn't stop the search (it ended keeping the result)
+
+static uint16_t fs_count(void) { return FS_ROW_COUNT; }
+
+static void fs_item(uint16_t i, ui_item_t *it)
+{
+	static const tr_id_t names[] = { TRN(FSEARCH_LABEL_FREQUENCY, "Frequency"), TRN(FSEARCH_LABEL_TONE, "Tone"),
+		TRN(FSEARCH_LABEL_SIGNAL, "Signal"), TRN(FSEARCH_ROW_USE_IN_VFO, "Use in VFO"),
+		TRN(FSEARCH_ROW_SEARCH_AGAIN, "Search again") };
+	const radio_view_t *v = ui_view();
+	bool found = v->fs_state == FS_FOUND;
+	str_copy(it->label, sizeof it->label, tr(names[i]));
+	sbuf_t b;
+	sb_init(&b, it->value, sizeof it->value);
+	switch (i) {
+	case FS_ROW_FREQ:
+		if (v->fs_state == FS_COUNT || v->fs_hz == 0) {
+			sb_str(&b, TR(FSEARCH_STATE_SEARCHING, "Searching"));
+		} else {
+			sb_freq(&b, v->fs_hz);
+		}
+		break;
+	case FS_ROW_TONE:
+		if (v->fs_state == FS_TONE || v->fs_state == FS_PROBE) {
+			sb_str(&b, TR(FSEARCH_STATE_READING, "Reading"));
+		} else if (found) {
+			if (v->fs_tone.type == TONE_NONE)
+				sb_str(&b, TR(VALUE_NONE, "None"));
+			else
+				sb_tone(&b, &v->fs_tone);
+		}
+		break;
+	case FS_ROW_SIGNAL:
+		if (found) {
+			sb_i32(&b, v->fs_rssi);
+			sb_str(&b, " dBm");
+		}
+		break;
+	case FS_ROW_USE:
+		if (!found)
+			it->flags |= UI_ITEM_DIM;
+		break;
+	default:
+		break;
+	}
+}
+
+static void fs_select(uint16_t i, bool hold)
+{
+	(void)hold;
+	if (i == FS_ROW_USE && ui_view()->fs_state == FS_FOUND) {
+		ui_svc_freq_search(RFS_KEEP);
+		fs_kept = true;
+		ui_go_home();
+		ui_toast(TR(FSEARCH_TOAST_VFO_SET, "VFO set"));
+	} else if (i == FS_ROW_AGAIN) {
+		ui_svc_freq_search(RFS_START);
+	}
+}
+
+static const char *fs_body(void)
+{
+	return ui_view()->fs_state == FS_FOUND ? NULL : TR(FSEARCH_BODY_KEY_NEARBY, "Key the other radio close by and hold it");
+}
+
+static void fs_enter(void)
+{
+	fs_kept = false;
+	ui_svc_freq_search(RFS_START);
+}
+
+static void fs_leave(void)
+{
+	if (!fs_kept)
+		ui_svc_freq_search(RFS_STOP);
+	fs_kept = false;
+}
+
+static const ui_scr_def_t fs_screen = {
+	.name = "fsearch", .flags = SF_LIST | SF_FIELD, .prefix = TRN(TITLE_FREQ_SEARCH, "Frequency search"),
+	.hint = TRN(HINT_OK_PICK_BACK, "OK pick  Back"),
+	.count = fs_count, .item = fs_item, .select = fs_select, .body = fs_body, .enter = fs_enter, .leave = fs_leave,
+};
+#endif
+
+
+
 // ======================= Tools =======================
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
@@ -6790,7 +6886,7 @@ void ui_crash_tick(uint32_t now_ms)
 // Past Rooms, the eleventh row and later: no number key
 // KE0TSE: the Command Center moved to the first menu; its number stays taken here
 enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS,
-       T_SCOPE, T_RSSI_GRAPH, T_COMMAND, T_COUNT };
+       T_FREQ_SEARCH, T_SCOPE, T_RSSI_GRAPH, T_COMMAND, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6800,7 +6896,7 @@ static bool tool_shown(uint16_t i)
 		return offer_waiting();	// 0 on the keypad: only while another radio's zone waits
 #endif
 	return i != T_COMMAND && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER && (i != T_SATELLITE || CONFIG_SATELLITE_TLE) &&
-	       (i != T_ROOMS || CONFIG_YSF) && (i != T_SCOPE || CONFIG_SPECTRUM_SCOPE) &&
+	       (i != T_ROOMS || CONFIG_YSF) && (i != T_SCOPE || CONFIG_SPECTRUM_SCOPE) && (i != T_FREQ_SEARCH || CONFIG_FREQ_SEARCH) &&
 	       (i != T_RSSI_GRAPH || CONFIG_RSSI_GRAPH);
 }
 
@@ -6827,7 +6923,7 @@ static const char *tools_hint(void)
 	sbuf_t b;
 	sb_init(&b, hint, sizeof hint);
 	sb_str(&b, "1-");
-	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));	// "1-9": the zone offer's 0 isn't named
+	sb_chr(&b, (char)('0' + (last < 9 ? last : 9)));	// "1-9": the 0 isn't named
 	sb_str(&b, TR(TOOLS_HINT_OPEN_BACK, " open  Back"));
 	return hint;
 }
@@ -6848,7 +6944,7 @@ static void tools_item(uint16_t row, ui_item_t *it)
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
 					 TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
-					 TRN(WX_TITLE, "Rooms"), TRN(SCOPE_TITLE, "Spectrum scope"),
+					 TRN(WX_TITLE, "Rooms"), TRN(TITLE_FREQ_SEARCH, "Frequency search"), TRN(SCOPE_TITLE, "Spectrum scope"),
 					 TRN(RSSI_GRAPH_TITLE, "RSSI graph") };
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
@@ -6914,6 +7010,12 @@ static void tools_item(uint16_t row, ui_item_t *it)
 		if (!CONFIG_APRS)
 			it->flags |= UI_ITEM_DIM;
 		break;
+#if CONFIG_FREQ_SEARCH
+	case T_FREQ_SEARCH:
+		if (!ui_svc_freq_search_available())
+			it->flags |= UI_ITEM_DIM;
+		break;
+#endif
 #if CONFIG_SPECTRUM_SCOPE
 	case T_SCOPE:
 		if (!ui_svc_scope_available())
@@ -6955,6 +7057,14 @@ static void tools_select(uint16_t row, bool hold)
 	case T_POSITION: ui_push(CONFIG_GPS_SKY ? SCR_GPS : SCR_INFO, INFO_POSITION); break;
 #if CONFIG_RSSI_GRAPH
 	case T_RSSI_GRAPH: ui_push(SCR_RSSI_GRAPH, 0); break;
+#endif
+#if CONFIG_FREQ_SEARCH
+	case T_FREQ_SEARCH:
+		if (ui_svc_freq_search_available())
+			ui_push(SCR_FREQ_SEARCH, 0);
+		else
+			ui_toast(TR(WHY_FSEARCH_NOT_HERE, "Frequency search: not on this radio"));
+		break;
 #endif
 #if CONFIG_SPECTRUM_SCOPE
 	case T_SCOPE:
@@ -9049,5 +9159,8 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_COMMAND] = &command_screen, [SCR_MM_IDS] = &mm_ids_screen, [SCR_DISCONNECT] = &disconnect_screen,
 	[SCR_DUAL] = &ui_dual_screen, [SCR_DUAL_PICK] = &ui_dual_pick_screen,
 	[SCR_DUAL_ZONE] = &ui_dual_zone_screen,
+#endif
+#if CONFIG_FREQ_SEARCH
+	[SCR_FREQ_SEARCH] = &fs_screen,
 #endif
 };

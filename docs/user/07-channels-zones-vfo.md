@@ -545,6 +545,16 @@ codeplug would then share it. Details: [YSF, the radio ID](../spec/ysf.md#6-the-
 Press **OK**, **4**, then **OK** on the VFO row again ("Back to channels"). Or pick a zone or channel. A **VFO/MR** key
 or a side key set to "VFO/Channel" goes back to the channel you came from.
 
+### Frequency search
+
+**Tools > Frequency search** finds the frequency and CTCSS tone of a radio close by and puts them in the VFO. Where the row is missing or
+greyed out the radio doesn't have it.
+
+1. Open it. The screen shows **Searching**.
+2. Key the other radio about a meter away, on low power, and **hold it** until the tone shows. A radio that sweeps for it takes up to
+   half a minute to find the frequency, and as long again for the tone. Let go early and the tone is **None**.
+3. **Use in VFO** keeps both. **Search again** starts over. **Back** returns to the channel you came from, and so does PTT.
+
 ## Air band and FM broadcast
 
 Some radios also receive the aircraft band in AM and FM broadcast stations ([Radio reference](23-radios.md)). There is

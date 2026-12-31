@@ -156,6 +156,9 @@ bool uvf_afsk_begin(uint16_t hz, uint8_t level);
 bool uvf_afsk_tone(uint16_t hz);
 void uvf_afsk_end(void);
 extern const hal_afsk_t uvf_afsk;
+#if CONFIG_FREQ_SEARCH
+extern const hal_freq_search_t uvf_freq_search;	// KE0TSE: Tools > Frequency search (radio_uvf.c)
+#endif
 
 bool uvf_cal_load(void);
 // Calibration values interpolated at a frequency (Hz); returns false if no calibration is loaded (safe defaults filled)

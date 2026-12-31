@@ -60,6 +60,9 @@ typedef enum {
 #if CONFIG_RSSI_GRAPH
 	SCR_RSSI_GRAPH,			// Tools > RSSI graph (lyra XE1POC)
 #endif
+#if CONFIG_FREQ_SEARCH
+	SCR_FREQ_SEARCH,		// Tools > Frequency search (radio-features.md 2.4)
+#endif
 #if CONFIG_SPECTRUM_SCOPE
 	SCR_SCOPE,			// KE0TSE Tools > Spectrum scope
 #endif
@@ -135,7 +138,7 @@ typedef struct {
 	bool (*key)(const input_event_t *ev);		// screen keys before the list's own (true: used)
 	void (*draw)(void);				// own drawing instead of the list
 	void (*enter)(void);				// on push
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP || CONFIG_SPECTRUM_SCOPE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_APRS_MAP || CONFIG_SPECTRUM_SCOPE || CONFIG_FREQ_SEARCH
 	void (*leave)(void);				// on leaving the stack (BACK, Home, replaced)
 #endif
 	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)

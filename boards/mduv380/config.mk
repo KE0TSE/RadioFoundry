@@ -62,6 +62,14 @@ CONFIG_FIELD_THEMES ?= y
 # KE0TSE's build: the spectrum scope and the RSSI graph in Tools
 CONFIG_SPECTRUM_SCOPE ?= y
 CONFIG_RSSI_GRAPH ?= y
+# KE0TSE's build: NOAA weather alerts (docs/spec/noaa-alert.md) and MDC-1200 unit IDs (docs/spec/mdc1200.md), read from the FM copy
+# that APRS uses; MDC is sent with the RF chip's tone generator, as APRS is. Neither has run on a radio
+CONFIG_NOAA_ALERT ?= $(CONFIG_APRS_RX)
+CONFIG_MDC ?= $(CONFIG_APRS_AFSK)
+# Tools > Frequency search by sweeping with the scope's tune (the AT1846S has no known frequency counter): a box in the web
+# flasher's custom build. No tone readout: every standard CTCSS tone is tried, at once
+CONFIG_FREQ_SEARCH ?= n
+MCU_DEFS += -DFS_TONE_MS=1u -DFS_PROBE_FROM=0u -DFS_ROUND_HZ=50u
 # Room for them. Out: DMR Tier III trunking (about
 # 39 KB; ham DMR doesn't use it, and P25 trunking stays), satellite tracking (about 27 KB) and zone and channel sharing
 # (about 16 KB). CONFIG_<name>=y on the make line brings one back

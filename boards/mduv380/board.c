@@ -244,4 +244,7 @@ const board_t board = {
 #if CONFIG_APRS_AFSK
 	.afsk = &uvf_afsk,
 #endif
+#if CONFIG_FREQ_SEARCH
+	.freq_search = &uvf_freq_search,
+#endif
 };

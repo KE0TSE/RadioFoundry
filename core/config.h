@@ -286,6 +286,9 @@
 #ifndef CONFIG_NOAA_ALERT
 #define CONFIG_NOAA_ALERT		0	// KE0TSE: NOAA weather alerts (docs/spec/noaa-alert.md)
 #endif
+#ifndef CONFIG_FREQ_SEARCH
+#define CONFIG_FREQ_SEARCH		0	// Tools > Frequency search (docs/spec/radio-features.md 2.4)
+#endif
 #ifndef CONFIG_MDC
 #define CONFIG_MDC			0	// MDC-1200 unit IDs in FM (docs/spec/mdc1200.md)
 #endif
@@ -544,6 +547,9 @@
 
 #if CONFIG_SUBTONE && !CONFIG_FM
 #error "CONFIG_SUBTONE needs CONFIG_FM"
+#endif
+#if CONFIG_FREQ_SEARCH && !(CONFIG_SUBTONE && CONFIG_VFO)
+#error "CONFIG_FREQ_SEARCH needs CONFIG_SUBTONE and CONFIG_VFO"
 #endif
 #if (CONFIG_DMR_PRIVACY || CONFIG_DMR_TALKER_ALIAS || CONFIG_DMR_GPS || CONFIG_DMR_DATA_CORE || CONFIG_DMR_ROAMING || CONFIG_DMR_TRUNK || CONFIG_SFR || \
      CONFIG_HOTSPOT || CONFIG_DMR_UDP_COMPRESS || CONFIG_ZONE_SHARE) && !CONFIG_DMR

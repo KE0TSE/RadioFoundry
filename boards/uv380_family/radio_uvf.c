@@ -21,6 +21,9 @@
 #include "rf/at1846s/at1846s.h"
 #include "modem/hrc6000/hrc6000.h"
 #include "radio/ref_trim.h"
+#if CONFIG_FREQ_SEARCH
+#include "radio/freq_sweep.h"
+#endif
 #include "radio/pa_keyup.h"
 #include "radio/pa_sweep.h"
 #include "modem/hrc_common/hrc6000_dmr.h"
@@ -821,6 +824,9 @@ static void rx_retune(void)
 
 static void set_mode(radio_mode_t mode)
 {
+#if CONFIG_FREQ_SEARCH
+	freq_sweep_stop();
+#endif
 	radio_mode_t prev = r.mode;
 	r.mode = mode;
 	fifo_fm(false);
@@ -926,7 +932,7 @@ static bool ref_trim(int16_t ppb)
 }
 #endif
 
-#if CONFIG_SPECTRUM_SCOPE
+#if CONFIG_SPECTRUM_SCOPE || CONFIG_FREQ_SEARCH
 static bool scoped;	// KE0TSE: the AT1846S is on a spectrum scope point, not rx_tune_hz (scope_tune)
 #endif
 
@@ -944,7 +950,7 @@ static bool rx_set(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone, bool ke
 		dmr_disarm();
 	}
 	uint32_t tune = rx_tune(hz);
-#if CONFIG_SPECTRUM_SCOPE
+#if CONFIG_SPECTRUM_SCOPE || CONFIG_FREQ_SEARCH
 	scoped = false;	// a full tune below unless back (the same frequency as the last tune)
 #endif
 	bool back = keep && same && r.mode == RADIO_MODE_DMR && r.rf_tuned_hz == tune &&
@@ -997,6 +1003,9 @@ static bool rx_set(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone, bool ke
 
 static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 {
+#if CONFIG_FREQ_SEARCH
+	freq_sweep_stop();
+#endif
 	return rx_set(hz, bw, rx_tone, false);
 }
 
@@ -1008,6 +1017,9 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 	if (band == NULL || !band->tx) {
 		return false;
 	}
+#if CONFIG_FREQ_SEARCH
+	freq_sweep_stop();
+#endif
 	// Without calibration at the TX frequency there is no drive that gives a known power: no TX, as on every board.
 	// Before fifo_fm: a refusal leaves the receiver's beep path, so the deny tone plays
 	uvf_cal_point_t cal;
@@ -1184,6 +1196,12 @@ static void status(radio_status_t *st)
 		*st = r.last_status;	// keep I2C3 free for the per-burst switching / the AFSK tone switching
 		return;
 	}
+#if CONFIG_FREQ_SEARCH
+	if (freq_sweep_running()) {	// not on the channel
+		*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX };
+		return;
+	}
+#endif
 	uint8_t rssi, noise;
 	uint16_t flags, value;
 	at1846s_tone_t type = rf_tone(&r.rx_tone, &value);
@@ -1204,7 +1222,7 @@ static void status(radio_status_t *st)
 	r.last_status = *st;
 }
 
-#if CONFIG_SPECTRUM_SCOPE
+#if CONFIG_SPECTRUM_SCOPE || CONFIG_FREQ_SEARCH
 // KE0TSE the spectrum scope (hal_radio_t.scope_tune / scope_level / scope_end, radio/scope.h): the AT1846S alone to
 // the point, with the channel's bandwidth, mode and receive offset; the RX supply, tone and audio path stay as rx() set
 // them. Only points in the channel's band: the other band's front end is off, so its points read nothing. The core
@@ -1247,6 +1265,69 @@ static void scope_end(void)
 	if (r.mode == RADIO_MODE_DMR) {
 		stm32_hrc_dmr_rx_restart();
 	}
+}
+#endif
+
+#if CONFIG_FREQ_SEARCH
+// KE0TSE: Tools > Frequency search (docs/spec/radio-features.md 2.4). The AT1846S has no frequency counter that is known, so the
+// receiver is swept as the scope's is, one point a call of rx_watch. The ranges handhelds use most come first
+static const freq_sweep_range_t search_ranges[] = {
+	{ 144000000, 148000000 }, { 440000000, 470000000 }, { 420000000, 439975000 }, { 148025000, 174000000 },
+	{ 136000000, 143975000 }, { 400000000, 419975000 }, { 470025000, 480000000 },
+};
+
+// The scope's tune, in either band: the other one's receiver supply first. scope_end brings the channel's back
+static bool search_tune(uint32_t hz)
+{
+	if (r.tx_on || r.asleep || r.afsk || !r.rx_valid || find_band(hz) == NULL) {
+		return false;
+	}
+	bool uhf = hz >= UHF_MIN_HZ;
+	if (uhf != r.rx_uhf) {
+		scoped = true;
+		rx_supply(true, uhf);
+		r.rx_uhf = uhf;
+	}
+	return scope_tune(hz);
+}
+
+// Neither time is measured: how soon after a tune the chip's level follows a strong signal
+static const freq_sweep_board_t search_sweep = {
+	.tune = search_tune, .level = scope_level, .end = scope_end, .ranges = search_ranges,
+	.count = sizeof search_ranges / sizeof search_ranges[0], .settle_ms = 15, .near_ms = 50,
+};
+
+static bool search_available(void)
+{
+	return true;
+}
+
+static bool search_start(void)
+{
+	if (r.tx_on || r.mode != RADIO_MODE_FM) {
+		return false;
+	}
+	freq_sweep_start(&search_sweep, hal_millis());
+	freq_sweep_step(hal_millis());	// silent from here
+	return true;
+}
+
+// No readout of which tone is heard: the core tries the standard ones on the receiver's tone squelch
+static bool search_tone(fs_tone_read_t *out)
+{
+	(void)out;
+	return false;
+}
+
+const hal_freq_search_t uvf_freq_search = {
+	.available = search_available, .count_start = search_start, .count_poll = freq_sweep_poll,
+	.count_stop = freq_sweep_stop, .tone = search_tone,
+};
+
+static uint8_t rx_watch(void)
+{
+	uint8_t next = freq_sweep_step(hal_millis());
+	return next != 0 ? next : 25u;
 }
 #endif
 
@@ -1422,6 +1503,11 @@ static void rx_sleep(bool sleep)
 	if ((r.mode != RADIO_MODE_FM && r.mode != RADIO_MODE_DMR) || r.tx_on || !r.rx_valid || sleep == r.asleep) {
 		return;
 	}
+#if CONFIG_FREQ_SEARCH
+	if (sleep && freq_sweep_running()) {
+		return;
+	}
+#endif
 	if (sleep) {
 		count(at1846s_set_state(&r.rf, AT1846S_STATE_IDLE));
 		rx_supply(false, false);
@@ -1488,6 +1574,9 @@ const hal_radio_t uvf_radio = {
 	.scope_tune = scope_tune,
 	.scope_level = scope_level,
 	.scope_end = scope_end,
+#if CONFIG_FREQ_SEARCH
+	.rx_watch = rx_watch,
+#endif
 #endif
 };
 

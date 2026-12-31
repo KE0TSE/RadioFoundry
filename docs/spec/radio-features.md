@@ -220,6 +220,38 @@ own, and draws the reference level and range the user picks. Leaving the screen 
 **Open points, for the bench.** The shortest dwell that still gives a settled level on each chip; whether DMR receive
 must wait longer after the scope ends; the level's accuracy at the band edges.
 
+### 2.4 Frequency search (CONFIG_FREQ_SEARCH)
+
+Tools > **Frequency search** finds the frequency of a transmitter close by, and its tone, and offers them to the VFO. From RadioFoundry's
+later work, with a sweep for radios without a frequency counter. Receive only. Off unless a board turns it on (the Ailunce HD2, by
+sweeping, not run on the radio).
+
+**The board's side** (`board.freq_search`, `hal/hal_freq_search.h`): `count_start`, `count_poll` and `count_stop` find the strongest
+carrier; `tone` reads the tone or code of the tuned one, or answers false; `attenuate` (optional) takes the gain down while the tone is read.
+
+| Step | What happens |
+|---|---|
+| START | A scan stops. The radio goes to the VFO in FM without a tone, and where it was is kept. The speaker is silent until the result |
+| Count | Two counts in a row within 1 kHz are a candidate. A counter counts through the tuned band's input, so after 6 that don't agree the VFO moves to the next band |
+| Check | 150 ms after the tune the level there must be -80 dBm or more |
+| Harmonic | Half and a third of the count are tried too. One that is 10 dB stronger is the carrier |
+| Tone | `tone()` every 100 ms for up to `FS_TONE_MS`: a DCS code read twice, else the middle CTCSS reading |
+| Probe | Without a reading: each standard CTCSS tone above `FS_PROBE_FROM` in turn on the receiver's own tone squelch, 0.7 s each. The other radio gone for a second ends it with no tone |
+| KEEP, STOP | Use in VFO keeps the frequency, and the tone both ways. Back restores the VFO and the channel. So does PTT, before it keys: the radio never transmits on a frequency that the search tuned |
+
+**The sweep** (`core/radio/freq_sweep.c`) is a count for a board with the scope's hooks (2.3). It tunes one point, comes back `settle_ms`
+later to read it and tunes the next, so nothing waits in the radio task. The pass takes 25 kHz steps over the board's ranges, in their
+order, and ends early once a signal of -50 dBm or more is falling again. Around the strongest point 13 levels in 6.25 kHz steps, 30 ms
+each, give the middle between the filter's two sides, which goes to the nearest channel: 12.5 kHz steps first, then the nearer of
+5 and 6.25 kHz ones. The second count is one look at the same place. A signal between two grids, as on a 7.5 kHz one, is up to
+2.5 kHz off.
+
+On the HD2: 144-148 and 420-470 MHz first, then the rest of 136-174 and 400-480, at 5 ms a point: 0.8 s, 11 s, and 24 s for a full pass.
+It has no tone readout, so every CTCSS tone is probed, up to 35 s, and **a DCS code isn't found**: the result says None.
+
+**Open, for the bench.** Whether 5 ms is enough for the RF chip's level to follow (`HD2_SEARCH_SETTLE_MS`), and whether the radio
+hears signals of its own that are stronger than -80 dBm.
+
 ## 3. FM transmit extras
 
 ### 3.1 Busy channel lockout and TX inhibit
