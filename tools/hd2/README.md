@@ -160,6 +160,15 @@ cable connected or removed. Live diagnostics confirmed the FM gain changed
 from step 10 to step 16 and that PTB4 and PTB10 could be driven to both levels.
 The radio stayed powered throughout the pin tests.
 
+The `HD2_DMR_AF_TEST=y` build can cycle the HR_C7000's codec analog power
+from idle FM. In DebugLink, write `1` to chip 2, page 0, register 2, then read
+that register for the result. The low byte reports pending (`1`), running
+(`2`), refused (`3`), verified (`4`), or failed (`5`). Bits 15–8, 23–16, and
+31–24 contain the codec mode readbacks before power-down, during power-down,
+and after wake. The radio task restores the codec registers before returning.
+FM routing stays open through the test. The diagnostic controls the internal
+codec and leaves the external amplifier supply alone.
+
 ### DMR simplex with normal channel settings
 
 Use `HD2_DMR_TX=y` with `HD2_TEST19=y` to select the general DMR simplex

@@ -238,6 +238,8 @@ static bool analog_selected, gate_open, b4_low;
 #if CONFIG_DEBUGLINK && CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
 static bool pcm_b4_high;
 static uint8_t pcm_gain_db;
+enum { CODEC_CYCLE_PENDING = 1, CODEC_CYCLE_BUSY, CODEC_CYCLE_REFUSED, CODEC_CYCLE_OK, CODEC_CYCLE_FAILED };
+static volatile uint32_t codec_cycle_result;
 #endif
 static uint32_t fm_opens, fm_closes, last_close, brief_gaps;
 enum { KEEP_AMP = 1, KEEP_GATE, BOTH_SWITCH, GATE_ONLY, SOURCE_SQL, SOURCE_FIXED, GAIN_SQL, STAGED_SQL, CHIP_SQL };
@@ -520,6 +522,60 @@ static bool tx(uint32_t frequency, radio_bw_t bandwidth, uint8_t level, const su
 }
 #endif
 
+#if CONFIG_DEBUGLINK && CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+static bool codec_cycle_ready(void)
+{
+	return !shutting_down && selected == RADIO_MODE_FM && signal_valid && !pcm_active &&
+	       radio_get_state() == RS_IDLE && hrc_pin_read(HD2_PIN_PTT) &&
+	       (modem.audio_ctl & (C7_AUDIO_PCM_MIC | C7_AUDIO_RING_PLAY)) == 0;
+}
+
+// Run on the radio task so no PTT or tune can start during the power cycle.
+// HR_C7000 User Guide, sections 6.4.2 and 6.5.2.12. Leave the FM speaker route alone.
+static void codec_power_cycle(void)
+{
+	enum { POWER_DOWN = 1u << 0, SLEEP = 1u << 1, STANDBY = 1u << 4, SOFT_MUTE = 1u << 7 };
+	static const uint8_t regs[] = { C7_CODEC_CR_DAC, C7_CODEC_CR_ADC, C7_CODEC_AICR_DAC, C7_CODEC_AICR_ADC };
+	codec_cycle_result = CODEC_CYCLE_BUSY;
+	uint8_t active = hrc7000_codec_rd(&modem, C7_CODEC_CR_VIC);
+	if (!codec_cycle_ready() || (active & (POWER_DOWN | SLEEP)) != 0) {
+		codec_cycle_result = CODEC_CYCLE_REFUSED;
+		return;
+	}
+	uint8_t saved[sizeof regs];
+	for (size_t i = 0; i < sizeof regs; ++i)
+		saved[i] = hrc7000_codec_rd(&modem, regs[i]);
+	hrc7000_codec_mute(&modem, true, true);
+	hal_delay_ms(25);
+	uint8_t down = active | SLEEP | POWER_DOWN;
+	hrc7000_codec_wr(&modem, C7_CODEC_CR_VIC, down);
+	for (size_t i = 0; i < sizeof regs; ++i)
+		hrc7000_codec_wr(&modem, regs[i], hrc7000_codec_rd(&modem, regs[i]) | STANDBY);
+	hal_delay_ms(350);
+	uint8_t observed = hrc7000_codec_rd(&modem, C7_CODEC_CR_VIC);
+	bool ok = observed == down;
+	for (size_t i = 0; i < sizeof regs; ++i)
+		ok &= (hrc7000_codec_rd(&modem, regs[i]) & STANDBY) != 0;
+
+	hrc7000_codec_wr(&modem, C7_CODEC_CR_VIC, active | SLEEP);
+	hal_delay_ms(100);
+	hrc7000_codec_wr(&modem, C7_CODEC_CR_VIC, active);
+	hrc7000_codec_wr(&modem, C7_CODEC_AICR_DAC, saved[2]);
+	hrc7000_codec_wr(&modem, C7_CODEC_AICR_ADC, saved[3]);
+	hrc7000_codec_wr(&modem, C7_CODEC_CR_DAC, saved[0] | SOFT_MUTE);
+	hrc7000_codec_wr(&modem, C7_CODEC_CR_ADC, saved[1] | SOFT_MUTE);
+	hal_delay_ms(100);
+	hrc7000_codec_wr(&modem, C7_CODEC_CR_DAC, saved[0]);
+	hrc7000_codec_wr(&modem, C7_CODEC_CR_ADC, saved[1]);
+	uint8_t restored = hrc7000_codec_rd(&modem, C7_CODEC_CR_VIC);
+	ok &= restored == active;
+	for (size_t i = 0; i < sizeof regs; ++i)
+		ok &= hrc7000_codec_rd(&modem, regs[i]) == saved[i];
+	codec_cycle_result = (ok ? CODEC_CYCLE_OK : CODEC_CYCLE_FAILED) |
+		((uint32_t)active << 8) | ((uint32_t)observed << 16) | ((uint32_t)restored << 24);
+}
+#endif
+
 static void status(radio_status_t *result)
 {
 	static uint32_t last_check;
@@ -540,6 +596,10 @@ static void status(radio_status_t *result)
 		hd2_fm_poll(&transmitter, &receiver, &hw);
 #endif
 	signal_valid = hd2_receiver_status(&receiver, result);
+#if CONFIG_DEBUGLINK && CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
+	if (codec_cycle_result == CODEC_CYCLE_PENDING)
+		codec_power_cycle();
+#endif
 	sync_audio(want_audio);
 	// Refresh readbacks on the RF task, never on the UI task.
 	if (signal_valid && selected == RADIO_MODE_FM && hal_millis() - last_check >= 500u) {
@@ -617,10 +677,20 @@ static bool diag_line(uint8_t i, char *buf, uint8_t len)
 #if CONFIG_DEBUGLINK
 #if CONFIG_DIAG && CONFIG_DMR && defined(HD2_DMR_AF_TEST)
 // Chip 1 exposes the modem registers used by the HD2 AF and speaker tests.
-// Chip 2 holds the bench settings for the PCM speaker route.
+// Chip 2 holds the bench settings for PCM playback and the codec power-cycle test.
 static bool dmr_bench_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *value, bool write)
 {
 	uint16_t offset = ((uint16_t)page << 8) | reg;
+	if (chip == 2 && page == 0 && reg == 2) {
+		if (write) {
+			if (*value != 1 || !codec_cycle_ready() || codec_cycle_result == CODEC_CYCLE_PENDING ||
+			    codec_cycle_result == CODEC_CYCLE_BUSY)
+				return false;
+			codec_cycle_result = CODEC_CYCLE_PENDING;
+		}
+		*value = codec_cycle_result;
+		return true;
+	}
 	bool audio_setting = chip == 2 && page == 0 && reg <= 1;
 	bool modem_setting = chip == 1 &&
 		(offset == C7_RF_MODE || offset == C7_PHASE_OUT || offset == C7_LINEOUT_CTRL ||
