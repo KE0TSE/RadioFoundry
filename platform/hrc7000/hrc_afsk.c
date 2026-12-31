@@ -48,6 +48,31 @@ static bool irq_set;
 static int16_t chunk[C7_PROMPT_CHUNK];
 static bool pending;
 
+// Steady tones instead of a packet's (hrc_afsk_tone). Their amplitude moves in steps: no clicks
+static volatile bool steady;
+static volatile uint32_t tone_step[2];	// phase a sample; [1] 0: one tone
+static volatile int16_t tone_peak;
+static uint32_t tone_phase[2];
+static int32_t tone_amp;
+#define TONE_SLEW	50	// a sample: 4 ms to 1600
+
+static void steady_chunk(void)
+{
+	uint32_t a = tone_step[0], b = tone_step[1];
+	int32_t peak = tone_peak;
+	for (unsigned i = 0; i < C7_PROMPT_CHUNK; i++) {
+		int32_t d = peak - tone_amp;
+		tone_amp += d > TONE_SLEW ? TONE_SLEW : d < -TONE_SLEW ? -TONE_SLEW : d;
+		int32_t s = afsk_sine(tone_phase[0]);
+		if (b != 0) {
+			s = (s + afsk_sine(tone_phase[1])) / 2;	// each at half: the sum stays within the peak
+		}
+		chunk[i] = (int16_t)(s * tone_amp / 32767);
+		tone_phase[0] += a;
+		tone_phase[1] += b;
+	}
+}
+
 static void fill(void)
 {
 	for (;;) {
@@ -55,13 +80,17 @@ static void fill(void)
 			if (done) {
 				return;
 			}
-			size_t n = afsk_mod(&mod, tones, nbits, amp, chunk, C7_PROMPT_CHUNK);
-			if (n == 0) {
-				done = true;
-				return;
-			}
-			for (size_t i = n; i < C7_PROMPT_CHUNK; i++) {
-				chunk[i] = 0;
+			if (steady) {
+				steady_chunk();
+			} else {
+				size_t n = afsk_mod(&mod, tones, nbits, amp, chunk, C7_PROMPT_CHUNK);
+				if (n == 0) {
+					done = true;
+					return;
+				}
+				for (size_t i = n; i < C7_PROMPT_CHUNK; i++) {
+					chunk[i] = 0;
+				}
 			}
 			pending = true;
 		}
@@ -140,6 +169,22 @@ static bool route(bool on)
 	return true;
 }
 
+// The FIFO filled, then its timer
+static void run(void)
+{
+	done = false;
+	pending = false;
+	drain = 0;
+	if (!irq_set) {
+		hrc_irq_register(AFSK_IRQ, tick);
+		hrc_irq_enable(AFSK_IRQ, true);
+		irq_set = true;
+	}
+	fill();
+	busy = true;
+	hrc_timer_periodic(HRC_AFSK_TIMER, TICK_US);
+}
+
 static bool tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark, uint16_t space, uint8_t level)
 {
 	if (modem == NULL || busy || n == 0 || baud != AFSK_BAUD || mark != AFSK_MARK_HZ || space != AFSK_SPACE_HZ) {
@@ -153,17 +198,27 @@ static bool tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark,
 	int32_t a = (int32_t)level * hooks->amp_per_level;
 	amp = (int16_t)(a > 32000 ? 32000 : a);
 	afsk_mod_init(&mod, 8000u);
-	done = false;
-	pending = false;
-	drain = 0;
-	if (!irq_set) {
-		hrc_irq_register(AFSK_IRQ, tick);
-		hrc_irq_enable(AFSK_IRQ, true);
-		irq_set = true;
+	steady = false;
+	run();
+	return true;
+}
+
+bool hrc_afsk_tone(uint16_t hz1, uint16_t hz2, int16_t peak)
+{
+	if (modem == NULL || (busy && !steady) || (!busy && !route(true))) {
+		return false;
 	}
-	fill();
-	busy = true;
-	hrc_timer_periodic(HRC_AFSK_TIMER, TICK_US);
+	uint32_t s = hrc_irq_save();
+	tone_step[0] = (uint32_t)(((uint64_t)hz1 << 32) / 8000u);
+	tone_step[1] = (uint32_t)(((uint64_t)hz2 << 32) / 8000u);
+	tone_peak = peak;
+	hrc_irq_restore(s);
+	if (!busy) {
+		tone_phase[0] = tone_phase[1] = 0;
+		tone_amp = 0;
+		steady = true;
+		run();
+	}
 	return true;
 }
 

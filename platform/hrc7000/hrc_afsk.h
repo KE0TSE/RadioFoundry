@@ -31,6 +31,11 @@ void hrc_afsk_attach(hrc7000_t *modem, const hrc_afsk_board_t *board);
 // Receive works only with CONFIG_APRS_RX and the DMR glue's system interrupt (CONFIG_DMR); otherwise rx_start is NULL
 extern const hal_afsk_t hrc_afsk;
 
+// Steady audio on the same route, for a board that sends tones within a voice transmission: one tone or a pair (hz2 0: one)
+// until hrc_afsk.tx_stop(). peak: the PCM peak of the whole, a pair's sum too. Called again it changes the tones without a
+// break, peak 0 leaves a silent carrier. False: a packet goes out, or tx_route refused. Task level, one task
+bool hrc_afsk_tone(uint16_t hz1, uint16_t hz2, int16_t peak);
+
 // For a modem_tx board, the modem's half of tx_route (task level). On: the modem's FM transmitter (wide: 25 kHz) plays
 // the prompt FIFO, the microphone's input zeroed in the codec's mix, ring play held on for the tones whatever the
 // speaker PCM asks (hrc_audio_pcm_ring_tones). Off: ring play back to the speaker PCM's and the codec back; the board

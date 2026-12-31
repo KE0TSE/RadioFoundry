@@ -29,6 +29,11 @@ static uint32_t phase_inc(uint32_t hz, uint32_t rate)
 	return (uint32_t)(((uint64_t)hz << 32) / rate);
 }
 
+int16_t afsk_sine(uint32_t phase)
+{
+	return sine[phase >> 24];
+}
+
 void afsk_mod_init(afsk_mod_t *m, uint32_t rate)
 {
 	memset(m, 0, sizeof(*m));

@@ -35,6 +35,7 @@ typedef struct {
 } afsk_mod_t;
 
 void afsk_mod_init(afsk_mod_t *m, uint32_t rate);
+int16_t afsk_sine(uint32_t phase);	// full scale 32767, phase 2^32 = one turn
 // Audio for bits [m->bit, nbits) of tones, up to max samples at amplitude amp. Returns the samples written; call
 // again until it returns 0
 size_t afsk_mod(afsk_mod_t *m, const uint8_t *tones, uint32_t nbits, int16_t amp, int16_t *out, size_t max);
