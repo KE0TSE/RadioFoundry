@@ -1394,6 +1394,8 @@ static const flow_t flows[] = {
 	{ "A APRS map tracking comes back after PTT", MAP "1 aprs:drop", "wait:2000", "aprslisten=1", 1, false },
 	{ "A APRS map notice for a packet", MAP "2 wait:5000", "aprs:packet", "toast=APRS_Q4WABC-15", 1, false },
 	{ "A APRS map side key", "", "aprsmapkey", "screen=aprs-map", 1, false },
+	{ "A street map whole: no notice", "aprs:street " MAP "2", "wait:3000", "shows=Ring_20_km toast=", 0, false },
+	{ "A street map damaged says so", "aprs:streetbad " MAP "2", "wait:1000", "toast=Street_map_damaged shows=Ring_20_km", 0, false },
 #undef MAP
 #endif
 	{ "A new APRS message appears independently of DMR format", "", "ok 2", "shows=New_APRS_message", 2, false },

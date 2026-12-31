@@ -123,6 +123,21 @@ On a DMR channel, a DMR APRS position another radio sends (some makes send it as
 is listed under the sender's callsign when its DMR ID is in the radio's DMR ID database, else under the DMR ID. This
 works whatever the receive setting. **Stations heard** shows the station and when it was heard, not its position.
 
+## The APRS map
+
+**APRS > APRS map** draws the stations heard around you, with you in the middle. Pick **1 APRS tracking** to listen on the APRS
+frequency while the map is open, or **2 My position** to stay on your channel. **3** zooms in, **1** zooms out,
+**2 4 6 8** move and **5** returns to you.
+
+You can put a street map behind it:
+
+1. In the Codeplug Editor open the **Map** tab, find your town and pick a radius.
+2. Select **Build map** and check the picture and the size.
+3. Connect the radio and select **Write map to radio**. The channels and settings are not touched.
+
+The more you zoom in, the more roads show. Without a street map the radio draws distance rings instead. The map
+shares the memory of the DMR ID database, so the editor tells you when the database has to shrink first.
+
 ## Triggers
 
 Automatic beacons go out at the interval, or with SmartBeaconing by speed and turns. Never more often than every

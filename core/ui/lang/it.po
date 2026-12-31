@@ -1188,6 +1188,11 @@ msgid "0 tracking on / off"
 msgstr "0 tracciamento sì / no"
 
 #: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_LEGEND_OSM"
+msgid "Map: OpenStreetMap"
+msgstr "Mappa: OpenStreetMap"
+
+#: core/ui/ui_aprs_map.c
 msgctxt "APRS_MAP_EMPTY_NO_POSITION"
 msgid "No position yet"
 msgstr "Ancora nessuna posizione"
@@ -1226,6 +1231,11 @@ msgstr "SK1 SK2 zoom  5 centro  Indietro"
 msgctxt "APRS_MAP_TOAST_NO_STATIONS"
 msgid "No stations with a position"
 msgstr "Nessuna stazione con posizione"
+
+#: core/ui/ui_aprs_map.c
+msgctxt "APRS_MAP_TOAST_DAMAGED"
+msgid "Street map damaged: write it again"
+msgstr "Mappa danneggiata: riscrivila"
 
 #: core/ui/ui_dual.c core/ui/ui_screens.c
 msgctxt "HOME_CHIP_AIR_BAND_AM"

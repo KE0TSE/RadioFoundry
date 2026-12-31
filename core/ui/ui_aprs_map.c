@@ -8,7 +8,7 @@
 // arrows pan, 5 centers on us again, OK steps through the stations nearest first, a long OK opens the focused one's
 // page, 0 switches between tracking and my position, Back closes. PTT talks on the channel (tracking ends while it
 // is held and comes back after). It opens zoomed to show every station; nothing is kept between openings, and every
-// draw reads the station list again
+// draw reads the station list again. With a street map in the data flash (aprs-map.md 6) the roads are drawn under it
 #include "config.h"
 #if CONFIG_APRS_MAP
 #include <string.h>
@@ -17,6 +17,8 @@
 #include "fmt.h"
 #include "i18n.h"
 #include "radio/radio.h"
+#include "aprs/aprs_map.h"
+#include "codeplug/codeplug.h"
 
 enum { PH_CHOOSE, PH_MAP };
 enum { MODE_TRACK, MODE_POS };
@@ -39,6 +41,29 @@ static struct {
 	uint32_t off_ms;		// tracking wanted but the radio wasn't listening since (0: listening)
 	char focus[AX25_CALL_LEN + 4];	// the focused station's call ("" none)
 } m;
+
+// The street map: found again when the codeplug changes (the Codeplug Editor's write ends in one). Drawn once its header
+// makes sense, its checksum read meanwhile, a part each tick
+#define CHECK_BYTES	8192u
+enum { ST_UNKNOWN, ST_NONE, ST_CHECKING, ST_OK };
+static aprs_map_t street;
+static uint8_t street_st;
+static uint32_t street_serial, street_off, street_crc;
+
+static void street_find(void)
+{
+	uint32_t serial = codeplug_serial();
+	if (street_st != ST_UNKNOWN && serial == street_serial)
+		return;
+	street_serial = serial;
+	street_off = street_crc = 0;
+	street_st = aprs_map_open(&street, ui_svc_map_read) ? ST_CHECKING : ST_NONE;
+}
+
+static bool street_on(void)
+{
+	return street_st >= ST_CHECKING;
+}
 
 static char notice[48];	// the toast keeps the pointer
 
@@ -141,6 +166,80 @@ static bool station_en(const aprs_station_t *s, int32_t *e, int32_t *n, uint32_t
 	if (deg != NULL)
 		*deg = b;
 	return true;
+}
+
+// The view on the street map: its center in the map's meters, and how those become pixels
+typedef struct {
+	int32_t x, y, scale;
+	int r, cx, cy;
+} view_t;
+
+static void to_px(const view_t *v, int32_t x, int32_t y, int *px, int *py)
+{
+	*px = v->cx + (int)((int64_t)(x - v->x) * v->r / v->scale);
+	*py = v->cy - (int)((int64_t)(y - v->y) * v->r / v->scale);
+}
+
+static void line(int x0, int y0, int x1, int y1, bool wide, color_t c)
+{
+	int dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y1 - y0 : y0 - y1;
+	int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx - dy;
+	bool flat = dx > dy;
+	for (;;) {
+		gfx_pixel(x0, y0, c);
+		if (wide)
+			gfx_pixel(x0 + (flat ? 0 : 1), y0 + (flat ? 1 : 0), c);
+		if (x0 == x1 && y0 == y1)
+			return;
+		int e2 = 2 * e;
+		if (e2 > -dy) {
+			e -= dy;
+			x0 += sx;
+		}
+		if (e2 < dx) {
+			e += dx;
+			y0 += sy;
+		}
+	}
+}
+
+// Few colors: a 16-color panel's palette is shared with the rest of the screen
+static color_t road_color(uint8_t cls)
+{
+	bool lt = light_bg();
+	if (!colored())
+		return cls <= APRS_MAP_PRIMARY ? ui_col.dim : ui_col.line;
+	switch (cls) {
+	case APRS_MAP_MOTORWAY: case APRS_MAP_TRUNK: return RGB565(0xE8, 0x80, 0x34);
+	case APRS_MAP_PRIMARY: return lt ? RGB565(0xC0, 0x90, 0x00) : RGB565(0xF0, 0xC4, 0x50);
+	case APRS_MAP_SECONDARY: case APRS_MAP_TERTIARY: return ui_col.dim;
+	case APRS_MAP_RIVER: case APRS_MAP_STREAM: case APRS_MAP_WATER: return RGB565(0x40, 0x8C, 0xE6);
+	case APRS_MAP_PARK: return RGB565(0x28, 0x90, 0x50);
+	default: return ui_col.line;
+	}
+}
+
+static void road(void *ctx, uint8_t cls, int32_t ax, int32_t ay, int32_t bx, int32_t by)
+{
+	const view_t *v = ctx;
+	int x0, y0, x1, y1;
+	to_px(v, ax, ay, &x0, &y0);
+	to_px(v, bx, by, &x1, &y1);
+	int w = gfx_width(), h = gfx_height();
+	if ((x0 < 0 && x1 < 0) || (y0 < 0 && y1 < 0) || (x0 >= w && x1 >= w) || (y0 >= h && y1 >= h))
+		return;
+	// the editor keeps segments within a cell or two: a longer one isn't its work, and would take the UI's time
+	if (x0 < -4096 || x0 > 4096 || y0 < -4096 || y0 > 4096 || x1 < -4096 || x1 > 4096 || y1 < -4096 || y1 > 4096)
+		return;
+	line(x0, y0, x1, y1, cls <= APRS_MAP_PRIMARY && v->scale / v->r < 64, road_color(cls));
+}
+
+static void draw_streets(const view_t *v, int w, int h)
+{
+	int32_t per = v->scale / v->r;	// meters a pixel
+	int32_t hw = (int32_t)((int64_t)w * v->scale / (2 * v->r)) + 1, hh = (int32_t)((int64_t)h * v->scale / (2 * v->r)) + 1;
+	uint8_t k = per >= 110 ? 0 : per >= 33 ? 1 : 2;	// how much detail a pixel holds
+	(void)aprs_map_walk(&street, ui_svc_map_read, k, v->x - hw, v->y - hh, v->x + hw, v->y + hh, road, (void *)v);
 }
 
 // The zoom that shows every station with a position (the widest when one is farther), 10 km when there is none
@@ -276,12 +375,27 @@ static void draw_map(int y)
 	bool have_view = ui_svc_aprs_view(&av);
 	bool us = have_view && av.pos_valid;
 	color_t st_c = station_color();
+	// On the street map without our own position: the map's middle
+	bool map = plot && street_on();
+	view_t v = { .scale = (int32_t)scale, .r = r, .cx = cx, .cy = cy };
+	if (map) {
+		if (us)
+			aprs_map_xy(&street, av.lat, av.lon, &v.x, &v.y);
+		else
+			v.x = (int32_t)(street.width / 2u), v.y = (int32_t)(street.height / 2u);
+		v.x += m.pan_e;
+		v.y += m.pan_n;
+	}
 	if (plot) {
 		gfx_clip(0, y, w, area);
-		circle(cx, cy, r, ui_col.line);
-		circle(cx, cy, r / 2, ui_col.line);
-		gfx_hline(cx - r, cy, 2 * r + 1, ui_col.line);
-		gfx_vline(cx, cy - r, 2 * r + 1, ui_col.line);
+		if (map)
+			draw_streets(&v, w, area);
+		circle(cx, cy, r, map ? ui_col.dim : ui_col.line);
+		if (!map) {
+			circle(cx, cy, r / 2, ui_col.line);
+			gfx_hline(cx - r, cy, 2 * r + 1, ui_col.line);
+			gfx_vline(cx, cy - r, 2 * r + 1, ui_col.line);
+		}
 		gfx_text(ui_layout.tiny, cx + 3, cy - r, "N", ui_col.dim);
 	}
 	uint8_t n_pos = 0, n_all = 0;
@@ -294,10 +408,19 @@ static void draw_map(int y)
 		int32_t e, n;
 		uint32_t d;
 		uint16_t b;
-		if (!us || !station_en(&s, &e, &n, &d, &b))
+		bool ranged = us && station_en(&s, &e, &n, &d, &b);
+		int64_t dx, dy;
+		if (map && s.has_pos) {	// where it is on the roads: the bearing's whole degrees are too coarse for them
+			aprs_map_xy(&street, s.lat, s.lon, &e, &n);
+			dx = ((int64_t)e - v.x) * r / (int64_t)scale;
+			dy = ((int64_t)n - v.y) * r / (int64_t)scale;
+		} else if (ranged) {
+			dx = (int64_t)(e - m.pan_e) * r / (int64_t)scale;
+			dy = (int64_t)(n - m.pan_n) * r / (int64_t)scale;
+		} else {
 			continue;
+		}
 		n_pos++;
-		int64_t dx = (int64_t)(e - m.pan_e) * r / (int64_t)scale, dy = (int64_t)(n - m.pan_n) * r / (int64_t)scale;
 		bool out = dx * dx + dy * dy > (int64_t)r * r;
 		if (out) {	// on the ring, hollow: which way it is
 			int64_t len = (int64_t)isqrt64((uint64_t)(dx * dx + dy * dy));
@@ -318,9 +441,11 @@ static void draw_map(int y)
 		if (is_focus) {
 			if (plot)
 				circle(px, py, 6, ui_col.fg);
-			focused = true;
-			f_dist = d;
-			f_deg = b;
+			focused = ranged;
+			if (ranged) {
+				f_dist = d;
+				f_deg = b;
+			}
 		}
 	}
 	if (us && plot) {	// us: a red dot, a white rim and a cross
@@ -382,11 +507,13 @@ static void draw_map(int y)
 		static const tr_id_t lines[] = { TRN(APRS_MAP_LEGEND_ZOOM, "SK1/3 in, SK2/1 out"),
 			TRN(APRS_MAP_LEGEND_PAN, "2468 pan, 5 center"),
 			TRN(APRS_MAP_LEGEND_OK, "OK station, hold: page"),
-			TRN(APRS_MAP_LEGEND_MODE, "0 tracking on / off") };
-		int lh = t->h + 2, bh = 4 * lh + 6, by = y + 2;
+			TRN(APRS_MAP_LEGEND_MODE, "0 tracking on / off"),
+			TRN(APRS_MAP_LEGEND_OSM, "Map: OpenStreetMap") };	// its license asks for the credit
+		uint8_t rows = map ? 5 : 4;
+		int lh = t->h + 2, bh = rows * lh + 6, by = y + 2;
 		gfx_round_fill(4, by, w - 8, bh, ui_col.hint_bg);
 		gfx_rect(4, by, w - 8, bh, ui_col.line);
-		for (uint8_t i = 0; i < 4; i++)
+		for (uint8_t i = 0; i < rows; i++)
 			gfx_text(t, 8, by + 3 + i * lh, tr(lines[i]), ui_col.fg);
 	}
 	// Without our own position nothing can be placed: why, under the center (over the legend, which may cover it)
@@ -394,7 +521,7 @@ static void draw_map(int y)
 		const char *l1 = TR(APRS_MAP_EMPTY_NO_POSITION, "No position yet");
 		const char *l2 = TR(APRS_MAP_FIX_POSITION, "Settings > Location");
 		const font_t *t = ui_layout.tiny;
-		int ty = plot ? cy + 6 : iy + sm->h + 1;
+		int ty = map ? y + area - sm->h - t->h - 4 : plot ? cy + 6 : iy + sm->h + 1;	// the map stays in view
 		gfx_fill(0, ty - 1, w, sm->h + t->h + 4, ui_col.bg);
 		gfx_text(sm, (w - gfx_text_width(sm, l1)) / 2, ty, l1, ui_col.warn);
 		gfx_text(t, (w - gfx_text_width(t, l2)) / 2, ty + sm->h + 2, l2, ui_col.dim);
@@ -510,6 +637,7 @@ static void map_enter(void)
 	m.listening = false;
 	m.off_ms = 0;
 	m.zoom = fit_zoom();
+	street_find();
 	aprs_view_t v;
 	m.rx_seen = ui_svc_aprs_view(&v) ? v.rx_frames : 0;
 }
@@ -530,6 +658,21 @@ void ui_aprs_map_tick(const radio_view_t *v)
 	ui_svc_side_keys_zoom(top);
 	if (m.phase != PH_MAP)
 		return;
+	if (top) {
+		uint8_t was = street_st;
+		street_find();
+		if (street_st == ST_CHECKING) {
+			int pct = aprs_map_check(&street, ui_svc_map_read, &street_off, &street_crc, CHECK_BYTES);
+			if (pct == 100) {
+				street_st = ST_OK;
+			} else if (pct < 0) {
+				street_st = ST_NONE;
+				ui_toast(TR(APRS_MAP_TOAST_DAMAGED, "Street map damaged: write it again"));
+			}
+		}
+		if ((was >= ST_CHECKING) != street_on())
+			ui_dirty();
+	}
 	if (m.listening) {
 		if (v->aprs_listen || v->state == RS_TX) {
 			m.off_ms = 0;
