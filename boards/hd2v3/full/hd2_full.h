@@ -155,6 +155,7 @@ bool hd2_role_start(void);	// hd2_tx_role_start, and after a failure the receive
 #endif
 bool hd2_dmr_trunk(void);	// the trunking engine's own list (HD2_OPT_TRUNK)
 bool hd2_dmr_hot_mic(void);	// the emergency's open microphone (HD2_OPT_EMERGENCY)
+bool hd2_tx_permit_hold(void);	// radio task: a DMR call waits with nothing on air while its start tone plays, so the speaker may open
 bool hd2_tx_may_begin(bool by_user);	// a DMR transmission is on, and PTT is held or by_user: the modem's gate (dmr_full.c)
 bool hd2_dmr_answer(void);	// it answers what came to our own ID (HD2_AUTO_REPLY)
 void hd2_dmr_tx_end(void);	// the glue's end of a transmission (radio_full.c)
@@ -199,6 +200,7 @@ void hd2_tx_packet_diag(hd2_packet_diag_t *d);
 #endif
 #else
 static inline bool hd2_tx_live(void) { return false; }
+static inline bool hd2_tx_permit_hold(void) { return false; }
 #endif
 
 // The modem, for the beeps and DMR (dmr_full.c). Its set-up runs once, before anything else here uses it.

@@ -24,16 +24,67 @@ static bool keyed;
 static dmr_call_config_t conf;
 static unsigned heard_frames, heard_begin;
 
+#if CONFIG_BT_AUDIO
+static bool in_calls;
+#endif
+static bool permits;			// start_tones runs
 static bool spy_queue(const dmr_tx_burst_t *b)
 {
 	if (!hd2_dmr.tx_queue(b))
 		return false;
+	assert(!permits || !amp_heard());
 	bt_queued(b->kind);
 	assert(went_n < sizeof went / sizeof went[0]);
 	went[went_n].kind = b->kind;
 	went[went_n].at = hal_millis();
 	memcpy(went[went_n++].p, b->payload, 12);
 	return true;
+}
+
+// The start tone in the hold before a call (CAP_BEEP_NOT_ON_AIR), as beep.c plays it: blocks of silence, 80 ms of tone
+static uint8_t permit_seen;
+static unsigned permit_plays, permit_heard;	// tones begun, and passes with an output open
+static uint32_t permit_from, permit_open;	// play, and the output's opening after it
+static bool permit_playing;
+static bool permit_busy(void) { return permit_playing || board.audio->spk_pending(); }
+static void permit_stop(void)
+{
+	if (permit_playing)
+		play_end();
+	permit_playing = false;
+}
+
+static void permit_turn(void)
+{
+	if (dmr_call_view()->permit_seq != permit_seen) {
+		permit_seen = dmr_call_view()->permit_seq;
+		permit_stop();
+		play(false);
+		permit_playing = true;
+		permit_from = now_us;
+		permit_open = 0;
+		++permit_plays;
+	} else if (permit_playing && now_us - permit_from >= (board.audio->speaker_lead_ms + 80u) * 1000u) {
+		permit_stop();
+	}
+}
+
+static void permit_pass(void)		// every 50 us
+{
+	static unsigned half;
+	if (fifo_due && (int32_t)(now_us - fifo_due) >= 0)
+		fifo_isr();
+	if (stream_on && ++half >= 200) {
+		half = 0;
+		mic_isr();
+	}
+	assert(!amp_heard() || (!in_air() && !level[HD2_BT_MIC]));
+	if (amp_heard() && hd2_tx_live()) {
+		assert(dmr_call_view()->phase == DMR_CALL_PHASE_TX_PERMIT && (codec_heard() || !permit_playing));
+		++permit_heard;
+		if (permit_playing && !permit_open)
+			permit_open = now_us;
+	}
 }
 
 static uint32_t id_at(const uint8_t *p) { return (uint32_t)p[0] << 16 | p[1] << 8 | p[2]; }
@@ -236,9 +287,13 @@ static void go(unsigned ms)
 			dmr_task_once();
 			task_now = NULL;
 			core_turn();
+			if (permits)
+				permit_turn();
 			board.radio->rx_watch();
 			sync_pins();
 		}
+		if (permits)
+			permit_pass();
 		assert(!in_air() || (hd2_tx_live() && now_us - pa_from < 36100));
 		assert(in_air() || DAC_DATA_B == 0);
 	}
@@ -706,6 +761,114 @@ static void private_calls(bool rmo)
 	go(500);
 }
 
+static void talk_key(bool down)
+{
+	ptt(down);
+	dmr_call_ptt(down);
+	if (down)
+		assert(carrier());
+}
+
+static void start_tones(bool rmo)
+{
+	channel(rmo);
+	conf.permit_hold_ms = 40;
+	conf.permit_busy = permit_busy;
+	dmr_call_configure(&conf);
+	permit_seen = dmr_call_view()->permit_seq;
+	permits = true;
+	hd2_tx_diag_t t;
+
+	// At PTT: heard whole, with all of the lead but the first look at it, then silent and on air. Through a repeater after its
+	// wake-up. Twice: the second with the output still open from the first
+	for (unsigned i = 0; i < 2; ++i) {
+		forget();
+		permit_plays = permit_heard = 0;
+		talk_key(true);
+		for (unsigned k = 0; k < 200 && !count_of(DMR_BURST_VOICE_LC_HEADER); ++k)
+			go(10);
+		assert(permit_plays == 1 && permit_heard * 50u >= 200000 && permit_open - permit_from <= 40000);
+		assert(count_of(DMR_BURST_VOICE_LC_HEADER) && !amp_heard() && !permit_playing);
+		assert(now_us - permit_from <= (board.audio->speaker_lead_ms + 80u + 100u) * 1000u);
+		unsigned heard_then = permit_heard;
+		go(1000);
+		assert(permit_heard == heard_then && count_of(DMR_BURST_VOICE) > 10);
+		talk_key(false);
+		for (unsigned k = 0; k < 200 && keyed; ++k)
+			go(10);
+		hd2_tx_diag(&t);
+		assert(!keyed && !strcmp(t.result, "sent") && !t.late);
+		// The speaker works after it
+		play(false);
+		go(100);
+		assert(codec_heard());
+		play_end();
+		go(rmo ? 7000 : 1000);
+	}
+
+	// Every other end in the hold: PTT up, the guard, the chip, the power-off's pins. All shut at once, nothing on air
+	for (unsigned i = 0; i < 3; ++i) {
+		go(4000);
+		if (rmo)
+			rpt_until = now_us + 6000000;
+		go(300);
+		forget();
+		talk_key(true);
+		for (unsigned k = 0; k < 50 && !amp_heard(); ++k)
+			go(10);
+		assert(amp_heard() && hd2_tx_live() && !in_air());
+		unsigned was = went_n;
+		if (i == 0) {
+			permit_stop();
+			talk_key(false);
+			go(20);
+		} else if (i == 1) {
+			board.radio->tx_off();
+			assert(!hd2_tx_live());
+			permit_stop();
+			talk_key(false);
+		} else {
+			cut_dmr();
+			sync_pins();
+			assert(!amp_heard() && !in_air());
+			permit_stop();
+			go(20);
+			talk_key(false);
+		}
+		go(300);
+		assert(went_n == was && !in_air() && !hd2_tx_live() && !keyed);
+	}
+
+	// Someone begins to talk in the hold: after them it plays again, and our call follows it
+	if (!rmo) {
+		conf.access_wait_ms = 10000;
+		dmr_call_configure(&conf);
+		go(4000);
+		forget();
+		permit_plays = 0;
+		talk_key(true);
+		go(50);
+		assert(permit_plays == 1 && amp_heard());
+		peer_sends(peer_voice(false, OTHER));
+		for (unsigned k = 0; k < 600 && !count_of(DMR_BURST_VOICE_LC_HEADER); ++k)
+			go(10);
+		assert(permit_plays == 2 && count_of(DMR_BURST_VOICE_LC_HEADER) && !amp_heard());
+		talk_key(false);
+		go(1000);
+	}
+
+	// Data plays none
+	go(4000);
+	permit_plays = permit_heard = 0;
+	send_text(TG, true);
+	assert(!permit_plays && !permit_heard);
+	permits = false;
+	conf.permit_hold_ms = 0;
+	conf.permit_busy = NULL;
+	dmr_call_configure(&conf);
+	go(3500);
+}
+
 static void test_calls(void)
 {
 	const subtone_t none = {TONE_NONE, 0};
@@ -744,6 +907,8 @@ static void test_calls(void)
 		signals(rmo);
 		zones(rmo);
 		private_calls(rmo);
+		if (board.vocoder->present())	// without the codec the core sends no voice
+			start_tones(rmo);
 	}
 #if CONFIG_MM_MESH
 	// MM2 client+relay. Exercise the real service, including its automatic one-hop forward.
@@ -764,6 +929,18 @@ static void test_calls(void)
 	const uint8_t *h = last_of(DMR_BURST_DATA_HEADER);
 	assert(h && id_at(h + 2) == MM_GROUP && id_at(h + 5) == conf.own_id);
 	puts("MM Mesh client TX, receive, one-hop relay and duplicate suppression");
+#endif
+#if CONFIG_BT_AUDIO
+	// The start tones on the radio's own speaker too: the headset off for the rest
+	board.bt_audio->enable(false);
+	in_calls = bt_mic_ok = false;
+	go(200);
+	assert(!level[HD2_BT_POWER] && !hd2_bt_headset());
+	conf.own_id = ME;
+	talk_group = TG;
+	conf.talk_target = (dmr_target_t){TG, false};
+	if (board.vocoder->present())
+		start_tones(false);
 #endif
 	dmr_call_stop();
 	real_data = false;

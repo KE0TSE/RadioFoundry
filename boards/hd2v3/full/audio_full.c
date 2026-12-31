@@ -120,7 +120,7 @@ uint8_t hd2_audio_poll(void)
 	bool codec = on && (heard || ready);
 	hd2_sound_t want = codec ? HD2_SOUND_CODEC : fm_wanted && !fm_muted && !in_dmr ? HD2_SOUND_FM :
 			   warm && !warm_cut && ready ? HD2_SOUND_CODEC : HD2_SOUND_OFF;
-	if (hd2_tx_live())
+	if (hd2_tx_live() && !hd2_tx_permit_hold())
 		want = HD2_SOUND_OFF;
 	bool open = hd2_sound(want) && want == HD2_SOUND_CODEC;
 	opened += open && !codec_open;

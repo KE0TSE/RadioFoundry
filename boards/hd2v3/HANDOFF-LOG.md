@@ -1284,3 +1284,12 @@ in eight palettes. The local TX/GPS/APRS build and stack check passed.
 Pending on the radio: inspect a known DMR caller with location, a caller
 without a directory record, and the transmit card. Check that the usual
 Home screen returns after the card closes.
+
+### 2026-12-31 • DMR start tone audible
+
+Joe's radio played the start-of-transmission tone in every mode but DMR. There the core plays it after the key-up call and before the
+first burst, and the board shut the speaker for the whole transmission. Now the output (or the headset) opens in that wait alone
+(`hd2_tx_permit_hold`), at PTT, again after a busy channel, and once a repeater was woken. It shuts as the call begins, before anything is
+queued, and a burst that finds an output open is cut. The headset's microphone opens after the tone. The core waits for the tone's end, so
+the voice starts about 0.3 s after PTT, 0.16 s of it `HD2_BEEP_LEAD_MS`. Data plays none. `full-test` (`start_tones`) fails without it.
+**Not run on the radio.** To check: the tone's first moment isn't clipped, and nothing of it is in the transmission.

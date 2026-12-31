@@ -22,6 +22,7 @@
 #endif
 
 #if HD2_TRANSMIT	// the whole file
+#include "dmr/call/dmr_call.h"
 #include "dmr_glue.h"
 #if HD2_ROLES
 #include "FreeRTOS.h"
@@ -192,9 +193,13 @@ static void tone_stop(void)
 }
 #endif
 
+static bool begun;		// a DMR transmission has begun something, and the quiet after it wasn't seen yet
+
 static void finish(const char *result)
 {
 	kill();
+	if (kind == BURSTS)
+		hd2_sound(HD2_SOUND_OFF);	// a start tone's: kill took the output's pins away. What still plays opens it again
 	hrc_timer_stop(GUARD_TIMER);
 	burst_left = 0;
 	pa_power(false);
@@ -573,6 +578,7 @@ static uint32_t bursts_before, late_before;
 static bool by_user_now;		// the bursts are the user's data, so PTT doesn't end them
 static uint8_t lead;			// kept for all: the RF task learns the modem's timing at one lead. It only grows
 static uint32_t slowest;		// the longest key-up measured, us
+static bool talk_due;			// the headset's microphone opens at the next begin
 static bool listening, quiet;		// the RF chip has its receive values back. No burst at the last look
 
 // RF task. The lead has the ramp done at the first symbol
@@ -582,6 +588,10 @@ static void burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
 	(void)wait;
 	if (!live)
 		return;
+	if (!hrc_pin_read(HD2_SPEAKER_AMP) || !hrc_pin_read(HD2_ACCESSORY_AMP) || (CONFIG_BT_AUDIO && hrc_pin_read(HD2_BT_SPEAKER))) {
+		cut("speaker on");
+		return;
+	}
 	if (!hd2_rf_burst_on()) {
 		cut("RF chip failed");
 		return;
@@ -623,6 +633,7 @@ static void listen(bool on)
 		cut("RF chip failed");
 	listening = on;
 	quiet = false;
+	begun = !on;
 }
 
 static void look_for_quiet(void)
@@ -634,13 +645,35 @@ static void look_for_quiet(void)
 		quiet = none;
 }
 
+// The core plays the start tone after the key-up here and before it begins (CAP_BEEP_NOT_ON_AIR), at PTT, again after a busy
+// channel and once a repeater was woken. The headset's microphone stays shut meanwhile
+bool hd2_tx_permit_hold(void)
+{
+	bool hold = live && sending && kind == BURSTS && !role && !by_user_now && !begun && !burst && !hrc_pin_read(HD2_PTT) &&
+		    dmr_call_view()->phase == DMR_CALL_PHASE_TX_PERMIT;
+#if CONFIG_BT_AUDIO
+	if (hold && !talk_due) {
+		hd2_bt_mic_off();
+		talk_due = true;
+	}
+#endif
+	return hold;
+}
+
 bool hd2_tx_may_begin(bool by_user)
 {
 	bool ptt = !hrc_pin_read(HD2_PTT);
 	if (!live || !sending || kind != BURSTS || !(ptt || by_user))
 		return false;
 	by_user_now = by_user && !ptt;
+	begun = true;
+	hd2_audio_poll();	// the start tone's output shut, a slot or more ahead of the first burst
 	listen(false);
+#if CONFIG_BT_AUDIO
+	if (talk_due && !by_user_now)
+		hd2_bt_talk();
+	talk_due = false;
+#endif
 	return live;
 }
 
@@ -681,7 +714,8 @@ static bool bursts_up(uint32_t hz, bool by_user)
 {
 	hd2_audio_poll();	// the speaker off, now that a transmission is on
 #if CONFIG_BT_AUDIO
-	if (!by_user)
+	talk_due = !by_user && kind == BURSTS;	// after the start tone
+	if (!by_user && kind == CONTINUOUS)
 		hd2_bt_talk();
 #endif
 	uint8_t gain = hd2_cal.mic.gain;
@@ -707,7 +741,7 @@ static bool bursts_up(uint32_t hz, bool by_user)
 	began_us = hrc_micros();
 	sending = true;
 	by_user_now = by_user;
-	listening = quiet = false;
+	listening = quiet = begun = false;
 	last.count++;
 	last.result = "on air";
 	hrc_rfburst_arm();

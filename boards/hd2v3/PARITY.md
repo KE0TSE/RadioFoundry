@@ -47,6 +47,7 @@ MM Mesh is enabled on the full HD2 build. Paging stays off.
 | Spectrum scope | Tools. Receive only, silent, in every HD2 image. The DM-32UV build leaves it off. Not tried on the radio |
 | Speaker mute | Weather standby and Mute APRS audio close the amplifiers alone: the decoders go on, beeps and digital voice play. Not tried on the radio |
 | Speaker EQ, Mic EQ, Receive sensitivity | For the digital voice modes. Not tried on the radio |
+| DMR start tone | Heard before the first burst, on the speaker or headset, as on radios with `CAP_BEEP_NOT_ON_AIR`. It was silent until December 31. Not tried on the radio |
 | NOAA weather alerts | Alarm tone and SAME headers on the weather channels. Not tried on the radio |
 | Satellite | The orbit data comes over the debug link. 12 KB in blank data flash at 0x21A000 |
 | Fast codeplug transfer, task table | Come with the debug link |
