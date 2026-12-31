@@ -93,13 +93,13 @@ else:
 PACKET = {'hd2_tx_start_packet', 'hd2_key_packet', 'hd2_rf_packet', 'hd2_packet_modem_on', 'hd2_packet_modem_off', 'tones_route', 'tones_key',
           'tones_start', 'hrc_afsk', 'hrc_afsk_attach', 'hrc_afsk_modem_tx', 'hrc7000_fm_tx', 'hrc7000_codec_dac_to_tx'}
 # Tones within an FM voice transmission, on the packet's route: the same profile only
-TONES = {'hrc_afsk_tone', 'hd2_tx_tone', 'hd2_tx_tone_ready', 'hd2_rf_voice_deviation'}
+TONES = {'hrc_afsk_tone', 'hd2_tx_tone', 'hd2_tx_tone_ready', 'hd2_rf_voice_deviation', 'hd2_tx_burst', 'hd2_tx_burst_stop', 'hd2_tx_tail', 'hd2_rf_voice_tail'}
 PACKET_MORE = {'hrc_afsk_modem_fm', 'hrc7000_fm_tx_dev_coef'}	# may be there
 if packets:
     for name in PACKET | TONES:
         at(name)
     # A tone never keys: no call from its code to a key-up, the drive or the chip's transmit state
-    for name in ('hd2_tx_tone', 'hrc_afsk_tone', 'hd2_rf_voice_deviation'):
+    for name in ('hd2_tx_tone', 'hrc_afsk_tone', 'hd2_rf_voice_deviation', 'hd2_tx_burst', 'hd2_tx_tail', 'hd2_rf_voice_tail'):
         calls = set(re.findall(r'<([\w.]+)>\s*$', tool('objdump', '-d', '--no-show-raw-insn', f'--disassemble={name}'), re.M))
         require(not calls & {'attempt', 'key_up', 'ramp', 'pa_drive', 'pa_power', 'hd2_tx_start', 'hd2_key_packet', 'hd2_tx_start_packet',
                              'hd2_rf_carrier', 'hd2_rf_packet', 'hd2_rf_burst_on', 'at1846s_set_state'}, f'{name} can key: {calls}')
@@ -150,7 +150,8 @@ require(owners in ([], ['present'], ['load']), f'codec bytes in the image: {owne
 require(bytes.fromhex('4444524302000000') not in image, 'a codec slot in the image')
 
 
-# One way to the RF chip: only locked_write sends to it, and only read_reg reads it
+# One way to the RF chip: only locked_write sends to it, and only read_reg reads it. The broadcast receiver on the same bus has
+# two functions of its own, tuner_write and tuner_read. They can name no other address than its 0x11, and the RF chip's isn't in them
 callers = {'i2c_gpio_write': set(), 'i2c_gpio_write_read': set()}
 literals = {}
 bias_code = {'af_bias_on': [], 'af_bias_off': []}
@@ -174,14 +175,21 @@ for line in tool('objdump', '-d', '--no-show-raw-insn').splitlines():
 for name, users in callers.items():
     word = at(name).to_bytes(4, 'little')
     literals[name] = [i for i in range(0, len(image) - 3, 4) if image[i:i + 4] == word]
-require(callers['i2c_gpio_write'] <= {'locked_write'}, f"RF writes from {callers['i2c_gpio_write']}")
-require(callers['i2c_gpio_write_read'] <= {'read_reg'}, f"RF reads from {callers['i2c_gpio_write_read']}")
+tuner = {'tuner_write', 'tuner_read'} & set(symbols)
+require(tuner in (set(), {'tuner_write', 'tuner_read'}), f'half a broadcast receiver: {tuner}')
+for name in tuner:
+    code = re.sub(r'[ \t]+', ' ', tool('objdump', '-d', '--no-show-raw-insn', f'--disassemble={name}'))
+    require(len(re.findall(r'\bmovi r1, 17\b', code)) == 1 and not re.search(r'\b(movi|mov|lsli|addi) r1, (?!17\b)', code) and
+            len(re.findall(r'<i2c_gpio_write(_read)?>', code)) == 1, f'{name}: the address is not the broadcast receiver\'s alone')
+require(callers['i2c_gpio_write'] - tuner <= {'locked_write'}, f"RF writes from {callers['i2c_gpio_write']}")
+require(callers['i2c_gpio_write_read'] - tuner <= {'read_reg'}, f"RF reads from {callers['i2c_gpio_write_read']}")
 for name, only in (('i2c_gpio_write', 'locked_write'), ('i2c_gpio_write_read', 'read_reg')):
     require(callers[name] or literals[name], f'{name}: no caller found')
     for i in literals[name]:
         address = ENTRY + i
         owner = max((a[0], n) for n, a in symbols.items() if a[0] <= address and not n.startswith('$'))[1]
-        require(owner == only, f'{name} is reachable from {owner}')
+        require(owner == only or (owner in tuner and name == {'tuner_write': 'i2c_gpio_write', 'tuner_read': 'i2c_gpio_write_read'}[owner]),
+                f'{name} is reachable from {owner}')
 
 # The PA drive is DAC channel B. Only the safe state, which switches it off, and the modem's bias on channel C touch the DACs
 require(dac_users == {'board_rf_safe', 'af_bias_on', 'af_bias_off'} | (set(pa_code) if transmit else set()),

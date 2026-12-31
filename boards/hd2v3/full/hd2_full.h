@@ -72,6 +72,14 @@ extern const hal_display_t hd2_full_display;
 extern const hal_input_t hd2_input;
 extern const hal_power_t hd2_power;
 extern const hal_radio_t hd2_radio;
+bool hd2_radio_awake(void);	// the RF chip out of the receiver's sleep, before anything else is asked of it. False: lost
+#if CONFIG_BCAST_FM
+#include "hal_bcast.h"
+#include "bcast/rda5807m/rda5807m.h"
+extern const hal_bcast_t hd2_bcast;	// bcast_full.c
+extern const rda5807m_bus_t hd2_tuner_bus;	// weather.c
+void hd2_bcast_poll(void);
+#endif
 #if CONFIG_FREQ_SEARCH
 #include "hal_freq_search.h"
 extern const hal_freq_search_t hd2_search;	// radio_full.c
@@ -191,6 +199,7 @@ void hd2_packet_modem_off(void);
 // Within an FM voice transmission that PTT keyed: hz (and hz2, 0 none) instead of the microphone, 0 the microphone again.
 // False: no such transmission. Never keys anything. Radio task
 bool hd2_tx_tone(uint16_t hz, uint16_t hz2);
+bool hd2_tx_tail(bool on);	// hal_radio_t.tx_tail: DCS alone
 bool hd2_tx_tone_key(bool down);	// the tone set above silent, and back
 // The same for a generator's samples (hal_afsk_t.tx_gen_start), to the generator's end or hd2_tx_burst_stop
 bool hd2_tx_burst(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx);
@@ -254,6 +263,7 @@ void hd2_bt_mic_off(void);	// the radio's own. Any task
 // The speaker: FM sound, or beeps and DMR voice from the codec (audio_full.c; tone_full.c without DMR). Radio task only.
 void hd2_audio_init(void);
 void hd2_audio(bool on);	// FM sound wanted
+void hd2_audio_radio(bool on);	// the broadcast receiver's sound wanted. audio_full.c only
 void hd2_audio_mute(bool on);	// FM sound held off, whatever hd2_audio says. Beeps and digital voice play. audio_full.c only
 uint8_t hd2_audio_poll(void);	// open and close what is due, follow the accessory pin. Milliseconds to the next call
 void hd2_audio_mode(bool dmr);

@@ -6,6 +6,10 @@
 #include "receive.h"
 #if HD2_FULL_BUILD
 #include "rf_link.h"
+#if CONFIG_BCAST_FM
+#include "bcast/rda5807m/rda5807m.h"
+#include "full/hd2_full.h"
+#endif
 #else
 #include "v3.h"
 #endif
@@ -65,6 +69,30 @@ static bool locked_write(void *ctx, uint8_t reg, uint16_t value)
 	uint8_t packet[] = {reg, value >> 8, value & 255};
 	return i2c_gpio_write(&rf_bus, 0x71, packet, sizeof packet) || fail_closed();
 }
+
+#if HD2_FULL_BUILD && CONFIG_BCAST_FM
+// The broadcast receiver on the same two lines (7.23): the same bus code, so each transfer leaves them as the RF chip expects,
+// and the same task, never while a transmission is on. Its address alone, and a failure of its own is no RF fault
+enum { TUNER = 0x11 };
+static __attribute__((noinline)) bool tuner_write(void *ctx, uint8_t reg, uint16_t value)
+{
+	(void)ctx;
+	uint8_t packet[] = {reg, value >> 8, value & 255};
+	return !fault && !hd2_tx_live() && i2c_gpio_write(&rf_bus, TUNER, packet, sizeof packet);
+}
+
+static __attribute__((noinline)) bool tuner_read(void *ctx, uint8_t reg, uint16_t *value)
+{
+	(void)ctx;
+	uint8_t bytes[2];
+	if (fault || hd2_tx_live() || !i2c_gpio_write_read(&rf_bus, TUNER, &reg, 1, bytes, 2))
+		return false;
+	*value = (uint16_t)(bytes[0] << 8 | bytes[1]);
+	return true;
+}
+
+const rda5807m_bus_t hd2_tuner_bus = {.write = tuner_write, .read = tuner_read, .delay_ms = hal_delay_ms};
+#endif
 
 static bool read_reg(void *ctx, uint8_t reg, uint16_t *value)
 {
@@ -717,6 +745,28 @@ bool hd2_rf_voice_deviation(bool on)
 }
 #endif
 
+#if CONFIG_SUBTONE && HD2_APRS_TX
+// 7.23, a DCS transmission's turn-off tail: 134.4 Hz from the chip's tone generator, and bit 11 of 0x30. Only while the chip
+// transmits FM, so it keys nothing. Off: as it was keyed
+static uint16_t code_4a, code_4d;
+bool hd2_rf_voice_tail(bool on)
+{
+	uint16_t send = at1846s_state_value(chip.bw, AT1846S_STATE_FM_TX);
+	if (fault || chip.state != AT1846S_STATE_FM_TX)
+		return false;
+	bool ok = true;
+	if (on) {
+		code_4a = chip.cache[0][0x4A];
+		code_4d = chip.cache[0][0x4D];
+		ok = at1846s_write_force(&chip, 0, 0x4A, 0x3480) && at1846s_write_force(&chip, 0, 0x4D, 0x3480);
+	}
+	armed = on ? send | 0x0800 : send;
+	ok = ok && at1846s_write_force(&chip, 0, CTRL, on ? send | 0x0800 : send);
+	armed = 0;
+	return ok && (on || (at1846s_write_force(&chip, 0, 0x4A, code_4a) && at1846s_write_force(&chip, 0, 0x4D, code_4d))) && !fault;
+}
+#endif
+
 #if HD2_APRS_TX
 // 7.20. A packet is modulated as a DMR burst is, by the modem on the chip's oscillators, so the chip holds exactly what a
 // burst holds: its DMR receive set, then a transmission's words with its own deviation at 0, then one burst's key-up. The
@@ -734,6 +784,28 @@ hd2_carrier_t hd2_rf_packet(uint32_t hz, uint8_t gain, uint16_t *driver)
 bool hd2_rf_transmitting(uint16_t *control)
 {
 	return !fault && at1846s_read(&chip, 0, CTRL, control) && (*control & 0xE0) == 0x40;
+}
+#endif
+
+#if CONFIG_BATTERY_SAVE
+// 7.23: bit 2 of 0x30 is the chip's power. Only an FM receiver that nobody hears sleeps, and nothing else here may run before the
+// wake (radio_full.c)
+static uint32_t slept_at;
+bool hd2_rf_sleep(void)
+{
+	if (!tuned || fault || swept || listening || playing == HD2_SOUND_FM)
+		return false;
+	slept_at = hal_millis();
+	return at1846s_write_force(&chip, 0, CTRL, (at1846s_state_value(chip.bw, AT1846S_STATE_RX) | MUTED) & ~4u) && !fault;
+}
+
+bool hd2_rf_wake(void)
+{
+	while (hal_millis() - slept_at < 11)	// its 10 ms to fall asleep
+		hal_delay_ms(1);
+	bool ok = !fault && mute(true);
+	hal_delay_ms(20);
+	return ok && !fault;
 }
 #endif
 
@@ -766,9 +838,9 @@ bool hd2_sound(hd2_sound_t source)
 		hrc_pin_out(HD2_FM_AUDIO, true);
 		if (!mute(false))
 			return false;
-	} else {
+	} else if (source == HD2_SOUND_CODEC) {
 		LINEOUT_CTRL = 1;
-	}
+	}	// the broadcast receiver: both as silence() left them
 	open_output();
 	playing = source;
 	return true;

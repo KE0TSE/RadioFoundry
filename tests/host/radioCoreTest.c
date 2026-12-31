@@ -1253,6 +1253,8 @@ static bool mdc_busy(void)
 	return n != 0;
 }
 static void mdc_stop(void) { mdc_fn = NULL; mdc_stops++; }
+static int naps;
+static void mdc_nap(bool on) { naps += on; }
 static const hal_afsk_t mdc_afsk = { .tx_busy = mdc_busy, .tx_stop = mdc_stop, .tx_gen_start = mdc_gen_go, .rx_rate_hz = 8000,
 				     .rx_start = wx_rx_start, .rx_read = wx_rx_read, .rx_stop = wx_rx_stop };
 
@@ -1376,13 +1378,24 @@ static void test_mdc(void)
 	rx_signal(10, true);
 	poll_for(200);
 	CHECK(sm.view.state == RS_RX && sm.view.mdc_src == 0 && sm.view.mdc_heard == 1);
+	rx_signal(120, true);
+	// Battery save leaves the receiver on while the decoder listens to it
+	fake_radio.rx_sleep = mdc_nap;
+	naps = 0;
+	sm.set.rx_save = 1;
+	sm.set.rx_save_idle_s = 1;
+	poll_for(5000);
+	CHECK(sm.view.state == RS_IDLE && wx_running && naps == 0);
 	// Without an ID or a mode the receiver's audio isn't taken
 	kv_mdc_id = 0;
 	kv_mdc_ch0 = kv_mdc_mode = -1;
 	kv_serial++;
 	poll_for(200);
 	CHECK(!wx_running);
-	rx_signal(120, true);
+	poll_for(5000);
+	CHECK(naps > 0);
+	fake_radio.rx_sleep = NULL;
+	sm.set.rx_save = 0;
 	poll_for(200);
 	board.afsk = was;
 }

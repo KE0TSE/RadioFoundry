@@ -388,7 +388,7 @@ void hd2_listen_stop(void)
 
 static bool listen_start(void)
 {
-	if (copying || !hd2_rf_listen(true))
+	if (copying || !hd2_radio_awake() || !hd2_rf_listen(true))
 		return false;
 	af_bias_on();
 	hrc7000_wr(&hd2_modem, C7_RF_MODE, HD2_DMR_RF_MODE);

@@ -28,6 +28,9 @@ static const band_t bands[] = {
 #endif
 	{ 136000000, 174000000, false },
 	{ 400000000, 480000000, false },
+#if CONFIG_BCAST_FM
+	{ 76000000, 108000000, false },		// on the broadcast receiver (7.23)
+#endif
 };
 #if HD2_TRANSMIT
 static const char *const power_names[HD2_LEVELS] = { "0.5W", "Low", "Mid", "High" };
@@ -78,7 +81,7 @@ const board_t board = {
 #if CONFIG_GPS
 	.gps = &hrc_gps,
 #endif
-	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR : 0) |
+	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR : 0) | (CONFIG_BCAST_FM ? CAP_BCAST_FM : 0) |
 		(HD2_TRANSMIT ? CAP_BEEP_NOT_IN_FM_TX | CAP_BEEP_NOT_ON_AIR : 0),
 	.bands = bands,
 	.band_count = sizeof bands / sizeof bands[0],
@@ -100,6 +103,9 @@ const board_t board = {
 	.radio = &hd2_radio,
 #if CONFIG_APRS_RX
 	.afsk = &hd2_afsk,
+#endif
+#if CONFIG_BCAST_FM
+	.bcast = &hd2_bcast,
 #endif
 #if CONFIG_FREQ_SEARCH
 	.freq_search = &hd2_search,

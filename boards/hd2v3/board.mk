@@ -27,7 +27,7 @@ MCU_DEFS   += -DCODEPLUG_OPENFW_EEPROM_BASE=0x200000u -DCODEPLUG_OPENFW_FLASH_BA
 BOARD_DIRS := boards/hd2v3/full drivers/rf/at1846s drivers/rf/subaudio drivers/modem/hrc7000 drivers/display/st7735 \
 	drivers/flash/spi_nor drivers/input/keymatrix drivers/input/quadrature drivers/bus/i2c_gpio
 # The files tested on the radio from RAM (this directory's Makefile), without the diagnostic's own
-BOARD_CORE_FILES := $(addprefix boards/hd2v3/,board.c input_hd2v3.c matrix_hd2v3.c radio_hd2v3.c rf_id.c weather.c)
+BOARD_CORE_FILES := $(addprefix boards/hd2v3/,board.c input_hd2v3.c matrix_hd2v3.c radio_hd2v3.c rf_id.c weather.c) drivers/bcast/rda5807m/rda5807m.c
 # The 160x128 panel in 16 colors: a 4 bit frame buffer of 10,240 B
 MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u
 # The tested files name these headers without their directory

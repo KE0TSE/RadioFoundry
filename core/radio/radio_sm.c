@@ -11266,6 +11266,11 @@ static bool save_allowed(const radio_sm_t *sm, uint32_t now_ms)
 		return false;	// VOX listens to the microphone; keep the radio fully awake
 	}
 #endif
+#if CONFIG_PAGER || CONFIG_NOAA_ALERT || CONFIG_MDC
+	if (fm_audio_active()) {
+		return false;	// a decoder listens to the receiver
+	}
+#endif
 #if CONFIG_SPECTRUM_SCOPE
 	if (sm->scope_on) {
 		return false;	// the scope sweeps the receiver
@@ -12014,6 +12019,8 @@ static void fsearch_vfo(radio_sm_t *sm, uint32_t hz, const subtone_t *tone, uint
 	tune(sm, now_ms);
 }
 
+static bool fsearch_next_band(radio_sm_t *sm, uint32_t now_ms);
+
 static void fsearch_request(radio_sm_t *sm, const radio_req_t *req, bool busy, uint32_t now_ms)
 {
 	static const subtone_t none = { TONE_NONE, 0 };
@@ -12037,6 +12044,9 @@ static void fsearch_request(radio_sm_t *sm, const radio_req_t *req, bool busy, u
 				enter_vfo(sm, now_ms);
 			}
 			fsearch_vfo(sm, 0, &none, now_ms);
+			if (sm->view.bcast) {
+				fsearch_next_band(sm, now_ms);	// off the broadcast receiver
+			}
 		} else {
 			fsearch_end(sm);	// again from the start, where the VFO is now
 		}

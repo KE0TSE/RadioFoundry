@@ -36,6 +36,7 @@ void aprs_rx_stats(aprs_rx_stats_t *s)
 #include "radio/beep.h"
 #include "radio/power_trim.h"
 #include "radio/radio.h"
+#include "radio/radio_sm.h"
 #include "radio/ref_trim.h"
 #include "vocoder.h"
 #include "hal_dtmf.h"
@@ -224,6 +225,7 @@ static void time_seen(void)
 #endif
 }
 
+static bool in_air_now(void) { return level[HD2_PA_EN] || level[HD2_TX_ON]; }
 static bool amp_heard(void)
 {
 	return !level[HD2_SPEAKER_AMP] || !level[HD2_ACCESSORY_AMP] || level[HD2_BT_SPEAKER];	// any output, the module's too
@@ -563,6 +565,12 @@ static int16_t trim_now;	// the Freq trim the board has
 static inline uint32_t word_of(uint32_t hz) { return at1846s_freq_word(ref_trim_tune_hz(hz, trim_now)); }
 static inline uint32_t word_now(void) { return (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a]; }
 // The chip's ID is read at the tested speed. After it a build that transmits is faster
+// The broadcast receiver, an RDA5807 at 0x11 on the same lines (7.23)
+static uint16_t tuner[16];
+static bool tuner_dead;
+static unsigned tuner_writes, tuner_reads;
+static bool tuner_ok(void) { return !level[HD2_FM_RADIO] && !in_air_now() && !hd2_tx_live(); }
+static bool turn_ok;	// the DCS turn-off tail may go out within voice
 static bool rf_bus_ok(const i2c_gpio_t *b, bool id)
 {
 	return b->scl == hd2_rf_bus.scl && b->sda == hd2_rf_bus.sda && b->sda_in == hd2_rf_bus.sda_in &&
@@ -570,11 +578,17 @@ static bool rf_bus_ok(const i2c_gpio_t *b, bool id)
 }
 bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_t n)
 {
+	if (addr == 0x11) {
+		assert(rf_bus_ok(bus, false) && n == 3 && p[0] >= 2 && p[0] <= 7 && tuner_ok());
+		++tuner_writes;
+		tuner[p[0]] = p[1] << 8 | p[2];
+		return !tuner_dead;
+	}
 	assert((rf_bus_ok(bus, false) || (p[0] == 0x7f && rf_bus_ok(bus, true))) && addr == 0x71 && n == 3 && p[0] < 128);
 	assert(!amp_heard() || !level[HD2_FM_AUDIO]);	// the speaker never hears the chip being set up
 	assert(p[0] != 0x30 || !(p[2] & 0x40) || tx_word(p[1] << 8 | p[2])); // the chip's transmit bit
 	if (tone_on_air())
-		assert(p[0] == 0x59);	// a tone within voice: this one write, with the carrier up
+		assert(p[0] == 0x59 || (turn_ok && (p[0] == 0x4a || p[0] == 0x4d || p[0] == 0x30)));	// a tone within voice: this one write, with the carrier up
 	else
 		safe();
 	now_us += write_takes;
@@ -593,6 +607,14 @@ bool i2c_gpio_write(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *p, size_
 
 bool i2c_gpio_write_read(const i2c_gpio_t *bus, uint8_t addr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn)
 {
+	if (addr == 0x11) {
+		assert(rf_bus_ok(bus, false) && wn == 1 && rn == 2 && tuner_ok());
+		++tuner_reads;
+		uint16_t t = *w == 0 ? 0x5804 : *w == 0x0a ? 0x4000 | tuner[3] >> 6 : *w == 0x0b ? 55 << 9 | 0x180 : tuner[*w & 15];
+		r[0] = t >> 8;
+		r[1] = t & 255;
+		return !tuner_dead;
+	}
 	assert(rf_bus_ok(bus, *w == 0) && addr == 0x71 && wn == 1 && rn == 2 && *w < 128);
 	if (rf_deaf)
 		return false;
@@ -1367,7 +1389,7 @@ static void test_radio(void)
 			assert(!r->tx(hz, RADIO_BW_25K, power, &ctcss) && !r->tx(hz, RADIO_BW_12K5, power, NULL));
 	r->tx_off();
 	assert(!memcmp(before, level, sizeof level) && writes == rf_writes);
-	assert(board_can_tx() == HD2_TRANSMIT && !r->tx_tone == !HD2_APRS_TX && !r->tx_dtmf == !HD2_APRS_TX && !r->tx_tail && !r->tx_drive && !r->tx_drive_now);
+	assert(board_can_tx() == HD2_TRANSMIT && !r->tx_tone == !HD2_APRS_TX && !r->tx_dtmf == !HD2_APRS_TX && !r->tx_tail == !HD2_APRS_TX && !r->tx_drive && !r->tx_drive_now);
 	safe();
 
 	// Sub-audio
@@ -2191,6 +2213,11 @@ static bool tx_word(uint16_t value)
 		return burst_word(value);
 	if (on_packet)
 		return packet_word(value);
+	if (turn_ok && in_air()) {	// the turn-off tail's bit, on or off, with everything else as it is
+		assert((value & ~0x800) == (key_narrow ? 0x6046 : 0x7046) && !level[HD2_FM_AUDIO] && !(rf[0][0x59] >> 6) && !amp_heard());
+		assert((rf[0][0x30] | 0x800) == (value | 0x800));
+		return true;
+	}
 	assert(expected && value == (key_narrow ? 0x6046 : 0x7046) && !level[HD2_RX_EN] && !amp_heard());
 	assert(level[HD2_FM_AUDIO] );	// the microphone
 	uint32_t word = (uint32_t)rf[0][0x29] << 16 | rf[0][0x2a];
@@ -3847,6 +3874,263 @@ static void test_search(void)
 }
 #endif
 
+// The turn-off tail of a DCS transmission (7.23)
+static void test_turn_off(void)
+{
+	const hal_radio_t *r = board.radio;
+	const subtone_t none = {TONE_NONE, 0};
+	static const subtone_t tones[] = {{TONE_DCS, 023}, {TONE_DCS_INV, 0754}, {TONE_CTCSS, 1000}, {TONE_NONE, 0}};
+	static uint16_t fm[2][128];
+	assert(r->tx_tail && RADIO_SUBTONE_TAIL_MS == 300);
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	r->audio(false);
+	memcpy(fm, rf, sizeof fm);
+	ready();
+	assert(!r->tx_tail(true) && !in_air());
+	ptt(true);
+	assert(!r->tx_tail(true) && !in_air());
+	enum { WHOLE, NEVER_STARTED, NEVER_ENDED, AGAIN, CUT_OFF, TX_OFF, LOST, WAYS };
+	for (unsigned i = 0; i < 4; ++i)
+		for (unsigned way = 0; way < WAYS; ++way) {
+			key_tone = tones[i];
+			key_narrow = i & 1;
+			turn_ok = false;
+			talk_fm(446050000);
+			run(100);
+			assert(!r->tx_tail(true) && carrier_same(false));	// PTT is down
+			ptt(false);
+			uint32_t let_go = now_us;
+			if (i > 1) {	// no code: PTT is the end
+				run(11);
+				assert(!in_air() && !r->tx_tail(true));
+				sync_pins();
+				over(fm);
+				break;
+			}
+			run(30);
+			assert(in_air() && !level[HD2_FM_AUDIO] && !(rf[0][0x59] >> 6));
+			if (way == NEVER_STARTED) {
+				run(135);
+				assert(!in_air() && !r->tx_tail(true));
+				sync_pins();
+				over(fm);
+				continue;
+			}
+			turn_ok = true;
+			assert(r->tx_tail(true) && !r->tx_tail(true) && !r->tx_tone(1750));
+			assert(rf[0][0x4a] == 0x3480 && rf[0][0x4d] == 0x3480 && rf[0][0x30] == (key_narrow ? 0x6846 : 0x7846) && DAC_DATA_B == keyed_drive);
+			run(way == WHOLE ? RADIO_SUBTONE_TAIL_MS : 100);
+			assert(in_air());
+			if (way == NEVER_ENDED) {
+				while (in_air())
+					run(1);
+				assert(now_us - let_go < 445000);
+			} else if (way == AGAIN) {
+				ptt(true);
+				run(11);
+				assert(in_air() && !level[HD2_FM_AUDIO] && r->tx_tail(false) && carrier_same(false));
+				turn_ok = false;
+				r->tx_off();
+			} else if (way == CUT_OFF) {
+				cut_now();
+				run(11);
+				assert(!in_air() && !strcmp(result(), CUT));
+			} else if (way == LOST) {
+				rf[0][0x30] &= ~0x40;
+				run(262);
+				assert(!in_air() && !strcmp(result(), "RF chip lost"));
+			} else {
+				if (way == WHOLE)
+					assert(r->tx_tail(false) && rf[0][0x4a] == as_keyed[0x4a] && rf[0][0x4d] == as_keyed[0x4d] &&
+					       rf[0][0x30] == as_keyed[0x30] && !level[HD2_FM_AUDIO]);
+				r->tx_off();
+				assert(now_us - let_go < 400000);
+			}
+			turn_ok = false;
+			sync_pins();
+			over(fm);
+		}
+	key_tone = (subtone_t){TONE_CTCSS, 1000};
+	key_narrow = false;
+}
+
+#if CONFIG_BATTERY_SAVE
+static bool chip_sleeps(void) { return !(rf[0][0x30] & 4); }
+// The receiver's sleep: everything that asks for the chip wakes it first, and what listens keeps it awake
+static void test_sleep(void)
+{
+	const hal_radio_t *r = board.radio;
+	const subtone_t none = {TONE_NONE, 0};
+	static uint16_t fm[2][128];
+	radio_status_t st;
+	assert(r->rx_sleep && !r->rx_sleep_dmr);
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	r->audio(false);
+	run(41);
+	memcpy(fm, rf, sizeof fm);
+	r->rx_sleep(false);
+	enum { WAKE, STATUS, RX, AUDIO, SCOPE, SEARCH, LISTEN, KEY, PACKET, MODE, WAYS };
+	for (unsigned way = 0; way < WAYS; ++way) {
+		ready();
+		r->rx_sleep(true);
+		assert(chip_sleeps() && (rf[0][0x30] | 4) == (fm[0][0x30] | 0x80));
+		run(way & 1 ? 100 : 1);
+		assert(chip_sleeps());
+		uint32_t from = now_us;
+		if (way == WAKE)
+			r->rx_sleep(false);
+		else if (way == STATUS)
+			r->status(&st);
+		else if (way == RX)
+			assert(r->rx(146520000, RADIO_BW_25K, &none));
+		else if (way == AUDIO)
+			r->audio(true);
+		else if (way == SCOPE)
+			assert(r->scope_tune(146600000));
+		else if (way == SEARCH) {
+#if CONFIG_FREQ_SEARCH
+			assert(board.freq_search->count_start());
+#else
+			r->rx_sleep(false);
+#endif
+		} else if (way == LISTEN)
+			assert(board.afsk->rx_start());
+		else if (way == KEY) {
+			ptt(true);
+			assert(key(146550000));
+		} else if (way == PACKET) {
+			packet_level = 0;
+			assert(packet_key(144390000));
+		} else
+			r->set_mode(RADIO_MODE_DMR);
+		assert(!chip_sleeps() && now_us - from >= 20000 && now_us - from < 100000);
+		if (way == KEY) {
+			r->tx_off();
+			sync_pins();
+			ptt(false);
+		} else if (way == PACKET)
+			packet_end(false, fm);
+		else if (way == MODE) {
+			r->rx_sleep(true);
+			assert(!chip_sleeps());		// FM alone
+			r->set_mode(RADIO_MODE_FM);
+		} else if (way == SCOPE) {
+			r->rx_sleep(true);
+			assert(!chip_sleeps());
+			r->scope_end();
+		} else if (way == SEARCH) {
+#if CONFIG_FREQ_SEARCH
+			r->rx_sleep(true);
+			assert(!chip_sleeps());
+			board.freq_search->count_stop();
+#endif
+		} else if (way == LISTEN) {
+			r->rx_sleep(true);
+			assert(!chip_sleeps());
+			board.afsk->rx_stop();
+		} else if (way == AUDIO) {
+			run(41);
+			r->rx_sleep(true);
+			assert(!chip_sleeps() && fm_heard());
+			r->audio(false);
+		}
+		assert(r->rx(146520000, RADIO_BW_25K, &none));
+		run(150);
+		assert(!memcmp(rf, fm, sizeof fm));
+	}
+	// A wake that fails: no receiver, then the chip is started again as after any fault
+	r->rx_sleep(true);
+	rf_nack = rf_writes + 1;
+	r->rx_sleep(false);
+	rf_nack = 0;
+	r->status(&st);
+	sync_pins();
+	assert(st.rssi_dbm == -140 && !level[HD2_RX_EN]);
+	now_us += 5000000;
+	r->status(&st);
+	assert(st.rssi_dbm > -140 && !chip_sleeps() && level[HD2_RX_EN] && !memcmp(rf, fm, sizeof fm));
+}
+#endif
+
+#if CONFIG_BCAST_FM
+static bool station_heard(void)
+{
+	return amp_heard() && !level[HD2_FM_AUDIO] && !level[HD2_FM_RADIO] && REG32(SYS_BASE + 0x88) == 0 && (tuner[2] & 0x4001) == 0x4001 &&
+	       (rf[0][0x30] & 0x80);
+}
+
+static void test_bcast(void)
+{
+	const hal_radio_t *r = board.radio;
+	const hal_bcast_t *b = board.bcast;
+	const subtone_t none = {TONE_NONE, 0};
+	static uint16_t fm[2][128];
+	bcast_status_t st;
+	assert(board.caps & CAP_BCAST_FM && b && b->lo_khz == 76000 && b->hi_khz == 108000);
+	assert(board_in_band(99500000, false) && !board_in_band(99500000, true) && !board_in_band(75900000, false));
+	assert(r->rx(146520000, RADIO_BW_25K, &none));
+	r->audio(true);
+	run(41);
+	assert(fm_heard());
+	memcpy(fm, rf, sizeof fm);
+	// No answer: as without one, and the RF chip isn't hurt
+	r->audio(false);
+	tuner_dead = true;
+	assert(!b->power(true) && !b->tune(99500) && !b->status(&st) && level[HD2_FM_RADIO] && hd2_rf_ok());
+	tuner_dead = false;
+	for (unsigned i = 0; i < 2; ++i) {
+		assert(b->power(true) && !b->tune(75950) && !b->tune(108050) && b->tune(99500));
+		assert(tuner[3] == ((99500 - 76000) / 50 << 6 | 0x18 | 2) && (tuner[2] & 0x8071) == 0x8001 && (tuner[5] & 15) == 15);
+		run(41);
+		assert(!amp_heard() && b->status(&st) && st.khz == 99500 && !st.tuning && st.station && st.rssi == 55);
+		b->audio(true);
+		run(41);
+		assert(station_heard());
+		b->volume(3);
+		assert((tuner[5] & 15) == 15 && b->tune(101100) && tuner[3] >> 6 == (101100 - 76000) / 50);
+		// A key's beep goes over it and it comes back
+		play(false);
+		run(200);
+		assert(codec_heard());
+		play_end();
+		run(41);
+		assert(station_heard());
+		// No transmission from here: PTT is refused on its frequency, and nothing of ours touches the tuner while one is on
+		ready();
+		ptt(true);
+		unsigned writes = rf_writes;
+		assert(!r->tx(99500000, RADIO_BW_25K, 0, &none) && !in_air() && !strcmp(result(), "band"));
+		assert(rf_writes >= writes);
+		ptt(false);
+		run(150);
+		if (i == 0) {
+			b->audio(false);
+			assert(!amp_heard());
+			assert(b->power(false) && level[HD2_FM_RADIO] && !(tuner[2] & 1) && !b->status(&st));
+		} else {	// a packet keys while it plays: silent, and the core's off waits for the end
+			packet_level = 0;
+			assert(packet_key(144390000));
+			assert(!amp_heard());
+			writes = tuner_writes + tuner_reads;
+			b->audio(true);
+			assert(!b->status(&st) && !b->power(true) && b->power(false) && writes == tuner_writes + tuner_reads && !level[HD2_FM_RADIO]);
+			r->tx_off();
+			sync_pins();
+			on_packet = false;
+			run(21);
+			assert(level[HD2_FM_RADIO] && !(tuner[2] & 1));
+		}
+		run(41);
+		assert(!amp_heard());
+		assert(r->rx(146520000, RADIO_BW_25K, &none));
+		r->audio(true);
+		run(41);
+		assert(fm_heard());
+		r->audio(false);
+	}
+}
+#endif
+
 #if CONFIG_MDC
 // An MDC-1200 burst within FM voice (hal_afsk_t.tx_gen_start), as the core sends one
 static uint16_t burst_gen(int16_t *out, uint16_t n, void *ctx) { return mdc_gen_samples(ctx, out, n); }
@@ -4950,6 +5234,13 @@ static void test_carrier(bool codec)
 	test_packet();
 #if HD2_FM_TONES
 	test_tones();
+	test_turn_off();
+#if CONFIG_BATTERY_SAVE
+	test_sleep();
+#endif
+#if CONFIG_BCAST_FM
+	test_bcast();
+#endif
 #if CONFIG_FREQ_SEARCH
 	test_search();
 #endif

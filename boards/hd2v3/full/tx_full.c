@@ -19,6 +19,7 @@
 #include "hrc_afsk.h"
 #include "radio/radio.h"
 #include "radio/sigtone.h"
+#include "radio/radio_sm.h"	// RADIO_SUBTONE_TAIL_MS
 #endif
 
 #if HD2_TRANSMIT	// the whole file
@@ -63,6 +64,8 @@ enum {
 	// FM voice after PTT, only for the roger beep or an end tone on air: so long for the core to start it (its key scan sees
 	// the release later than the pin does), and so long for all of it. The core's longest is SIG_MAX_MS
 	END_WAIT_MS = 150, END_TAIL_MS = 1200,
+	// The DCS turn-off tail alone: the core's length and a little, from PTT and from its start
+	TURN_MS = RADIO_SUBTONE_TAIL_MS + 100,
 	PACKET_BITS = 4096, PACKET_BAUD = 1200, PACKET_SPARE_MS = 700,
 };
 #if HD2_APRS_TX
@@ -183,6 +186,10 @@ static bool voice_wide;
 static uint16_t tone_hz[2];
 static bool tail;		// PTT is up, and an end tone may still go out
 static uint32_t tail_from;
+static bool toned;		// a tone or a burst went out in it
+static bool coded;		// this transmission sends DCS, so it ends with the turn-off tail
+static bool turning;		// which is on the air
+static uint32_t turn_from;
 // The packets' amplitude at their standard level, 50 of 100. A pair shares it
 enum { TONE_PEAK = 50 * HD2_APRS_AMP };
 
@@ -212,7 +219,7 @@ static void finish(const char *result)
 	if (kind == VOICE) {
 		tone_stop();
 		hd2_packet_modem_off();
-		mic_off = tail = false;	// the next tune writes the chip's own value back
+		mic_off = tail = toned = turning = false;	// the next tune writes the chip's own value back
 	}
 #endif
 #if HD2_APRS_TX
@@ -396,6 +403,7 @@ static bool key_up(uint32_t hz, const hd2_voice_t *voice)
 		hd2_audio_poll();
 		hd2_packet_modem_on(hz);
 		voice_wide = voice->bw == AT1846S_BW_25K;
+		coded = CONFIG_SUBTONE && (voice->tone == AT1846S_TONE_DCS || voice->tone == AT1846S_TONE_DCS_INV);
 #endif
 		rf = hd2_rf_carrier(hz, voice, &last.driver);
 	}
@@ -475,12 +483,13 @@ static bool tail_begin(void)
 #else
 	bool id = false;
 #endif
-	if (!id && !end_tone_set())
+	if (!coded && !id && !end_tone_set())
 		return false;
 	if (!bursting)
 		tone_stop();	// a burst that plays may finish
 	voice_mic(false);
 	tail = true;
+	toned = bursting;
 	tail_from = hal_millis();
 	return live;
 }
@@ -491,14 +500,17 @@ static bool voice_over(bool released)
 	if (!released) {
 		if (tail) {	// pressed again before the end: it goes on
 			tail = false;
-			if (!toning && !bursting)
+			if (!toning && !bursting && !turning)
 				voice_mic(true);
 		}
 		return false;
 	}
 	if (!tail)
 		return !tail_begin();
-	return hal_millis() - tail_from >= (toning || bursting ? END_TAIL_MS : END_WAIT_MS);
+	uint32_t now = hal_millis();
+	if (turning && now - turn_from >= TURN_MS)
+		return true;
+	return now - tail_from >= (uint32_t)(toning || bursting || (turning && toned) ? END_TAIL_MS : turning ? TURN_MS : END_WAIT_MS);
 }
 
 bool hd2_tx_tone_ready(bool *wide)
@@ -520,23 +532,45 @@ bool hd2_tx_tone(uint16_t hz, uint16_t hz2)
 			voice_mic(true);
 		return live;
 	}
-	if (bursting || (released && !tail_begin()))
+	if (bursting || turning || (released && !tail_begin()))
 		return false;
 	voice_mic(false);
 	tone_hz[0] = hz;
 	tone_hz[1] = hz2;
 	toning = live && hrc_afsk_tone(hz, hz2, TONE_PEAK);
+	toned = toned || (tail && toning);
 	if (!toning && !tail)
 		voice_mic(true);
 	return toning;
 }
 
+// The core's end of an FM transmission with DCS: the tail's tone with the carrier still up, the microphone off since PTT. Keys nothing
+bool hd2_tx_tail(bool on)
+{
+	if (!on) {
+		if (turning && voice_live() && !hd2_rf_voice_tail(false))
+			cut("RF chip failed");
+		turning = false;
+		if (voice_live() && !hrc_pin_read(HD2_PTT) && !tail)
+			voice_mic(true);
+		return true;
+	}
+	if (!voice_live() || !coded || toning || bursting || turning || !hrc_pin_read(HD2_PTT) || !tail_begin())
+		return false;
+	turning = true;
+	turn_from = hal_millis();
+	if (!hd2_rf_voice_tail(true))
+		cut("RF chip failed");
+	return live;
+}
+
 bool hd2_tx_burst(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx)
 {
-	if (!voice_live() || toning || bursting || (hrc_pin_read(HD2_PTT) && !tail_begin()))
+	if (!voice_live() || toning || bursting || turning || (hrc_pin_read(HD2_PTT) && !tail_begin()))
 		return false;
 	voice_mic(false);
 	bursting = live && hrc_afsk.tx_gen_start(gen, ctx);
+	toned = toned || (tail && bursting);
 	if (!bursting && !tail)
 		voice_mic(true);
 	return bursting;

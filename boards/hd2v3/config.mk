@@ -193,7 +193,6 @@ $(error Normal GPS requires HD2_TX=off and HD2_GPS_TEST=off, or HD2_APRS_TX=on)
 endif
 endif
 endif
-BOARD_NOT_WRITTEN += BCAST_FM	# the RDA5807 answers on the RF bus, its audio path isn't known
 BOARD_NOT_WRITTEN += AM_RX	# the RF driver receives FM only
 BOARD_NOT_WRITTEN += RX_EXT	# the synthesizer's edges aren't measured
 BOARD_NOT_WRITTEN += VOX	# no transmitter
@@ -203,6 +202,8 @@ CONFIG_W2_AUDIO ?= $(CONFIG_DMR)
 # NOAA weather alerts (docs/spec/noaa-alert.md): the FM receive audio is the APRS decoder's (hd2_afsk)
 CONFIG_NOAA_ALERT ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 CONFIG_FIELD_THEMES ?= y
+# Broadcast FM, 76 to 108 MHz, on the receiver of its own (full/bcast_full.c, spec 7.23). Not beside the network option, for the room
+CONFIG_BCAST_FM ?= $(if $(filter on,$(HD2_APRS_TX)),$(if $(filter on,$(HD2_OPT_NET)),n,y),n)
 # Tools > Frequency search, by sweeping with the scope's hooks. No tone readout: every standard CTCSS tone is tried, at once. Not
 # beside the network option, for the room
 CONFIG_FREQ_SEARCH ?= $(if $(filter on,$(HD2_APRS_TX)),$(if $(filter on,$(HD2_OPT_NET)),n,y),n)

@@ -21,6 +21,7 @@
 typedef enum {
 	HD2_SOUND_OFF,
 	HD2_SOUND_FM,	// the RF chip's analog audio
+	HD2_SOUND_RADIO,	// the broadcast receiver's
 	HD2_SOUND_CODEC	// the HR_C7000's codec: beeps, in FM and DMR
 } hd2_sound_t;
 
@@ -73,6 +74,9 @@ hd2_carrier_t hd2_rf_dmr_begin(uint32_t hz, uint8_t gain, uint16_t *driver, uint
 hd2_carrier_t hd2_rf_packet(uint32_t hz, uint8_t gain, uint16_t *driver);	// as hd2_rf_carrier, for the modem's tones
 #endif
 #if HD2_FM_TONES
+#if CONFIG_SUBTONE
+bool hd2_rf_voice_tail(bool on);	// a DCS transmission's turn-off tail. False: not sent, or the bus failed
+#endif
 bool hd2_rf_voice_deviation(bool on);	// off: the chip's own voice deviation at 0, its sub-audio stays. On: as it was keyed
 #endif
 bool hd2_rf_burst_on(void);	// the RF task's two. The radio task keeps off the chip meanwhile (hd2_tx_live)
@@ -82,6 +86,10 @@ bool hd2_rf_dmr_resume(uint32_t hz);	// after its last burst: receiving hz again
 bool hd2_rf_voice_words(uint16_t words[4]);	// registers 0x41, 0x59, 0x58 and 0x3A as the chip gives them back
 // The chip answers and still transmits. control: register 0x30
 bool hd2_rf_transmitting(uint16_t *control);
+#endif
+#if CONFIG_BATTERY_SAVE
+bool hd2_rf_sleep(void);	// False: not now, and nothing changed, or the bus failed
+bool hd2_rf_wake(void);		// 20 ms. False: the bus failed
 #endif
 // The signal and noise readings, and the chip's flags (AT1846S_FLAG_*)
 bool hd2_rf_read(uint8_t *signal, uint8_t *noise, uint16_t *flags);

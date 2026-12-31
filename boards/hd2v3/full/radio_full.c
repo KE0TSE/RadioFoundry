@@ -52,6 +52,21 @@ static void lost(void)
 bool hd2_listen_wide(void) { return want.bw == AT1846S_BW_25K; }
 #endif
 
+static bool asleep;		// the receiver's power is off (hal_radio_t.rx_sleep)
+bool hd2_radio_awake(void)
+{
+#if CONFIG_BATTERY_SAVE
+	if (asleep) {
+		asleep = false;
+		if (!hd2_rf_wake()) {
+			lost();		// recover() starts the chip again, as after any fault
+			return false;
+		}
+	}
+#endif
+	return true;
+}
+
 static bool tune(void)
 {
 	receiving = want.set && (dmr ? hd2_rf_tune_dmr(want.hz) : hd2_rf_tune(want.hz, want.bw, want.tone, want.value));
@@ -91,6 +106,7 @@ static void set_mode(radio_mode_t mode)
 	bool want_dmr = CONFIG_DMR && mode == RADIO_MODE_DMR;
 	if (want_dmr == dmr)
 		return;
+	hd2_radio_awake();
 	disarm();
 #if CONFIG_FREQ_SEARCH
 	freq_sweep_stop();
@@ -129,6 +145,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 	want.tone = tone_type(tone);
 	want.value = tone != NULL ? tone->value : 0;
 	want.set = true;
+	hd2_radio_awake();
 #if CONFIG_FREQ_SEARCH
 	freq_sweep_stop();
 #endif
@@ -163,6 +180,7 @@ uint8_t hd2_mic_gain(int gain, int offset, int top)
 // Before a transmission: the scope's receiver goes home, so what follows starts and ends on the channel
 static void scope_home(void)
 {
+	hd2_radio_awake();
 #if CONFIG_FREQ_SEARCH
 	freq_sweep_stop();
 #endif
@@ -275,6 +293,33 @@ static int16_t dbm(uint32_t hz, uint8_t signal)
 	return hz >= 400000000u ? (int16_t)(signal - 151) : (int16_t)(-164 + signal * 32 / 27);
 }
 
+#if CONFIG_BATTERY_SAVE
+// Settings > Battery save, off until the user turns it on. FM alone, and only while nothing listens, plays, sweeps or transmits
+static void rx_sleep(bool sleep)
+{
+	if (!sleep) {
+		hd2_radio_awake();
+		return;
+	}
+	if (asleep || dmr || !receiving || hd2_tx_live() || !hd2_audio_idle())
+		return;
+#if CONFIG_FREQ_SEARCH
+	if (freq_sweep_running())
+		return;
+#endif
+	asleep = hd2_rf_sleep();
+	if (!asleep && !hd2_rf_ok())
+		lost();
+}
+#endif
+
+static void audio(bool on)
+{
+	if (on)
+		hd2_radio_awake();
+	hd2_audio(on);
+}
+
 #if CONFIG_SPECTRUM_SCOPE
 // Tools > Spectrum scope (docs/spec/radio-features.md 2.3)
 static uint32_t scope_hz;
@@ -283,6 +328,7 @@ static bool scope_tune(uint32_t hz)
 {
 	if (hd2_tx_live())
 		return false;
+	hd2_radio_awake();
 	recover();	// the core asks for no status while it sweeps
 	if (!receiving)
 		return false;
@@ -333,7 +379,7 @@ static bool search_available(void) { return true; }
 
 static bool search_start(void)
 {
-	if (hd2_tx_live() || dmr)
+	if (hd2_tx_live() || dmr || !hd2_radio_awake())
 		return false;
 	freq_sweep_start(&search_sweep, hal_millis());
 	freq_sweep_step(hal_millis());	// silent from here
@@ -385,6 +431,7 @@ static void status(radio_status_t *st)
 		*st = (radio_status_t){ .rssi_dbm = -140, .noise = UINT8_MAX };
 		return;
 	}
+	hd2_radio_awake();
 	recover();
 	uint8_t signal, noise;
 	uint16_t flags;
@@ -407,6 +454,9 @@ static uint8_t watch(void)
 {
 #if CONFIG_BT_AUDIO
 	uint8_t bt = hd2_bt_poll();	// first, so the sound follows the headset in the same pass
+#endif
+#if CONFIG_BCAST_FM
+	hd2_bcast_poll();
 #endif
 	uint8_t next = hd2_audio_poll();
 #if CONFIG_BT_AUDIO
@@ -453,7 +503,7 @@ void hd2_radio_diag(uint8_t *signal, uint8_t *noise, uint16_t *lost_count)
 
 const hal_radio_t hd2_radio = {
 	.init = init, .set_mode = set_mode, .rx = rx, .tx = tx, .tx_off = tx_off,
-	.status = status, .rx_watch = watch, .audio = hd2_audio,
+	.status = status, .rx_watch = watch, .audio = audio,
 #if HD2_TRANSMIT
 	.mic_gain = mic_gain, .dmr_tx_end = hrc_dmr_tx_end,
 #if CONFIG_POWER_TRIM && !defined(HD2_FM_BENCH)
@@ -465,6 +515,12 @@ const hal_radio_t hd2_radio = {
 #endif
 #if CONFIG_SPECTRUM_SCOPE
 	.scope_tune = scope_tune, .scope_level = scope_level, .scope_end = scope_end,
+#endif
+#if CONFIG_BATTERY_SAVE
+	.rx_sleep = rx_sleep,
+#endif
+#if HD2_FM_TONES && CONFIG_SUBTONE
+	.tx_tail = hd2_tx_tail,
 #endif
 #if CONFIG_REF_TRIM
 	.ref_trim = ref_trim,
