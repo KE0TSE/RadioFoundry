@@ -140,6 +140,14 @@ resolution of the bench comparison. The Baofeng played garbled audio during
 the first test and subsequent XLow and Low tests. Transmit speech remains
 unverified.
 
+In a same-clock SDR capture, the Baofeng and corrected HD2 carriers were
+within roughly 150 Hz of each other. The HD2's voice headers and terminator
+decoded as CC1, TG9, and source ID 11235. Its voice bursts repeated nearly
+identical AMBE codewords during microphone and generated-tone tests, even
+though the encoder was fed a changing signal at a peak of 8192 PCM counts.
+The repeated codewords had uncorrectable voice errors. The Baofeng reference
+produced varying voice codewords that passed the same checks.
+
 ### DMR simplex with normal channel settings
 
 Use `HD2_DMR_TX=y` with `HD2_TEST19=y` to select the general DMR simplex
