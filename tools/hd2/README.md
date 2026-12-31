@@ -133,10 +133,12 @@ remains in the receive path. The first test hit the earlier hard cutoff and
 then reported a modem stall. The next attempt was refused before key-up when
 the host-arming window expired. The current build uses physical PTT directly.
 
-With the correction and direct PTT, the Baofeng received clear speech from
-ID 11235 on TS1, CC1, TG9 at XLow. The HD2 logged two calls, 109 encoded voice
-frames, and zero transmit underruns. The corrected carrier matched the
-Baofeng reference within the resolution of the bench comparison.
+With the correction and direct PTT, the HD2 logged two calls on TS1, CC1, TG9
+from ID 11235 at XLow, with 109 encoded voice frames and zero transmit
+underruns. The corrected carrier matched the Baofeng reference within the
+resolution of the bench comparison. The Baofeng played garbled audio during
+the first test and subsequent XLow and Low tests. Transmit speech remains
+unverified.
 
 ### DMR simplex with normal channel settings
 
