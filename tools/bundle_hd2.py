@@ -9,6 +9,9 @@ DIR is a checkout of the HD2's branch with the image built (build/hd2v3/rfoundry
 with hd2v3.json beside it: version, git, file, size, SHA-256 and the codec map (boards/hd2v3/codec-3.2.1.json), which
 says where the voice codec is in the owner's own backup. An image that holds a codec, or isn't one the page can install,
 stops the script.
+
+--option NAME (again for more) says what the image was built with, for a custom build (tools/fork_build/custom_build.py);
+--release writes the form the build service serves. The extras the page offers come from boards/hd2v3/options.json.
 """
 import argparse
 import hashlib
@@ -44,6 +47,8 @@ def main(argv=None):
     ap.add_argument("--repo", required=True)
     ap.add_argument("--version", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--option", action="append", default=[], help="an extra the image was built with")
+    ap.add_argument("--release", action="store_true", help="the build service's form")
     args = ap.parse_args(argv)
     with open(os.path.join(args.repo, "build", "hd2v3", "rfoundry_hd2v3.bin"), "rb") as f:
         image = f.read()
@@ -54,12 +59,18 @@ def main(argv=None):
         sys.exit("bundle_hd2: %s" % bad)
     git = subprocess.run(["git", "-C", args.repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     name = "rfoundry-hd2v3-%s.bin" % args.version
+    extras = os.path.join(args.repo, "boards", "hd2v3", "options.json")
+    options = json.load(open(extras, encoding="utf-8"))["options"] if os.path.exists(extras) else []
+    info = {"format": "mmcomtech-hd2v3-release/1" if args.release else "mmcomtech-hd2v3/1", "version": args.version, "git": git,
+            "file": name, "size": len(image), "sha256": hashlib.sha256(image).hexdigest(), "codec": codec, "options": options,
+            "built_with": sorted(args.option)}
+    if args.release:
+        info["image"] = {"file": name}
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, name), "wb") as f:
         f.write(image)
     with open(os.path.join(args.out, "hd2v3.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": "mmcomtech-hd2v3/1", "version": args.version, "git": git, "file": name, "size": len(image),
-                   "sha256": hashlib.sha256(image).hexdigest(), "codec": codec}, f, indent=1)
+        json.dump(info, f, indent=1)
         f.write("\n")
     print("bundled: hd2v3 %s (%d bytes)" % (args.version, len(image)))
     return 0

@@ -23,6 +23,11 @@ flasher ◀──image and manifest── build service ◀── the artifact
 | `worker/worker.js` | The build service. It keeps no data of its own: a pick's id is the SHA-256 of the board, commit, switches and options, so the same pick is built once and served from that run while its artifact lasts |
 | `site/static/js/flasher/forkbuilds.js` | The flasher's side: the image's switches in the picker, the prebuilt image for the full pick, the service for the rest |
 
+The HD2 V3 isn't in the board registry: its picks are the extras in its branch's `boards/hd2v3/options.json`, sent as
+options (`HD2_OPT_...=on`) on top of the published profile. `tools/bundle_hd2.py` copies the list to
+`static/firmware/hd2v3.json`. The page offers them only when the Worker's `/v1` lists `hd2v3`: paste the new `worker.js`
+once.
+
 Without the repository variable `MMCT_BUILD_API` the flasher works as before: prebuilt images only, no picker.
 
 Each build takes about 2 to 6 minutes (the DM-32UV's C-SKY toolchain image takes longest). At most `MAX_ACTIVE` builds

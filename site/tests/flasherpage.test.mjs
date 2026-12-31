@@ -179,15 +179,38 @@ test("a version link to an older version: the build leaves out the features that
 });
 
 test("the HD2 V3 is installed on this page like the other radios", async () => {
-	const p = await openPage("");
+	const site = { version: "v1", git: "a".repeat(40), file: "x.bin", size: 4 };
+	const p = await openPage("", { service: (url) => (url.includes("hd2v3.json") ? site : undefined) });
 	await p.press("Install");
 	const card = p.root.all().find((e) => e.tagName === "BUTTON" && e.textContent.includes("HD2 V3"));
 	assert.ok(card.all().find((e) => e.tagName === "IMG").attrs.src.endsWith("static/img/radios/hd2v3.svg"));
 	await p.press("HD2 V3");
+	assert.equal(p.step(), "Build");
+	await p.until(/no extras to choose/);
+	await p.press("Next");
 	assert.equal(p.step(), "Connect");
 	assert.match(p.text(), /Connect Your Ailunce/);
 	assert.ok(p.find("Choose Cable").length);
 	assert.ok(!p.calls.some((c) => /^serial\.requestPort|^port\.open/.test(c)), "no port is opened before the button");
 	const q = await openPage("#radio=hd2v3");
-	assert.equal(q.step(), "Connect");
+	assert.equal(q.step(), "Build");
+});
+
+test("the HD2 V3's extras are built by the service before the radio is touched", async () => {
+	const git = "a".repeat(40), options = [{ name: "HD2_OPT_ARS", title: "Check-in", help: "Help.", warning: "Transmits." }, { name: "HD2_OPT_NET", title: "Network", help: "Help." }];
+	const answers = [["hd2v3.json", { version: "v1", git, file: "x.bin", size: 4, options }],
+		["fork-builds.json", { format: "mmcomtech-fork-builds/1", api: "https://build.example/v1/", firmwares: [], boards: {} }],
+		["/builds/x-1/manifest", { version: "v1-custom", git, size: 4, built_with: ["HD2_OPT_ARS"] }], ["/builds/x-1/image", { size: 4 }],
+		["/v1/builds", { id: "x-1", status: "done", manifest: "builds/x-1/manifest", image: "builds/x-1/image" }], ["/v1/", { boards: ["hd2v3"] }]];
+	const p = await openPage("#radio=hd2v3", { service: (url) => answers.find(([k]) => url.includes(k))?.[1] });
+	await p.until(/Check-in/);
+	const box = p.root.all().find((e) => e.attrs.id === "hd2-HD2_OPT_ARS" || e.id === "hd2-HD2_OPT_ARS");
+	assert.ok(!box.disabled && !box.checked);
+	box.checked = true;
+	await box.fire("change", { target: box });
+	await p.press("Next");
+	assert.equal(p.step(), "Connect");
+	const post = p.calls.find((c) => c.startsWith("fetch POST"));
+	assert.match(post, /"options":\{"HD2_OPT_ARS":"on"\}/);
+	assert.ok(!p.calls.some((c) => /^serial\.requestPort|^port\.open/.test(c)));
 });

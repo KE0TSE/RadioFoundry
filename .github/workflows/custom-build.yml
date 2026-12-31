@@ -17,7 +17,7 @@ on:
         description: The build service's id for this selection (hex)
         required: true
       board:
-        description: The board (dm32, dm36, mduv380, md9600, d578uv, d578uva)
+        description: The board (dm32, dm36, hd2v3, mduv380, md9600, d578uv, d578uva)
         required: true
       ref:
         description: The firmware commit (40 hex digits) or release branch
@@ -61,6 +61,7 @@ jobs:
           echo "$BUILD_ID" | grep -Eq '^[0-9a-f]{16,64}$' || fail "bad build id"
           case "$BOARD" in
             dm32|dm36) repo="$RADIOWORKS"; toolchain=csky; ok_branch=p25-tx-audio ;;
+            hd2v3) repo="$GITHUB_REPOSITORY"; toolchain=csky; ok_branch=mmcomtech-hd2v3 ;;
             mduv380|md9600|d578uv|d578uva) repo="$GITHUB_REPOSITORY"; toolchain=arm; ok_branch=p25-rx-release2 ;;
             *) fail "unknown board $BOARD" ;;
           esac
@@ -76,10 +77,10 @@ jobs:
           repository: ${{ steps.route.outputs.repo }}
           ref: ${{ inputs.ref }}
           path: fw
-          submodules: ${{ steps.route.outputs.toolchain == 'csky' && 'recursive' || 'false' }}
+          submodules: ${{ steps.route.outputs.toolchain == 'csky' && inputs.board != 'hd2v3' && 'recursive' || 'false' }}
           fetch-depth: 0
       - name: third_party submodules
-        if: steps.route.outputs.toolchain == 'arm'
+        if: steps.route.outputs.toolchain == 'arm' || inputs.board == 'hd2v3'
         working-directory: fw
         run: tools/checkout-submodules.sh
       # The firmware's own installer, from its checkout: the toolchain action reads platform/*/platform.toml from the
@@ -118,7 +119,7 @@ jobs:
         run: |
           set -eu
           export PATH="$HOME/toolchains/csky-elf/bin:$PATH"
-          if [ "$TOOLCHAIN" = csky ]; then
+          if [ "$TOOLCHAIN" = csky ] && [ "$BOARD" != hd2v3 ]; then
             ver="radioworks-$(git describe --tags --always)"; tc="csky-elf-gcc (MM ComTech build service)"
           else
             ver="ke0tse-$(git log -1 --format=%cd --date=format:%Y%m%d)-$(git rev-parse --short HEAD)"; tc=""

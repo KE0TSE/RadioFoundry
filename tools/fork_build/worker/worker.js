@@ -44,7 +44,7 @@
 // queued or building at once; more are refused as busy). Optional LIMITER: a rate limiting binding, keyed by address.
 
 const BOARDS = {
-	dm32: "p25-tx-audio", dm36: "p25-tx-audio",
+	dm32: "p25-tx-audio", dm36: "p25-tx-audio", hd2v3: "mmcomtech-hd2v3",
 	mduv380: "p25-rx-release2", md9600: "p25-rx-release2", d578uv: "p25-rx-release2", d578uva: "p25-rx-release2",
 };
 const NAME = /^[A-Z][A-Z0-9_]{0,47}$/;

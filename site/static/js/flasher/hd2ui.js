@@ -13,6 +13,8 @@ import { register } from "./backends.js";
 import { errorNotice, reportLine } from "../report.js";
 import { fromSerialInfo } from "./adapter.js";
 import * as diag from "../diag.js";
+import { forkApi } from "./forkbuilds.js";
+import { customImage, picksFrom } from "./hd2extras.js";
 
 const ROM_WAIT = 180000, RESTART_WAIT = 6000, BOOT_MS = 9000;
 let ctx = null;
@@ -30,7 +32,7 @@ async function get(name, how) {
 	if (!r.ok) throw new Error(`Couldn't load ${name.split("/").pop()} (${r.status}). Reload the page.`);
 	return r[how]();
 }
-const loadInfo = async (c) => (c.info ||= await get("static/firmware/hd2v3.json", "json").catch(() => {
+const loadInfo = async (c) => (c.info ||= c.site ||= await get("static/firmware/hd2v3.json", "json").catch(() => {
 	throw new Error("The HD2 firmware isn't on this site right now. Nothing was written.");
 }));
 const loadImage = async (c) => (c.image ||= new Uint8Array(await get(`static/firmware/${(await loadInfo(c)).file}`, "arrayBuffer")));
@@ -106,6 +108,75 @@ function updateView() {
 		to.textContent = i.version;
 		S().forward?.(main(t("flash.update.go"), () => ctx.next()));
 	}, (e) => { to.textContent = "?"; status.replaceChildren(err(e)); });
+	return el;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// features: the extras this version can have (hd2v3.json options). None ticked: the site's own image. Else the build
+// service (tools/fork_build/worker) builds it from the same commit before the radio is touched
+
+const PICKS = "mmct-hd2-extras";
+const saved = (put) => {
+	try {
+		if (put === undefined) return localStorage.getItem(PICKS);
+		localStorage.setItem(PICKS, JSON.stringify(put));
+	} catch { /* not kept in this browser */ }
+	return null;
+};
+async function service(path, init) {
+	const r = await fetch(new URL(path, forkApi(S().data.fork)), init).catch(() => null);
+	if (!r) throw new Error("Couldn't reach the build service. Check your internet connection and try again.");
+	if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail || `The build service answered ${r.status}.`);
+	return r;
+}
+
+function featuresView() {
+	const c = session(), body = h("div", {}, spinner()), status = h("div");
+	const el = panel("Extra features", body, status);
+	const go = (f) => S().forward?.(main(t("flash.nav.to_connect"), f));
+	const plain = () => {
+		c.info = c.site;
+		c.image = null;
+		ctx.next();
+	};
+	(async () => {
+		const info = await (c.site ||= await loadInfo(c)), options = info.options || [];
+		if (!options.length) {
+			body.replaceChildren(h("p", {}, "This version has no extras to choose. Everything it can do is in it."));
+			return go(plain);
+		}
+		const can = forkApi(S().data?.fork) && await service("").then((r) => r.json()).then((j) => j.boards?.includes("hd2v3"), () => false);
+		const picks = new Set(c.picks || picksFrom(options, saved()));
+		const boxes = options.map((o) => {
+			const box = h("input", { type: "checkbox", id: `hd2-${o.name}`, checked: can && picks.has(o.name), disabled: !can,
+				onchange: (e) => { picks[e.target.checked ? "add" : "delete"](o.name); } });
+			return h("div", { class: "toggle" }, box, h("div", { class: "feature" }, h("label", { for: box.id }, o.title),
+				h("span", { class: "why" }, o.help), o.warning ? h("span", { class: "why warn", role: "note" }, o.warning) : null));
+		});
+		body.replaceChildren(h("p", {}, "Leave these off for the standard firmware. Ticked extras are built for you first, which takes a few minutes."), ...boxes,
+			can ? "" : notice("The build service doesn't make HD2 firmware with extras right now. The standard firmware can still be installed.", "info"));
+		const build = async () => {
+			const names = [...picks].sort();
+			c.picks = names;
+			if (can) saved(names);
+			if (!can || !names.length) return plain();
+			boxes.forEach((b) => { b.querySelector("input").disabled = true; });
+			S().forward?.(null);
+			const gone = () => S().hd2 !== c || !el.isConnected;
+			try {
+				const r = await customImage(info.git, names, (s) => status.replaceChildren(wait(s === "queued" ? "Waiting for the build to start." : "Building your firmware. This takes a few minutes.")), gone, service);
+				if (!r || gone()) return;
+				Object.assign(c, r);
+				ctx.next();
+			} catch (e) {
+				if (gone()) return;
+				status.replaceChildren(err(e));
+				boxes.forEach((b) => { b.querySelector("input").disabled = false; });
+				go(build);
+			}
+		};
+		go(build);
+	})().catch((e) => body.replaceChildren(err(e)));
 	return el;
 }
 
@@ -357,7 +428,7 @@ function writer(kind, facts, { auto = false, after }) {
 		v.act();
 		status.replaceChildren();
 		await busy(true);
-		const started = ctx.flashStarted({ task: kind, source: "", radio: S().radio.id, firmware: kind === "install" ? c.info.version : "original", variant: "", features: "", build: null });
+		const started = ctx.flashStarted({ task: kind, source: "", radio: S().radio.id, firmware: kind === "install" ? c.info.version : "original", variant: "", features: (c.info.built_with || []).join(" "), build: null });
 		let todo = 0, done = 0;
 		try {
 			if (again) {
@@ -513,10 +584,10 @@ function restoreView() {
 register({
 	id: "hd2-rom",
 	available: () => true,
-	steps: (task) => (task === "install" ? ["radio", "connect", "check", "write", "done"] : task === "update" ? ["update", "connect", "check", "write", "done"] : null),
-	stepLabel: (step) => (step === "done" ? "c7_done" : step),
+	steps: (task) => (task === "install" ? ["radio", "features", "connect", "check", "write", "done"] : task === "update" ? ["update", "features", "connect", "check", "write", "done"] : null),
+	stepLabel: (step) => (step === "done" ? "c7_done" : step === "features" ? "build" : step),
 	noBack: (step) => step === "write" && S().hd2?.dev?.has === "mm",
-	views: { update: updateView, connect: () => connect(() => ctx.next()), check: checkView, write: writeView, done: doneView, backup: backupView, restore: restoreView, restart: restartView },
+	views: { update: updateView, features: featuresView, connect: () => connect(() => ctx.next()), check: checkView, write: writeView, done: doneView, backup: backupView, restore: restoreView, restart: restartView },
 	recovery: { first: "fix", stock: "restore", reach: null, stockText: "flash.help.fix.stock_c7" },
 	release: async () => { await drop(); S().hd2 = null; },
 });

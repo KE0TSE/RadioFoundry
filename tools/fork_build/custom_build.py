@@ -126,6 +126,41 @@ def build(a):
     return preset
 
 
+# The HD2 V3: outside the board registry, so its picks are the extras of boards/hd2v3/options.json on top of the profile
+# fork-pages.yml builds. The board's own image check runs on every build
+HD2_PROFILE = ["TP_ERROR=", "CONFIG_GPS=y", "CONFIG_APRS=y", "HD2_TX=on", "HD2_APRS_TX=on"]
+
+
+def build_hd2(a):
+    if parse_features(a.features):
+        raise Refused("unknown feature %s" % parse_features(a.features)[0])
+    options = parse_options(a.options)
+    try:
+        with open(os.path.join(a.fw, "boards", "hd2v3", "options.json"), encoding="utf-8") as f:
+            known = {o["name"] for o in json.load(f)["options"]}
+    except (OSError, ValueError, KeyError):
+        known = set()
+    for name, value in options.items():
+        if name not in known or value != "on":
+            raise Refused("unknown option %s" % name)
+    if not BUILD_ID.match(a.build_id):
+        raise Refused("bad build id")
+    args = ["make", "-C", "boards/hd2v3", "image-check"] + HD2_PROFILE + ["%s=on" % n for n in sorted(options)]
+    p = subprocess.run(shlex.split(a.make_prefix) + args, cwd=a.fw, capture_output=True, text=True)
+    log = p.stdout + p.stderr
+    sys.stdout.write(log[-20000:])
+    if p.returncode:
+        errors = [ln.strip() for ln in log.splitlines() if "error:" in ln or "***" in ln]
+        raise Refused(too_big(log) or "the build failed: %s" % ((errors or log.strip().splitlines()[-1:] or ["?"])[0])[:400])
+    bundle = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bundle_hd2.py")
+    r = subprocess.run([sys.executable, bundle, "--repo", a.fw, "--version", "%s-custom-%s" % (a.version_prefix, a.build_id[:8]),
+                        "--out", a.out, "--release"] + ["--option=%s" % n for n in sorted(options)], capture_output=True, text=True)
+    sys.stdout.write(r.stdout + r.stderr)
+    if r.returncode:
+        raise Refused("packaging failed: %s" % (r.stdout + r.stderr).strip().splitlines()[-1][:300])
+    return "custom"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fw", required=True)
@@ -141,7 +176,7 @@ def main(argv=None):
     os.makedirs(a.out, exist_ok=True)
     result = {"build": a.build_id, "board": a.board}
     try:
-        result.update(status="done", preset=build(a))
+        result.update(status="done", preset=(build_hd2 if a.board == "hd2v3" else build)(a))
         code = 0
     except Refused as e:
         result.update(status="failed", error=str(e))

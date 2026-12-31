@@ -41,6 +41,16 @@ def test_a_refused_build_leaves_result_json(tmp_path):
     assert r["status"] == "failed" and r["error"].startswith("unknown feature")
 
 
+def test_hd2_takes_only_its_own_extras(tmp_path):
+    (tmp_path / "boards" / "hd2v3").mkdir(parents=True)
+    (tmp_path / "boards" / "hd2v3" / "options.json").write_text('{"options": [{"name": "HD2_OPT_ARS"}]}')
+    for text in ("HD2_TX=off", "HD2_OPT_ARS=y", "HD2_OPT_X=on"):
+        out = tmp_path / "out"
+        assert cb.main(["--fw", str(tmp_path), "--board", "hd2v3", "--options", text, "--build-id", "0" * 24,
+                        "--version-prefix", "x", "--out", str(out)]) == 1
+        assert json.loads((out / "result.json").read_text())["error"].startswith("unknown option")
+
+
 def test_merge_points_each_board_at_its_firmware():
     a = {"repo": "KE0TSE/RadioFoundry", "git": "a" * 40, "features": [], "variants": [], "boards": {"mduv380": {"config": {}}}}
     b = {"repo": "KE0TSE/radioworks", "git": "b" * 40, "features": [], "variants": [], "boards": {"dm32": {"config": {}}}}
