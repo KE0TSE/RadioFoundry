@@ -342,7 +342,8 @@ _Static_assert(SIG_STEPS == 10, "radio_settings_t.sig_hz / sig_ms hold ten steps
 static uint8_t sig_out(const radio_sm_t *sm, sig_event_t ev)
 {
 #if CONFIG_SIG_TONES
-	return sm->view.ch.mode == RADIO_MODE_DMR ? sm->set.sig_dmr[ev] : sm->set.sig_fm[ev];
+	// P25, NXDN, YSF and D-STAR take the digital (DMR) output, as RadioWorks' do
+	return sm->view.ch.mode == RADIO_MODE_FM ? sm->set.sig_fm[ev] : sm->set.sig_dmr[ev];
 #else
 	(void)sm;
 	(void)ev;
@@ -7109,7 +7110,7 @@ static void fm_tx_end(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 		changed(sm);
 		// The end of transmission tone on the speaker, once the transmitter is off (so a board that can't beep on
 		// air plays it too). Not after a time-out or a denial: they have their own beeps
-		if (sent && sm->view.ch.mode == RADIO_MODE_FM && sig_local_on(sm, SIG_EV_END)) {
+		if (sent && sm->view.ch.mode != RADIO_MODE_DMR && sig_local_on(sm, SIG_EV_END)) {
 			sig_local(sm, SIG_EV_END);
 		}
 	}
@@ -7349,14 +7350,15 @@ static void fm_lead_start(radio_sm_t *sm, uint32_t now_ms)
 // play the speaker while it transmits FM: its modem mixes the speaker PCM into the modulator, so the codec doesn't play
 // it then, or its speaker amplifier is off. So the copy plays in a short receive-only hold, as the DMR talk permit does
 // (permit_before_key), and the carrier follows. Not when the modem's sidetone plays it with the
-// on-air copy (lead_side), nor with the host's audio, which has no start tone
+// on-air copy (lead_side), nor with the host's audio, which has no start tone. The air modes (P25, NXDN, YSF, D-STAR) play
+// it here too, set to sound on the speaker: they key when it is over
 static bool fm_start_before_key(const radio_sm_t *sm)
 {
 	if ((board.caps & CAP_BEEP_NOT_IN_FM_TX) == 0 || sm->host_audio || !sig_local_on(sm, SIG_EV_BEGIN)) {
 		return false;
 	}
 #if CONFIG_FM_TX_TONES
-	if (board.radio->tx_tone != NULL && lead_side(sm)) {
+	if (sm->view.ch.mode == RADIO_MODE_FM && board.radio->tx_tone != NULL && lead_side(sm)) {
 		return false;
 	}
 #endif
@@ -8031,6 +8033,14 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 		}
 #endif
 		if (!sm->air_tx) {
+#if CONFIG_SIG_TONES
+			if (sm->fm_pre_go == 0 && fm_start_before_key(sm)) {
+				sm->fm_pre_ms = now_ms != 0 ? now_ms : 1;	// fm_prekey_poll keys once it has played
+				sig_local(sm, SIG_EV_BEGIN);
+				changed(sm);
+				return;
+			}
+#endif
 			air_key(sm, now_ms, sm->view.ch.tx_hz);
 		}		// else the last transmission is still ending: air_tick keys again once it is done
 		return;
@@ -11882,6 +11892,11 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 #endif
 #if CONFIG_AIR
 	if (air_running() || air_mode(sm->view.ch.mode)) {
+#if CONFIG_SIG_TONES
+		if (sm->fm_pre_ms != 0) {
+			fm_prekey_poll(sm, now_ms);
+		}
+#endif
 		air_poll_tx(sm, now_ms);
 		outputs(sm);
 		return;		// the state follows the engine (air_tick)
