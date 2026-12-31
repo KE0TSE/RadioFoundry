@@ -164,6 +164,8 @@ BOARD_NOT_WRITTEN += AM_RX	# the RF driver receives FM only
 BOARD_NOT_WRITTEN += RX_EXT	# the synthesizer's edges aren't measured
 BOARD_NOT_WRITTEN += VOX	# no transmitter
 # KE0TSE's build: the tactical themes and the RSSI graph in Tools, as on the MD-UV380 family
+# Speaker EQ, Mic EQ and Receive sensitivity (core/radio/voice_audio.h) for the digital voice modes
+CONFIG_W2_AUDIO ?= $(CONFIG_DMR)
 CONFIG_FIELD_THEMES ?= y
 MCU_DEFS += -DUI_PRO2_SHARP=1
 CONFIG_RSSI_GRAPH ?= y
