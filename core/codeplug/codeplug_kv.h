@@ -53,6 +53,11 @@
 #define CODEPLUG_KEY_W2_PAGER_SIDETONE	0x804Au	// enum: play the page through the speaker as it goes out, 0 off (absent), 1 on
 // W2WFP (RadioWorks' w2wfp.md 36.4): Mic gain for a mode of its own, 0..10, 2 dB a step as CODEPLUG_KEY_W2_MIC_GAIN; absent = the
 // radio's Mic gain. A P25 system that hears the radio quietly is fixed here without touching FM, DMR or NXDN
+// MDC-1200 (docs/spec/mdc1200.md 3)
+#define CODEPLUG_KEY_W2_MDC_ID		0x803Cu	// uint: the radio's MDC unit ID 0001-FFFF, 0 = none
+#define CODEPLUG_KEY_W2_MDC		0x803Du	// bytes: byte n - 1 is channel n's mode, 0 none of its own, 1 press, 2 release, 3 both
+#define CODEPLUG_KEY_W2_MDC_SIDETONE	0x8047u	// enum: a short beep after the release burst, 0 off (absent), 1 on
+#define CODEPLUG_KEY_MDC_MODE		0x805Cu	// enum: the mode of every FM channel without one of its own, 0 off (absent)
 #define CODEPLUG_KEY_W2_MIC_GAIN_FM	0x803Fu	// uint: FM's microphone gain
 #define CODEPLUG_KEY_W2_MIC_GAIN_DMR	0x8040u	// uint: DMR's
 #define CODEPLUG_KEY_W2_MIC_GAIN_NXDN	0x8041u	// uint: NXDN's

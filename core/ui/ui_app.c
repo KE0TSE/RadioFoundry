@@ -2140,6 +2140,10 @@ static void list_draw(const ui_scr_def_t *d)
 
 // --- the app ---
 
+#if CONFIG_MDC
+static uint8_t mdc_seen;	// radio_view_t.mdc_heard last tick
+#endif
+
 #if CONFIG_DMR_ROAMING
 #if CONFIG_NOAA_ALERT
 #define WX_HEADER_COVERS_MS	60000u	// a tone this soon after a SAME header is that alert's own
@@ -3023,6 +3027,18 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 		ui_st.scanning = scanning;
 		dirty = true;
 	}
+#if CONFIG_MDC
+	if (v->mdc_heard != mdc_seen) {		// an MDC-1200 unit ID (mdc1200.md 6)
+		mdc_seen = v->mdc_heard;
+		char text[12];
+		sbuf_t b;
+		sb_init(&b, text, sizeof text);
+		sb_str(&b, "MDC ");
+		sb_hex(&b, v->mdc_src, 4);
+		ui_toast(text);
+		dirty = true;
+	}
+#endif
 #if CONFIG_NOAA_ALERT
 	// KE0TSE (noaa-alert.md 5): a NOAA weather alert's 1050 Hz tone on a weather channel. A banner that waits for the
 	// user, the screen woken, the alert vibration; the station's own tone and announcement are in the speaker already

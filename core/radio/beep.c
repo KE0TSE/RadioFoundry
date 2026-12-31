@@ -28,6 +28,7 @@ static const beep_seg_t p_permit_short[] = { { 1600, 80 } };	// the same pitch, 
 static const beep_seg_t p_deny[] = { { 300, 400 } };
 static const beep_seg_t p_call_end[] = { { 1200, 50 }, { 0, 30 }, { 900, 70 } };
 static const beep_seg_t p_tot[] = { { 1000, 100 }, { 0, 100 }, { 1000, 100 } };
+static const beep_seg_t p_mdc_sent[] = { { 1000, 60 } };
 static const beep_seg_t p_batt_low[] = { { 800, 150 }, { 0, 100 }, { 600, 200 } };
 static const beep_seg_t p_batt_crit[] = { { 600, 150 }, { 0, 80 }, { 600, 150 }, { 0, 80 }, { 600, 150 } };
 static const beep_seg_t p_scan_hold[] = { { 1400, 40 } };
@@ -58,6 +59,7 @@ static const struct {
 	[BEEP_TX_DENY] = PAT(p_deny),
 	[BEEP_CALL_END] = PAT(p_call_end),
 	[BEEP_TOT_WARN] = PAT(p_tot),
+	[BEEP_MDC_SENT] = PAT(p_mdc_sent),
 	[BEEP_BATTERY_LOW] = PAT(p_batt_low),
 	[BEEP_BATTERY_CRIT] = PAT(p_batt_crit),
 	[BEEP_SCAN_HOLD] = PAT(p_scan_hold),

@@ -5,7 +5,7 @@
 // too. APRS and this never run together: the radio core keeps this off while APRS has the receiver.
 #include "config.h"
 
-#if (CONFIG_PAGER || CONFIG_NOAA_ALERT) && CONFIG_FM
+#if (CONFIG_PAGER || CONFIG_NOAA_ALERT || CONFIG_MDC) && CONFIG_FM
 #include "radio/fm_audio.h"
 #if CONFIG_PAGER
 #include "radio/pager.h"
@@ -32,6 +32,12 @@ static noaa_tone_t noaa;
 static noaa_same_t same;		// the SAME header decoder on the same audio (noaa-alert.md 7)
 static noaa_same_header_t same_hdr, same_new;	// the last taken; the decoder's scratch
 static uint8_t same_got;		// noaa_same_result_t not yet taken: a header wins over an EOM
+#endif
+#if CONFIG_MDC
+static bool mdc_on, mdc_got;
+static uint32_t mdc_rate;		// the decoder is set for it, 0: not yet
+static mdc_rx_t mdc;
+static mdc_frame_t mdc_frame;
 #endif
 static uint8_t refusals;
 static uint32_t retry_ms;
@@ -78,6 +84,27 @@ bool fm_audio_take_noaa(void) { return false; }
 uint8_t fm_audio_take_same(noaa_same_header_t *out) { (void)out; return 0; }
 #endif
 
+#if CONFIG_MDC
+void fm_audio_mdc(bool on)
+{
+	if (on != mdc_on) {
+		mdc_rate = 0;
+		mdc_got = false;
+	}
+	mdc_on = on;
+}
+
+bool fm_audio_take_mdc(mdc_frame_t *out)
+{
+	if (!mdc_got) {
+		return false;
+	}
+	mdc_got = false;
+	*out = mdc_frame;
+	return true;
+}
+#endif
+
 bool fm_audio_active(void)
 {
 	return running;
@@ -120,6 +147,18 @@ static void feed(const int16_t *pcm, uint16_t n, uint32_t rate_hz)
 		}
 	}
 #endif
+#if CONFIG_MDC
+	if (mdc_on) {
+		if (mdc_rate != rate_hz) {
+			mdc_rate = rate_hz;
+			mdc_rx_init(&mdc, rate_hz);
+		}
+		if (mdc_rx_feed(&mdc, pcm, (int)n, 0, &mdc_frame)) {
+			mdc_got = true;
+			mdc_rx_reset(&mdc);	// its other bit clocks would read the same burst again
+		}
+	}
+#endif
 	(void)pcm;
 	(void)n;
 	(void)rate_hz;
@@ -154,6 +193,9 @@ void fm_audio_service(uint32_t now_ms)
 #if CONFIG_NOAA_ALERT
 		noaa_tone_reset(&noaa);	// a new stretch of audio
 		noaa_same_reset(&same);
+#endif
+#if CONFIG_MDC
+		mdc_rate = 0;
 #endif
 	} else if (!want && running) {
 		if (by_stream) {
@@ -202,6 +244,8 @@ void fm_audio_stats(uint32_t *n, uint32_t *refused)
 void fm_audio_noaa(bool on) { (void)on; }
 bool fm_audio_take_noaa(void) { return false; }
 uint8_t fm_audio_take_same(noaa_same_header_t *out) { (void)out; return 0; }
+void fm_audio_mdc(bool on) { (void)on; }
+bool fm_audio_take_mdc(mdc_frame_t *out) { (void)out; return false; }
 void fm_audio_want(bool on) { (void)on; }
 bool fm_audio_active(void) { return false; }
 void fm_audio_service(uint32_t now_ms) { (void)now_ms; }

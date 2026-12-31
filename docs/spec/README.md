@@ -15,6 +15,7 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
 | [capabilities.md](capabilities.md) | What a radio can do, by area, with the switch and spec behind each |
 | [radio-features.md](radio-features.md) | Scan, the FM transmit extras (tones, burst, roger beep), beeps, battery and power management |
 | [airband-and-broadcast.md](airband-and-broadcast.md) | Air band AM receive and broadcast FM receive, chosen by the frequency |
+| [mdc1200.md](mdc1200.md) | MDC-1200 unit IDs in FM: the keys, the burst, sending and receiving |
 | [noaa-alert.md](noaa-alert.md) | NOAA weather alerts: the 1050 Hz alarm tone on the weather channels, receive only |
 | [aprs.md](aprs.md) | APRS on FM and over DMR |
 | [position.md](position.md) | The radio's position: sources, settings, who reads it |

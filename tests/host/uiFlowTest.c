@@ -76,6 +76,9 @@ static const flow_t flows[] = {
 #if CONFIG_SATELLITE_TLE
 #if CONFIG_SPECTRUM_SCOPE
 	// KE0TSE Tools > Spectrum scope, before the RSSI graph: the sweep's peak, zoom, peak hold, listen
+#if CONFIG_MDC
+	{ "MDC-1200 ID heard", "theme:dark", "mdc:2216 expect:toast=MDC_2216 mdc:0A1F", "toast=MDC_0A1F", 0, false },
+#endif
 	{ "Spectrum scope from Tools", "rssi:-61", "ok 6 up up ok", "screen=scope shows=12.5k shows=-61 shows=-130", 6,
 	  false },
 	{ "Spectrum scope zooms out with Up", "rssi:-61 ok 6 up up ok", "up up", "screen=scope shows=50k hides=12.5k", 2,
@@ -530,6 +533,10 @@ static const flow_t flows[] = {
 	{ "SC the last call stays three seconds", "theme:dark rx:9991236,91,g wait:900", "rxend wait:1500", "shows=LAST_CALL shows=9991236", 0, false },
 	{ "SC then Home again", "theme:dark rx:9991236,91,g wait:900", "rxend wait:4500", "screen=home hides=RECEIVING shows=COUNTY_DMR hides=Talkgroup", 0, false },
 	{ "SC an FM signal", "theme:dark down", "fmrx wait:900", "shows=RECEIVING shows=FM_signal shows=Valley_rpt", 0, false },
+#if CONFIG_MDC
+	{ "SC an FM signal with an MDC-1200 ID", "theme:dark down", "fmrx wait:900 mdc:2216 wait:4000", "shows=RECEIVING shows=MDC_2216 hides=FM_signal", 0, false },
+	{ "11 dual watch: an FM signal's MDC-1200 ID", "dualclassic dlvfo:146520000 quick 7 tune:a", "fmrx mdc:2216 wait:4000", "dual=1 shows=MDC_2216 hides=FM_signal", 0, false },
+#endif
 	{ "SC a short burst of noise doesn't open it", "theme:dark down", "fmrx", "hides=FM_signal", 0, false },
 #if CONFIG_P25
 	{ "SC a P25 call", "theme:dark dlmode:p25", "p25rx:3101234,7 wait:500", "shows=RECEIVING shows=3101234 shows=TG_7", 0, false },

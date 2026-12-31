@@ -443,7 +443,7 @@ TESTS   += radioCoreTestPager
 radioCoreTestPager: $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) \
                     $(CORE)/dmr/dmrDataService.h $(CORE)/ui/ui_svc.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_PAGER=1 -DCONFIG_NOAA_ALERT=1 -o $@ $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(CORE)/noaa/noaa_same.c -lm
+		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_PAGER=1 -DCONFIG_NOAA_ALERT=1 -DCONFIG_MDC=1 -o $@ $(RCORE) $(CORE)/mdc/mdc1200.c $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(CORE)/noaa/noaa_same.c -lm
 
 TESTS   += radioCoreTestP25
 RCP25   := $(RCORE) $(CORE)/radio/radio_p25.c $(CORE)/radio/voice_play.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c $(CORE)/air/air_framer.c \
@@ -1014,7 +1014,7 @@ fieldThemeTest: fieldThemeTest.c $(CORE)/ui/field_themes.inc $(CORE)/ui/easy_rea
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 \
-		-DCONFIG_NOAA_ALERT=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+		-DCONFIG_NOAA_ALERT=1 -DCONFIG_MDC=1 -o $@ uiFlowTest.c $(UIAPP) -lz
 
 # The same flows built as a radio with only a monochrome screen builds them (CONFIG_UI_COLOR=n): no color rows;
 # without a translation (CONFIG_LANG_ES=n): the Language screen dims Spanish; and with the backlight tests
@@ -1121,6 +1121,14 @@ run-aes: dmrAesTest
 TESTS   += pagerTest
 pagerTest: pagerTest.c $(CORE)/radio/pager.c $(CORE)/radio/pager.h $(CORE)/radio/beep.h $(ROOT)/hal/hal_audio.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_PAGER=1 -o $@ pagerTest.c $(CORE)/radio/pager.c -lm
+
+# MDC-1200 (core/mdc): the codeword, the burst and the decoder
+TESTS   += mdcTest
+mdcTest: mdcTest.c $(CORE)/mdc/mdc1200.c $(CORE)/mdc/mdc1200.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ mdcTest.c $(CORE)/mdc/mdc1200.c -lm
+run: run-mdc
+run-mdc: mdcTest
+	./mdcTest
 
 TESTS   += micGainTest
 micGainTest: micGainTest.c $(CORE)/radio/mic_gain.c $(CORE)/radio/voice_audio.c $(CORE)/radio/mic_gain.h $(ROOT)/hal/hal_radio.h \

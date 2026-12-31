@@ -3406,6 +3406,14 @@ static bool run_token(char *t, char *err, size_t len)
 	char *arg = strchr(t, ':');
 	if (arg != NULL)
 		*arg++ = 0;
+#if CONFIG_MDC
+	if (arg != NULL && strcmp(t, "mdc") == 0) {	// a unit ID heard
+		view.mdc_src = (uint16_t)strtoul(arg, NULL, 16);
+		view.mdc_heard++;
+		advance(100);
+		return true;
+	}
+#endif
 #if CONFIG_RSSI_GRAPH
 	if (arg != NULL && strcmp(t, "rssi") == 0) {
 		view.rssi_dbm = (int16_t)atoi(arg);

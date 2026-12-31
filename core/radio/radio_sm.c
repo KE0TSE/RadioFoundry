@@ -12,7 +12,7 @@
 #include "settings/settings.h"
 #include "radio/mic_gain.h"	// radio_mic_gain_use
 #include "radio/voice_audio.h"	// RadioWorks: the receive sensitivity gate
-#if CONFIG_PAGER || CONFIG_NOAA_ALERT
+#if CONFIG_PAGER || CONFIG_NOAA_ALERT || CONFIG_MDC
 #include "radio/fm_audio.h"	// the FM receiver's audio for the pager (paging.md 2.2) and the weather alerts
 #endif
 #if CONFIG_NOAA_ALERT
@@ -6966,6 +6966,11 @@ static bool dtmf_allowed(const radio_sm_t *sm)
 			sm->hotspot || sm->host_audio) {
 		return false;
 	}
+#if CONFIG_MDC
+	if (sm->mdc_tx != 0) {
+		return false;
+	}
+#endif
 #if CONFIG_FM_TX_TONES
 	if (sm->roger_ms != 0 || sm->view.tone_burst || sm->burst_keyed) {
 		return false;
@@ -7081,6 +7086,118 @@ static inline void dtmf_cancel(radio_sm_t *sm, uint32_t now_ms) { (void)sm; (voi
 static void tail_cancel(radio_sm_t *sm);
 #endif
 
+#if CONFIG_MDC
+// --- MDC-1200 (docs/spec/mdc1200.md): what a transmission sends. Receiving is at fm_audio_tick ---
+
+#ifndef MDC_FM_AMP
+#define MDC_FM_AMP	400		// the burst's PCM peak through the board's route
+#endif
+#define MDC_TONE_LEVEL	50u		// hal_afsk_t.tx_start's: the board's nominal deviation, as a packet's
+#define MDC_FM_LEAD_MS	400u		// a silent carrier first: the far receiver has to open
+
+// The channel's own mode, else the radio's for every FM channel (a VFO has no mode of its own)
+static void mdc_load(radio_sm_t *sm)
+{
+	uint8_t serial = codeplug_kv_serial();
+	uint16_t n = sm->view.channel_number;
+	if (sm->mdc_loaded && n == sm->mdc_ch && serial == sm->mdc_serial) {
+		return;
+	}
+	uint8_t b = 0;
+	uint16_t id = 0;
+	sm->mdc_id = codeplug_kv_get(CODEPLUG_KEY_W2_MDC_ID, &id, 2) >= 1 ? id : 0;
+	sm->mdc_sidetone = codeplug_kv_get(CODEPLUG_KEY_W2_MDC_SIDETONE, &b, 1) >= 1 && b == 1;
+	b = 0;
+	if (n == 0 || codeplug_kv_get_at(CODEPLUG_KEY_W2_MDC, (uint16_t)(n - 1u), &b, 1) <= 0 || (b & 3u) == 0) {
+		b = 0;
+		if (codeplug_kv_get(CODEPLUG_KEY_MDC_MODE, &b, 1) < 1 || b > 3u) {
+			b = 0;
+		}
+	}
+	sm->mdc_mode = b & 3u;
+	sm->mdc_ch = n;
+	sm->mdc_serial = serial;
+	sm->mdc_loaded = true;
+}
+
+static uint16_t mdc_gen_fn(int16_t *out, uint16_t n, void *ctx)
+{
+	return mdc_gen_samples((mdc_gen_t *)ctx, out, n);
+}
+
+// A board without a generator that sends APRS with its RF chip's tone generator (hal_afsk_t.tx_start): the burst's tones go
+// out the same way, after a silent carrier of the tone keyed off
+static bool mdc_by_tones(void)
+{
+	return board.afsk->tx_gen_start == NULL && board.afsk->tx_start != NULL && board.radio->tx_tone != NULL &&
+	       board.radio->tx_tone_key != NULL && (board.afsk->tx_ready == NULL || board.afsk->tx_ready());
+}
+
+// The microphone again, or the end of the transmission: nothing of the burst goes on
+static void mdc_cancel(radio_sm_t *sm)
+{
+	if (sm->mdc_tx != 0) {
+		if (sm->mdc_lead_ms != 0) {
+			board.radio->tx_tone(0);
+			sm->mdc_lead_ms = 0;
+		} else {
+			board.afsk->tx_stop();
+		}
+		sm->mdc_tx = 0;
+	}
+}
+
+static bool mdc_due(const radio_sm_t *sm, bool release)
+{
+	return sm->mdc_id != 0 && sm->view.state == RS_TX && sm->view.ch.mode == RADIO_MODE_FM && !sm->host_audio &&
+#if CONFIG_PAGER
+	       !sm->page_on &&
+#endif
+	       !sm->hotspot && board.afsk != NULL && (board.afsk->tx_gen_start != NULL || mdc_by_tones()) &&
+	       (sm->mdc_mode & (release ? 2u : 1u)) != 0 && !(release && sm->mdc_rel_done);
+}
+
+static bool mdc_burst_start(radio_sm_t *sm, bool release, uint32_t now_ms)
+{
+	if (!mdc_due(sm, release)) {
+		return false;
+	}
+	mdc_cancel(sm);		// let go during the press's burst: one whole burst at the end instead of two
+	sm->mdc_rel_done = release;
+	mdc_msg_t m = { MDC_OP_PTT_ID, MDC_ANI_ARG, sm->mdc_id };
+	if (mdc_by_tones()) {
+		if (!board.radio->tx_tone(MDC_HZ_MARK)) {
+			return false;
+		}
+		board.radio->tx_tone_key(false);
+		// One symbol a byte, 1 a change (the space), packed in place for tx_start: first symbol in bit 0, 1 the mark
+		uint8_t *bits = sm->mdc_gen.bits;
+		mdc_burst_bits(&m, bits);
+		for (unsigned i = 0; i < MDC_BURST_BYTES; i++) {
+			uint8_t v = 0;
+			for (unsigned k = 0; k < 8u; k++) {
+				v |= (uint8_t)((bits[i * 8u + k] == 0 ? 1u : 0u) << k);
+			}
+			bits[i] = v;
+		}
+		sm->mdc_lead_ms = now_ms != 0 ? now_ms : 1;
+		sm->mdc_tx = release ? 2u : 1u;
+		return true;
+	}
+	mdc_gen_begin(&sm->mdc_gen, &m, 8000u, MDC_FM_AMP, MDC_FM_LEAD_MS);
+	if (!board.afsk->tx_gen_start(mdc_gen_fn, &sm->mdc_gen)) {
+		return false;	// the transmission goes on without it
+	}
+	sm->mdc_tx = release ? 2u : 1u;
+	return true;
+}
+
+bool radio_sm_mdc_tail(const radio_sm_t *sm)
+{
+	return sm->mdc_tx != 0 || mdc_due(sm, true);
+}
+#endif
+
 // Back to receive after an FM transmission (PTT released, roger beep done, burst released)
 // keyed: DMR per-burst keying is still armed (dmr_follow releases it), so no tx_off here
 static void fm_tx_end(radio_sm_t *sm, bool keyed, uint32_t now_ms)
@@ -7094,6 +7211,9 @@ static void fm_tx_end(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 	sm->page_keyed = false;
 	sm->page_pcm = false;
 	sm->page_n = sm->page_step = 0;
+#endif
+#if CONFIG_MDC
+	mdc_cancel(sm);
 #endif
 	dtmf_cancel(sm, now_ms);
 #if CONFIG_DTMF
@@ -7166,6 +7286,11 @@ static void tail_poll(radio_sm_t *sm, uint32_t now_ms)
 	if (now_ms - sm->tail_ms >= RADIO_SUBTONE_TAIL_MS) {
 		tail_cancel(sm);
 		fm_tx_end(sm, false, now_ms);
+#if CONFIG_MDC
+		if (sm->mdc_beep) {
+			beep(sm, BEEP_MDC_SENT);
+		}
+#endif
 	}
 }
 #endif
@@ -7173,6 +7298,11 @@ static void tail_poll(radio_sm_t *sm, uint32_t now_ms)
 // The end of an FM transmission the user let go of: the sub-audio tail first, if the board sends one
 static void fm_unkey(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 {
+#if CONFIG_MDC
+	if (!keyed && (mdc_burst_start(sm, true, now_ms) || sm->mdc_tx != 0)) {
+		return;		// mdc_tx_poll comes back here once the burst has played
+	}
+#endif
 #if CONFIG_SUBTONE
 	if (!keyed && tail_start(sm, now_ms)) {
 		return;		// tail_poll unkeys
@@ -7180,6 +7310,36 @@ static void fm_unkey(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 #endif
 	fm_tx_end(sm, keyed, now_ms);
 }
+
+#if CONFIG_MDC
+// Every poll while a burst plays
+static void mdc_tx_poll(radio_sm_t *sm, uint32_t now_ms)
+{
+	if (sm->mdc_lead_ms != 0) {
+		if (now_ms - sm->mdc_lead_ms < MDC_FM_LEAD_MS) {
+			return;
+		}
+		if (board.afsk->tx_start(sm->mdc_gen.bits, MDC_BURST_BITS, MDC_BAUD, MDC_HZ_MARK, MDC_HZ_SPACE, MDC_TONE_LEVEL)) {
+			sm->mdc_lead_ms = 0;
+			return;
+		}		// refused: the transmission goes on without it
+	} else if (board.afsk->tx_busy()) {
+		return;
+	}
+	bool release = sm->mdc_tx == 2;
+	mdc_cancel(sm);
+	if (sm->ptt) {
+		return;		// the microphone is live
+	}
+	bool side = release && sm->mdc_sidetone;
+	fm_unkey(sm, false, now_ms);
+	if (side && sm->view.state != RS_TX) {
+		beep(sm, BEEP_MDC_SENT);
+	} else {
+		sm->mdc_beep = side;	// after the sub-audio tail
+	}
+}
+#endif
 
 #if CONFIG_FM_TX_TONES
 #if CONFIG_SIG_TONES
@@ -7962,6 +8122,15 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 		return;
 	}
 #endif
+#if CONFIG_MDC
+	sm->mdc_beep = false;
+	if (sm->mdc_tx != 0 && sm->view.state == RS_TX) {
+		mdc_cancel(sm);		// pressed again during the burst: the transmission goes on, and its end sends one
+		sm->mdc_rel_done = false;
+		sm->ptt = true;
+		return;
+	}
+#endif
 #if CONFIG_SUBTONE
 	if (sm->tail_ms != 0 && sm->view.state == RS_TX) {
 		tail_cancel(sm);	// pressed again during the tail: the transmission goes on
@@ -8102,6 +8271,12 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 		return;
 	}
 #endif
+	bool id_first = false;
+#if CONFIG_MDC
+	mdc_load(sm);
+	sm->mdc_rel_done = false;
+	id_first = mdc_burst_start(sm, false, now_ms);	// and then the voice, without a start tone
+#endif
 	// The start of transmission tone on the speaker, now that it is keyed. On a board with CAP_BEEP_NOT_IN_FM_TX it already
 	// played before keying (above): none of them plays the speaker while it transmits FM
 	bool side = false;
@@ -8113,11 +8288,13 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 		side = true;	// played before keying
 	}
 #endif
-	if (!side && sig_local_on(sm, SIG_EV_BEGIN)) {
+	if (!id_first && !side && sig_local_on(sm, SIG_EV_BEGIN)) {
 		sig_local(sm, SIG_EV_BEGIN);
 	}
 #if CONFIG_FM_TX_TONES && CONFIG_SIG_TONES
-	fm_lead_start(sm, now_ms);	// and on air
+	if (!id_first) {
+		fm_lead_start(sm, now_ms);	// and on air
+	}
 #endif
 	changed(sm);
 }
@@ -9797,6 +9974,9 @@ static void tone_burst(radio_sm_t *sm, bool on, uint32_t max_ms, uint32_t now_ms
 		}
 		roger_cancel(sm);
 		dtmf_cancel(sm, now_ms);
+#if CONFIG_MDC
+		mdc_cancel(sm);
+#endif
 		if (tx_tone(RADIO_BURST_HZ)) {
 			sm->view.tone_burst = true;
 			sm->burst_end_ms = max_ms != 0 ? (now_ms + max_ms) | 1u : 0;	// | 1: never 0, "no limit"
@@ -11550,7 +11730,7 @@ static void pager_tick(radio_sm_t *sm, uint32_t now_ms)
 	page_side_play(sm);
 }
 #endif
-#if CONFIG_PAGER || CONFIG_NOAA_ALERT
+#if CONFIG_PAGER || CONFIG_NOAA_ALERT || CONFIG_MDC
 #if CONFIG_NOAA_ALERT
 #define WX_OPEN_MS	300000u	// weather standby: an alert plays this long after its last tone or header
 #define WX_EOM_TAIL_MS	3000u	// and this long after its end of message
@@ -11575,6 +11755,13 @@ static void fm_audio_tick(radio_sm_t *sm, uint32_t now_ms)
 	want = want || wx;
 	fm_audio_noaa(wx);
 #endif
+#if CONFIG_MDC
+	// Only for a user of MDC-1200: the radio has an ID or the channel a mode
+	mdc_load(sm);
+	bool mdc = fm_rx && (sm->mdc_id != 0 || sm->mdc_mode != 0);
+	want = want || mdc;
+	fm_audio_mdc(mdc);
+#endif
 #if CONFIG_APRS_RX
 	want = want && sm->view.ch.rx_hz != aprs_rx_freq();
 #endif
@@ -11583,6 +11770,14 @@ static void fm_audio_tick(radio_sm_t *sm, uint32_t now_ms)
 #endif
 	fm_audio_want(want);
 	fm_audio_service(now_ms);
+#if CONFIG_MDC
+	mdc_frame_t f;
+	if (fm_audio_take_mdc(&f) && f.id != 0) {
+		sm->view.mdc_src = f.id;
+		sm->view.mdc_heard++;
+		changed(sm);
+	}
+#endif
 #if CONFIG_NOAA_ALERT
 	if (fm_audio_take_noaa()) {
 		sm->view.wx_alerts++;
@@ -11763,7 +11958,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 #if CONFIG_PAGER
 	pager_tick(sm, now_ms);			// the channel's pager, and a page going out
 #endif
-#if CONFIG_PAGER || CONFIG_NOAA_ALERT
+#if CONFIG_PAGER || CONFIG_NOAA_ALERT || CONFIG_MDC
 	fm_audio_tick(sm, now_ms);	// the receiver's audio for the pager's and the weather alerts' decoders
 #endif
 	radio_status_t st;
@@ -12012,6 +12207,14 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 			}
 		}
 #endif
+#if CONFIG_MDC
+		if (sm->mdc_tx != 0) {
+			mdc_tx_poll(sm, now_ms);
+			if (sm->view.state != RS_TX) {
+				return;
+			}
+		}
+#endif
 #if CONFIG_SUBTONE
 		if (sm->tail_ms != 0) {
 			tail_poll(sm, now_ms);
@@ -12026,6 +12229,9 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 		tx_timer(sm, now_ms);
 		if (sm->view.tot_s != 0 && sm->view.tx_elapsed_ms >= (uint32_t)sm->view.tot_s * 1000) {
 			dtmf_cancel(sm, now_ms);
+#if CONFIG_MDC
+			mdc_cancel(sm);
+#endif
 #if CONFIG_FM_TX_TONES
 			// Keep side-key ownership so its release clears the time-out denial.
 			sm->burst_timed = sm->burst_held = false;
@@ -12071,6 +12277,9 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 		if (opens) {
 			activity(sm, now_ms);	// a squelch open for one poll still keeps battery save awake its idle time
 			sm->view.state = RS_RX;
+#if CONFIG_MDC
+			sm->view.mdc_src = 0;	// who this is comes with its burst
+#endif
 			sm->close_count = 0;
 			sm->sql_rssi = held_rssi(&st, sq, open_below);
 			changed(sm);

@@ -41,6 +41,10 @@ typedef struct {
 	bool (*tx_busy)(void);
 	// Stop (early or after the end) and give the transmitter its microphone back; the core unkeys after this
 	void (*tx_stop)(void);
+	// Optional: send what gen makes instead, 8 kHz signed PCM, until it returns 0 (tx_busy() is false then). gen runs in
+	// the board's timer interrupt: fixed work, no blocking. The transmitter is keyed in FM already. tx_stop ends it. False:
+	// not keyed, or busy (docs/spec/mdc1200.md 6)
+	bool (*tx_gen_start)(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx);
 	// Optional: false when the radio can't send AFSK now (a part fitted without the tone path), checked before the
 	// core keys up, so a refusal never leaves a bare carrier. NULL: always ready
 	bool (*tx_ready)(void);

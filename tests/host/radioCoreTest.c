@@ -715,8 +715,20 @@ static bool kv_is_sig(uint16_t key) { return key >= CODEPLUG_KEY_SIG_BEGIN && ke
 static bool kv_is_tone(uint16_t key) { return key >= CODEPLUG_KEY_CALL_END_TONE && key <= CODEPLUG_KEY_TX_DENY_TONE; }
 static int16_t kv_tsauto_len = -1;	// RadioWorks Auto timeslot (key 0x8039): its bytes, -1 absent
 static uint8_t kv_tsauto[8];
+static uint16_t kv_mdc_id;
+static int kv_mdc_mode = -1, kv_mdc_ch0 = -1, kv_mdc_side = -1;	// keys 0x805C, 0x803D's first byte, 0x8047
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
+	if (key == CODEPLUG_KEY_W2_MDC_ID) {
+		memcpy(buf, &kv_mdc_id, 2);
+		return kv_mdc_id != 0 ? 2 : -1;
+	}
+	int mdc = key == CODEPLUG_KEY_MDC_MODE ? kv_mdc_mode : key == CODEPLUG_KEY_W2_MDC ? kv_mdc_ch0 :
+		  key == CODEPLUG_KEY_W2_MDC_SIDETONE ? kv_mdc_side : -1;
+	if (mdc >= 0) {
+		*(uint8_t *)buf = (uint8_t)mdc;
+		return 1;
+	}
 	if (key == CODEPLUG_KEY_W2_TS_AUTO) {
 		if (kv_tsauto_len < 0) {
 			return -1;
@@ -1133,6 +1145,238 @@ static uint16_t wx_rx_read(int16_t *buf, uint16_t max)
 	return n;
 }
 static const hal_afsk_t wx_afsk = { .rx_rate_hz = 8000, .rx_start = wx_rx_start, .rx_read = wx_rx_read, .rx_stop = wx_rx_stop };
+
+#if CONFIG_MDC
+// MDC-1200: which transmissions carry the ID, and an ID heard. The board's generator hook records what is sent
+static uint16_t (*mdc_fn)(int16_t *out, uint16_t n, void *ctx);
+static void *mdc_ctx;
+static int mdc_starts, mdc_stops;
+static bool mdc_refuse;
+static bool mdc_gen_go(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx)
+{
+	if (mdc_refuse || !hw.keyed)
+		return false;
+	mdc_fn = gen;
+	mdc_ctx = ctx;
+	mdc_starts++;
+	wx_rec_n = wx_rec_at = 0;
+	return true;
+}
+static bool mdc_busy(void)
+{
+	int16_t b[RADIO_POLL_MS * 8];
+	uint16_t n = mdc_fn != NULL ? mdc_fn(b, RADIO_POLL_MS * 8, mdc_ctx) : 0;
+	for (uint16_t i = 0; i < n && wx_rec_n < (sizeof wx_rec / sizeof wx_rec[0]); i++)
+		wx_rec[wx_rec_n++] = b[i];
+	return n != 0;
+}
+static void mdc_stop(void) { mdc_fn = NULL; mdc_stops++; }
+static const hal_afsk_t mdc_afsk = { .tx_busy = mdc_busy, .tx_stop = mdc_stop, .tx_gen_start = mdc_gen_go, .rx_rate_hz = 8000,
+				     .rx_start = wx_rx_start, .rx_read = wx_rx_read, .rx_stop = wx_rx_stop };
+
+// One transmission: bursts at the press and at the release, as the channel's own byte (-1 absent) and the radio's mode say
+static void mdc_over(int own, int radio, int press, int release)
+{
+	kv_mdc_ch0 = own;
+	kv_mdc_mode = radio;
+	kv_serial++;
+	poll_for(100);
+	mdc_starts = 0;
+	req(RREQ_PTT, 1);
+	CHECK(hw.keyed && mdc_starts == press && radio_sm_mdc_tail(&sm) == (press || release));
+	poll_for(1000);
+	CHECK(hw.keyed && mdc_starts == press && mdc_fn == NULL && radio_sm_mdc_tail(&sm) == release);
+	req(RREQ_PTT, 0);
+	CHECK(mdc_starts == press + release && hw.keyed == release && radio_sm_mdc_tail(&sm) == release);
+	poll_for(700);
+	CHECK(!hw.keyed && sm.view.state != RS_TX && mdc_starts == press + release && !radio_sm_mdc_tail(&sm));
+}
+
+// A board that sends with its RF chip's tone generator: the burst as symbols, after a silent carrier
+static uint8_t mdc_sym[MDC_BURST_BYTES];
+static uint32_t mdc_sym_ms, mdc_sym_polls;
+static bool mdc_sym_start(const uint8_t *tones, uint16_t nbits, uint16_t baud, uint16_t mark, uint16_t space, uint8_t level)
+{
+	if (mdc_refuse)
+		return false;
+	CHECK(nbits == MDC_BURST_BITS && baud == 1200 && mark == 1200 && space == 1800 && level == 50 && !tone.down && tone.hz == 1200);
+	memcpy(mdc_sym, tones, sizeof mdc_sym);
+	mdc_starts++;
+	mdc_sym_ms = now;
+	mdc_sym_polls = now;
+	return true;
+}
+static bool mdc_sym_busy(void) { return now - mdc_sym_polls < 174; }
+static void mdc_sym_stop(void) { tone.hz = 0; mdc_stops++; }
+
+static void test_mdc_tones(void)
+{
+	static const hal_afsk_t afsk = { .tx_start = mdc_sym_start, .tx_busy = mdc_sym_busy, .tx_stop = mdc_sym_stop };
+	const hal_afsk_t *was = board.afsk;
+	setup_codeplug();
+	board.afsk = &afsk;
+	kv_mdc_id = 0x2216;
+	kv_mdc_mode = 3;
+	kv_mdc_ch0 = kv_mdc_side = -1;
+	kv_serial++;
+	start();
+	req(RREQ_ZONE_POS, 0);
+	poll_for(200);
+	mdc_starts = 0;
+	uint32_t at = now;
+	req(RREQ_PTT, 1);
+	CHECK(hw.keyed && tone.hz == 1200 && !tone.down && mdc_starts == 0);
+	poll_for(300);
+	CHECK(mdc_starts == 0 && tone.hz == 1200 && !tone.down);
+	poll_for(200);
+	CHECK(mdc_starts == 1 && mdc_sym_ms - at >= 400 && mdc_sym_ms - at < 440);
+	uint8_t want[MDC_BURST_BITS];
+	mdc_msg_t m = { MDC_OP_PTT_ID, MDC_ANI_ARG, 0x2216 };
+	mdc_burst_bits(&m, want);
+	bool same = true;
+	for (unsigned i = 0; i < MDC_BURST_BITS; i++)
+		same = same && ((mdc_sym[i / 8] >> (i % 8)) & 1u) == (want[i] ? 0u : 1u);
+	CHECK(same);
+	poll_for(300);
+	CHECK(hw.keyed && tone.hz == 0);	// the microphone again
+	req(RREQ_PTT, 0);
+	CHECK(hw.keyed && tone.hz == 1200 && !tone.down);
+	poll_for(700);
+	CHECK(!hw.keyed && mdc_starts == 2);
+	// Let go during the lead-in: one burst, the release's
+	req(RREQ_PTT, 1);
+	poll_for(100);
+	req(RREQ_PTT, 0);
+	poll_for(700);
+	CHECK(!hw.keyed && mdc_starts == 3);
+	// Refused: neither the voice nor the end of the transmission waits for it
+	mdc_refuse = true;
+	req(RREQ_PTT, 1);
+	poll_for(500);
+	CHECK(hw.keyed && tone.hz == 0);
+	req(RREQ_PTT, 0);
+	poll_for(500);
+	CHECK(!hw.keyed && tone.hz == 0 && mdc_starts == 3);
+	mdc_refuse = false;
+	kv_mdc_id = 0;
+	kv_mdc_mode = -1;
+	kv_serial++;
+	board.afsk = was;
+}
+
+static void test_mdc(void)
+{
+	setup_codeplug();
+	const hal_afsk_t *was = board.afsk;
+	board.afsk = &mdc_afsk;
+	kv_mdc_id = 0x2216;
+	kv_mdc_mode = kv_mdc_ch0 = kv_mdc_side = -1;
+	wx_tone_hz = 0;
+	kv_serial++;
+	start();
+	req(RREQ_ZONE_POS, 0);
+	poll_for(200);
+	CHECK(sm.view.channel_number == 1 && sm.view.ch.mode == RADIO_MODE_FM);
+	mdc_over(-1, -1, 0, 0);
+	mdc_over(-1, 1, 1, 0);		// no mode of its own, absent or 0: the radio's
+	mdc_over(0, 2, 0, 1);
+	mdc_over(0, 3, 1, 1);
+	mdc_over(1, 2, 1, 0);		// its own wins
+	mdc_over(2, 0, 0, 1);
+	mdc_over(3, 1, 1, 1);
+	// The 400 ms of silence, then what a radio reads as our ID
+	mdc_rx_t rx;
+	mdc_frame_t f = { 0 };
+	mdc_rx_init(&rx, 8000);
+	unsigned first = 0;
+	while (first < wx_rec_n && wx_rec[first] == 0)
+		first++;
+	CHECK(first >= 3200 && first < 3300 && mdc_rx_feed(&rx, wx_rec, wx_rec_n, 0, &f) && f.id == 0x2216 && f.op == MDC_OP_PTT_ID);
+	// Let go during the press's burst: one whole burst instead of two
+	mdc_starts = 0;
+	req(RREQ_PTT, 1);
+	poll_for(200);
+	req(RREQ_PTT, 0);
+	CHECK(mdc_starts == 2 && hw.keyed);
+	poll_for(700);
+	CHECK(!hw.keyed && mdc_starts == 2);
+	// With the press's alone it plays out, then the carrier goes
+	kv_mdc_ch0 = 1;
+	kv_serial++;
+	poll_for(100);
+	mdc_starts = 0;
+	req(RREQ_PTT, 1);
+	poll_for(200);
+	req(RREQ_PTT, 0);
+	poll_for(200);
+	CHECK(hw.keyed);
+	poll_for(400);
+	CHECK(!hw.keyed && mdc_starts == 1);
+	// Pressed again during the release's: the same transmission, and its end sends one again
+	kv_mdc_ch0 = 2;
+	kv_serial++;
+	poll_for(100);
+	mdc_starts = 0;
+	req(RREQ_PTT, 1);
+	poll_for(200);
+	req(RREQ_PTT, 0);
+	poll_for(200);
+	int keyed = hw.tx_calls;
+	req(RREQ_PTT, 1);
+	CHECK(mdc_fn == NULL && hw.tx_calls == keyed && hw.keyed);
+	poll_for(200);
+	req(RREQ_PTT, 0);
+	poll_for(700);
+	CHECK(!hw.keyed && mdc_starts == 2);
+	// The board refuses: the carrier doesn't wait. The time-out ends one too
+	mdc_refuse = true;
+	req(RREQ_PTT, 1);
+	poll_for(200);
+	req(RREQ_PTT, 0);
+	CHECK(!hw.keyed);
+	mdc_refuse = false;
+	poll_for(200);
+	req(RREQ_PTT, 1);
+	sm.view.tot_s = 1;
+	poll_for(900);
+	req(RREQ_PTT, 0);
+	poll_for(300);
+	CHECK(!hw.keyed && mdc_fn == NULL);
+	start();
+	req(RREQ_ZONE_POS, 0);
+	// No ID: nothing goes out, whatever the mode
+	kv_mdc_id = 0;
+	mdc_over(3, 3, 0, 0);
+	// A burst heard: its ID stays until the next reception begins
+	kv_mdc_id = 1;
+	kv_serial++;
+	rx_signal(10, true);
+	poll_for(200);
+	CHECK(sm.view.state == RS_RX && wx_running && sm.view.mdc_src == 0);
+	mdc_gen_t g;
+	mdc_msg_t m = { MDC_OP_PTT_ID, MDC_ANI_ARG, 0x1A2B };
+	mdc_gen_begin(&g, &m, 8000, 8000, 100);
+	wx_rec_at = 0;
+	wx_rec_n = mdc_gen_samples(&g, wx_rec, 4000);
+	poll_for(800);
+	CHECK(sm.view.mdc_src == 0x1A2B && sm.view.mdc_heard == 1);
+	rx_signal(120, true);
+	poll_for(500);
+	CHECK(sm.view.state == RS_IDLE && sm.view.mdc_src == 0x1A2B);
+	rx_signal(10, true);
+	poll_for(200);
+	CHECK(sm.view.state == RS_RX && sm.view.mdc_src == 0 && sm.view.mdc_heard == 1);
+	// Without an ID or a mode the receiver's audio isn't taken
+	kv_mdc_id = 0;
+	kv_mdc_ch0 = kv_mdc_mode = -1;
+	kv_serial++;
+	poll_for(200);
+	CHECK(!wx_running);
+	rx_signal(120, true);
+	poll_for(200);
+	board.afsk = was;
+}
+#endif
 
 // A NOAA weather channel: its audio goes to the 1050 Hz detector, an alert comes from the tone (one per tone), not
 // from voice or another tone, and not on another channel; and the weather frequencies never transmit, even on a
@@ -15374,6 +15618,10 @@ int main(void)
 	test_startup();
 #if CONFIG_NOAA_ALERT
 	test_noaa_alert();
+#if CONFIG_MDC
+	test_mdc();
+	test_mdc_tones();
+#endif
 #endif
 #if CONFIG_SATELLITE_TLE
 	test_satellite_override();

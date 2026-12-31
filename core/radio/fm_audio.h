@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include "config.h"
 #include "noaa/noaa_same.h"
+#include "mdc/mdc1200.h"
 
 // The channel wants the FM audio (it is FM, with a pager in force). Takes effect on the next service, which starts or
 // stops the path
@@ -23,6 +24,9 @@ bool fm_audio_take_noaa(void);
 // KE0TSE (noaa-alert.md 7): a SAME header read since the last call (NOAA_SAME_HEADER, *out filled), an end of message
 // (NOAA_SAME_EOM), or NOAA_SAME_NONE
 uint8_t fm_audio_take_same(noaa_same_header_t *out);
+// MDC-1200 (docs/spec/mdc1200.md 6): the decoder on this audio, and a burst heard since the last call. CONFIG_MDC only
+void fm_audio_mdc(bool on);
+bool fm_audio_take_mdc(mdc_frame_t *out);
 // The radio task, every poll: start or stop the path, drain what it has and feed the decoder
 void fm_audio_service(uint32_t now_ms);
 // Counters for the debug link: blocks read, starts the board refused
