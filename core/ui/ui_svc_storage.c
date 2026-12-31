@@ -323,6 +323,10 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	}
 	case UI_SET_W2_RX_SENS:
 		return (SETTINGS_FIELD(w2_audio[0]) >> 2) & 3u;
+	case UI_SET_WX_MODE: {	// KE0TSE (noaa-alert.md 8)
+		uint8_t v = SETTINGS_FIELD(field_theme) >> 4;
+		return v < RADIO_WX_MODES ? v : RADIO_WX_ALERT;
+	}
 	case UI_SET_W2_EQ_RX:
 	case UI_SET_W2_EQ_TX: {
 		uint8_t v = id == UI_SET_W2_EQ_RX ? (SETTINGS_FIELD(w2_audio[0]) >> 4) & 7u : SETTINGS_FIELD(w2_audio[1]) & 7u;
@@ -381,7 +385,7 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_THEME:
 		return settings_theme_of(SETTINGS_FIELD(theme));
 	case UI_SET_FIELD_THEME: {	// KE0TSE (docs/spec/ui.md 8.1)
-		uint8_t v = SETTINGS_FIELD(field_theme);
+		uint8_t v = SETTINGS_FIELD(field_theme) & 15u;
 		return v < UI_FIELD_COUNT ? v : UI_FIELD_OFF;
 	}
 	case UI_SET_ACCENT:
@@ -593,7 +597,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		return true;
 	case UI_SET_FIELD_THEME:	// KE0TSE (docs/spec/ui.md 8.1)
 		st = settings_begin();
-		st->field_theme = (uint8_t)clamp16(value, 0, UI_FIELD_COUNT - 1);
+		st->field_theme = (uint8_t)((st->field_theme & 0xF0u) | (unsigned)clamp16(value, 0, UI_FIELD_COUNT - 1));
 		settings_end(hal_millis());
 		return true;
 	case UI_SET_THEME:
@@ -642,6 +646,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_REF_TRIM:
 		st = settings_begin();
 		st->ref_trim_ppb = ref_trim_clamp(value);
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_WX_MODE:	// KE0TSE (noaa-alert.md 8); ui_svc_apply hands it on
+		st = settings_begin();
+		st->field_theme = (uint8_t)((st->field_theme & 15u) | (unsigned)clamp16(value, 0, RADIO_WX_MODES - 1) << 4);
 		settings_end(hal_millis());
 		return true;
 	case UI_SET_W2_MIC_SENS:	// RadioWorks audio; ui_svc_apply hands them on

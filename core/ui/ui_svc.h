@@ -556,6 +556,9 @@ typedef enum {
 #if CONFIG_MM_MESH
 	UI_SET_MESH_ROLE,
 #endif
+	// KE0TSE: Settings > Talk & listen > Weather alerts, RADIO_WX_* (docs/spec/noaa-alert.md 8; settings_t.field_theme's
+	// upper half)
+	UI_SET_WX_MODE,
 	UI_SET_COUNT
 } ui_setting_t;
 

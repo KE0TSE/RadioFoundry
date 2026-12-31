@@ -255,6 +255,16 @@ TESTS   += sigToneTest
 sigToneTest: sigToneTest.c $(CORE)/radio/sigtone.c $(CORE)/radio/sigtone.h $(CORE)/radio/beep.c $(CORE)/radio/beep.h
 	$(CC) $(CFLAGS) -Wshadow -I$(ROOT)/hal -o $@ sigToneTest.c $(CORE)/radio/sigtone.c $(CORE)/radio/beep.c
 # The beep's custom patterns with the pager on and signaling tones off (a build that didn't link)
+# KE0TSE: the NOAA weather alert's 1050 Hz detector, the SAME header and the weather channels (docs/spec/noaa-alert.md)
+TESTS   += noaaToneTest noaaSameTest
+noaaToneTest: noaaToneTest.c $(CORE)/noaa/noaa_tone.h $(CORE)/noaa/noaa_channels.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ noaaToneTest.c -lm
+noaaSameTest: noaaSameTest.c $(CORE)/noaa/noaa_same.c $(CORE)/noaa/noaa_same.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ noaaSameTest.c $(CORE)/noaa/noaa_same.c -lm
+run: run-noaa
+run-noaa: noaaToneTest noaaSameTest
+	./noaaToneTest
+	./noaaSameTest
 # KE0TSE the spectrum scope's sweep (docs/spec/radio-features.md): bins, steps, a sweep's end and band edges
 TESTS   += scopeTest
 scopeTest: scopeTest.c $(CORE)/radio/scope.c $(CORE)/radio/scope.h
@@ -433,7 +443,7 @@ TESTS   += radioCoreTestPager
 radioCoreTestPager: $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dmr/call/*.h) \
                     $(CORE)/dmr/dmrDataService.h $(CORE)/ui/ui_svc.h
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
-		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_PAGER=1 -o $@ $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c -lm
+		-DCONFIG_SATELLITE_TLE=1 -DCONFIG_PAGER=1 -DCONFIG_NOAA_ALERT=1 -o $@ $(RCORE) $(CORE)/radio/pager.c $(CORE)/radio/fm_audio.c $(CORE)/noaa/noaa_same.c -lm
 
 TESTS   += radioCoreTestP25
 RCP25   := $(RCORE) $(CORE)/radio/radio_p25.c $(CORE)/radio/voice_play.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c $(CORE)/air/air_framer.c \
@@ -984,7 +994,7 @@ i18nTestDefault: i18nTest.c $(I18N) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/
 # the long-press rules; uiSim renders screens to PNG (make ui-gallery: docs/ux/screens/, contact sheets in
 # docs/ux/screens/sheets/). Built without the __attribute__ override above so the weak service stubs
 # (ui_svc_stub.c) give way to the simulator's.
-UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_rooms.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_aprs_map.c $(CORE)/aprs/aprs_map.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_scope.c $(CORE)/radio/scope.c $(CORE)/ui/ui_dual.c $(CORE)/radio/tones.c \
+UIAPP   := $(UI) $(CORE)/ui/ui_app.c $(CORE)/ui/ui_menus.c $(CORE)/ui/ui_rooms.c $(CORE)/ui/ui_find.c $(CORE)/ui/ui_aprs.c $(CORE)/ui/ui_position.c $(CORE)/ui/ui_gps.c $(CORE)/ui/ui_aprs_map.c $(CORE)/aprs/aprs_map.c $(CORE)/ui/ui_satellite.c $(CORE)/ui/ui_rssi.c $(CORE)/ui/ui_scope.c $(CORE)/radio/scope.c $(CORE)/ui/ui_dual.c $(CORE)/noaa/noaa_same.c $(CORE)/radio/tones.c \
            $(CORE)/codeplug/codeplug_talk.c $(CORE)/codeplug/zone_edit.c $(CORE)/codeplug/zone_shift.c $(CORE)/radio/radio_am.c \
            $(CORE)/radio/radio_bcast.c $(CORE)/support/sha256.c $(CORE)/support/image_hash.c \
            $(CORE)/support/support_info.c sim/ui_sim.c sim/ui_png.c
@@ -1003,7 +1013,8 @@ fieldThemeTest: fieldThemeTest.c $(CORE)/ui/field_themes.inc $(CORE)/ui/easy_rea
 	$(CC) $(UIFLAGS) -DCONFIG_FIELD_THEMES=1 -o $@ fieldThemeTest.c -lm -Wl,--unresolved-symbols=ignore-all
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 \
+		-DCONFIG_NOAA_ALERT=1 -o $@ uiFlowTest.c $(UIAPP) -lz
 
 # The same flows built as a radio with only a monochrome screen builds them (CONFIG_UI_COLOR=n): no color rows;
 # without a translation (CONFIG_LANG_ES=n): the Language screen dims Spanish; and with the backlight tests

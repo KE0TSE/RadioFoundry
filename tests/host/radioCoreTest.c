@@ -3,6 +3,7 @@
 // The radio core's state machine (core/radio/radio_sm.c) against a fake board and a fake codeplug
 #include "input/input.h"
 #include "input/keyassign.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 // The caps change at run time here (the status LED's colors): defined writable, the core sees it const
@@ -1080,6 +1081,158 @@ static void start(void)
 	now = 1000;
 	radio_sm_init(&sm, now);
 }
+
+#if CONFIG_NOAA_ALERT
+// KE0TSE (noaa-alert.md 3, 4): the FM audio a board copies for the CPU, a tone at wx_tone_hz (0: silence)
+static double wx_tone_hz;
+static unsigned long wx_t;
+static bool wx_running;
+static bool wx_rx_start(void) { wx_running = true; return true; }
+static void wx_rx_stop(void) { wx_running = false; }
+// Or a recorded stretch: SAME bursts (wx_same_burst), played before the tone
+static int16_t wx_rec[60000];
+static unsigned wx_rec_n, wx_rec_at;
+
+static void wx_same_burst(const char *text)
+{
+	static double ph, t;
+	uint8_t bytes[80];
+	unsigned n = 0;
+	for (unsigned i = 0; i < 16; i++)
+		bytes[n++] = 0xAB;
+	for (const char *p = text; *p && n < sizeof bytes; p++)
+		bytes[n++] = (uint8_t)*p;
+	for (unsigned i = 0; i < n; i++) {
+		for (unsigned b = 0; b < 8; b++) {
+			double f = (bytes[i] >> b) & 1 ? 2083.3333 : 1562.5;
+			for (t += 8000.0 / 520.8333; t >= 1.0 && wx_rec_n < sizeof wx_rec / sizeof wx_rec[0]; t -= 1.0) {
+				ph += 6.283185307179586 * f / 8000.0;
+				wx_rec[wx_rec_n++] = (int16_t)(9000.0 * sin(ph));
+			}
+		}
+	}
+	for (unsigned i = 0; i < 4000 && wx_rec_n < sizeof wx_rec / sizeof wx_rec[0]; i++)
+		wx_rec[wx_rec_n++] = 0;	// half a second between bursts
+}
+
+static uint16_t wx_rx_read(int16_t *buf, uint16_t max)
+{
+	static uint32_t last;	// one 20 ms block per radio poll: what 8 kHz gives in that time
+	if (!wx_running || now == last) {
+		return 0;
+	}
+	last = now;
+	uint16_t n = max < 160 ? max : 160;
+	for (uint16_t i = 0; i < n; i++, wx_t++) {
+		if (wx_rec_at < wx_rec_n) {
+			buf[i] = wx_rec[wx_rec_at++];
+			continue;
+		}
+		buf[i] = wx_tone_hz == 0 ? 0 : (int16_t)(12000.0 * sin(6.283185307179586 * wx_tone_hz * (double)wx_t / 8000.0));
+	}
+	return n;
+}
+static const hal_afsk_t wx_afsk = { .rx_rate_hz = 8000, .rx_start = wx_rx_start, .rx_read = wx_rx_read, .rx_stop = wx_rx_stop };
+
+// A NOAA weather channel: its audio goes to the 1050 Hz detector, an alert comes from the tone (one per tone), not
+// from voice or another tone, and not on another channel; and the weather frequencies never transmit, even on a
+// channel the codeplug lets transmit
+static void test_noaa_alert(void)
+{
+	setup_codeplug();
+	chans[2].rx_only = false;	// the frequency itself refuses, not the channel's flag
+	const hal_afsk_t *was = board.afsk;
+	board.afsk = &wx_afsk;
+	wx_tone_hz = 0;
+	start();
+	// Simplex (146.52): not a weather channel, the audio isn't routed for this (no MDC, no pager)
+	poll_for(200);
+	CHECK(!wx_running);
+	wx_tone_hz = 1050;
+	poll_for(5000);
+	CHECK(sm.view.wx_alerts == 0);
+	// The weather channel: the audio runs, 1 kHz (voice-band tone) gives nothing
+	wx_tone_hz = 1000;
+	req(RREQ_ZONE_POS, 1);
+	poll_for(200);
+	CHECK(sm.view.ch.rx_hz == 162550000 && wx_running);
+	poll_for(6000);
+	CHECK(sm.view.wx_alerts == 0);
+	// The alert tone: one alert after about 3 s, however long it lasts
+	wx_tone_hz = 1050;
+	poll_for(2000);
+	CHECK(sm.view.wx_alerts == 0);
+	poll_for(2000);
+	CHECK(sm.view.wx_alerts == 1 && sm.view.wx_alert_ms != 0);
+	poll_for(6000);
+	CHECK(sm.view.wx_alerts == 1);
+	// PTT on the weather frequency: refused as receive-only, nothing keyed
+	req(RREQ_PTT, 1);
+	poll_for(100);
+	CHECK(sm.view.state == RS_TX_DENIED && sm.view.tx_deny == TXDENY_RX_ONLY && hw.tx_calls == 0);
+	req(RREQ_PTT, 0);
+	poll_for(300);
+	// The tone ends and comes again (a second alert)
+	wx_tone_hz = 0;
+	poll_for(1000);
+	wx_tone_hz = 1050;
+	poll_for(5000);
+	CHECK(sm.view.wx_alerts == 2);
+	// Back to Simplex: the audio path stops
+	req(RREQ_ZONE_POS, 0);
+	poll_for(200);
+	CHECK(!wx_running && sm.view.wx_alerts == 2);
+
+	// SAME (noaa-alert.md 7): a header sent three times is read once, then its tone; standby (8) holds the speaker
+	// silent on the weather channel until the alert, and again after its end of message
+	wx_tone_hz = 0;
+	sm.set.wx_mode = RADIO_WX_STANDBY;
+	req(RREQ_ZONE_POS, 1);
+	rx_signal(10, true);		// the station is on the air: the squelch open
+	poll_for(500);
+	CHECK(sm.view.state == RS_RX && sm.view.wx_standby && !hw.audio);
+	wx_rec_n = wx_rec_at = 0;
+	for (int k = 0; k < 3; k++)
+		wx_same_burst("ZCZC-WXR-TOR-048141-048229+0045-3561830-KEPZ/NWS-");
+	poll_for(5000);
+	CHECK(sm.view.wx_headers == 1 && strcmp(sm.view.wx_event, "TOR") == 0 && sm.view.wx_area == 48141u);
+	CHECK(sm.view.wx_areas == 2 && sm.view.wx_duration_min == 45);
+	CHECK(!sm.view.wx_standby && hw.audio);		// the alert plays
+	wx_tone_hz = 1050;
+	poll_for(5000);
+	CHECK(sm.view.wx_alerts == 3 && sm.view.wx_alert_ms - sm.view.wx_header_ms < 60000u);
+	wx_tone_hz = 0;
+	wx_rec_n = wx_rec_at = 0;
+	for (int k = 0; k < 3; k++)
+		wx_same_burst("NNNN");
+	poll_for(5000);
+	CHECK(sm.view.wx_standby && !hw.audio);		// silent again after the end of message
+	// The weekly test is read but stays silent
+	wx_rec_n = wx_rec_at = 0;
+	for (int k = 0; k < 3; k++)
+		wx_same_burst("ZCZC-WXR-RWT-048141+0015-3561900-KEPZ/NWS-");
+	poll_for(5000);
+	CHECK(sm.view.wx_headers == 2 && strcmp(sm.view.wx_event, "RWT") == 0 && sm.view.wx_standby && !hw.audio);
+	// Monitor plays it anyway
+	req(RREQ_MONITOR, 1);
+	poll_for(100);
+	CHECK(hw.audio);
+	req(RREQ_MONITOR, 0);
+	poll_for(100);
+	// Off: nothing decoded, nothing held
+	sm.set.wx_mode = RADIO_WX_OFF;
+	wx_tone_hz = 1050;
+	poll_for(6000);
+	CHECK(!wx_running && sm.view.wx_alerts == 3 && !sm.view.wx_standby && hw.audio);
+	wx_tone_hz = 0;
+	sm.set.wx_mode = RADIO_WX_ALERT;
+	rx_signal(120, true);
+	req(RREQ_ZONE_POS, 0);
+	poll_for(200);
+	board.afsk = was;
+	chans[2].rx_only = true;
+}
+#endif
 
 static void test_startup(void)
 {
@@ -15219,6 +15372,9 @@ int main(void)
 #endif
 	test_tx_limit_op();
 	test_startup();
+#if CONFIG_NOAA_ALERT
+	test_noaa_alert();
+#endif
 #if CONFIG_SATELLITE_TLE
 	test_satellite_override();
 #if CONFIG_FM_TX_TONES

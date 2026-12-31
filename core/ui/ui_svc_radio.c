@@ -596,6 +596,9 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	case UI_SET_W2_RX_SENS:
 		rs.rx_sens = (uint8_t)(v16 < RX_SENS_LEVELS ? v16 : RX_SENS_NORMAL);
 		break;
+	case UI_SET_WX_MODE:	// KE0TSE (noaa-alert.md 8)
+		rs.wx_mode = (uint8_t)(v16 < RADIO_WX_MODES ? v16 : RADIO_WX_ALERT);
+		break;
 	case UI_SET_W2_EQ_RX:
 	case UI_SET_W2_EQ_TX:
 		voice_audio_eq(id == UI_SET_W2_EQ_TX, (uint8_t)v16);

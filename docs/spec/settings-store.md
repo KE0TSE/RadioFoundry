@@ -125,6 +125,8 @@ callsign. The own DMR ID is always the codeplug's.
 
 MM ComTech appends a 32-bit disconnect group (zero selects 4000) and eight 32-bit station IDs.
 The first four IDs are buddies and the remaining four are manually saved logbook entries.
+KE0TSE keeps Settings > Weather alerts (noaa-alert.md 8) in bits 4-7 of `field_theme`, the theme in bits 0-3; an older
+record reads 0, Alert.
 Zero means empty. Only explicit saves and removals write these fields. The two-page layout stays unchanged.
 
 

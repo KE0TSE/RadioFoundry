@@ -1744,8 +1744,14 @@ static const flow_t flows_k[] = {
 #endif
 #undef FINAL_KEY_STEP
 #if CONFIG_FM
+#if CONFIG_NOAA_ALERT
+	// KE0TSE: Weather alerts, the last row of Talk & listen (noaa-alert.md 8): Alert, Standby, Off
+	{ "Weather alerts standby", "", "ok 7 3 up ok", "focus=Weather_alerts shows=Standby", 5, false },
+	{ "Weather alerts off", "", "ok 7 3 up ok ok", "focus=Weather_alerts shows=Off", 6, false },
+#else
 	{ "FM busy lockout carrier", "", "ok 7 3 up ok", "focus=FM_busy_lockout shows=Carrier", 5, false },
 	{ "FM busy lockout wrong tone", "", "ok 7 3 up ok ok", "focus=FM_busy_lockout shows=Wrong_tone", 6, false },
+#endif
 #endif
 #if CONFIG_FM_TX_TONES
 	{ "FM roger beep toggle", "", "ok 7 1 up ok", "focus=FM_roger_beep shows=On", 5, false },

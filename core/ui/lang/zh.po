@@ -790,6 +790,36 @@ msgid "That zone was deleted"
 msgstr "该区域已删除"
 
 #: core/ui/ui_app.c
+msgctxt "WX_BANNER_AREA"
+msgid "Area "
+msgstr "区域 "
+
+#: core/ui/ui_app.c
+msgctxt "WX_BANNER_ALL"
+msgid "all"
+msgstr "全部"
+
+#: core/ui/ui_app.c
+msgctxt "WX_BANNER_MIN"
+msgid " min"
+msgstr " 分钟"
+
+#: core/ui/ui_app.c
+msgctxt "WX_BANNER_TONE_ON"
+msgid "Alert tone on "
+msgstr "警报音 "
+
+#: core/ui/ui_app.c
+msgctxt "WX_BANNER_TITLE"
+msgid "NOAA weather alert"
+msgstr "NOAA 天候警报"
+
+#: core/ui/ui_app.c
+msgctxt "WX_TOAST_STANDBY"
+msgid "Weather standby: silent until an alert"
+msgstr "天候待机：警报时出声"
+
+#: core/ui/ui_app.c
 msgctxt "ROAM_TOAST_MOVED_TO"
 msgid "Moved to "
 msgstr "已移至 "
@@ -4425,6 +4455,21 @@ msgid "Role"
 msgstr "模式"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_WX_ALERT"
+msgid "Alert"
+msgstr "警报"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_WX_STANDBY"
+msgid "Standby"
+msgstr "待机"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_VALUE_WX_OFF"
+msgid "Off"
+msgstr "关"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_REPLY_WINDOW"
 msgid "Reply window"
 msgstr "回复窗口"
@@ -4553,6 +4598,11 @@ msgstr "DMR 忙时禁发"
 msgctxt "SET_LABEL_FM_BCL"
 msgid "FM busy lockout"
 msgstr "FM 忙信道锁定"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_WX_MODE"
+msgid "Weather alerts"
+msgstr "天候警报"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_PRIVACY_KEY_TYPE"
