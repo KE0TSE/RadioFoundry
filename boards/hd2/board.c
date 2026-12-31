@@ -448,7 +448,6 @@ static void set_mode(radio_mode_t mode)
 		return;
 #if HD2_DMR_TX_BENCH
 	(void)dmr_tx_disarm();
-	transmitter.pending_ms = 0;
 #endif
 	signal_valid = false;
 	route();
@@ -480,7 +479,6 @@ static bool rx(uint32_t frequency, radio_bw_t bandwidth, const subtone_t *tone)
 #endif
 #if HD2_DMR_TX_BENCH
 	(void)dmr_tx_disarm();
-	transmitter.pending_ms = 0;
 #endif
 	signal_valid = false;
 	route();
@@ -743,7 +741,7 @@ static bool view_line(uint8_t i, char *buf, uint8_t len)
 #endif
 #endif
 #if HD2_DMR_TX_BENCH
-	case 35: dl_fmt(buf, len, "dmr_tx_window_ms=%u", (unsigned)transmitter.pending_ms); break;
+	case 35: dl_fmt(buf, len, "dmr_tx_enabled=%u", (unsigned)!dmr_tx_fault); break;
 	case 36: dl_fmt(buf, len, "dmr_tx_armed=%u", (unsigned)dmr_tx_armed); break;
 	case 37: dl_fmt(buf, len, "dmr_tx_fault=%u", (unsigned)dmr_tx_fault); break;
 	case 38: dl_fmt(buf, len, "dmr_tx_left_ms=%u", (unsigned)dmr_tx_left_ms); break;
@@ -761,7 +759,7 @@ static const hal_radio_t radio = {
 	.tx = tx,
 #if HD2_TX_BENCH
 	.tx_off = tx_off,
-#if !HD2_LOCAL_PTT || HD2_DMR_TX_BENCH
+#if !HD2_LOCAL_PTT
 	.tx_drive = select_drive,
 #endif
 	.tx_drive_level = drive_level,

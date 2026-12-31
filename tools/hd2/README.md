@@ -112,11 +112,11 @@ receive-only DMR build remains available with the transmit option disabled.
 The conventional P25 path is receive-only in both builds.
 
 The transmit test uses the built-in UHF bench frequency, 12.5 kHz, XLow,
-and physical PTT. With PTT released, DebugLink `radio tx-drive 96` opens a
-30-second window for one attempt on that channel in DMR. A retune, mode
-change, or `tx-drive 0` cancels a pending window. The `board.dmr_tx_*`
-fields report the window, armed state, fault, and time remaining. The 96 DAC
-counts and RF driver code 8 are bench inputs. They do not specify RF power.
+and physical PTT. After switching to DMR, release the key before the first
+transmit. No host arming command is needed. The `board.dmr_tx_*` fields report
+whether transmit is enabled, the current keying state, faults, and time
+remaining on the PA cut-off. The 96 DAC counts and RF driver code 8 are
+bench inputs. They do not specify RF power.
 
 The shared HR_C7000 driver supplies the DMR slots and the HD2 switches the
 RF chip and PA in the shared RF burst task. The receiver leaves its corrected
@@ -130,7 +130,8 @@ spacing and recovered mobile-station voice and data sync. Its carrier was
 approximately 3 kHz below the Baofeng reference on that receiver. Set
 `HD2_DMR_UHF_TX_OFFSET_HZ=3000` for this unit. The existing -3 kHz correction
 remains in the receive path. The first test hit the earlier hard cutoff and
-then reported a modem stall. The bounded release interval is for the retry.
+then reported a modem stall. The next attempt was refused before key-up when
+the host-arming window expired. The current build uses physical PTT directly.
 
 On the first confirmed DMR simplex test, a separate receiver decoded the call.
 Test 19 saw raw RSSI rise from about 50 to 95 while its call and voice counters

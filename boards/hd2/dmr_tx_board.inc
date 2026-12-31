@@ -115,25 +115,12 @@ static bool dmr_tx_disarm(void)
 	return true;
 }
 
-static bool select_drive(uint16_t drive)
-{
-	uint32_t irq = hrc_irq_save();
-	bool ready = selected == RADIO_MODE_DMR && signal_valid && receiver.tuned &&
-		     receiver.hz == BUILTIN_FM_HZ && !dmr_tx_armed && !dmr_tx_fault &&
-		     !shutting_down && knob.permitted && knob.seen_on && !knob.off_samples &&
-		     hrc_pin_read(HD2_PIN_PTT) && !hrc_pin_read(HD2_PIN_SWITCH);
-	bool ok = hd2_fm_select(&transmitter, drive, hd2_level_for(0), ready);
-	hrc_irq_restore(irq);
-	return ok;
-}
-
 static bool dmr_tx_begin(uint32_t hz, radio_bw_t width, uint8_t level)
 {
 	uint32_t irq = hrc_irq_save();
-	bool window = hd2_fm_take(&transmitter);
 	bool pressed = hd2_fm_press(&transmitter, level, dmr_tx_held()) != NULL;
 	hrc_irq_restore(irq);
-	if (!window || !pressed || level != 0 || hz != BUILTIN_FM_HZ || width != RADIO_BW_12K5 ||
+	if (!pressed || level != 0 || hz != BUILTIN_FM_HZ || width != RADIO_BW_12K5 ||
 	    !signal_valid || !receiver.tuned || !receiver.digital || receiver.hz != hz || dmr_tx_fault ||
 	    dmr_tx_armed || hrc7000_rd(&modem, C7_WORK_MODE) != C7_WORK_MODE_DMR)
 		return false;
