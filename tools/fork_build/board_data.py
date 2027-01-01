@@ -40,9 +40,20 @@ EXTRA = {
     "RSSI_GRAPH": ("RSSI graph", "User interface"),
     "SPECTRUM_SCOPE": ("Spectrum scope", "User interface"),
     "APRS_MAP": ("APRS map", "User interface"),
+    "MIC_METER": ("Mic level while transmitting", "User interface"),
     "DMR_RX_LOG": ("DMR receive log (debug link)", "Bench"),
 }
 FALLBACK_GROUP = "MM ComTech extras"
+
+# What the picker says about a switch, where the firmware's own comment is for programmers
+HELP = {
+    "MDC": "Sends your MDC-1200 unit ID at the start or end of an FM transmission, and shows the IDs of others. Off until the "
+           "codeplug has an ID.",
+    "NOAA_ALERT": "On the seven weather channels, sounds the alert on the 1050 Hz alarm tone and shows what the SAME message says.",
+    "FREQ_SEARCH": "Tools > Frequency search: finds the frequency and CTCSS tone of a radio transmitting close by. The receiver "
+                   "sweeps for it, which takes from a few seconds to about a minute.",
+    "MIC_METER": "A bar with your microphone's level on the transmit screen in DMR, P25 and the other digital voice modes.",
+}
 
 # A warning the picker shows beside the switch (forkbuilds.js, app.js): what turning it on means on the air
 WARNINGS = {
@@ -77,6 +88,7 @@ def read_checkout(root, board_ids, git, repo_name):
         title, group = EXTRA.get(f["name"], (None, None))
         f["title"] = f.get("title") or title or f["name"].replace("_", " ").capitalize()
         f["group"] = f.get("group") or group or FALLBACK_GROUP
+        f["help"] = HELP.get(f["name"], f.get("help"))
         if f["name"] in WARNINGS:
             f["warning"] = WARNINGS[f["name"]]
         for key in ("help", "title"):
