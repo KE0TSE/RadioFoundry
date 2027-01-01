@@ -817,6 +817,9 @@ Settings > Display > Tactical theme (`UI_SET_FIELD_THEME`, `UI_FIELD_*`, stored 
 default), NVG green, Red light, Olive, Coyote, and four with camouflage, Woodland, Desert, Arctic and Blackout. Build
 switch `CONFIG_FIELD_THEMES` requires a color display with at least 150x119 visible pixels inside the insets.
 
+- **Blackout Lime.** Builds with `UI_BLACKOUT_LIME` append value 12 without changing saved theme numbers.
+  Blackout camouflage stays in place. Text uses `#39FF14` rounded to RGB565, including on the darkened selection,
+  receive, transmit and warning bars. Changing themes restores the usual text colors.
 - **Over everything.** While one is on it gives every screen its colors, over the theme, the highlight color and the
   filled status bar, which come back when it is off.
 - **Home (one channel).** The zone on a band; the channel, the talk target and the chips in a cut-corner panel whose line
@@ -849,7 +852,8 @@ channel or the VFO. With dual watch off, Home gives way to the same card:
   encrypted, the signal and the time. YSF adds how far and which way, D-STAR its message. An FM signal opens it after
   400 ms, so a burst of noise doesn't.
 - **Transmitting**: the channel, whom we talk to, the frequency, the power and the time; WAITING until a DMR channel or
-  repeater is ours.
+  repeater is ours. With `CONFIG_MIC_METER` a digital voice transmission shows the microphone's level as it is encoded, ten
+  segments from -40 to -3 dBFS, in place of the mode, which the card has elsewhere.
 - LAST CALL for three seconds after a call, with Live + 3s. A key puts the card away until the next caller.
 - It keeps clear of what must be read: a DMR alarm, a call that can't be played, a refused transmission, data and APRS,
   a banner or toast, typed digits, large text, the monitor, the air band and broadcast FM.

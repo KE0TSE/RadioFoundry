@@ -227,6 +227,9 @@ CONFIG_SIG_TONES ?= $(CONFIG_BEEP)
 # RadioWorks (W2WFP) audio (radio/voice_audio.h): EQ styles on the speaker and the microphone of DMR, P25 and NXDN, and
 # the receive sensitivity gate: off unless a board turns it on. Mic sensitivity needs no switch
 CONFIG_W2_AUDIO ?= n
+# KE0TSE: the microphone's level on the transmit card in the digital voice modes (docs/spec/ui.md 8.2). Needs DUAL_WATCH, whose
+# card it is on, and DMR or P25, whose voice encoders measure it
+CONFIG_MIC_METER ?= n
 # The APRS map (docs/spec/aprs-map.md): the stations heard drawn around our position on a radar, tracking on the APRS
 # frequency, the APRS map key function (needs APRS_RX): off unless a board turns it on
 CONFIG_APRS_MAP ?= n
@@ -384,7 +387,7 @@ CONFIG_SATELLITE_TLE ?= $(if $(filter y,$(CONFIG_DEBUGLINK)),y,n)
 
 FEATURES := USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES DMR_GPS DMR_SMS MM_MESH DMR_TMS DMR_ARS DMR_LRRP DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR TASK_STACKS \
 	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK DEBUGLINK_DMRIP DEBUG_MEM CPS_OPENFW CPS_FAST VFO DIAG BENCH_DIAG FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH CJK_GLYPHS LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS SCAN DUAL_WATCH BEEP SIG_TONES FM_TX_TONES DTMF \
-	RX_EXT VOX REF_TRIM SPEAKER_SELECT VIBRATE BT_PTT GPS STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT P25 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER YSF AIR_RX_ADAPT DSTAR PAGER W2_AUDIO APRS_MAP NOAA_ALERT MDC FREQ_SEARCH
+	RX_EXT VOX REF_TRIM SPEAKER_SELECT VIBRATE BT_PTT GPS STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT P25 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER YSF AIR_RX_ADAPT DSTAR PAGER W2_AUDIO APRS_MAP NOAA_ALERT MDC FREQ_SEARCH MIC_METER
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
@@ -586,6 +589,8 @@ ifneq ($(call feature_on,CRASH_SCREEN),)
     $(error CONFIG_CRASH_SCREEN=y needs CONFIG_CRASH_LOG=y)
   endif
 endif
+$(foreach f,MIC_METER,$(if $(and $(call feature_on,$(f)),$(if $(call feature_on,DUAL_WATCH),,x)),$(error CONFIG_$(f)=y needs CONFIG_DUAL_WATCH=y)))
+$(foreach f,FREQ_SEARCH,$(if $(and $(call feature_on,$(f)),$(if $(and $(call feature_on,SUBTONE),$(call feature_on,VFO)),,x)),$(error CONFIG_$(f)=y needs CONFIG_SUBTONE=y and CONFIG_VFO=y)))
 $(foreach f,APRS_AFSK,$(if $(and $(call feature_on,$(f)),$(if $(call feature_on,APRS),,x)),$(error CONFIG_$(f)=y needs CONFIG_APRS=y)))
 ifneq ($(call feature_on,APRS),)
   ifeq ($(call feature_on,APRS_AFSK)$(call feature_on,DMR),)

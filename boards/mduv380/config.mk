@@ -69,6 +69,10 @@ CONFIG_MDC ?= $(CONFIG_APRS_AFSK)
 # Tools > Frequency search by sweeping with the scope's tune (the AT1846S has no known frequency counter): a box in the web
 # flasher's custom build. No tone readout: every standard CTCSS tone is tried, at once
 CONFIG_FREQ_SEARCH ?= n
+# And the microphone's level on the transmit card, another box
+CONFIG_MIC_METER ?= n
+# The Blackout Lime tactical theme (core/ui/field_themes.inc)
+MCU_DEFS += -DUI_BLACKOUT_LIME=1
 MCU_DEFS += -DFS_TONE_MS=1u -DFS_PROBE_FROM=0u -DFS_ROUND_HZ=50u
 # Room for them. Out: DMR Tier III trunking (about
 # 39 KB; ham DMR doesn't use it, and P25 trunking stays), satellite tracking (about 27 KB) and zone and channel sharing

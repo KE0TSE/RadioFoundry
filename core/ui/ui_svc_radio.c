@@ -328,6 +328,13 @@ bool ui_svc_talk_to(uint32_t id, bool private_call, uint8_t life)
 }
 #endif
 
+#if CONFIG_MIC_METER
+uint16_t ui_svc_mic_level(void)
+{
+	return voice_audio_mic_level();
+}
+#endif
+
 #if CONFIG_FREQ_SEARCH
 bool ui_svc_freq_search_available(void)
 {

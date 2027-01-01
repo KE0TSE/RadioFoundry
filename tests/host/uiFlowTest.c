@@ -547,6 +547,11 @@ static const flow_t flows[] = {
 	{ "SC a DMR call", "theme:dark", "rx:9991236,91,g wait:900", "dual=0 screen=home shows=RECEIVING shows=9991236 shows=91_World", 0, false },
 	{ "SC in the light theme too", "theme:light", "rx:9991236,91,g wait:900", "shows=RECEIVING shows=9991236", 0, false },
 	{ "SC our transmission", "theme:dark", "pttdown wait:2000", "shows=TRANSMITTING shows=COUNTY_DMR shows=3100_USA", 1, false },
+#if CONFIG_MIC_METER
+	{ "SCM the microphone's level in digital voice", "theme:dark", "pttdown wait:2000", "shows=TRANSMITTING shows=MIC shows=Power", 1, false },
+	{ "SCM the same in dual watch", "theme:dark quick 7 wait:500", "pttdown wait:900", "dual=1 shows=TRANSMITTING shows=MIC", 1, false },
+	{ "SCM no level in FM", "theme:dark down", "pttdown wait:900", "shows=TRANSMITTING hides=MIC", 1, false },
+#endif
 	{ "SC the last call stays three seconds", "theme:dark rx:9991236,91,g wait:900", "rxend wait:1500", "shows=LAST_CALL shows=9991236", 0, false },
 	{ "SC then Home again", "theme:dark rx:9991236,91,g wait:900", "rxend wait:4500", "screen=home hides=RECEIVING shows=COUNTY_DMR hides=Talkgroup", 0, false },
 	{ "SC an FM signal", "theme:dark down", "fmrx wait:900", "shows=RECEIVING shows=FM_signal shows=Valley_rpt", 0, false },
@@ -2070,6 +2075,8 @@ static const flow_t trunked_dual_flows[] = {
 static void run_flow(const flow_t *f, const sim_geom_t *g, sim_map_t map, const char *mapname)
 {
 	// The caller card needs about 158x119 inside the insets
+	if (strncmp(f->name, "SCM ", 4) == 0 && strcmp(g->name, "160x128") != 0)
+		return;		// the meter's row is on a color card
 	if (strncmp(f->name, "SC ", 3) == 0 && strcmp(g->name, "160x120i5") == 0)
 		return;
 	char err[300];

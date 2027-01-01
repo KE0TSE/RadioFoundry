@@ -172,6 +172,10 @@ const scope_t *ui_svc_scope_data(void);
 
 // --- Scan (radio-features). Whether a scan runs is radio_view_t.scan ---
 bool ui_svc_scan(bool on);			// on: the zone (in the VFO: the band); off: stop where it is
+#if CONFIG_MIC_METER
+uint16_t ui_svc_mic_level(void);	// the voice's peak as it is encoded, 0..32767 (radio/voice_audio.h)
+bool ui_mic_meter_shown(const radio_view_t *v);
+#endif
 #if CONFIG_FREQ_SEARCH
 // The frequency search (radio-features.md 2.4; the radio view's fs_* show it): whether this radio has it, and
 // radio_fsearch_cmd_t START / STOP / KEEP

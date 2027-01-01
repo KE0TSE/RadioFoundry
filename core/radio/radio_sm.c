@@ -7542,7 +7542,8 @@ static void fm_lead_start(radio_sm_t *sm, uint32_t now_ms)
 // it here too, set to sound on the speaker: they key when it is over
 static bool fm_start_before_key(const radio_sm_t *sm)
 {
-	if ((board.caps & CAP_BEEP_NOT_IN_FM_TX) == 0 || sm->host_audio || !sig_local_on(sm, SIG_EV_BEGIN)) {
+	// The air modes' transmitter has the modem to itself on every board, so theirs always plays first
+	if (((board.caps & CAP_BEEP_NOT_IN_FM_TX) == 0 && sm->view.ch.mode == RADIO_MODE_FM) || sm->host_audio || !sig_local_on(sm, SIG_EV_BEGIN)) {
 		return false;
 	}
 #if CONFIG_FM_TX_TONES

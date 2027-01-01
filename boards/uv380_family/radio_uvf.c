@@ -1570,13 +1570,13 @@ const hal_radio_t uvf_radio = {
 	.tx_drive_top = tx_drive_top,
 	.tx_drive_now = tx_drive_now,
 	.mic_gain = mic_gain,
+#if CONFIG_FREQ_SEARCH
+	.rx_watch = rx_watch,
+#endif
 #if CONFIG_SPECTRUM_SCOPE
 	.scope_tune = scope_tune,
 	.scope_level = scope_level,
 	.scope_end = scope_end,
-#if CONFIG_FREQ_SEARCH
-	.rx_watch = rx_watch,
-#endif
 #endif
 };
 

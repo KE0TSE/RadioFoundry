@@ -86,3 +86,4 @@ BOARD_NOT_WRITTEN += SPECTRUM_SCOPE	# a synthesizer-only retune for each point (
 CONFIG_SATELLITE_TLE ?= n
 CONFIG_DMR_TRUNK ?= n
 CONFIG_ZONE_SHARE ?= n
+BOARD_NOT_WRITTEN += FREQ_SEARCH	# no board.freq_search (hal/hal_freq_search.h) yet

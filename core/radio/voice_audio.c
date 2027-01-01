@@ -21,6 +21,28 @@ int16_t rx_sens_floor_dbm(uint8_t level)
 	return floor_dbm[level < RX_SENS_LEVELS ? level : 0];
 }
 
+#if CONFIG_MIC_METER
+static volatile uint16_t mic_level;
+
+void voice_audio_mic_note(const int16_t *pcm, int n)
+{
+	uint16_t peak = 0;
+	for (int i = 0; i < n; i++) {
+		int32_t a = pcm[i] < 0 ? -(int32_t)pcm[i] : pcm[i];
+		if (a > peak) {
+			peak = (uint16_t)(a > 32767 ? 32767 : a);
+		}
+	}
+	uint16_t fall = (uint16_t)(mic_level - mic_level / 16u);
+	mic_level = peak > fall ? peak : fall;
+}
+
+uint16_t voice_audio_mic_level(void)
+{
+	return mic_level;
+}
+#endif
+
 #if CONFIG_W2_AUDIO
 // Two shelving filters a style, low (400 Hz) then high (2 kHz), at 8 kHz: b0 b1 b2 a1 a2 in Q12 (a0 = 1), the RBJ
 // cookbook's shelves with slope 1. A section with no gain is b = a, the identity: it is skipped

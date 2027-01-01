@@ -247,6 +247,7 @@ static void tx_block(uint8_t g, const int16_t *mic, int16_t *scaled)
 		stats.tx_mic_peak = peak;
 	}
 	voice_audio_tx(scaled, AUDIO_BLOCK_SAMPLES);	// RadioWorks (W2WFP): the microphone's EQ style
+	voice_audio_mic_note(scaled, AUDIO_BLOCK_SAMPLES);
 	uint8_t h = tx_head;
 	if ((uint8_t)(h - LOAD(tx_tail)) >= DSTAR_VOICE_TX_QUEUE) {
 		// The engine is not taking frames (not started yet, or ending): the encoder still runs, to keep its history

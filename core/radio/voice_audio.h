@@ -58,4 +58,12 @@ bool voice_audio_gate_open(void);
 void voice_audio_rx(int16_t *pcm, int n);
 void voice_audio_tx(int16_t *pcm, int n);
 
+// The transmit card's meter (CONFIG_MIC_METER): the peak of the voice as it is encoded, falling about 0.6 dB a block
+#if CONFIG_MIC_METER
+void voice_audio_mic_note(const int16_t *pcm, int n);
+uint16_t voice_audio_mic_level(void);
+#else
+#define voice_audio_mic_note(pcm, n)	((void)(pcm))
+#endif
+
 #endif

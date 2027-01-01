@@ -68,3 +68,4 @@ CONFIG_W2_AUDIO ?= y
 CONFIG_APRS_MAP ?= y
 # Tactical palettes and Modern Pro 2.0 on the color panel.
 CONFIG_FIELD_THEMES ?= y
+BOARD_NOT_WRITTEN += FREQ_SEARCH	# no board.freq_search (hal/hal_freq_search.h) yet

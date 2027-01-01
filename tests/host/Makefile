@@ -970,7 +970,9 @@ UI      := $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(CORE)/ui/fmt.c $(CORE)/ui/i18n.
            $(CORE)/dmr/trunk/t3_sys.c
 TESTS   += gfxTest
 
-gfxTest: gfxTest.c $(UI) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
+gfxTest gfxTestZh: $(CORE)/ui/dual_pro.inc
+gfxTest: CFLAGS += -DCONFIG_FIELD_THEMES=1 -DUI_PRO2_SHARP=1 -DUI_BLACKOUT_LIME=1
+gfxTest: gfxTest.c $(CORE)/ui/field_themes.inc $(UI) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Iout/gen -Wshadow -DGFX_INDEXED=1 -DGFX_MAX_ROWS=240u -DCONFIG_NET_WEBCTL=1 -o $@ gfxTest.c $(UI)
 
 # The same with a CJK catalog (CONFIG_LANG_ZH): text is UTF-8, a character of it is a 16 px glyph of the CJK face, widths
@@ -1021,7 +1023,7 @@ TESTS   += uiFlowTestSatellite uiFlowTestMesh
 # KE0TSE: the tactical themes' contrast (docs/spec/ui.md 8.1). Only the color table runs: what the file draws with isn't linked
 TESTS   += fieldThemeTest
 fieldThemeTest: fieldThemeTest.c $(CORE)/ui/field_themes.inc $(CORE)/ui/easy_read.inc $(wildcard $(CORE)/ui/*.h)
-	$(CC) $(UIFLAGS) -DCONFIG_FIELD_THEMES=1 -o $@ fieldThemeTest.c -lm -Wl,--unresolved-symbols=ignore-all
+	$(CC) $(UIFLAGS) -DUI_BLACKOUT_LIME=1 -DCONFIG_FIELD_THEMES=1 -ffunction-sections -fdata-sections -o $@ fieldThemeTest.c -lm -Wl,--gc-sections
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 \
@@ -1047,7 +1049,7 @@ uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
 uiFlowTest uiSim: UIFLAGS += -DCONFIG_FIELD_THEMES=1 -DCONFIG_RSSI_GRAPH=1 -DCONFIG_SPECTRUM_SCOPE=1
-uiFlowTest uiSim uiFlowTestNoColor: UIFLAGS += -DCONFIG_FREQ_SEARCH=1
+uiFlowTest uiSim uiFlowTestNoColor: UIFLAGS += -DCONFIG_FREQ_SEARCH=1 -DCONFIG_MIC_METER=1
 
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
 uiSim: uiSim.c $(UIDEPS) $(CJK)

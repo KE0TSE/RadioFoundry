@@ -602,6 +602,7 @@ static void tx_block(const int16_t *mic)
 		}
 		voice_audio_tx(scaled, AUDIO_BLOCK_SAMPLES);
 	}
+	voice_audio_mic_note(mic, AUDIO_BLOCK_SAMPLES);
 	for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
 		uint32_t a = (uint32_t)(mic[i] < 0 ? -mic[i] : mic[i]);
 		if (a > stats.tx_enc_peak) {

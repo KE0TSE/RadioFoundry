@@ -2202,6 +2202,9 @@ bool ui_svc_scan(bool on)
 	changed();
 	return true;
 }
+#if CONFIG_MIC_METER
+uint16_t ui_svc_mic_level(void) { return 11000; }
+#endif
 #if CONFIG_FREQ_SEARCH
 // The frequency search as the radio core shows it: START searches, KEEP puts the VFO on what was found (with its
 // tone), STOP ends it. What it finds comes from the fsfound: token

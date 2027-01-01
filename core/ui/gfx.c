@@ -639,8 +639,21 @@ static int text_w(const font_t *f, const char *s)
 }
 #endif
 
+#if UI_BLACKOUT_LIME
+static color_t text_ink;
+
+void gfx_set_text_ink(color_t ink)
+{
+	text_ink = ink;
+}
+#endif
+
 static int text(const font_t *f, int x, int y, const char *s, color_t fg, bool opaque, color_t bg)
 {
+#if UI_BLACKOUT_LIME
+	if (text_ink)
+		fg = text_ink;
+#endif
 	char first[ALT_TEXT_MAX];
 	if (strchr(s, TEXT_ALT_OPEN[0])) {
 		bool more;

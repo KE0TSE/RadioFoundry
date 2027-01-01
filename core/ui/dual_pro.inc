@@ -407,6 +407,28 @@ static int pro_volume_height(const ui_state_t *s)
 #define PRO_TX_WAITS(v) false
 #endif
 
+#if CONFIG_MIC_METER
+// The microphone while it is encoded (docs/spec/ui.md 8.2). FM's voice stays in the RF chip: no meter
+bool ui_mic_meter_shown(const radio_view_t *v)
+{
+	return v->state == RS_TX && !v->tx_auto && v->ch.mode != RADIO_MODE_FM && !v->aprs_tx && !PRO_TX_WAITS(v) && !sending_data(v);
+}
+
+// Ten segments, -40 to -3 dBFS: receive color to -14, amber to -6, transmit color above
+static void pro_mic(const font_t *f, int x, int y, int w, int h, color_t ink)
+{
+	static const uint16_t at[10] = { 328, 583, 1036, 1641, 2601, 4122, 6533, 10362, 16422, 23197 };
+	uint16_t level = ui_svc_mic_level();
+	int label = 3 * f->w + 4;
+	pro_text(f, x, y, label, h, "MIC", -1, ink);
+	for (int i = 0; i < 10; i++) {
+		int left = x + label + i * (w - label) / 10;
+		color_t on = i < 7 ? PRO_RX : i < 9 ? PRO_COL(warn, RGB565(255, 185, 45), warn) : PRO_TX;
+		gfx_fill(left, y + h / 4, (w - label) / 10 - 1, h - h / 2, level >= at[i] ? on : PRO_LINE);
+	}
+}
+#endif
+
 static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_state_t *s, bool tx)
 {
 	const ui_dual_t *d = &s->dual;
@@ -425,13 +447,19 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	if (bars > y && bars + height <= h)
 		y = bars;
 	color_t accent = mono ? 1 : tx ? PRO_TX : d->live ? PRO_RX : PRO_BLUE;
+	color_t frame = accent;
+#if CONFIG_FIELD_THEMES && UI_BLACKOUT_LIME
+	// Use the charcoal camouflage shade for the card. Keep the indicator and meter colors.
+	if ((tx || d->live) && ui_field == &field_themes[UI_FIELD_BLACKOUT_LIME - 1])
+		frame = ui_field->camo2;
+#endif
 	color_t ink = mono ? 1 : PRO_TEXT, paper = mono ? 0 : PRO_BG;
 	if (pro_sharp(s))
-		pro_frame(pad, y, w - 2 * pad, height, accent);
+		pro_frame(pad, y, w - 2 * pad, height, frame);
 	else
-		pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, accent, mono ? 0 : PRO_PANEL);
+		pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, frame, mono ? 0 : PRO_PANEL);
 	int head = big ? 25 : mono ? 9 : 13;
-	gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, accent);
+	gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, frame);
 	const font_t *f = big ? PRO_8X16 : &font_5x8;
 	pro_text(big ? ui_layout.medium : f, x, y + 2, width - (big ? 55 : 32), head,
 		 tx ? PRO_TX_WAITS(v) ? "WAITING" : "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
@@ -465,7 +493,12 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	y += sub;
 	if (!mono) {
 		int loc = big ? 20 : 9;
-		pro_text(f, x, y, width, loc, tx ? dual_mode_word(p) : d->extra, 0, PRO_SOFT);
+#if CONFIG_MIC_METER
+		if (tx && ui_mic_meter_shown(v))
+			pro_mic(f, x, y, width, loc, ink);	// the mode is in the header or the details too
+		else
+#endif
+			pro_text(f, x, y, width, loc, tx ? dual_mode_word(p) : d->extra, 0, PRO_SOFT);
 		y += loc;
 		gfx_hline(x, y, width, PRO_LINE);
 		y += big ? 3 : 1;

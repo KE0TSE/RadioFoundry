@@ -2832,6 +2832,22 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 #endif
 	knob_tick(v);
 	ui_svc_poll();
+#if CONFIG_MIC_METER
+	{	// the transmit card's meter moves without a change of the view: a frame when a segment does
+		static uint8_t meter = 0xFFu;
+		uint8_t n = 0xFFu;
+		if (ui_mic_meter_shown(v)) {
+			n = 0;
+			for (uint16_t lv = ui_svc_mic_level(); lv >= 328u && n < 12u; lv = (uint16_t)(lv * 10u / 16u)) {
+				n++;
+			}
+		}
+		if (n != meter) {
+			meter = n;
+			ui_dirty();
+		}
+	}
+#endif
 	ui_svc_keys_poll();
 #if CONFIG_PAGER
 	// RadioWorks: a page heard holds the display for its two minutes, cleared early by OKAY or Back (paging.md 5). The

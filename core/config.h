@@ -289,6 +289,9 @@
 #ifndef CONFIG_FREQ_SEARCH
 #define CONFIG_FREQ_SEARCH		0	// Tools > Frequency search (docs/spec/radio-features.md 2.4)
 #endif
+#ifndef CONFIG_MIC_METER
+#define CONFIG_MIC_METER		0	// KE0TSE: the microphone's level on the transmit card (docs/spec/ui.md 8.2)
+#endif
 #ifndef CONFIG_MDC
 #define CONFIG_MDC			0	// MDC-1200 unit IDs in FM (docs/spec/mdc1200.md)
 #endif

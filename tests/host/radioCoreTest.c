@@ -11476,10 +11476,11 @@ static void test_nxdn_tx(void)
 #if CONFIG_SIG_TONES
 	// The digital start and end tones on the speaker, on a board silent while it transmits: the start tone plays first,
 	// then it keys; let go during it, nothing goes on air; the end tone follows the transmission
-	{
+	for (int silent = 0; silent < 2; silent++) {	// and on a board that can beep in FM
 		uint32_t caps = board.caps;
 		radio_settings_t ss, was;
-		board.caps |= CAP_BEEP_NOT_IN_FM_TX | CAP_BEEP_NOT_ON_AIR;
+		if (silent)
+			board.caps |= CAP_BEEP_NOT_IN_FM_TX | CAP_BEEP_NOT_ON_AIR;
 		radio_get_settings(&was);
 		ss = was;
 		ss.sig_dmr[SIG_EV_BEGIN] = ss.sig_dmr[SIG_EV_END] = SIG_OUT_LOCAL;
