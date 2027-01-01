@@ -969,6 +969,39 @@ int main(void)
 			ui_draw_home_dual(&view, &sharp);
 			CHECK(gfx_get_pixel(80, 58) == ui_field->accent);
 			sharp.dual.sel = 0;
+			ui_state_t call = sharp;
+			radio_view_t radio = view;
+			call.dual.source_pane = 0;
+			call.dual.card = call.dual.live = true;
+			call.dual.src = 9991234;
+			call.dual.pane[0].mode = RADIO_MODE_DMR;
+			strcpy(call.dual.pane[0].caller, "Q1ABC Alexandra");
+			strcpy(call.dual.extra, "Colorado Springs Colorado USA");
+			for (int dual = 0; dual < 2; dual++) {
+				call.dual.on = dual;
+				for (int tx = 0; tx < 2; tx++) {
+					radio.state = tx ? RS_TX : RS_RX;
+					if (dual)
+						ui_draw_home_dual(&radio, &call);
+					else
+						ui_draw_home(&radio, &call);
+					color_t edge = tx ? ui_field->tx : ui_field->rx;
+					if (theme == UI_FIELD_BLACKOUT_LIME)
+						edge = RGB565(58, 62, 68);
+					CHECK(gfx_get_pixel(0, 0) == edge && gfx_get_pixel(159, 0) == edge);
+					CHECK(gfx_get_pixel(0, 127) == edge && gfx_get_pixel(159, 127) == edge);
+					CHECK(gfx_get_pixel(80, tx ? 63 : 100) == ui_field->line);
+					if (!tx) {
+						for (int row = 75; row < 99; row += 12) {
+							int dots = 0;
+							for (int y = row; y < row + 12; y++)
+								for (int x = 4; x < 156; x++)
+									dots += gfx_get_pixel(x, y) == ui_field->ink;
+							CHECK(dots > 0);
+						}
+					}
+				}
+			}
 		}
 		// Draw inverse labels and then switch back. No override may leak into another theme.
 		for (int i = 0; i < 3; i++) {

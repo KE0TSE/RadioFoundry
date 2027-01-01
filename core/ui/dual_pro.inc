@@ -386,7 +386,7 @@ static void pro_history(const ui_state_t *s, int y, int bottom, bool dim)
 
 static void pro_pair(int x, int y, int width, int h, const char *label, const char *value, color_t fg)
 {
-	const font_t *f = h >= 16 ? PRO_8X16 : &font_5x8;
+	const font_t *f = h >= 16 ? PRO_8X16 : h == 12 ? PRO_6X12 : &font_5x8;
 	int offset = gfx_text_width(f, label) + f->w;
 	pro_text(f, x, y, offset, h, label, -1, fg);
 	pro_text(f, x + offset, y, width - offset, h, value, 1, fg);
@@ -406,6 +406,19 @@ static int pro_volume_height(const ui_state_t *s)
 #else
 #define PRO_TX_WAITS(v) false
 #endif
+
+// The compact panel can devote all 128 rows to the call. Other boards
+// keep the inset layout. Leave temporary notifications their own space.
+static bool pro_full_card(const ui_state_t *s)
+{
+#if defined(UI_FULL_CALLER) && UI_FULL_CALLER
+	// 160x128, less the columns and the row that a bezel hides
+	return gfx_width() >= 156 && gfx_width() <= 160 && gfx_height() >= 127 && gfx_height() <= 128 && gfx_bpp() != 1 &&
+	       !s->toast && s->banner.kind == UI_BANNER_NONE;
+#else
+	return false;
+#endif
+}
 
 #if CONFIG_MIC_METER
 // The microphone while it is encoded (docs/spec/ui.md 8.2). FM's voice stays in the RF chip: no meter
@@ -429,6 +442,81 @@ static void pro_mic(const font_t *f, int x, int y, int w, int h, color_t ink)
 }
 #endif
 
+/* Use the cached directory label. Its optional suffix can be a surname,
+ * city, state or country, so wrap it without guessing the field boundaries. */
+static void pro_identity(const ui_dual_t *d, const ui_dual_pane_t *p, const char *call,
+			 const char *first, color_t accent, char *buf, size_t len)
+{
+	int w = gfx_width() - 8;	// 4 from both sides
+	sbuf_t b;
+	sb_init(&b, buf, len);
+	sb_u32(&b, d->src, 1);
+	bool numeric = !strcmp(call, buf);
+	bool wrap = gfx_text_width(PRO_8X16, d->extra) > w;
+	const char *person = numeric ? "DMR ID" : first && *first ? first : p->name;
+	const font_t *large = &font_12x24;
+	pro_text(gfx_text_width(large, call) <= w ? large : PRO_8X16, 4, 18, w, 24, call, 0, PRO_TEXT);
+	pro_text(!wrap && gfx_text_width(large, person) <= w ? large : PRO_8X16,
+		 4, 42, w, wrap ? 16 : 24, person, 0, accent);
+	sb_init(&b, buf, len);
+	if (numeric) {
+		sb_str(&b, p->name);
+	} else {
+		sb_str(&b, "DMR ID ");
+		sb_u32(&b, d->src, 1);
+	}
+	pro_text(PRO_8X16, 4, wrap ? 58 : 66, w, 16, buf, 0, PRO_TEXT);
+	if (wrap) {
+		str_copy(buf, len, d->extra);
+		char *split = NULL;
+		int best = 0;
+		for (char *s = buf; *s; s++) {
+			if (*s != ' ')
+				continue;
+			*s = 0;
+			int left = gfx_text_width(PRO_6X12, buf);
+			int right = gfx_text_width(PRO_6X12, s + 1);
+			*s = ' ';
+			int widest = left > right ? left : right;
+			if (left && right && (!split || widest < best)) {
+				best = widest;
+				split = s;
+			}
+		}
+		if (split) {
+			*split++ = 0;
+			pro_text(PRO_6X12, 4, 75, w, 12, buf, 0, PRO_TEXT);
+			pro_text(PRO_6X12, 4, 87, w, 12, split, 0, PRO_TEXT);
+		} else
+			pro_text(PRO_6X12, 4, 75, w, 24, buf, 0, PRO_TEXT);
+	} else
+		pro_text(PRO_8X16, 4, 82, w, 18, d->extra, 0, PRO_TEXT);
+
+	gfx_hline(4, 100, w, PRO_LINE);
+	sb_init(&b, buf, len);
+	if (d->dst) {
+		sb_str(&b, d->group ? "TG " : "PC ");
+		sb_u32(&b, d->dst, 1);
+		size_t n = strlen(buf);
+		if (d->group && !strncmp(p->target, buf, n) && p->target[n] == ' ' &&
+		    gfx_text_width(PRO_6X12, p->target) <= 72)
+			str_copy(buf, len, p->target);
+	} else
+		sb_str(&b, "DMR");
+	pro_text(PRO_6X12, 4, 101, 72, 12, buf, -1, PRO_TEXT);
+	pro_text(PRO_6X12, 78, 101, w - 74, 12, p->detail, 1, PRO_TEXT);
+	if (d->signal < 0 && d->signal != INT16_MIN) {
+		sb_init(&b, buf, len);
+		sb_i32(&b, d->signal);
+		sb_str(&b, " dBm");
+		pro_meter(4, 116, 50, 7, d->signal, accent);
+		pro_text(PRO_6X12, 56, 113, 50, 12, buf, 1, PRO_TEXT);
+	}
+	sb_init(&b, buf, len);
+	sb_mmss(&b, d->seconds);
+	pro_text(PRO_6X12, w - 44, 113, 48, 12, buf, 1, PRO_TEXT);
+}
+
 static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_state_t *s, bool tx)
 {
 	const ui_dual_t *d = &s->dual;
@@ -436,10 +524,17 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 	const ui_dual_pane_t *p = &d->pane[pane];
 	int w = gfx_width(), h = gfx_height();
 	bool big = h >= 280, mono = gfx_bpp() == 1;
-	int pad = big ? 12 : mono ? 1 : 5, x = pad + (big ? 11 : 4), width = w - 2 * x;
+	bool full = pro_full_card(s);
+#if CONFIG_MIC_METER
+	bool meter = full && tx && ui_mic_meter_shown(v);
+#endif
+	int pad = full ? 0 : big ? 12 : mono ? 1 : 5, x = pad + (big ? 11 : 4), width = w - 2 * x;
 	int height = big ? 218 : mono ? 62 : 106, y = (h - height) / 2;
 	int bars = pro_volume_height(s);
-	if (!d->on && !mono) {		// one channel: under the status strip
+	if (full) {
+		height = h;
+		y = 0;
+	} else if (!d->on && !mono) {		// one channel: under the status strip
 		y = ui_layout.strip_h + (h - ui_layout.strip_h - height) / 2;
 		if (big)
 			y -= (h - ui_layout.hint_y) / 2;
@@ -454,17 +549,28 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 		frame = ui_field->camo2;
 #endif
 	color_t ink = mono ? 1 : PRO_TEXT, paper = mono ? 0 : PRO_BG;
-	if (pro_sharp(s))
+	if (full) {
+		gfx_fill(0, 0, w, h, frame);
+		gfx_fill(1, 18, w - 2, h - 19, PRO_PANEL);
+	} else if (pro_sharp(s))
 		pro_frame(pad, y, w - 2 * pad, height, frame);
 	else
 		pro_box(pad, y, w - 2 * pad, height, big ? 7 : 2, frame, mono ? 0 : PRO_PANEL);
-	int head = big ? 25 : mono ? 9 : 13;
-	gfx_fill(pad + 2, y + 2, w - 2 * pad - 4, head, frame);
+	int head = full ? 16 : big ? 25 : mono ? 9 : 13;
 	const font_t *f = big ? PRO_8X16 : &font_5x8;
-	pro_text(big ? ui_layout.medium : f, x, y + 2, width - (big ? 55 : 32), head,
-		 tx ? PRO_TX_WAITS(v) ? "WAITING" : "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
-	pro_text(f, w - x - 5 * f->w, y + 2, 5 * f->w, head, !d->on ? dual_mode_word(p) : pane ? "VFO B" : "VFO A", 1, paper);
-	y += head + 3;
+	const font_t *header = full ? PRO_8X16 : f;
+	if (full)
+		f = PRO_6X12;
+	// A temporary volume overlay replaces the call header.
+	if ((!mono && !full) || bars <= y + 2) {
+		int hy = y + (full ? 1 : 2);
+		if (!full)
+			gfx_fill(pad + 2, hy, w - 2 * pad - 4, head, frame);
+		pro_text(big ? ui_layout.medium : header, x, hy, width - (big ? 55 : full ? 44 : 32), head,
+			 tx ? PRO_TX_WAITS(v) ? "WAITING" : "TRANSMITTING" : d->buddy ? "BUDDY" : d->live ? "RECEIVING" : "LAST CALL", -1, paper);
+		pro_text(header, w - x - 5 * header->w, hy, 5 * header->w, head, !d->on ? dual_mode_word(p) : pane ? "VFO B" : "VFO A", 1, paper);
+	}
+	y += full ? 18 : head + 3;
 	char name[48], value[48];
 	bool more;
 	gfx_text_alt(tx ? p->name : p->caller, 0, name, sizeof name, &more);
@@ -473,8 +579,15 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 		*first++ = 0;
 	if (!name[0])
 		str_copy(name, sizeof name, dual_mode_word(p));
-	int title = big ? 40 : mono ? 9 : 18;
-		bool timer = d->pro2 && tx && big && v->tot_s && !mono;
+	if (full && !tx && d->src && p->mode == RADIO_MODE_DMR) {
+		pro_identity(d, p, name, first, accent, value, sizeof value);
+		return;
+	}
+	// Keep the location when present. Otherwise give those rows to the
+	// callsign or channel. TX already lists the mode in the details.
+	bool location = full && !tx && d->extra[0];
+	int title = full ? (location ? 16 : 26) : big ? 40 : mono ? 9 : 18;
+	bool timer = d->pro2 && tx && big && v->tot_s && !mono;
 	if (timer) {
 		unsigned used = v->tx_elapsed_ms / 1000u;
 		unsigned left = used < v->tot_s ? v->tot_s - used : 0;
@@ -485,13 +598,21 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 		sb_u32(&t, left, 1);
 		pro_text(&font_5x8, x + width - 34, y, 26, title, text, 0, ink);
 	}
-	pro_text(big ? ui_layout.large : mono ? f : PRO_8X16, x, y, width - (timer ? 43 : 0), title, name, 0, ink);
+	const font_t *primary = big ? ui_layout.large : mono ? f : PRO_8X16;
+	if (full && !location && gfx_text_width(&font_12x24, name) <= width)
+		primary = &font_12x24;
+	pro_text(primary, x, y, width - (timer ? 43 : 0), title, name, 0, ink);
 	y += title;
-	int sub = big ? 24 : mono ? 8 : 12;
-	pro_text(big ? ui_layout.medium : mono ? f : PRO_6X12, x, y, width, sub,
+	int sub = full ? (location ? 16 : 18) : big ? 24 : mono ? 8 : 12;
+	pro_text(full ? PRO_8X16 : big ? ui_layout.medium : mono ? f : PRO_6X12, x, y, width, sub,
 		 first && *first ? first : tx ? p->target : p->name, 0, accent);
 	y += sub;
-	if (!mono) {
+	if (full) {
+		if (location)
+			pro_text(f, x, y, width, 12, d->extra, 0, PRO_SOFT);
+		gfx_hline(x, 63, width, PRO_LINE);
+		y = h - 62;	// five 12-pixel rows, then a gap and the bottom border
+	} else if (!mono) {
 		int loc = big ? 20 : 9;
 #if CONFIG_MIC_METER
 		if (tx && ui_mic_meter_shown(v))
@@ -503,7 +624,7 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 		gfx_hline(x, y, width, PRO_LINE);
 		y += big ? 3 : 1;
 	}
-	int row = big ? 20 : mono ? 8 : 9;
+	int row = full ? 12 : big ? 20 : mono ? 8 : 9;
 	sbuf_t b;
 	sb_init(&b, value, sizeof value);
 	if (!tx && d->src) {
@@ -538,11 +659,25 @@ static void __attribute__((noinline)) pro_card(const radio_view_t *v, const ui_s
 		int mw = width - 9 * f->w;
 		pro_meter(x, y + row / 4, mw, row / 2, d->signal, accent);
 		pro_text(f, x + mw, y, width - mw, row, value, 1, ink);
-	} else
+	}
+#if CONFIG_MIC_METER
+	else if (meter)
+		pro_mic(f, x, y, width, row, ink);	// the power goes beside the time
+#endif
+	else
 		pro_pair(x, y, width, row, tx ? "Power" : "Signal", tx ? ui_power_name(v->power, p->tx_hz) : "--", ink);
 	y += row;
 	sb_init(&b, value, sizeof value);
 	sb_mmss(&b, tx ? v->tx_elapsed_ms / 1000u : d->seconds);
+#if CONFIG_MIC_METER
+	if (meter) {
+		sb_init(&b, name, sizeof name);
+		sb_str(&b, "Power ");
+		sb_str(&b, ui_power_name(v->power, p->tx_hz));
+		pro_pair(x, y, width, row, name, value, ink);
+		return;
+	}
+#endif
 	pro_pair(x, y, width, row, "Call duration", value, ink);
 }
 
@@ -566,6 +701,11 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	// gfx dimensions exclude the TYT bezel (two columns, one row).
 	if (!big && (h < 119 || w < (pro_sharp(s) ? 150 : 158)))
 		return false;
+	if (show && pro_full_card(s)) {
+		gfx_clear(PRO_BG);
+		pro_card(v, s, tx);
+		return true;
+	}
 	if (d->classic) {
 		if (!show || s->toast)
 			return false;
@@ -628,7 +768,7 @@ static bool pro_single(const radio_view_t *v, const ui_state_t *s)
 		return false;
 	pro_themed = !mono && ui_theme != UI_THEME_DARK;
 	gfx_clear(mono ? 0 : PRO_BG);
-	if (!mono) {
+	if (!mono && !pro_full_card(s)) {
 #if CONFIG_FIELD_THEMES
 		if (ui_field != NULL)
 			ui_field_backdrop(ui_layout.strip_h);

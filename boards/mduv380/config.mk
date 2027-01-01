@@ -73,6 +73,8 @@ CONFIG_FREQ_SEARCH ?= n
 CONFIG_MIC_METER ?= n
 # The Blackout Lime tactical theme (core/ui/field_themes.inc)
 MCU_DEFS += -DUI_BLACKOUT_LIME=1
+# The caller and transmit cards fill the 160x128 screen (docs/spec/ui.md 8.2)
+MCU_DEFS += -DUI_FULL_CALLER=1
 MCU_DEFS += -DFS_TONE_MS=1u -DFS_PROBE_FROM=0u -DFS_ROUND_HZ=50u
 # Room for them. Out: DMR Tier III trunking (about
 # 39 KB; ham DMR doesn't use it, and P25 trunking stays), satellite tracking (about 27 KB) and zone and channel sharing

@@ -971,7 +971,7 @@ UI      := $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c $(CORE)/ui/fmt.c $(CORE)/ui/i18n.
 TESTS   += gfxTest
 
 gfxTest gfxTestZh: $(CORE)/ui/dual_pro.inc
-gfxTest: CFLAGS += -DCONFIG_FIELD_THEMES=1 -DUI_PRO2_SHARP=1 -DUI_BLACKOUT_LIME=1
+gfxTest: CFLAGS += -DCONFIG_FIELD_THEMES=1 -DUI_PRO2_SHARP=1 -DUI_BLACKOUT_LIME=1 -DUI_FULL_CALLER=1
 gfxTest: gfxTest.c $(CORE)/ui/field_themes.inc $(UI) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc)
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Iout/gen -Wshadow -DGFX_INDEXED=1 -DGFX_MAX_ROWS=240u -DCONFIG_NET_WEBCTL=1 -o $@ gfxTest.c $(UI)
 
@@ -1049,7 +1049,7 @@ uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
 uiFlowTest uiSim: UIFLAGS += -DCONFIG_FIELD_THEMES=1 -DCONFIG_RSSI_GRAPH=1 -DCONFIG_SPECTRUM_SCOPE=1
-uiFlowTest uiSim uiFlowTestNoColor: UIFLAGS += -DCONFIG_FREQ_SEARCH=1 -DCONFIG_MIC_METER=1
+uiFlowTest uiSim uiFlowTestNoColor: UIFLAGS += -DUI_FULL_CALLER=1 -DCONFIG_FREQ_SEARCH=1 -DCONFIG_MIC_METER=1
 
 UI_LANG_FLAG := $(if $(UI_LANG),-DCONFIG_LANG_$(shell echo '$(UI_LANG)' | tr a-z A-Z)=1)
 uiSim: uiSim.c $(UIDEPS) $(CJK)

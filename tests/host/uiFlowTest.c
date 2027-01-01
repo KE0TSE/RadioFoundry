@@ -72,6 +72,9 @@ typedef struct {
 	  "txid=9991234 txpriv=1", 1, false },
 #define TALK_BACK	"ok 7 3 down down down down down down down down down down ok long:back quick 7 ctx 3 5 ok "	// on, and A 3 / B 5
 
+#ifndef UI_FULL_CALLER
+#define UI_FULL_CALLER 0
+#endif
 static const flow_t flows[] = {
 #if CONFIG_FREQ_SEARCH
 #if CONFIG_RSSI_GRAPH && CONFIG_SPECTRUM_SCOPE
@@ -2265,7 +2268,8 @@ static void crawl(const sim_geom_t *g, sim_map_t map, const char *mapname)
 				printf("FAIL crawl [%s] %s: PTT didn't transmit\n", mapname, s0.screen);
 				fails++;
 			} else if (!s1.strip_drawn && strcmp(s1.screen, "diag") != 0 &&
-				   !(gfx_bpp() == 1 && strcmp(s1.screen, "home") == 0)) {	// a monochrome one: the card says TRANSMITTING
+				   !((gfx_bpp() == 1 || (UI_FULL_CALLER && gfx_height() == 128)) &&
+				     strcmp(s1.screen, "home") == 0)) {	// the whole screen is the card: it says TRANSMITTING
 				printf("FAIL crawl [%s] %s: no TX pill while transmitting (P2)\n", mapname, s0.screen);
 				fails++;
 			}

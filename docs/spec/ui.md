@@ -844,6 +844,11 @@ Tests: `fieldThemeTest`, `uiFlowTest` (the "FT" flows), `radioCoreTest` (the set
 
 ### 8.2 KE0TSE: the caller card on one channel
 
+On the 160×128 color panel with `UI_FULL_CALLER`, receive and transmit cards fill the screen in both
+single and dual watch. A toast or banner takes priority. A DMR receive card shows the callsign and name
+above the numeric ID, with up to two lines for the rest of the directory record. The footer shows the
+target, channel details, signal and duration. When the ID is unknown, the number takes the top line.
+
 Settings > Display > Caller card (Live + 3s, the default; Live only; Off) is one setting for dual watch and for a single
 channel or the VFO. With dual watch off, Home gives way to the same card:
 
