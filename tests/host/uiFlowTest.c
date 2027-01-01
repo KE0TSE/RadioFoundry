@@ -221,11 +221,11 @@ static const flow_t flows[] = {
 	// its caller by callsign
 	{ "YSF channel shows its mode", "dlmode:ysf", "", "mode=ysf screen=home shows=YSF shows=TX_DG_00_DN shows=RX_DG_00 hides=K7Q2Z hides=No_tone hides=SQ5", 0, false },
 	{ "YSF home: a call", "dlmode:ysf", "ysfrx:N1ABC,12", "screen=home shows=DN:_N1ABC hides=DG-ID_12", 0, false },
-	{ "YSF home: a call with a position", "nocard dlmode:ysf", "ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=N1ABC shows=12.3_km", 0, false },
+	{ "YSF home: a call with a position", "nocard dlmode:ysf", "ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=N1ABC shows=7.6_mi", 0, false },
 	{ "YSF home: after a call with a position", "dlmode:ysf", "ysfrx:N1ABC,12 ysfgps:12300,45 ysfend", "screen=home shows=N1ABC hides=DG-ID", 0, false },
-	{ "YSF home: another DG-ID's position isn't shown", "dlmode:ysf", "ysfrx:N1ABC,12,o ysfgps:12300,45", "screen=home hides=12.3_km", 0, false },
+	{ "YSF home: another DG-ID's position isn't shown", "dlmode:ysf", "ysfrx:N1ABC,12,o ysfgps:12300,45", "screen=home hides=7.6_mi", 0, false },
 	{ "YSF home: sends DN with the position", "dlmode:ysf", "ysftxgps:on", "screen=home shows=DN+GPS", 0, false },
-	{ "YSF home: DN+GPS stays during a call", "nocard dlmode:ysf", "ysftxgps:on ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=DN+GPS shows=12.3_km", 0, false },
+	{ "YSF home: DN+GPS stays during a call", "nocard dlmode:ysf", "ysftxgps:on ysfrx:N1ABC,12 ysfgps:12300,45", "screen=home shows=DN+GPS shows=7.6_mi", 0, false },
 	{ "YSF home: the setting on, no position", "dlmode:ysf", "ysftxgps:nofix", "screen=home hides=DN+GPS", 0, false },
 	{ "YSF VFO home: sends DN with the position", "ok 4 up ok dlmode:ysf", "ysftxgps:on", "screen=home shows=DN+GPS", 0, false },
 	{ "YSF home: a VW call", "dlmode:ysf", "ysfrx:N1ABC,12,w", "screen=home shows=VW:_N1ABC", 0, false },
@@ -263,9 +263,9 @@ static const flow_t flows[] = {
 	{ "Q YSF: DG-ID stepped down from 00", "dlmode:ysf", "quick 8 down ok", "dgid=99", 4, false },
 	// Recent: a YSF call by its callsign and DG-ID; no DMR actions for it
 	{ "R YSF call in Recent", "dlmode:ysf ysfrx:N1ABC,12", "ok 3", "screen=recent shows=N1ABC hides=DG-ID", 2, false },
-	{ "R YSF call in Recent: the distance", "dlmode:ysf ysfrx:N1ABC,12 ysfgps:12300,45 ysfend", "ok 3", "screen=recent shows=N1ABC shows=12km", 2, false },
-	{ "R YSF: a later call without a position keeps it", "dlmode:ysf ysfrx:N1ABC,12 ysfgps:12300,45 ysfend ysfrx:N1ABC,12 ysfend", "ok 3", "screen=recent shows=12km", 2, false },
-	{ "H YSF idle: a later call without a position", "dlmode:ysf ysfrx:N1ABC,12 ysfgps:12300,45 ysfend ysfrx:N1ABC,12 ysfend", "", "screen=home shows=N1ABC hides=12.3_km", 0, false },
+	{ "R YSF call in Recent: the distance", "dlmode:ysf ysfrx:N1ABC,12 ysfgps:12300,45 ysfend", "ok 3", "screen=recent shows=N1ABC shows=8mi", 2, false },
+	{ "R YSF: a later call without a position keeps it", "dlmode:ysf ysfrx:N1ABC,12 ysfgps:12300,45 ysfend ysfrx:N1ABC,12 ysfend", "ok 3", "screen=recent shows=8mi", 2, false },
+	{ "H YSF idle: a later call without a position", "dlmode:ysf ysfrx:N1ABC,12 ysfgps:12300,45 ysfend ysfrx:N1ABC,12 ysfend", "", "screen=home shows=N1ABC hides=7.6_mi", 0, false },
 	{ "YSF home: a room data transmission", "dlmode:ysf", "ysfrx:N0RPT,0,d", "screen=home shows=DATA:_N0RPT hides=Not_DN", 0, false },
 	// No YSF callsign set (ysf.md 5.2): Home says so, and PTT is refused with its own reason and where to set it
 	{ "YSF home: no callsign", "ysf dlmode:ysf long:ok", "noysfcall wait:500", "screen=home shows=No_callsign",
@@ -1445,7 +1445,7 @@ static const flow_t flows[] = {
 	{ "A APRS map fits the farthest station", MAP "2", "wait:5000", "shows=Ring_20_km_/_12_mi shows=1/2", 1, false },
 	{ "A APRS map 3 zooms in", MAP "2", "3", "shows=Ring_10_km", 1, false },
 	{ "A APRS map 1 zooms out", MAP "2", "1", "shows=Ring_50_km", 1, false },
-	{ "A APRS map OK focuses the nearest", MAP "2", "ok", "shows=Q4WABC-15_14.5_km_NE", 1, false },
+	{ "A APRS map OK focuses the nearest", MAP "2", "ok", "shows=Q4WABC-15_9.0_mi_NE", 1, false },
 	{ "A APRS map long OK opens the station", MAP "2 ok", "long:ok", "screen=aprs-station", 1, false },
 	{ "A APRS map 0 switches to tracking", MAP "2", "0", "aprslisten=1 toast=Tracking", 1, false },
 	{ "A APRS map Back gives the channel back", MAP "1", "back", "aprslisten=0 screen=aprs", 1, false },
@@ -2078,13 +2078,13 @@ static const flow_t flows_ss[] = {
 // A display whose dual watch panes have a third row: a YSF caller's distance, when the second has no room for it
 static const flow_t ysf_wide = {
 	"YSF dual watch: distance beside the caller", "theme:light dlmode:ysf quick 7 tune:a",
-	"ysfrx:SP0ABCD/P,0 ysfgps:87600,315", "dual=1 shows=DN:_SP0ABCD/P_88km", 0, false
+	"ysfrx:SP0ABCD/P,0 ysfgps:87600,315", "dual=1 shows=DN:_SP0ABCD/P_54mi", 0, false
 };
 static const flow_t ysf_dual_flows[] = {
 	{ "YSF dual watch: the distance on the third row", "theme:light dlmode:ysf quick 7 tune:a", "ysfrx:SP0ABCD/P,0 ysfgps:87600,315",
-	  "dual=1 shows=DN:_SP0ABCD/P shows=87.6_km_NW", 0, false },
+	  "dual=1 shows=DN:_SP0ABCD/P shows=54.4_mi_NW", 0, false },
 	{ "YSF dual watch: no distance in the next call", "theme:light dlmode:ysf quick 7 tune:a ysfrx:SP0ABCD/P,0 ysfgps:87600,315", "ysfrx:N1ABC,0,w",
-	  "dual=1 shows=VW:_N1ABC hides=87.6_km", 0, false },
+	  "dual=1 shows=VW:_N1ABC hides=54.4_mi", 0, false },
 };
 #endif
 #if CONFIG_P25_TRUNK
@@ -2489,7 +2489,7 @@ static void heard_checks(void)
 		for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
 			sim_reset(&sim_geoms[g], SIM_MAP_K);
 			snprintf(buf, sizeof buf, "%sok 6 8 " UPM "up up up ok expect:screen=aprs-heard expect:shows=Q4WABC-15 "
-				 "expect:shows=QJ4XYZ expect:%s=14.5_km_NE", cases[i].setup,
+				 "expect:shows=QJ4XYZ expect:%s=9.0_mi_NE", cases[i].setup,
 				 cases[i].range ? "shows" : "hides");
 			if (!sim_run(buf, err, sizeof err)) {
 				printf("FAIL stations heard %s [%s]: %s\n", cases[i].name, sim_geoms[g].name, err);
@@ -2500,7 +2500,7 @@ static void heard_checks(void)
 	// Packets without a position since the last one: the row's age is the position's (10 min), not the last
 	// packet's (1 min), so it says how old the range is
 	sim_reset(&sim_geoms[0], SIM_MAP_K);
-	if (!sim_run("wait:600000 ok 6 8 " UPM "up up up ok expect:shows=14.5_km_NE expect:shows=10m expect:hides=1m", err,
+	if (!sim_run("wait:600000 ok 6 8 " UPM "up up up ok expect:shows=9.0_mi_NE expect:shows=10m expect:hides=1m", err,
 		     sizeof err)) {
 		printf("FAIL stations heard position age [%s]: %s\n", sim_geoms[0].name, err);
 		fails++;
@@ -2508,7 +2508,7 @@ static void heard_checks(void)
 	// BVA on the row's width: a display too narrow for the call, the range and the age gives up the range, never
 	// the call (96 px: under 20 cells, the call and the range alone are 20)
 	sim_reset(sim_geom_find("96x64m"), SIM_MAP_K);
-	if (!sim_run("ok 6 8 " UPM "up up up ok expect:screen=aprs-heard expect:shows=Q4WABC-15 expect:hides=km", err, sizeof err)) {
+	if (!sim_run("ok 6 8 " UPM "up up up ok expect:screen=aprs-heard expect:shows=Q4WABC-15 expect:hides=_mi", err, sizeof err)) {
 		printf("FAIL stations heard narrow [96x64m]: %s\n", err);
 		fails++;
 	}
@@ -2519,7 +2519,7 @@ static void station_checks(void)
 {
 	static const struct { const char *name, *script; } cases[] = {
 		{ "position", "wait:600000 ok 6 8 " UPM "up up up ok ok expect:screen=aprs-station expect:count=10 "
-		  "down expect:shows=14.5_km_NE down expect:shows=1m down expect:shows=Direct "
+		  "down expect:shows=9.0_mi_NE down expect:shows=1m down expect:shows=Direct "
 		  "down expect:shows=10m down expect:shows=19_km/h down expect:shows=40 "
 		  "down expect:shows=/> down expect:shows=On_the_road down expect:focus=Packets expect:shows=3 "
 		  "ok expect:screen=aprs-station" },
@@ -2536,14 +2536,14 @@ static void station_checks(void)
 		{ "equal ages", "wait:600000 aprs:sameage ok 6 8 " UPM "up up up ok ok expect:count=9 "
 		  "down down expect:focus=Heard expect:shows=1m down expect:focus=Direct down expect:focus=Speed" },
 		{ "position lost while open", "wait:600000 ok 6 8 " UPM "up up up ok ok aprs:stationnopos down "
-		  "expect:count=6 expect:shows=Q4WABC-15 expect:focus=Heard expect:hides=km "
+		  "expect:count=6 expect:shows=Q4WABC-15 expect:focus=Heard expect:hides=_mi "
 		  "down expect:focus=Direct down expect:focus=Symbol" },
 		{ "empty text and symbol", "aprs:emptytext ok 6 8 " UPM "up up up ok ok expect:count=7 "
 		  "up expect:focus=Packets up expect:focus=Course" },
 		{ "retained text", "aprs:longtext ok 6 8 " UPM "up up up ok ok up up "
 		  "expect:focus=12345678901234567890123" },
 		{ "reordered detail", "ok 6 8 " UPM "up up up ok ok aprs:reorder down expect:count=9 "
-		  "expect:shows=Q4WABC-15 expect:shows=14.5_km_NE up ok expect:screen=compose expect:shows=Q4WABC-15" },
+		  "expect:shows=Q4WABC-15 expect:shows=9.0_mi_NE up ok expect:screen=compose expect:shows=Q4WABC-15" },
 		{ "evicted", "ok 6 8 " UPM "up up up ok ok aprs:evict down expect:count=2 expect:shows=No_longer_in_list "
 		  "up ok expect:screen=compose expect:shows=Q4WABC-15" },
 	};

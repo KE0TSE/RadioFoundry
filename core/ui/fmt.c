@@ -215,20 +215,31 @@ void sb_compass(sbuf_t *b, uint16_t bearing)
 	sb_str(b, points[((bearing % 360u) * 2u + 45u) / 90u % 8u]);
 }
 
+void sb_miles(sbuf_t *b, uint32_t meters)
+{
+	uint32_t mi = (uint32_t)(((uint64_t)meters * 1000u + 804672u) / 1609344u);
+	if (mi)
+		sb_u32(b, mi, 1);
+	else
+		sb_str(b, "<1");
+	sb_str(b, "mi");
+}
+
 void sb_range(sbuf_t *b, uint32_t meters, uint16_t bearing)
 {
-	if (meters < 1000u) {
-		sb_u32(b, meters, 1);
-		sb_str(b, " m ");
-	} else if (meters < 100000u) {
-		uint32_t h = (meters + 50u) / 100u;	// 0.1 km
-		sb_u32(b, h / 10u, 1);
-		sb_chr(b, '.');
-		sb_u32(b, h % 10u, 1);
-		sb_str(b, " km ");
+	uint32_t tenths = (uint32_t)(((uint64_t)meters * 10000u + 804672u) / 1609344u);
+	if (tenths < 2u) {
+		sb_u32(b, (meters * 3281u + 500u) / 1000u, 1);
+		sb_str(b, " ft ");
 	} else {
-		sb_u32(b, (meters + 500u) / 1000u, 1);
-		sb_str(b, " km ");
+		if (tenths < 1000u) {
+			sb_u32(b, tenths / 10u, 1);
+			sb_chr(b, '.');
+			sb_u32(b, tenths % 10u, 1);
+		} else {
+			sb_u32(b, (tenths + 5u) / 10u, 1);
+		}
+		sb_str(b, " mi ");
 	}
 	sb_compass(b, bearing);
 }

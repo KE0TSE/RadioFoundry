@@ -364,7 +364,7 @@ protection in the radio's flash.
 ## Position in calls
 
 Some DMR radios send their position inside a voice call (ETSI GPS Info). When a caller does, the receive screen shows
-how far away it is and in which direction, for example "12.3 km NE". When the radio doesn't know your own position,
+how far away it is and in which direction, for example "7.6 mi NE". When the radio doesn't know your own position,
 it shows the caller's coordinates. Recent keeps the distance with the call.
 
 Your own position goes into your calls when the radio knows where it is (see [Position](17-settings.md#position))

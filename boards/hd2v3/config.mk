@@ -215,7 +215,7 @@ CONFIG_MDC ?= $(if $(filter on,$(HD2_APRS_TX)),y,n)
 ifeq ($(HD2_APRS_TX),on)
 MCU_DEFS += -DMDC_FM_AMP=$(shell expr 50 '*' $(HD2_APRS_AMP))
 endif
-MCU_DEFS += -DUI_PRO2_SHARP=1 -DUI_BLACKOUT_LIME=1
+MCU_DEFS += -DUI_PRO2_SHARP=1 -DUI_PRO_TALL_ONLY=1 -DUI_BLACKOUT_LIME=1
 CONFIG_RSSI_GRAPH ?= y
 # Tools > Spectrum scope: the RF chip's receiver swept, silent
 CONFIG_SPECTRUM_SCOPE ?= y

@@ -18,7 +18,7 @@ reader come from the N2UGS firmware, <https://github.com/einsteine77/n2ugs-cps>.
 - Us: a red dot with a white rim and a cross, at the center until the view is panned.
 - Each station with a position: a magenta dot with its callsign. A position older than 30 minutes is drawn dim. A
   station beyond the outer ring is a hollow dot on the ring, without its callsign, in its direction.
-- The second line: the focused station's callsign, distance and direction ("W1ABC-9 3.2 km NE"); without one, the
+- The second line: the focused station's callsign, distance and direction ("W1ABC-9 3.2 mi NE"); without one, the
   APRS frequency while tracking, or "On this channel".
 - For four seconds after opening, a box with the keys.
 - Our position is the one the beacons use (`position_now`: GPS, else the fixed position). Without one nothing can be
@@ -71,7 +71,7 @@ or 12.5 kHz as the APRS configuration's `narrow` says, and `view.aprs_listen` is
 ## 5. Notices
 
 While the map is on top, each packet heard (`aprs_view_t.rx_frames`) gives a toast with the station heard last and its
-distance and direction ("APRS W1ABC-9 3.2 km NE").
+distance and direction ("APRS W1ABC-9 3.2 mi NE").
 
 ## 6. The street map
 

@@ -1160,7 +1160,7 @@ static void caller_text(char *out, size_t len, const ui_dual_pane_t *p, bool dmr
 }
 
 #if CONFIG_YSF
-// "DN: N1ABC 12km", "DN: N1ABC", "N1ABC": the callsign gives way last (caller_buf holds all three of a
+// "DN: N1ABC 12mi", "DN: N1ABC", "N1ABC": the callsign gives way last (caller_buf holds all three of a
 // callsign up to 9 characters)
 static void caller_ysf(char *out, size_t len, const ui_dual_rx_t *x)
 {
@@ -1171,8 +1171,8 @@ static void caller_ysf(char *out, size_t len, const ui_dual_rx_t *x)
 	if (x->gps_range && strlen(x->src_name) <= 9) {
 		sb_ysf_caller(&b, x->ysf_sub, x->src_name);
 		sb_chr(&b, ' ');
-		sb_u32(&b, (x->gps_dist_m + 500u) / 1000u, 1);
-		sb_str(&b, "km" TEXT_ALT_NEXT);
+		sb_miles(&b, x->gps_dist_m);
+		sb_str(&b, TEXT_ALT_NEXT);
 	}
 	sb_ysf_caller(&b, x->ysf_sub, x->src_name);
 	sb_str(&b, TEXT_ALT_NEXT);

@@ -2283,8 +2283,8 @@ static int ysf_range(const font_t *f, int y, int room, uint32_t dist_m, uint16_t
 	sb_str(&b, TEXT_ALT_OPEN);
 	sb_range(&b, dist_m, bearing);
 	sb_str(&b, TEXT_ALT_NEXT);
-	sb_u32(&b, (dist_m + 500u) / 1000u, 1);
-	sb_str(&b, "km" TEXT_ALT_CLOSE);
+	sb_miles(&b, dist_m);
+	sb_str(&b, TEXT_ALT_CLOSE);
 	if (room <= 0)
 		return 0;
 	gfx_text_fit(f, s, room, fit, sizeof fit);
@@ -2295,7 +2295,7 @@ static int ysf_range(const font_t *f, int y, int room, uint32_t dist_m, uint16_t
 	return rw + f->w;
 }
 
-// Activity on Home, YSF idle: the last YSF call heard (ui_state_t.ysf_last), as DMR's: "DN: N1ABC 12.3 km NE" / "11s ago"
+// Activity on Home, YSF idle: the last YSF call heard (ui_state_t.ysf_last), as DMR's: "DN: N1ABC 12.3 mi NE" / "11s ago"
 static void draw_last_heard_ysf(const ui_state_t *s, int y)
 {
 	const font_t *sm = ui_layout.small;

@@ -244,11 +244,70 @@ static void pro_row_text(const ui_dual_pane_t *p, char *out, size_t len)
 	}
 }
 
+// A board whose only panel is 160x128 sets it, which leaves the other pane layouts out of its image
+#ifndef UI_PRO_TALL_ONLY
+#define UI_PRO_TALL_ONLY 0
+#endif
+
+static const font_t *pro_pane_font(const char *s, int w)
+{
+	return gfx_text_width(PRO_8X16, s) <= w ? PRO_8X16 : PRO_6X12;
+}
+
+// One side of a tall compact pane's frequency row: a small label, then the largest digits that fit
+static void pro_pane_freq(int x, int y, int w, const char *label, uint32_t hz, color_t c)
+{
+	char buf[16];
+	pro_text(&font_5x8, x, y, 10, 16, label, -1, c);
+	pro_freq(buf, sizeof buf, "", hz);
+	pro_text(pro_pane_font(buf, w - 11), x + 11, y, w - 11, 16, buf, 1, c);
+}
+
+// 160x128, 44 rows or more a pane: three rows of 16, 16 and 12. No receive meter, since the call card shows the signal
+static void pro_pane_tall(const ui_state_t *s, int i, int y, int h, bool tx, color_t accent)
+{
+	const ui_dual_pane_t *p = &s->dual.pane[i];
+	bool sel = s->dual.sel == i, sharp = pro_sharp(s);
+	int x = 4, end = gfx_width() - x, top = y + 1;
+	char buf[48];
+	// Color blocks keep the frame's stepped corners clear
+	int bar = top + 1;
+	if (sharp)
+		gfx_fill(x, bar, end - x, 15, PRO_BAR);
+	if (!sharp || sel)
+		gfx_fill(x, bar, 11, 15, PRO_BLUE);
+	pro_text(PRO_8X16, x, top, 11, 16, i ? "B" : "A", 0, sharp && !sel ? PRO_TEXT : PRO_BG);
+	const char *state = tx ? "TX" : p->rx ? "RX" : p->busy ? "BUSY" : sel ? "PTT" : "";
+	int right = end - 1;
+	if (state[0]) {
+		int sw = gfx_text_width(PRO_6X12, state);
+		pro_text(PRO_6X12, right - sw, top, sw, 16, state, 1, tx || p->rx ? accent : PRO_TEXT);
+		right -= sw + 3;
+	}
+	int left = x + 14;
+	dual_name(s, i, buf, sizeof buf);
+	pro_text(pro_pane_font(buf, right - left), left, top, right - left, 16, buf, -1, PRO_TEXT);
+
+	int half = (end - x) / 2, fy = top + 16;
+	pro_pane_freq(x, fy, half - 1, "RX", p->rx_hz, PRO_TEXT);
+	gfx_vline(x + half, fy + 2, 12, PRO_LINE);
+	pro_pane_freq(x + half + 1, fy, half - 1, "TX", p->tx_hz, PRO_TX);
+
+	int by = y + h - 13 - (h > 46);
+	const char *mode = dual_mode_word(p);
+	int mw = gfx_text_width(PRO_6X12, mode);
+	left = x + 1;
+	pro_text(PRO_6X12, left, by, mw, 12, mode, -1, PRO_BLUE);
+	left += mw + 5;
+	pro_row_text(p, buf, sizeof buf);
+	pro_text(PRO_6X12, left, by, end - 1 - left, 12, buf, -1, PRO_TEXT);
+}
+
 static void pro_pane(const ui_state_t *s, int i, int y, int h, bool tx)
 {
 	const ui_dual_pane_t *p = &s->dual.pane[i];
 	int w = gfx_width();
-	bool big = gfx_height() >= 280, sel = s->dual.sel == i;
+	bool big = !UI_PRO_TALL_ONLY && gfx_height() >= 280, sel = s->dual.sel == i;
 	int margin = big ? 6 : 2, x = big ? 12 : 6, end = w - x;
 	const font_t *f = big ? ui_layout.small : &font_5x8;
 	int row = big ? 20 : 8;
@@ -261,6 +320,10 @@ static void pro_pane(const ui_state_t *s, int i, int y, int h, bool tx)
 		pro_frame(margin, y, w - 2 * margin, h, accent);
 	else
 		pro_box(margin, y, w - 2 * margin, h, big ? 6 : 3, accent, PRO_PANEL);
+	if (UI_PRO_TALL_ONLY || (!big && h >= 46 && w == 160)) {
+		pro_pane_tall(s, i, y, h, tx, accent);
+		return;
+	}
 	int top = y + (big ? 4 : 2);
 	int tag = big ? 24 : 10;
 	if (sharp) {

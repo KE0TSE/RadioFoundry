@@ -75,6 +75,7 @@
 //   channels:full       every channel number past the 40 holds one ("Far 41" ...), but every third: a list past 128
 //   color:<name>        the highlight color (sim_color_find); strip:on|off  the filled status bar (Settings > Display)
 //   dualclassic        select classic dual watch independently of the color theme
+//   dualpro2           the same for Modern Pro 2.0
 //   theme:<name>        the color theme (sim_theme_find: dark, light, high_contrast, night)
 //   splash              draw the boot screen (put it last: nothing redraws over it)
 //   splash:loader       the same splash as the stub entry draws it, while the flashing tools have the radio
@@ -4332,6 +4333,11 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "dualclassic") == 0) {
 		if (!(ui_svc_setting_get(UI_SET_DUAL_B) & UI_DUAL_CLASSIC))
+			ui_dual_display_toggle(false);
+		return true;
+	}
+	if (strcmp(t, "dualpro2") == 0) {
+		for (int i = 0; i < 3 && !(ui_svc_setting_get(UI_SET_DUAL_B) & UI_DUAL_V2); i++)
 			ui_dual_display_toggle(false);
 		return true;
 	}

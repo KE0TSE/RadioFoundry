@@ -859,16 +859,15 @@ int main(void)
 	CHECK(strcmp(age, "30s ago") == 0);
 
 	// Ranges (sb_range, Stations heard and DMR GPS Info), BVA at each unit and rounding step and the compass's edges.
-	// 99950 m and up print 100.0 km: the 0.1 km rounding runs past the step to whole km (as before)
+	// Feet below 0.15 mile, tenths to 99.9 miles, then whole miles
 	static const struct { uint32_t m; uint16_t deg; const char *want; } ranges[] = {
-		{ 0, 0, "0 m N" }, { 1, 0, "1 m N" }, { 999, 0, "999 m N" }, { 1000, 0, "1.0 km N" },
-		{ 1049, 0, "1.0 km N" }, { 1050, 0, "1.1 km N" }, { 9949, 0, "9.9 km N" }, { 9950, 0, "10.0 km N" },
-		{ 99949, 0, "99.9 km N" }, { 99950, 0, "100.0 km N" }, { 99999, 0, "100.0 km N" },
-		{ 100000, 0, "100 km N" }, { 100499, 0, "100 km N" }, { 100500, 0, "101 km N" },
-		{ 20015087, 0, "20015 km N" },
-		{ 5, 22, "5 m N" }, { 5, 23, "5 m NE" }, { 5, 67, "5 m NE" }, { 5, 68, "5 m E" }, { 5, 90, "5 m E" },
-		{ 5, 180, "5 m S" }, { 5, 270, "5 m W" }, { 5, 337, "5 m NW" }, { 5, 338, "5 m N" }, { 5, 359, "5 m N" },
-		{ 5, 360, "5 m N" },
+		{ 0, 0, "0 ft N" }, { 1, 0, "3 ft N" }, { 100, 0, "328 ft N" }, { 241, 0, "791 ft N" },
+		{ 242, 0, "0.2 mi N" }, { 1609, 0, "1.0 mi N" }, { 12300, 0, "7.6 mi N" }, { 160853, 0, "99.9 mi N" },
+		{ 160854, 0, "100 mi N" }, { 160934, 0, "100 mi N" }, { 161739, 0, "101 mi N" },
+		{ 20015087, 0, "12437 mi N" },
+		{ 5, 22, "16 ft N" }, { 5, 23, "16 ft NE" }, { 5, 67, "16 ft NE" }, { 5, 68, "16 ft E" }, { 5, 90, "16 ft E" },
+		{ 5, 180, "16 ft S" }, { 5, 270, "16 ft W" }, { 5, 337, "16 ft NW" }, { 5, 338, "16 ft N" }, { 5, 359, "16 ft N" },
+		{ 5, 360, "16 ft N" },
 	};
 	for (size_t i = 0; i < sizeof ranges / sizeof ranges[0]; i++) {
 		sb_init(&b, age, sizeof age);
@@ -958,13 +957,29 @@ int main(void)
 			ui_draw_home_dual(&view, &sharp);
 			CHECK(gfx_get_pixel(80, 13) == ui_field->accent);
 			CHECK(gfx_get_pixel(80, 62) == ui_field->line);
-			for (int y = 33; y < 43; y++) {
+			for (int y = 32; y < 44; y++)
 				CHECK(gfx_get_pixel(80, y) == ui_field->line);
-				CHECK(gfx_get_pixel(79, y) == ui_field->panel);
-				CHECK(gfx_get_pixel(81, y) == ui_field->panel);
+			for (int x = 15; x < 156; x++)
+				CHECK(gfx_get_pixel(x, 29) == ui_field->bar);
+			// Two 8-digit frequencies stay inside the frame, and no receive meter is left: a signal changes only
+			// the frame and the state word, never the bottom row
+			ui_state_t quiet = sharp, heard = sharp;
+			quiet.dual.pane[1].rx = false;
+			heard.dual.pane[1].rx = true;
+			heard.dual.pane[1].rssi_dbm = -60;
+			color_t below[11][152];
+			ui_draw_home_dual(&view, &quiet);
+			for (int y = 0; y < 11; y++)
+				for (int x = 0; x < 152; x++)
+					below[y][x] = gfx_get_pixel(4 + x, 96 + y);
+			ui_draw_home_dual(&view, &heard);
+			for (int y = 0; y < 11; y++)
+				for (int x = 0; x < 152; x++)
+					CHECK(below[y][x] == gfx_get_pixel(4 + x, 96 + y));
+			for (int y = 16; y < 58; y++) {
+				CHECK(gfx_get_pixel(2, y) == ui_field->accent);
+				CHECK(gfx_get_pixel(157, y) == ui_field->accent);
 			}
-			for (int x = 6; x < 154; x++)
-				CHECK(gfx_get_pixel(x, 28) == ui_field->line);
 			sharp.dual.sel = 1;
 			ui_draw_home_dual(&view, &sharp);
 			CHECK(gfx_get_pixel(80, 62) == ui_field->accent);

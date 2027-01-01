@@ -111,7 +111,7 @@ Text is shortened with a middle ellipsis only as a last resort (P5 allows it for
 - NXDN Home shows an ENC marker with the caller and destination when a scrambled call plays. It shows "Encrypted: not played" when
   the radio receives an encrypted call and holds its audio.
 - YSF Home names the call and its caller: "DN: N1ABC", "VW: N1ABC", "DATA: N0RPT" (room data), at the right the distance and
-  direction when its position and ours are known ("12.3 km NE", "12km" where short); no DG-ID. Idle, the last
+  direction when its position and ours are known ("7.6 mi NE", "8mi" where short); no DG-ID. Idle, the last
   caller the same way, its age below (a one-line display has no distance). A call of
   another DG-ID shows "Other DG-ID: not played", one whose voice the radio doesn't play (VW without the full-rate vocoder) "Not DN voice: not played". The talk line
   shows the DG-ID PTT sends and what goes out ("TX DG 00 DN", "DN+GPS" with our position, "VW"), or "No callsign" in the warning color while PTT is refused for want of one;
@@ -850,6 +850,9 @@ Tests: `fieldThemeTest`, `uiFlowTest` (the "FT" flows), `radioCoreTest` (the set
 
 On 160×128 color panels with `UI_PRO2_SHARP`, dual watch shows at most the two newest callers below A and B.
 On the 160×128 Modern Pro screen, each pane gains four pixels of height. Stored call history is unchanged.
+Each pane there has three rows and no receive meter, since the call card shows the signal: the side's letter, the name
+and the state word; the RX and TX frequencies; then the mode, the slot and color code (or tone and width) and the talk
+group. The name and frequencies use the 8×16 font and drop to 6×12 only when they don't fit. The last row uses 6×12.
 
 On Modern Pro, the call card replaces the dual-watch panes and history while visible. Keep the status strip
 where it fits above the card. A toast, lock hint or banner must keep the panes in place even during a volume

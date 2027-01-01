@@ -453,7 +453,7 @@ static void heard_item(uint16_t i, ui_item_t *it)
 	sb_init(&b, it->label, sizeof it->label);
 	sb_str(&b, s.call);
 	if (ui_svc_aprs_range(&s, &m, &deg)) {
-		// How far and which way ("12.3 km NE"): an alternate, so a narrow row drops it before the call (font.h)
+		// How far and which way ("12.3 mi NE"): an alternate, so a narrow row drops it before the call (font.h)
 		sb_str(&b, TEXT_ALT_OPEN " ");
 		sb_range(&b, m, deg);
 		sb_str(&b, TEXT_ALT_NEXT TEXT_ALT_CLOSE);

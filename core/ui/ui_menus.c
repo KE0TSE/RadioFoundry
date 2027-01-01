@@ -1313,10 +1313,10 @@ static void recent_item(uint16_t i, ui_item_t *it)
 		sb_ysf_caller(&b, r->ysf_sub, r->name);
 		if (r->gps_range) {	// how far: also beside the age's second form, then left out
 			sb_str(&vb, TEXT_ALT_OPEN);
-			sb_u32(&vb, (r->gps_dist_m + 500u) / 1000u, 1);
-			sb_str(&vb, "km " TEXT_ALT_NEXT);
-			sb_u32(&vb, (r->gps_dist_m + 500u) / 1000u, 1);
-			sb_str(&vb, "km " TEXT_ALT_NEXT TEXT_ALT_CLOSE);
+			sb_miles(&vb, r->gps_dist_m);
+			sb_str(&vb, " " TEXT_ALT_NEXT);
+			sb_miles(&vb, r->gps_dist_m);
+			sb_str(&vb, " " TEXT_ALT_NEXT TEXT_ALT_CLOSE);
 		}
 	} else
 #endif
@@ -1341,8 +1341,8 @@ static void recent_item(uint16_t i, ui_item_t *it)
 		}
 		sb_chr(&vb, ' ');
 		if (r->gps_range) {	// the caller's position: how far
-			sb_u32(&vb, (r->gps_dist_m + 500u) / 1000u, 1);
-			sb_str(&vb, "km ");
+			sb_miles(&vb, r->gps_dist_m);
+			sb_str(&vb, " ");
 		}
 	}
 	sb_age(&vb, ui_st.now_ms - r->ms);

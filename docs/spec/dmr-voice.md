@@ -195,7 +195,7 @@ not a position.
 
 Receive: `dmr_call` decodes every GPS Info LC on the call into `dmr_caller_t.gps` / `gps_valid` (counter `rx_gps`);
 a new talker clears it, and `last_heard` keeps it after the call. The radio core adds the distance and bearing from
-our own position (the position service, [position.md](position.md)) in `radio_dmr_call_t`, the receive screen shows "12.3 km NE"
+our own position (the position service, [position.md](position.md)) in `radio_dmr_call_t`, the receive screen shows "7.6 mi NE"
 (or the coordinates when we have no position of our own), Recent keeps the distance with the entry, and in
 `CONFIG_APRS_RX` builds the caller goes into the APRS station list (named by its alias's callsign, else its DMR ID).
 
