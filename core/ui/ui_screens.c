@@ -3407,6 +3407,17 @@ static void dual_call(int y, uint8_t pane, const char *caller, uint32_t age_ms, 
 	gfx_text(name, left, y + (sm->h - name->h) / 2, fit, c);
 }
 
+// Only the compact sharp layout trades one visible history row for taller panes.
+// The stored history is unchanged.
+static int dual_history_rows(void)
+{
+#if defined(UI_PRO2_SHARP) && UI_PRO2_SHARP
+	if (gfx_width() == 160 && gfx_height() == 128 && gfx_bpp() != 1)
+		return 2;
+#endif
+	return 3;
+}
+
 // The lines under the panes: what is happening, then the last calls, each with its pane
 static void dual_activity(const radio_view_t *v, const ui_state_t *s, int y, int lines)
 {
@@ -3463,7 +3474,8 @@ static void dual_activity(const radio_view_t *v, const ui_state_t *s, int y, int
 	// Then the calls heard, newest first, as many as fit
 	if (lines > 0 && d->calls == 0)
 		gfx_text(sm, 0, y, TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"), ui_col.dim);
-	for (int k = 0; k < d->calls && k < 3 && k < lines; k++, y += sm->h)
+	int limit = dual_history_rows();
+	for (int k = 0; k < d->calls && k < limit && k < lines; k++, y += sm->h)
 		dual_call(y, d->hist[k].pane, d->hist[k].caller, s->now_ms - d->hist[k].ms, k ? ui_col.dim : ui_col.fg);
 }
 
@@ -3552,18 +3564,20 @@ static void dual_classic(const radio_view_t *v, const ui_state_t *s)
 		dual_fit_t fit;
 		int avail = L->hint_y - top;
 		dual_choose(avail, gap, &fit, &pad);
-		// On short panels reserve three history rows once calls arrive. Keep both
+		// On short panels reserve the visible history rows once calls arrive. Keep both
 		// channel rows when possible, otherwise show the live caller in the header.
-		int sh = L->small->h;
-		if (s->dual.calls && gfx_height() < UI_TALL_PX && avail >= 5 * sh + 3) {
+		int sh = L->small->h, rows = dual_history_rows();
+		if (s->dual.calls && gfx_height() < UI_TALL_PX && avail >= (2 + rows) * sh + 3) {
 			gap = 1;
 			pad = 0;
-			fit = (dual_fit_t){ L->small, NULL, NULL, false, 3 };
-			if (avail >= 7 * sh + 3) {
+			fit = (dual_fit_t){ L->small, NULL, NULL, false, rows };
+			if (avail >= (4 + rows) * sh + 3) {
 				fit.target = L->small;
-				if (avail >= 2 * L->medium->h + 5 * sh + 3)
+				if (avail >= 2 * L->medium->h + (2 + rows) * sh + 3)
 					fit.name = L->medium;
 			}
+			if (rows == 2)
+				pad = (avail - 3 - 2 * dual_pane_h(&fit) - rows * sh) / 4;
 		}
 		const dual_fit_t *ft = &fit;
 		const font_t *sm = L->small;

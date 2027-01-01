@@ -957,8 +957,8 @@ int main(void)
 			ui_field_set(theme);
 			ui_draw_home_dual(&view, &sharp);
 			CHECK(gfx_get_pixel(80, 13) == ui_field->accent);
-			CHECK(gfx_get_pixel(80, 58) == ui_field->line);
-			for (int y = 31; y < 41; y++) {
+			CHECK(gfx_get_pixel(80, 62) == ui_field->line);
+			for (int y = 33; y < 43; y++) {
 				CHECK(gfx_get_pixel(80, y) == ui_field->line);
 				CHECK(gfx_get_pixel(79, y) == ui_field->panel);
 				CHECK(gfx_get_pixel(81, y) == ui_field->panel);
@@ -967,8 +967,26 @@ int main(void)
 				CHECK(gfx_get_pixel(x, 28) == ui_field->line);
 			sharp.dual.sel = 1;
 			ui_draw_home_dual(&view, &sharp);
-			CHECK(gfx_get_pixel(80, 58) == ui_field->accent);
+			CHECK(gfx_get_pixel(80, 62) == ui_field->accent);
 			sharp.dual.sel = 0;
+			// The third caller stays in history but cannot affect the two visible rows.
+			ui_state_t recent = sharp;
+			recent.dual.calls = 3;
+			strcpy(recent.dual.hist[0].caller, "NEWEST");
+			strcpy(recent.dual.hist[1].caller, "SECOND");
+			strcpy(recent.dual.hist[2].caller, "OLDER");
+			ui_draw_home_dual(&view, &recent);
+			color_t footer[16][160];
+			for (int y = 0; y < 16; y++) {
+				CHECK(gfx_get_pixel(8, 111 + y) == ui_field->accent);
+				for (int x = 0; x < 160; x++)
+					footer[y][x] = gfx_get_pixel(x, 111 + y);
+			}
+			recent.dual.calls = 2;
+			ui_draw_home_dual(&view, &recent);
+			for (int y = 0; y < 16; y++)
+				for (int x = 0; x < 160; x++)
+					CHECK(footer[y][x] == gfx_get_pixel(x, 111 + y));
 			ui_state_t call = sharp;
 			radio_view_t radio = view;
 			call.dual.source_pane = 0;

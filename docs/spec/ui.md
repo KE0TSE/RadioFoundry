@@ -848,6 +848,9 @@ Tests: `fieldThemeTest`, `uiFlowTest` (the "FT" flows), `radioCoreTest` (the set
 
 ### 8.2 KE0TSE: the caller card on one channel
 
+On 160×128 color panels with `UI_PRO2_SHARP`, dual watch shows at most the two newest callers below A and B.
+On the 160×128 Modern Pro screen, each pane gains four pixels of height. Stored call history is unchanged.
+
 On Modern Pro, the call card replaces the dual-watch panes and history while visible. Keep the status strip
 where it fits above the card. A toast, lock hint or banner must keep the panes in place even during a volume
 adjustment. On the 128×64 display, the temporary volume bar replaces the card header when they share space.

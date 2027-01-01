@@ -343,7 +343,8 @@ static void pro_history(const ui_state_t *s, int y, int bottom)
 		y += 18;
 	}
 	const ui_dual_t *d = &s->dual;
-	int row = (bottom - y) / 3;
+	int rows = dual_history_rows();
+	int row = (bottom - y) / rows;
 	if (row < 8)
 		return;
 #if CONFIG_FIELD_THEMES
@@ -360,7 +361,7 @@ static void pro_history(const ui_state_t *s, int y, int bottom)
 #endif
 	if (!d->calls)
 		pro_text(f, left, y, w - left * 2, row, TR(EMPTY_NO_CALLS_HEARD, "No calls heard yet"), 0, PRO_SOFT);
-	for (int i = 0; i < d->calls && i < 3; i++, y += row) {
+	for (int i = 0; i < d->calls && i < rows; i++, y += row) {
 		int tw = big ? 16 : 9;
 		gfx_fill(left, y, w - left * 2, row, PRO_PANEL);
 		if (row > f->h)
@@ -676,7 +677,8 @@ static bool pro_home(const radio_view_t *v, const ui_state_t *s)
 	// the classic layout every time one appeared.
 	bool banner = s->banner.kind != UI_BANNER_NONE;
 	bool status = s->toast || banner || (s->hints && (s->locked || d->back_to != UI_DUAL_NONE));
-	int ph = (h - top - (big ? 86 : 25) - 2 * gap) / 2;
+	int history = big ? 86 : 1 + dual_history_rows() * font_5x8.h;
+	int ph = (h - top - history - 2 * gap) / 2;
 	if (ph < (big ? 90 : 28))
 		return false;
 	int bars = pro_volume_height(s);
