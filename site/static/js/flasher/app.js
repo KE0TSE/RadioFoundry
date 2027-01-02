@@ -421,9 +421,11 @@ async function loadData() {
 	// repository texts in the page's language where the catalog overrides them (feature.<SWITCH>.*, variant.<id>.*)
 	const feats = features.features.map((f) => ({ ...f, title: tOr(`feature.${f.name}.title`, f.title), help: tOr(`feature.${f.name}.help`, f.help) }));
 	const vars = variants.variants.map((v) => ({ ...v, title: tOr(`variant.${v.id}.title`, v.title), summary: tOr(`variant.${v.id}.summary`, v.summary) }));
-	// the status strip's version of the radios outside the registry: their image's (tools/bundle_hd2.py)
+	// the status strip's version and date of the radios outside the registry: their image's (tools/bundle_hd2.py)
 	await Promise.all((radios.others || []).map(async (r) => {
-		r.version = (await fetch(`${ROOT}static/firmware/${r.id}.json`).then((x) => (x.ok ? x.json() : null)).catch(() => null))?.version;
+		const info = await fetch(`${ROOT}static/firmware/${r.id}.json`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+		r.version = info?.version;
+		r.git_time = info?.git_time;
 	}));
 	return { radios: radios.radios, others: radios.others || [], features: feats, groups: features.groups, reported: features.reported || [],
 		variants: vars, fb, releases: releases.releases, site, bundled: await loadBundledList(), fork: await loadForkBuilds(ROOT) };

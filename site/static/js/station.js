@@ -140,37 +140,48 @@ export function initWeather(area) {
 	};
 }
 
+// The day a firmware was released: its commit's time, or the date in a version like ke0tse-20261231-f064f434
+export function releaseDate(image) {
+	const d = /(?:^|-)(20\d\d)(\d\d)(\d\d)(?:-|$)/.exec(image.version || "");
+	const when = image.git_time ? new Date(image.git_time * 1000) : d ? new Date(+d[1], d[2] - 1, +d[3]) : null;
+	return when ? when.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+}
+
+// One { name, version, date } for each radio with firmware
 export function releaseRows(data, selected) {
 	const others = data.others || [];	// radios outside the board registry: each brings its image's version
 	const names = new Map([...data.radios, ...others].map(r => [r.id, r.name]));
-	const rows = new Map();
-	for (const image of data.releases) {
-		if (image.version) rows.set(image.board, [String(image.version)]);
-	}
+	const images = new Map();
+	for (const image of data.releases) if (image.version) images.set(image.board, [image]);
 	const bundled = new Map();
-	for (const image of data.bundled) {
-		if (!image.version) continue;
-		const versions = bundled.get(image.board) || new Set();
-		versions.add(String(image.version));
-		bundled.set(image.board, versions);
-	}
-	for (const [board, versions] of bundled) rows.set(board, [...versions]);
-	for (const r of others) if (r.version) rows.set(r.id, [String(r.version)]);
-	const keys = selected ? [selected.id] : [...new Set([...bundled.keys(), ...rows.keys()])];
-	return keys.map(id => [selected?.name || names.get(id) || id, rows.get(id)?.join(" / ") || selected?.version || "No published version"]);
+	for (const image of data.bundled) if (image.version) bundled.set(image.board, [...(bundled.get(image.board) || []), image]);
+	for (const [board, list] of bundled) images.set(board, list);
+	for (const r of others) if (r.version) images.set(r.id, [r]);
+	// an image the catalog has no radio for is another hardware version's (d578uva: the AT-D578UV from mid-2022 on),
+	// of the same release as its radio's
+	const keys = selected ? [selected.id] : [...new Set([...bundled.keys(), ...images.keys()])].filter(id => names.has(id));
+	return keys.map(id => {
+		const list = images.get(id) || [];
+		const join = (f) => [...new Set(list.map(f).filter(Boolean))].join(" / ");
+		return { name: selected?.name || names.get(id), version: join(i => String(i.version)) || selected?.version || "No published version",
+			date: join(releaseDate) };
+	});
 }
 
 export function showVersions(el, data, selected) {
 	const rows = releaseRows(data, selected);
 	const body = el.querySelector("div");
 	if (!rows.length) { body.textContent = "No published versions"; return; }
-	body.replaceChildren(...rows.map(([name, version]) => {
-		const row = document.createElement("div"), value = document.createElement("strong");
-		value.textContent = version;
-		row.append(name + "  ", value);
+	const part = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+	body.replaceChildren(...rows.map(({ name, version, date }) => {
+		const row = part("div", "");
+		row.append(part("span", name), part("strong", date || "No date"), part("small", version));
 		return row;
 	}));
 }
+
+// What the list needs of an image that isn't in bundled.json
+const pick = (info) => ({ version: info?.version, git_time: info?.git_time });
 
 export async function initStation(area) {
 	startClock(area.querySelector("time"));
@@ -188,6 +199,6 @@ export async function initStation(area) {
 	const [bundled, radios, releases] = await Promise.all(["static/firmware/bundled.json","data/radios.json","data/releases.json"]
 		.map(path => json(root + path).catch(() => null)));
 	const others = await Promise.all((radios?.others || []).map(async r => ({ ...r,
-		version: (await json(`${root}static/firmware/${r.id}.json`).catch(() => null))?.version })));
+		...pick(await json(`${root}static/firmware/${r.id}.json`).catch(() => null)) })));
 	showVersions(versions, { bundled: bundled?.images || [], radios: radios?.radios || [], others, releases: releases?.releases || [] });
 }

@@ -5,7 +5,7 @@
     tools/bundle_firmware.py --name "KE0TSE Firmware" --out site/static/firmware DIR [DIR ...]
 
 Each DIR holds release images and their manifests (tools/release.py --out). Every image whose manifest checks out is
-copied to --out with its manifest, and --out/bundled.json lists them: board, build options, version, git, the image,
+copied to --out with its manifest, and --out/bundled.json lists them: board, build options, version, git and its time, the image,
 the manifest and the image's SHA-256. The flasher (site/static/js/flasher/app.js loadBundledList) installs the one for
 the radio and its build options. Two images for one board and the same build options stop the script.
 """
@@ -46,7 +46,7 @@ def main(argv=None):
             shutil.copy2(img, args.out)
             shutil.copy2(mpath, args.out)
             images.append({"name": args.name, "board": m["board"], "options": opts, "version": m["version"],
-                           "git": m.get("git", ""), "image": os.path.basename(img),
+                           "git": m.get("git", ""), "git_time": m.get("git_time"), "image": os.path.basename(img),
                            "manifest": os.path.basename(mpath), "size": len(data), "sha256": sha})
     if not images:
         sys.exit("bundle_firmware: no release images in %s" % ", ".join(args.dirs))

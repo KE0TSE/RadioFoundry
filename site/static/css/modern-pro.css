@@ -153,6 +153,9 @@ dialog::backdrop {background:#000813cf;backdrop-filter:blur(6px)}
 .mm-station>div {background:var(--surface);padding:12px 16px;font-size:.9rem;overflow-wrap:anywhere}
 .mm-station>div>small {display:block;font:700 .73rem var(--font-mono);letter-spacing:.06em;color:var(--link);text-transform:uppercase;margin-bottom:5px}
 .mm-station time,.mm-versions strong {font-variant-numeric:tabular-nums;color:var(--ok)}
+.mm-versions>div>div {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:6px 0;border-top:1px solid var(--border)}
+.mm-versions>div>div>strong {white-space:nowrap}
+.mm-versions>div>div>small {grid-column:1/-1;font-size:.76rem}
 .mm-station summary {cursor:pointer;color:var(--text);font-weight:600}
 .mm-station details[open] summary {margin-bottom:8px}
 .mm-station form {display:flex;flex-wrap:wrap;gap:6px}

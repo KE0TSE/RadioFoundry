@@ -58,10 +58,11 @@ def main(argv=None):
     if bad:
         sys.exit("bundle_hd2: %s" % bad)
     git = subprocess.run(["git", "-C", args.repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    when = int(subprocess.run(["git", "-C", args.repo, "show", "-s", "--format=%ct", "HEAD"], capture_output=True, text=True, check=True).stdout)
     name = "rfoundry-hd2v3-%s.bin" % args.version
     extras = os.path.join(args.repo, "boards", "hd2v3", "options.json")
     options = json.load(open(extras, encoding="utf-8"))["options"] if os.path.exists(extras) else []
-    info = {"format": "mmcomtech-hd2v3-release/1" if args.release else "mmcomtech-hd2v3/1", "version": args.version, "git": git,
+    info = {"format": "mmcomtech-hd2v3-release/1" if args.release else "mmcomtech-hd2v3/1", "version": args.version, "git": git, "git_time": when,
             "file": name, "size": len(image), "sha256": hashlib.sha256(image).hexdigest(), "codec": codec, "options": options,
             "built_with": sorted(args.option)}
     if args.release:
